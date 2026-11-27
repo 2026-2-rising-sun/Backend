@@ -13,20 +13,19 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 @Tag("postgres")
 @EnabledIfEnvironmentVariable(named = "COMMERCECORE_TEST_POSTGRES_URL", matches = ".+")
 class CouponManagementPostgresTest {
+    @org.junit.jupiter.api.AutoClose private com.shoppinglive.commercecore.support.JpaFixture jpa;
+
     private void verify(java.util.function.Consumer<DataSource> test) {
         String schema = "coupon_management_" + UUID.randomUUID().toString().replace("-", "");
         String url = System.getenv("COMMERCECORE_TEST_POSTGRES_URL");
@@ -45,6 +44,9 @@ class CouponManagementPostgresTest {
                         .load();
         try {
             flyway.migrate();
+            jpa =
+                    new com.shoppinglive.commercecore.support.JpaFixture(
+                            ds, "com.shoppinglive.commercecore.coupon.entity");
             test.accept(ds);
         } finally {
             flyway.clean();
@@ -52,12 +54,10 @@ class CouponManagementPostgresTest {
     }
 
     private ProductLookup products() {
-        ProductLookup client = mock(ProductLookup.class);
-        for (long id : List.of(1L, 2L)) {
-            when(client.findProduct(id))
-                    .thenReturn(Optional.of(new ProductSnapshot(id, "상품", null, "seller")));
-        }
-        return client;
+        return id ->
+                List.of(1L, 2L).contains(id)
+                        ? Optional.of(new ProductSnapshot(id, "상품", null, "seller"))
+                        : Optional.empty();
     }
 
     @DisplayName("동시에 수정되어도 쿠폰 상세의 정의와 대상 상품은 같은 스냅샷을 유지한다")
@@ -65,23 +65,43 @@ class CouponManagementPostgresTest {
     void detailKeepsDefinitionAndTargetsInOneSnapshotAcrossConcurrentEdit() {
         verify(
                 ds -> {
-                    var jdbc = new JdbcTemplate(ds);
-                    var tx = new DataSourceTransactionManager(ds);
+                    var tx = jpa.manager;
                     var products = products();
                     Instant start = Instant.now().plusSeconds(3600), end = start.plusSeconds(3600);
                     var coupon =
                             new CouponCreationService(
-                                            jdbc,
+                                            jpa.entities,
                                             products,
                                             tx,
                                             org.mockito.Mockito.mock(
                                                     com.shoppinglive.commercecore.coupon.event
                                                             .CouponDisplayEventPublisher.class))
                                     .create("seller", "old", 100, 1, start, end, end, List.of(1L));
-                    var paused = new PausingJdbc(ds);
+
+                    var selected = new CountDownLatch(1);
+                    var resume = new CountDownLatch(1);
+                    var reader =
+                            mock(
+                                    jakarta.persistence.EntityManager.class,
+                                    org.mockito.AdditionalAnswers.delegatesTo(jpa.entities));
+                    var type = com.shoppinglive.commercecore.coupon.entity.CouponOffer.class;
+                    doAnswer(
+                                    call -> {
+                                        var offer =
+                                                jpa.entities.find(
+                                                        type,
+                                                        coupon.id(),
+                                                        jakarta.persistence.LockModeType.NONE);
+                                        selected.countDown();
+                                        if (!resume.await(10, TimeUnit.SECONDS))
+                                            throw new IllegalStateException("조회 작업이 재개되지 않았습니다.");
+                                        return offer;
+                                    })
+                            .when(reader)
+                            .find(type, coupon.id(), jakarta.persistence.LockModeType.NONE);
                     var read =
                             new CouponManagementService(
-                                    paused,
+                                    reader,
                                     products,
                                     tx,
                                     org.mockito.Mockito.mock(
@@ -89,16 +109,20 @@ class CouponManagementPostgresTest {
                                                     .CouponDisplayEventPublisher.class));
                     var write =
                             new CouponManagementService(
-                                    jdbc,
+                                    jpa.entities,
                                     products,
                                     tx,
                                     org.mockito.Mockito.mock(
                                             com.shoppinglive.commercecore.coupon.event
                                                     .CouponDisplayEventPublisher.class));
                     try (var executor = Executors.newSingleThreadExecutor()) {
-                        var result = executor.submit(() -> read.get("seller", coupon.id()));
+                        var result =
+                                executor.submit(
+                                        () -> {
+                                            return read.get("seller", coupon.id());
+                                        });
                         try {
-                            assertThat(paused.selected.await(10, TimeUnit.SECONDS)).isTrue();
+                            assertThat(selected.await(10, TimeUnit.SECONDS)).isTrue();
                             write.update(
                                     "seller",
                                     coupon.id(),
@@ -110,7 +134,7 @@ class CouponManagementPostgresTest {
                                     end,
                                     end,
                                     List.of(2L));
-                            paused.resume.countDown();
+                            resume.countDown();
                             var snapshot = result.get(10, TimeUnit.SECONDS);
                             assertThat(snapshot.name()).isEqualTo("old");
                             assertThat(snapshot.version()).isZero();
@@ -120,7 +144,7 @@ class CouponManagementPostgresTest {
                         } catch (Exception error) {
                             throw new AssertionError(error);
                         } finally {
-                            paused.resume.countDown();
+                            resume.countDown();
                         }
                     }
                 });
@@ -131,13 +155,12 @@ class CouponManagementPostgresTest {
     void concurrentVersionsHaveOneWinnerOnPostgres() {
         verify(
                 ds -> {
-                    var jdbc = new JdbcTemplate(ds);
-                    var tx = new DataSourceTransactionManager(ds);
+                    var tx = jpa.manager;
                     var products = products();
                     Instant start = Instant.now().plusSeconds(3600), end = start.plusSeconds(3600);
                     var coupon =
                             new CouponCreationService(
-                                            jdbc,
+                                            jpa.entities,
                                             products,
                                             tx,
                                             org.mockito.Mockito.mock(
@@ -146,7 +169,7 @@ class CouponManagementPostgresTest {
                                     .create("seller", "old", 100, 1, start, end, end, List.of(1L));
                     var service =
                             new CouponManagementService(
-                                    jdbc,
+                                    jpa.entities,
                                     products,
                                     tx,
                                     org.mockito.Mockito.mock(
@@ -206,30 +229,5 @@ class CouponManagementPostgresTest {
                     }
                     assertThat(service.get("seller", coupon.id()).version()).isEqualTo(1);
                 });
-    }
-
-    private static class PausingJdbc extends JdbcTemplate {
-        final CountDownLatch selected = new CountDownLatch(1), resume = new CountDownLatch(1);
-        final AtomicBoolean pause = new AtomicBoolean(true);
-
-        PausingJdbc(DataSource ds) {
-            super(ds);
-        }
-
-        @Override
-        public <T> List<T> queryForList(String sql, Class<T> type, Object... args) {
-            if (sql.startsWith("SELECT product_id") && pause.compareAndSet(true, false)) {
-                selected.countDown();
-                try {
-                    if (!resume.await(10, TimeUnit.SECONDS)) {
-                        throw new IllegalStateException("조회 작업이 재개되지 않았습니다.");
-                    }
-                } catch (InterruptedException error) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException(error);
-                }
-            }
-            return super.queryForList(sql, type, args);
-        }
     }
 }

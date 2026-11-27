@@ -1,16 +1,17 @@
 package com.shoppinglive.commercecore.coupon.service;
 
+import com.shoppinglive.commercecore.coupon.entity.CouponOffer;
+import com.shoppinglive.commercecore.coupon.entity.IssuedCoupon;
 import com.shoppinglive.commercecore.coupon.event.CouponDisplayEventPublisher;
 import com.shoppinglive.commercecore.coupon.event.CouponDisplayEventPublisher.Type;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
-import java.sql.Timestamp;
+import jakarta.persistence.*;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -37,25 +38,25 @@ public class CouponClaimService {
             Instant expiresAt) {}
 
     private final CouponDisplayEventPublisher events;
-    private final JdbcTemplate jdbc;
+    private final EntityManager entities;
     private final TransactionTemplate transaction;
     private final Clock clock;
 
     @org.springframework.beans.factory.annotation.Autowired
     public CouponClaimService(
-            JdbcTemplate jdbc,
+            EntityManager entities,
             PlatformTransactionManager manager,
             CouponDisplayEventPublisher events) {
-        this(jdbc, manager, Clock.systemUTC(), events);
+        this(entities, manager, Clock.systemUTC(), events);
     }
 
     public CouponClaimService(
-            JdbcTemplate jdbc,
+            EntityManager entities,
             PlatformTransactionManager manager,
             Clock clock,
             CouponDisplayEventPublisher events) {
         this.events = events;
-        this.jdbc = jdbc;
+        this.entities = entities;
         this.transaction = new TransactionTemplate(manager);
         this.clock = clock;
     }
@@ -63,11 +64,10 @@ public class CouponClaimService {
     public Claim claim(String member, String couponId) {
         return transaction.execute(
                 status -> {
-                    var definitions =
-                            jdbc.queryForList(
-                                    "SELECT * FROM coupon_definition WHERE id=? FOR UPDATE",
-                                    couponId);
-                    if (definitions.isEmpty()) {
+                    var offer =
+                            entities.find(
+                                    CouponOffer.class, couponId, LockModeType.PESSIMISTIC_WRITE);
+                    if (offer == null) {
                         throw new BusinessException(ErrorCode.NOT_FOUND, "쿠폰을 찾을 수 없습니다.");
                     }
                     var existing = owned(member, couponId);
@@ -75,33 +75,10 @@ public class CouponClaimService {
                         return new Claim(existing.getFirst(), false);
                     }
                     Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
-                    int changed =
-                            jdbc.update(
-                                    """
-                UPDATE coupon_definition SET issued_count=issued_count+1
-                WHERE id=? AND starts_at<=? AND ends_at>? AND expires_at>?
-                  AND issued_count<issuance_limit
-                """,
-                                    couponId,
-                                    Timestamp.from(now),
-                                    Timestamp.from(now),
-                                    Timestamp.from(now));
-                    if (changed != 1) {
-                        throw new BusinessException(ErrorCode.CONFLICT, "발급 기간이 아니거나 수량이 소진되었습니다.");
-                    }
-                    String id = UUID.randomUUID().toString();
-                    jdbc.update(
-                            "INSERT INTO member_coupon(id,coupon_id,member_id,status,claimed_at) VALUES (?,?,?,'AVAILABLE',?)",
-                            id,
-                            couponId,
-                            member,
-                            Timestamp.from(now));
-                    var definition = definitions.getFirst();
-                    if (((Number) definition.get("issued_count")).intValue() + 1
-                            == ((Number) definition.get("issuance_limit")).intValue()) {
-                        jdbc.update(
-                                "UPDATE coupon_definition SET snapshot_version=snapshot_version+1 WHERE id=?",
-                                couponId);
+                    boolean soldOut = offer.issue(now);
+                    entities.persist(
+                            new IssuedCoupon(UUID.randomUUID().toString(), couponId, member, now));
+                    if (soldOut) {
                         events.publish(Type.CouponSoldOut, couponId);
                     }
                     var claimed = owned(member, couponId).getFirst();
@@ -112,65 +89,50 @@ public class CouponClaimService {
 
     public List<AvailableCoupon> available(String member, int page, int size) {
         page(page, size);
-        Timestamp now = Timestamp.from(Instant.now(clock));
-        return jdbc.query(
-                """
-            SELECT c.* FROM coupon_definition c WHERE starts_at<=? AND ends_at>? AND expires_at>?
-              AND issued_count<issuance_limit AND NOT EXISTS
-                (SELECT 1 FROM member_coupon m WHERE m.coupon_id=c.id AND m.member_id=?)
-            ORDER BY ends_at,id LIMIT ? OFFSET ?
-            """,
-                (r, i) ->
-                        new AvailableCoupon(
-                                r.getString("id"),
-                                r.getString("name"),
-                                r.getLong("fixed_discount"),
-                                r.getInt("issuance_limit") - r.getInt("issued_count"),
-                                r.getTimestamp("ends_at").toInstant(),
-                                r.getTimestamp("expires_at").toInstant()),
-                now,
-                now,
-                now,
-                member,
-                size,
-                (long) page * size);
+        return entities.createQuery(
+                        """
+             select new com.shoppinglive.commercecore.coupon.service.CouponClaimService$AvailableCoupon(
+                 c.id, c.name, c.fixedDiscount, c.issuanceLimit - c.issuedCount, c.endsAt, c.expiresAt)
+             from CouponOffer c
+             where c.startsAt <= :now and c.endsAt > :now and c.expiresAt > :now
+               and c.issuedCount < c.issuanceLimit
+             and not exists(select 1 from IssuedCoupon m where m.couponId=c.id and m.memberId=:member)
+             order by c.endsAt,c.id
+             """,
+                        AvailableCoupon.class)
+                .setParameter("now", clock.instant())
+                .setParameter("member", member)
+                .setFirstResult(page * size)
+                .setMaxResults(size)
+                .getResultList();
+    }
+
+    private TypedQuery<MemberCoupon> claims(String conditions, String member) {
+        return entities.createQuery(
+                        """
+            select new com.shoppinglive.commercecore.coupon.service.CouponClaimService$MemberCoupon(
+                m.id, m.couponId, c.name, c.fixedDiscount,
+                case when m.status = 'AVAILABLE' and c.expiresAt <= :now then 'EXPIRED' else m.status end,
+                m.claimedAt, c.expiresAt)
+            from IssuedCoupon m join CouponOffer c on c.id = m.couponId
+            where m.memberId = :member
+            """
+                                + conditions,
+                        MemberCoupon.class)
+                .setParameter("member", member)
+                .setParameter("now", clock.instant());
     }
 
     public List<MemberCoupon> list(String member, int page, int size) {
         page(page, size);
-        return jdbc.query(
-                SELECT + " WHERE m.member_id=? ORDER BY m.claimed_at DESC,m.id LIMIT ? OFFSET ?",
-                this::map,
-                member,
-                size,
-                (long) page * size);
+        return claims("order by m.claimedAt desc,m.id", member)
+                .setFirstResult(page * size)
+                .setMaxResults(size)
+                .getResultList();
     }
 
     private List<MemberCoupon> owned(String member, String couponId) {
-        return jdbc.query(
-                SELECT + " WHERE m.member_id=? AND m.coupon_id=?", this::map, member, couponId);
-    }
-
-    private static final String SELECT =
-            """
-        SELECT m.id,m.coupon_id,m.status,m.claimed_at,c.name,c.fixed_discount,c.expires_at
-        FROM member_coupon m JOIN coupon_definition c ON c.id=m.coupon_id
-        """;
-
-    private MemberCoupon map(java.sql.ResultSet r, int row) throws java.sql.SQLException {
-        Instant expiry = r.getTimestamp("expires_at").toInstant();
-        String state = r.getString("status");
-        if (state.equals("AVAILABLE") && !Instant.now(clock).isBefore(expiry)) {
-            state = "EXPIRED";
-        }
-        return new MemberCoupon(
-                r.getString("id"),
-                r.getString("coupon_id"),
-                r.getString("name"),
-                r.getLong("fixed_discount"),
-                state,
-                r.getTimestamp("claimed_at").toInstant(),
-                expiry);
+        return claims("and m.couponId=:id", member).setParameter("id", couponId).getResultList();
     }
 
     private static void page(int page, int size) {

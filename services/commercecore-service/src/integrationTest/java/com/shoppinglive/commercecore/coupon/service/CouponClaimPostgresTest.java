@@ -17,14 +17,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 @Tag("postgres")
 @EnabledIfEnvironmentVariable(named = "COMMERCECORE_TEST_POSTGRES_URL", matches = ".+")
 class CouponClaimPostgresTest {
+    @org.junit.jupiter.api.AutoClose private com.shoppinglive.commercecore.support.JpaFixture jpa;
+
     private void verify(int limit, java.util.function.Consumer<DriverManagerDataSource> test) {
         String schema = "coupon_claim_" + UUID.randomUUID().toString().replace("-", "");
         String url = System.getenv("COMMERCECORE_TEST_POSTGRES_URL");
@@ -53,6 +53,9 @@ class CouponClaimPostgresTest {
                     Timestamp.from(now.plusSeconds(3600)),
                     Timestamp.from(now));
             jdbc.update("INSERT INTO coupon_target(coupon_id,product_id) VALUES ('coupon',1)");
+            jpa =
+                    new com.shoppinglive.commercecore.support.JpaFixture(
+                            ds, "com.shoppinglive.commercecore.coupon.entity");
             test.accept(ds);
         } finally {
             flyway.clean();
@@ -62,8 +65,8 @@ class CouponClaimPostgresTest {
     private List<String> claims(DriverManagerDataSource ds, boolean sameMember) {
         var service =
                 new CouponClaimService(
-                        new JdbcTemplate(ds),
-                        new DataSourceTransactionManager(ds),
+                        jpa.entities,
+                        jpa.manager,
                         org.mockito.Mockito.mock(
                                 com.shoppinglive.commercecore.coupon.event
                                         .CouponDisplayEventPublisher.class));
@@ -161,37 +164,30 @@ class CouponClaimPostgresTest {
                 1,
                 ds -> {
                     var jdbc = new JdbcTemplate(ds);
-                    var failing =
-                            new JdbcTemplate(ds) {
-                                @Override
-                                public int update(String sql, Object... args) {
-                                    if (sql.startsWith("INSERT INTO member_coupon")) {
-                                        throw new DataIntegrityViolationException("injected");
-                                    }
-                                    return super.update(sql, args);
-                                }
-                            };
+                    jpa.execute(
+                            "ALTER TABLE member_coupon ADD CONSTRAINT reject_member CHECK (member_id <> 'member')");
                     assertThatThrownBy(
                                     () ->
                                             new CouponClaimService(
-                                                            failing,
-                                                            new DataSourceTransactionManager(ds),
+                                                            jpa.entities,
+                                                            jpa.manager,
                                                             org.mockito.Mockito.mock(
                                                                     com.shoppinglive.commercecore
                                                                             .coupon.event
                                                                             .CouponDisplayEventPublisher
                                                                             .class))
                                                     .claim("member", "coupon"))
-                            .isInstanceOf(DataIntegrityViolationException.class);
+                            .isInstanceOf(jakarta.persistence.PersistenceException.class);
                     assertThat(
                                     jdbc.queryForObject(
                                             "SELECT issued_count FROM coupon_definition",
                                             Integer.class))
                             .isZero();
+                    jpa.execute("ALTER TABLE member_coupon DROP CONSTRAINT reject_member");
                     assertThat(
                                     new CouponClaimService(
-                                                    jdbc,
-                                                    new DataSourceTransactionManager(ds),
+                                                    jpa.entities,
+                                                    jpa.manager,
                                                     org.mockito.Mockito.mock(
                                                             com.shoppinglive.commercecore.coupon
                                                                     .event
