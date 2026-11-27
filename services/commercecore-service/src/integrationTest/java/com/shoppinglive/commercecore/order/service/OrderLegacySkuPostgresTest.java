@@ -59,7 +59,7 @@ class OrderLegacySkuPostgresTest extends OrderSheetPostgresSupport {
                                 "SELECT EXTRACT(EPOCH FROM expires_at-created_at)::BIGINT FROM payment_group",
                                 Long.class))
                 .isBetween(599L, 600L);
-        assertThatThrownBy(() -> create(1)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> createOrderSheet(1)).isInstanceOf(BusinessException.class);
         assertThat(legacy("legacy").getId()).isEqualTo(order.getId());
         assertThat(
                         jdbc.queryForObject(
