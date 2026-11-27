@@ -178,13 +178,13 @@ class CartOrderIntegrationTest
     @DisplayName("같은 멱등 키도 회원이 다르면 독립적으로 사용한다")
     @Test
     void sameIdempotencyKeyIsIndependentForDifferentMembers() {
-        var a =
+        var memberAOrder =
                 creation.create(
                         new CreateOrderCommand(1L, 1, "회원", "01012345678", MEMBER_A, null), "same");
-        var b =
+        var memberBOrder =
                 creation.create(
                         new CreateOrderCommand(1L, 1, "회원", "01012345678", MEMBER_B, null), "same");
-        assertThat(a.order().getId()).isNotEqualTo(b.order().getId());
+        assertThat(memberAOrder.order().getId()).isNotEqualTo(memberBOrder.order().getId());
         assertThat(orders.count()).isEqualTo(2);
         assertThat(skuSnapshot().reserved()).isEqualTo(2);
     }

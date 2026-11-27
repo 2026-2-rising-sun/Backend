@@ -7,6 +7,7 @@ import com.shoppinglive.commercecore.cart.dto.CartSelection;
 import com.shoppinglive.commercecore.cart.dto.SelectedCartItem;
 import com.shoppinglive.commercecore.cart.entity.CartItem;
 import com.shoppinglive.commercecore.cart.repository.CartItemRepository;
+import com.shoppinglive.commercecore.support.PostgresTestUrl;
 import java.sql.DriverManager;
 import java.time.Duration;
 import java.util.List;
@@ -58,13 +59,7 @@ class CartSelectionPostgresTest extends CartSelectionServiceTest {
         }
         registry.add(
                 "spring.datasource.url",
-                () ->
-                        URL
-                                + (URL.contains("?") ? "&" : "?")
-                                + "currentSchema="
-                                + SCHEMA
-                                + "&ApplicationName="
-                                + SCHEMA);
+                () -> PostgresTestUrl.withSchema(URL, SCHEMA) + "&ApplicationName=" + SCHEMA);
         registry.add("spring.datasource.username", () -> USER);
         registry.add("spring.datasource.password", () -> PASSWORD);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
