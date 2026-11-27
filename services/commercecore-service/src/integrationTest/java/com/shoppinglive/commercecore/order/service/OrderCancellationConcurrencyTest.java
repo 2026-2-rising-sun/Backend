@@ -171,8 +171,8 @@ class OrderCancellationConcurrencyTest
                                         status ->
                                                 orderRepository.transitionStatus(
                                                         orderId,
-                                                        "PENDING_PAYMENT",
-                                                        "PAYMENT_CONFIRMING"));
+                                                        OrderStatus.PENDING_PAYMENT,
+                                                        OrderStatus.PAYMENT_CONFIRMING));
                         if (updated != null && updated == 1) {
                             paymentStartSuccess.incrementAndGet();
                         }

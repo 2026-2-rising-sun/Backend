@@ -168,7 +168,7 @@ public class PaymentRelayService {
                     groups.saveAndFlush(group);
                     for (var item : orders.findByPaymentGroupIdOrderByIdAsc(group.getId()))
                         if (orders.transitionStatus(
-                                        item.getId(), "PENDING_PAYMENT", "PAYMENT_CONFIRMING")
+                                        item.getId(), OrderStatus.PENDING_PAYMENT, OrderStatus.PAYMENT_CONFIRMING)
                                 != 1) throw new IllegalStateException("승인 접수 항목 상태가 다릅니다.");
                     return deliveries.relay(
                             "APPROVAL",

@@ -89,7 +89,7 @@ public class OrderSheetLifecycleService {
                         expireLocked(group);
                         return;
                     }
-                    releaseItems(group, "CANCELLED");
+                    releaseItems(group, OrderStatus.CANCELLED);
                     group.transition(OrderStatus.CANCELLED);
                     groups.saveAndFlush(group);
                     events.publish(
@@ -105,14 +105,14 @@ public class OrderSheetLifecycleService {
     }
 
     private void expireLocked(PaymentGroup group) {
-        releaseItems(group, "EXPIRED");
+        releaseItems(group, OrderStatus.EXPIRED);
         group.expireOrderSheet();
         groups.saveAndFlush(group);
         events.publish(
                 "OrderExpired", group.getId(), Map.of("expiredAmount", group.getPayableAmount()));
     }
 
-    private void releaseItems(PaymentGroup group, String status) {
+    private void releaseItems(PaymentGroup group, OrderStatus status) {
         List<Order> items = items(group);
         couponReservations.release(group.getMemberId(), group.getCouponId());
         // 완료/해제는 신규 거래 검증 포트를 쓰지 않는다. SKU 판매 중지 뒤에도 수량을 반환한다.
@@ -122,9 +122,8 @@ public class OrderSheetLifecycleService {
         }
     }
 
-    private void transition(PaymentGroup group, Order item, String next) {
-        String previous = group.getStatus().name();
-        if (orders.transitionStatus(item.getId(), previous, next) != 1)
+    private void transition(PaymentGroup group, Order item, OrderStatus next) {
+        if (orders.transitionStatus(item.getId(), group.getStatus(), next) != 1)
             throw new IllegalStateException("주문항목의 적용 상태가 다릅니다.");
     }
 

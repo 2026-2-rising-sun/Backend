@@ -22,14 +22,4 @@ public enum OrderStatus {
     PARTIALLY_REFUNDED,
     /** 이전 정책의 사용자 환불 결과 대기. 새 환불은 쓰지 않고 기존 행의 결과 반영만 이 상태를 처리한다. 진행 상태는 refund_request가 가진다. */
     CANCEL_PENDING;
-
-    /** 결제 흐름의 최종 확정 상태인가. PAID · FAILED · CANCELLED · EXPIRED · REFUNDED 는 더 이상 상태 변경 없음. */
-    public boolean isTerminal() {
-        return this == PAID
-                || this == FAILED
-                || this == CANCELLED
-                || this == EXPIRED
-                || this == REFUNDED
-                || this == PARTIALLY_REFUNDED;
-    }
 }

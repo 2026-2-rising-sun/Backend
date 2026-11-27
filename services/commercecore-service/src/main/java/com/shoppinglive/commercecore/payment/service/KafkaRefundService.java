@@ -240,8 +240,8 @@ public class KafkaRefundService {
                 require(
                         orders.transitionStatus(
                                         item.getId(),
-                                        group.getStatus().name(),
-                                        "COMPENSATION_PENDING")
+                                        group.getStatus(),
+                                        OrderStatus.COMPENSATION_PENDING)
                                 == 1,
                         "보상 대기 항목 상태가 다릅니다.");
             group.transition(OrderStatus.COMPENSATION_PENDING);
@@ -549,7 +549,7 @@ public class KafkaRefundService {
                 }
                 if (!next.equals(current))
                     require(
-                            orders.transitionStatus(orderId, current, next) == 1,
+                            orders.transitionStatus(orderId, OrderStatus.valueOf(current), OrderStatus.valueOf(next)) == 1,
                             "환불 대상 상태가 변경되었습니다.");
             }
         }

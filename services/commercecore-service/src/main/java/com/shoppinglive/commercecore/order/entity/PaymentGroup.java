@@ -155,10 +155,6 @@ public class PaymentGroup extends BaseEntity {
         return memberId;
     }
 
-    public String getRequestKey() {
-        return requestKey;
-    }
-
     public String getFingerprint() {
         return fingerprint;
     }

@@ -14,14 +14,11 @@ import com.shoppinglive.common.events.EventEnvelope;
 import com.shoppinglive.common.outbox.EventOutbox;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 
 class PaymentGroupEventContractTest {
     @Test
@@ -32,29 +29,23 @@ class PaymentGroupEventContractTest {
                         .findAndRegisterModules()
                         .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
         var outbox = mock(EventOutbox.class);
-        var jdbc = mock(JdbcTemplate.class);
+        var groups =
+                mock(com.shoppinglive.commercecore.order.repository.PaymentGroupRepository.class);
+        var orders = mock(com.shoppinglive.commercecore.order.repository.OrderJpaRepository.class);
+        var entities = mock(jakarta.persistence.EntityManager.class);
+        var group = mock(com.shoppinglive.commercecore.order.entity.PaymentGroup.class);
         String number = "PG-00000000-0000-4000-8000-000000000001";
         String member = "11111111-1111-4111-8111-111111111111";
         Instant now = Instant.parse("2026-10-17T00:00:00Z");
-        when(jdbc.queryForMap(anyString(), eq(101L)))
-                .thenReturn(
-                        Map.of(
-                                "group_number",
-                                number,
-                                "member_id",
-                                member,
-                                "expires_at",
-                                Timestamp.from(now.plusSeconds(900))));
-        List<Map<String, Object>> orders =
-                List.of(
-                        Map.of("orderNumber", "ORDER-A", "productName", "상품 A", "amount", 19000L),
-                        Map.of("orderNumber", "ORDER-B", "productName", "상품 B", "amount", 5000L));
-        when(jdbc.query(
-                        anyString(),
-                        org.mockito.ArgumentMatchers.<RowMapper<Map<String, Object>>>any(),
-                        eq(101L)))
-                .thenReturn(orders);
-        when(jdbc.queryForObject(anyString(), eq(Long.class), eq(101L))).thenReturn(19000L);
+        when(group.getGroupNumber()).thenReturn(number);
+        when(group.getMemberId()).thenReturn(member);
+        when(group.getExpiresAt()).thenReturn(now.plusSeconds(900));
+        when(groups.findById(101L)).thenReturn(java.util.Optional.of(group));
+        var items = List.of(item("ORDER-A", "상품 A", 19000L), item("ORDER-B", "상품 B", 5000L));
+        when(orders.findByPaymentGroupIdOrderByIdAsc(101L)).thenReturn(items);
+        var sum = mock(jakarta.persistence.Query.class, RETURNS_SELF);
+        when(entities.createNativeQuery(anyString(), eq(Long.class))).thenReturn(sum);
+        when(sum.getSingleResult()).thenReturn(19000L);
         var directory = Path.of("build/contract-samples");
         Files.createDirectories(directory);
         doAnswer(
@@ -78,7 +69,7 @@ class PaymentGroupEventContractTest {
                         })
                 .when(outbox)
                 .append(anyString(), any());
-        var publisher = new PaymentGroupEventPublisher(jdbc, outbox);
+        var publisher = new PaymentGroupEventPublisher(groups, orders, entities, outbox);
         publisher.publish("PaymentGroupCreated", 101L, Map.of());
         publisher.publish(
                 "PaymentSucceeded", 101L, Map.of("paymentId", 201L, "paidAmount", 24000L));
@@ -115,5 +106,14 @@ class PaymentGroupEventContractTest {
                                 now.plusSeconds(3600)));
         verify(outbox, times(6)).append(eq(PaymentGroupEventPublisher.TOPIC), any());
         verify(outbox).append(eq("commerce.coupon-info.v1"), any());
+    }
+
+    private com.shoppinglive.commercecore.order.entity.Order item(
+            String number, String product, long amount) {
+        var item = mock(com.shoppinglive.commercecore.order.entity.Order.class);
+        when(item.getOrderNumber()).thenReturn(number);
+        when(item.getProductNameSnapshot()).thenReturn(product);
+        when(item.getPayableAmount()).thenReturn(amount);
+        return item;
     }
 }

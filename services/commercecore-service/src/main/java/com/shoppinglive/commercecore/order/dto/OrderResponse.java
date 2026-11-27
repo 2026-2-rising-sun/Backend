@@ -25,6 +25,12 @@ public record OrderResponse(
         String groupNumber) {
 
     public static OrderResponse from(Order order) {
+        String groupNumber;
+        if (order.getPaymentGroup() == null) {
+            groupNumber = null;
+        } else {
+            groupNumber = order.getPaymentGroup().getGroupNumber();
+        }
         return new OrderResponse(
                 order.getOrderNumber(),
                 order.getProductNameSnapshot(),
@@ -38,6 +44,6 @@ public record OrderResponse(
                 order.getCreatedAt(),
                 order.getExpiresAt(),
                 order.getCancelledAt(),
-                order.getPaymentGroup() == null ? null : order.getPaymentGroup().getGroupNumber());
+                groupNumber);
     }
 }
