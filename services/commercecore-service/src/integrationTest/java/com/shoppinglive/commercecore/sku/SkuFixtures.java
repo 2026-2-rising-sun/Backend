@@ -24,8 +24,13 @@ public final class SkuFixtures {
                                     new String[] {"id"});
                     statement.setLong(1, productId);
                     statement.setLong(2, price);
-                    statement.setString(
-                            3, status == SalesStatus.SOLD_OUT ? "ON_SALE" : status.name());
+                    String skuStatus;
+                    if (status == SalesStatus.SOLD_OUT) {
+                        skuStatus = "ON_SALE";
+                    } else {
+                        skuStatus = status.name();
+                    }
+                    statement.setString(3, skuStatus);
                     statement.setInt(4, available);
                     statement.setInt(5, reserved);
                     return statement;
