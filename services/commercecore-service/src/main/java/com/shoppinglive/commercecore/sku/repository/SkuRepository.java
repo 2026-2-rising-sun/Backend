@@ -1,143 +1,78 @@
 package com.shoppinglive.commercecore.sku.repository;
 
+import com.shoppinglive.commercecore.sku.dto.InventorySnapshot;
+import com.shoppinglive.commercecore.sku.dto.SkuSnapshot;
 import com.shoppinglive.commercecore.sku.dto.SkuView;
-import com.shoppinglive.commercecore.sku.entity.SkuSaleStatus;
+import com.shoppinglive.commercecore.sku.entity.Sku;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
-import org.springframework.jdbc.core.RowMapper;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
-import org.springframework.stereotype.Repository;
+import java.util.Optional;
+import org.hibernate.LockOptions;
+import org.hibernate.jpa.SpecHints;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 
-@Repository
-public class SkuRepository {
-    private static final String FIELDS = "id, product_id, price, available, reserved, sale_status";
-    private static final RowMapper<SkuView> VIEW =
-            (rs, row) ->
-                    new SkuView(
-                            rs.getLong("id"),
-                            rs.getLong("product_id"),
-                            rs.getLong("price"),
-                            rs.getInt("available"),
-                            rs.getInt("reserved"),
-                            SkuSaleStatus.valueOf(rs.getString("sale_status")));
-    private final NamedParameterJdbcTemplate jdbc;
+public interface SkuRepository extends JpaRepository<Sku, Long> {
+    List<SkuView> findBySkuIdInOrderBySkuIdAsc(Collection<Long> ids);
 
-    public SkuRepository(NamedParameterJdbcTemplate jdbc) {
-        this.jdbc = jdbc;
-    }
+    List<SkuView> findByProductIdInOrderByProductIdAscSkuIdAsc(Collection<Long> ids);
 
-    public List<SkuView> findBySkuIds(Collection<Long> ids, boolean lock) {
-        if (ids.isEmpty()) return List.of();
-        return jdbc.query(
-                "SELECT "
-                        + FIELDS
-                        + " FROM sku WHERE id IN (:ids) ORDER BY id"
-                        + (lock ? " FOR UPDATE" : ""),
-                Map.of("ids", ids),
-                VIEW);
-    }
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from Sku s where s.skuId in :ids order by s.skuId")
+    List<Sku> lockInIdOrder(Collection<Long> ids);
 
-    public List<SkuView> findByProductId(Long productId) {
-        return jdbc.query(
-                "SELECT " + FIELDS + " FROM sku WHERE product_id=:productId ORDER BY id",
-                Map.of("productId", productId),
-                VIEW);
-    }
+    @Query(
+            """
+            select s.skuId, s.productId, column(s.metadata_version as Long), s.metadataProductVersion,
+                   s.price, 'KRW', s.optionLabel, s.productNameSnapshot, s.saleStatus, s.createdAt,
+                   column(s.metadata_updated_at as Instant), s.deletedAt
+            from Sku s where s.skuId = :skuId
+            """)
+    Optional<SkuSnapshot> metadataSnapshot(long skuId);
 
-    public List<SkuView> findByProductIds(Collection<Long> productIds) {
-        if (productIds.isEmpty()) return List.of();
-        return jdbc.query(
-                "SELECT " + FIELDS + " FROM sku WHERE product_id IN (:ids) ORDER BY product_id,id",
-                Map.of("ids", productIds),
-                VIEW);
-    }
+    @Query(
+            """
+            select s.skuId, s.productId, s.inventoryVersion, s.available, s.reserved, s.inventoryChangedAt
+            from Sku s where s.skuId = :skuId
+            """)
+    Optional<InventorySnapshot> inventorySnapshot(long skuId);
 
-    public long create(Long productId, long price, int available, String productName) {
-        return create(productId, price, available, productName, SkuSaleStatus.READY, null);
-    }
+    @Modifying
+    @Query(
+            value =
+                    """
+            update sku set metadata_product_version = coalesce(
+                    (select p.version from product p where p.id = sku.product_id), 0),
+                metadata_version = metadata_version + :changes,
+                metadata_updated_at = case when :changes > 0 then current_timestamp else metadata_updated_at end
+            where id = :skuId
+            """,
+            nativeQuery = true)
+    void captureMetadataRevision(long skuId, long changes);
 
-    public long create(
-            Long productId,
-            long price,
-            int available,
-            String productName,
-            SkuSaleStatus status,
-            String optionLabel) {
-        GeneratedKeyHolder key = new GeneratedKeyHolder();
-        jdbc.update(
-                """
-                INSERT INTO sku(product_id,price,available,reserved,sale_status,
-                    snapshot_version,product_name_snapshot,option_label,created_at,updated_at,metadata_updated_at,inventory_changed_at)
-                VALUES(:productId,:price,:available,0,:status,1,:productName,:optionLabel,
-                    CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
-                """,
-                new org.springframework.jdbc.core.namedparam.MapSqlParameterSource()
-                        .addValue("productId", productId)
-                        .addValue("price", price)
-                        .addValue("available", available)
-                        .addValue("productName", productName)
-                        .addValue("status", status.name())
-                        .addValue("optionLabel", optionLabel),
-                key,
-                new String[] {"id"});
-        return java.util.Objects.requireNonNull(key.getKey()).longValue();
-    }
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(
+            @QueryHint(
+                    name = SpecHints.HINT_SPEC_LOCK_TIMEOUT,
+                    value = "" + LockOptions.SKIP_LOCKED))
+    @Query(
+            """
+            select s.skuId from Sku s
+            where s.inventoryVersion > column(s.inventory_published_version as Long)
+            order by s.skuId
+            """)
+    List<Long> lockUnpublishedInventory(Limit limit);
 
-    public int changePrice(Long id, long price) {
-        return update("price=:value", "price<>:value", id, price);
-    }
-
-    public int changeStatus(Long id, SkuSaleStatus status) {
-        return jdbc.update(
-                """
-                UPDATE sku SET sale_status=:status,updated_at=CURRENT_TIMESTAMP,
-                    metadata_version=metadata_version+1,metadata_updated_at=CURRENT_TIMESTAMP
-                WHERE id=:id AND sale_status<>:status
-                """,
-                Map.of("id", id, "status", status.name()));
-    }
-
-    public int adjustAvailable(Long id, int delta) {
-        return update(
-                "available=available+:value",
-                "CAST(available AS BIGINT)+:value>=0"
-                        + " AND CAST(available AS BIGINT)+reserved+:value<=2147483647",
-                id,
-                delta);
-    }
-
-    public int reserve(Long id, int quantity) {
-        return update(
-                "available=available-:value,reserved=reserved+:value",
-                "sale_status='ON_SALE' AND available>=:value"
-                        + " AND CAST(reserved AS BIGINT)+:value<=2147483647",
-                id,
-                quantity);
-    }
-
-    public int consume(Long id, int quantity) {
-        return update("reserved=reserved-:value", "reserved>=:value", id, quantity);
-    }
-
-    public int release(Long id, int quantity) {
-        return update(
-                "reserved=reserved-:value,available=available+:value",
-                "reserved>=:value AND CAST(available AS BIGINT)+:value<=2147483647",
-                id,
-                quantity);
-    }
-
-    private int update(String assignment, String condition, Long id, long value) {
-        return jdbc.update(
-                "UPDATE sku SET "
-                        + assignment
-                        + (assignment.startsWith("price=")
-                                ? ",metadata_version=metadata_version+1,metadata_updated_at=CURRENT_TIMESTAMP"
-                                : ",inventory_version=inventory_version+1,inventory_changed_at=CURRENT_TIMESTAMP")
-                        + ",updated_at=CURRENT_TIMESTAMP WHERE id=:id AND "
-                        + condition,
-                Map.of("id", id, "value", value));
-    }
+    @Modifying
+    @Query(
+            value =
+                    "update sku set inventory_published_version = inventory_version where id = :skuId",
+            nativeQuery = true)
+    void markInventoryPublished(long skuId);
 }

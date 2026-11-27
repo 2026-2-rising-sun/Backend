@@ -32,7 +32,7 @@
 | 대상 | 조건 | 구현·검토 상태 |
 |---|---|---|
 | 금액 | KRW 1원 단위 양의 정수 | price BIGINT, 1원 이상. 향후 환불/배분의 정밀도·잔여 원 규칙은 재검토. 가격 이력/예약 가격 추가 없음. |
-| 재고 | available>=0, reserved>=0, available+reserved<=2147483647 | 판매자 증감·환불 restock의 조건부 UPDATE가 BIGINT 합산으로 예약 해제 공간을 보존한다. 기존 두 INTEGER 열은 유지하며 새 업무상 수량한도를 정한 것이 아니다. |
+| 재고 | available>=0, reserved>=0, available+reserved<=2147483647 | SKU 엔티티가 행 잠금 아래 변경 후 총수량을 long으로 계산해 예약 해제 공간을 보존한다. 기존 두 INTEGER 열은 유지하며 새 업무상 수량한도를 정한 것이 아니다. |
 | 판매 의도 | READY/ON_SALE/PRIVATE | READY는 생성 전용. ON_SALE+available=0이면 외부 SOLD_OUT 표시. |
 | 이벤트 버전 | snapshot_version>0 | 최종 표시 가격·available·상태가 바뀐 커밋에서 증가. reserved만 소진하면 표시 이벤트 없음. 일반 SKU version은 V107에서 제거한다. 구 Catalog 경로는 이 snapshot_version을 사용한다. 새 CDC 경로는 metadata_version/inventory_version을 독립 저장한다. |
 | 이름 사본 | product_name_snapshot | 기존 sales-info 호환용 등록 시 이름 사본. 상품 표현정보의 원본은 Product. |

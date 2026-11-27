@@ -12,6 +12,7 @@ import com.shoppinglive.commercecore.sales.entity.Sales;
 import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.commercecore.sales.entity.SalesStock;
 import com.shoppinglive.commercecore.sales.repository.*;
+import com.shoppinglive.commercecore.sku.repository.SkuRepository;
 import com.shoppinglive.commercecore.storage.*;
 import com.shoppinglive.common.outbox.*;
 import com.shoppinglive.common.persistence.JpaAuditingConfig;
@@ -49,13 +50,13 @@ class ProductPersistenceTest {
     @EnableJpaRepositories(
             basePackageClasses = {
                 ProductRepository.class,
+                SkuRepository.class,
                 OutboxMessageRepository.class,
                 SalesJpaRepository.class
             })
     @Import({
         com.shoppinglive.commercecore.sku.service.SkuService.class,
         com.shoppinglive.commercecore.sku.service.SkuSalesService.class,
-        com.shoppinglive.commercecore.sku.repository.SkuRepository.class,
         com.shoppinglive.commercecore.sku.event.SkuEventTracker.class,
         com.shoppinglive.commercecore.sku.event.CatalogSnapshotPublisher.class,
         JpaAuditingConfig.class,

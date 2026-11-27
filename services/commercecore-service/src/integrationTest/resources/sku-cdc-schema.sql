@@ -1,0 +1,4 @@
+-- 엔티티에서 매핑하지 않는 V109 CDC 컬럼을 H2 생성 스키마에 보완한다.
+ALTER TABLE sku ADD COLUMN metadata_version BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE sku ADD COLUMN metadata_updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE sku ADD COLUMN inventory_published_version BIGINT NOT NULL DEFAULT -1;
