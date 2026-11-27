@@ -44,7 +44,6 @@ public class PaymentDeliveryRequest {
     private String command;
 
     @Column(columnDefinition = "TEXT")
-    @lombok.Getter
     private String result;
 
     @Column(nullable = false, length = 32)

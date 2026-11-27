@@ -3,11 +3,9 @@ package com.shoppinglive.commercecore.payment.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.commercecore.order.entity.PaymentDeliveryRequest;
 import com.shoppinglive.commercecore.order.service.OrderTimeSource;
-import com.shoppinglive.commercecore.payment.dto.*;
-import com.shoppinglive.commercecore.payment.entity.*;
+import com.shoppinglive.commercecore.payment.relay.PaymentRelayContract.Approval;
 import com.shoppinglive.common.core.*;
 import jakarta.persistence.EntityManager;
-import java.time.*;
 import java.util.*;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.*;
@@ -25,7 +23,7 @@ public class PaymentDeliveryStore {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public Delivery relay(
+    public Delivery create(
             String kind,
             Long orderId,
             Long groupId,
@@ -36,14 +34,6 @@ public class PaymentDeliveryStore {
             Object command) {
         if (!"PREPARE".equals(kind) && !"APPROVAL".equals(kind))
             throw new IllegalArgumentException("지원하지 않는 중계 종류입니다.");
-        var existing = stored(groupId, kind);
-        String payload = json(command);
-        if (existing != null) {
-            if (!Objects.equals(key, existing.getRequestKey())
-                    || !Objects.equals(readTree(payload), readTree(existing.getCommand())))
-                throw new BusinessException(ErrorCode.CONFLICT, "기존 중계 요청과 입력이 다릅니다.");
-            return get(existing.getRequestId());
-        }
         var delivery =
                 new PaymentDeliveryRequest(
                         UUID.randomUUID().toString(),
@@ -54,23 +44,21 @@ public class PaymentDeliveryStore {
                         amount,
                         key,
                         paymentId,
-                        payload,
+                        json(command),
                         time.now());
         entities.persist(delivery);
         return Delivery.from(delivery);
     }
 
-    private PaymentDeliveryRequest stored(Long groupId, String kind) {
-        return entities
-                .createQuery(
-                        "from PaymentDeliveryRequest d where d.paymentGroupId=:groupId and d.kind=:kind",
-                        PaymentDeliveryRequest.class)
-                .setParameter("groupId", groupId)
-                .setParameter("kind", kind)
-                .getResultList()
-                .stream()
-                .findFirst()
-                .orElse(null);
+    public Delivery findMatchingApproval(Long groupId, String key, Approval command) {
+        var existing = relay(groupId, "APPROVAL");
+        if (existing != null
+                && (!Objects.equals(key, existing.requestKey())
+                        || !Objects.equals(
+                                readTree(json(command)), readTree(existing.command())))) {
+            throw new BusinessException(ErrorCode.CONFLICT, "기존 중계 요청과 입력이 다릅니다.");
+        }
+        return existing;
     }
 
     public Delivery relay(Long groupId, String kind) {
@@ -86,7 +74,7 @@ public class PaymentDeliveryStore {
     private jakarta.persistence.TypedQuery<Delivery> deliveries(String where) {
         return entities.createQuery(
                 """
-            select new com.shoppinglive.commercecore.payment.service.PaymentDeliveryStore$Delivery(d.id,d.requestId,d.kind,d.command,d.result,d.status)
+            select d.id, d.requestId, d.kind, d.requestKey, d.command, d.status
             from PaymentDeliveryRequest d
             """
                         + where,
@@ -98,15 +86,6 @@ public class PaymentDeliveryStore {
                         "where d.kind in ('PREPARE','APPROVAL') and d.status in ('PROCESSING','UNKNOWN') and d.nextActionAt<=instant order by d.id")
                 .setMaxResults(100)
                 .getResultList();
-    }
-
-    public Delivery get(String requestId) {
-        return deliveries("where d.requestId=:requestId")
-                .setParameter("requestId", requestId)
-                .getResultList()
-                .stream()
-                .findFirst()
-                .orElseThrow(() -> new BusinessException(ErrorCode.CONFLICT, "저장된 전달 요청이 없습니다."));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -155,14 +134,19 @@ public class PaymentDeliveryStore {
     }
 
     public record Delivery(
-            long id, String requestId, String kind, String command, String result, String status) {
+            Long id,
+            String requestId,
+            String kind,
+            String requestKey,
+            String command,
+            String status) {
         private static Delivery from(PaymentDeliveryRequest row) {
             return new Delivery(
                     row.getId(),
                     row.getRequestId(),
                     row.getKind(),
+                    row.getRequestKey(),
                     row.getCommand(),
-                    row.getResult(),
                     row.getStatus());
         }
 

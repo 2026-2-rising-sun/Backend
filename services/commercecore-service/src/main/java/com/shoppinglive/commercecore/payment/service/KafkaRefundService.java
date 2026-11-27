@@ -182,7 +182,7 @@ public class KafkaRefundService {
 
     private Map<Long, Integer> selectedQuantities(
             List<Order> all, Map<Long, Committed> balances, RefundSelection input) {
-        Map<Long, Integer> selected = new TreeMap<>();
+        Map<Long, Integer> selected = new HashMap<>();
         if (input.mode().equals("ALL"))
             for (var o : all) {
                 int remaining = balance(balances, o).remaining(o);
