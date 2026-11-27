@@ -99,7 +99,7 @@ public class PaymentRelayService {
                         throw conflict("주문 실결제액이 변경되었습니다.");
                     var items = orders.findByPaymentGroupIdOrderByIdAsc(group.getId());
                     store.snapshot(group, items, rate());
-                    deliveries.relay(
+                    deliveries.create(
                             "PREPARE",
                             items.getFirst().getId(),
                             group.getId(),
@@ -144,36 +144,24 @@ public class PaymentRelayService {
                             || request.amount() != group.getPayableAmount())
                         throw conflict("준비된 결제창 정보와 승인 요청이 다릅니다.");
                     require(!refundIntents.fenced(group.getId()), "시스템 보상으로 승인 재개가 차단되었습니다.");
-                    var existing = deliveries.relay(group.getId(), "APPROVAL");
-                    if (existing != null)
-                        return deliveries.relay(
-                                "APPROVAL",
-                                orders.findByPaymentGroupIdOrderByIdAsc(group.getId())
-                                        .getFirst()
-                                        .getId(),
-                                group.getId(),
-                                number,
-                                group.getPayableAmount(),
-                                key,
-                                binding.paymentId(),
-                                request);
+                    var existing = deliveries.findMatchingApproval(group.getId(), key, request);
+                    if (existing != null) return existing;
                     var processingStartedAt = time.now();
                     if (group.getStatus() != OrderStatus.PENDING_PAYMENT
                             || group.paymentDeadlineReached(processingStartedAt))
                         throw conflict("승인을 시작할 수 없는 주문입니다.");
                     group.beginProcessing(processingStartedAt);
                     groups.saveAndFlush(group);
-                    for (var item : orders.findByPaymentGroupIdOrderByIdAsc(group.getId()))
+                    var items = orders.findByPaymentGroupIdOrderByIdAsc(group.getId());
+                    for (var item : items)
                         if (orders.transitionStatus(
                                         item.getId(),
                                         OrderStatus.PENDING_PAYMENT,
                                         OrderStatus.PAYMENT_CONFIRMING)
                                 != 1) throw new IllegalStateException("승인 접수 항목 상태가 다릅니다.");
-                    return deliveries.relay(
+                    return deliveries.create(
                             "APPROVAL",
-                            orders.findByPaymentGroupIdOrderByIdAsc(group.getId())
-                                    .getFirst()
-                                    .getId(),
+                            items.getFirst().getId(),
                             group.getId(),
                             number,
                             group.getPayableAmount(),

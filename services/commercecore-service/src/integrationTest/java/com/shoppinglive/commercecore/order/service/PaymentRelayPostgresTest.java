@@ -354,6 +354,11 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                 .isEqualTo(state.processingExpiresAt());
         assertThatThrownBy(() -> relay.acceptApproval(MEMBER_A, number, "other", request(number)))
                 .isInstanceOf(com.shoppinglive.common.core.BusinessException.class);
+        var changed =
+                new Approval(MEMBER_A, "other-payment-key", remotePgOrderId, remoteCreate.amount());
+        assertThatThrownBy(() -> relay.acceptApproval(MEMBER_A, number, "approval", changed))
+                .isInstanceOf(com.shoppinglive.common.core.BusinessException.class)
+                .hasMessage("기존 중계 요청과 입력이 다릅니다.");
         assertThat(deliveries.relay(id(number), "APPROVAL").requestId())
                 .isEqualTo(accepted.requestId());
     }
@@ -366,12 +371,12 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         var delivery = accept(number);
         relayDispatcher.dispatch(delivery);
         remoteStatus = "UNKNOWN";
-        relayDispatcher.dispatch(deliveries.get(delivery.requestId()));
+        relayDispatcher.dispatch(deliveries.relay(id(number), "APPROVAL"));
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("COMPENSATION_PENDING");
         assertThat(reserved(501)).isEqualTo(2);
         assertThat(couponStatus()).isEqualTo("RESERVED");
         verify(remote, times(1)).approve(anyString(), any());
-        assertThat(deliveries.get(delivery.requestId()).status()).isEqualTo("UNKNOWN");
+        assertThat(deliveries.relay(id(number), "APPROVAL").status()).isEqualTo("UNKNOWN");
     }
 
     @Test
@@ -390,7 +395,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         var delivery = accept(number);
         relayDispatcher.dispatch(delivery);
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PROCESSING");
-        relayDispatcher.dispatch(deliveries.get(delivery.requestId()));
+        relayDispatcher.dispatch(deliveries.relay(id(number), "APPROVAL"));
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PAID");
         assertThat(relay.state(MEMBER_A, number).compensation()).isNull();
         assertThat(available(501)).isEqualTo(18);
@@ -552,7 +557,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                 .approve(anyString(), any());
         var delivery = accept(number);
         relayDispatcher.dispatch(delivery);
-        relayDispatcher.dispatch(deliveries.get(delivery.requestId()));
+        relayDispatcher.dispatch(deliveries.relay(id(number), "APPROVAL"));
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("FAILED");
         assertThat(available(501)).isEqualTo(20);
         assertThat(couponStatus()).isEqualTo("AVAILABLE");

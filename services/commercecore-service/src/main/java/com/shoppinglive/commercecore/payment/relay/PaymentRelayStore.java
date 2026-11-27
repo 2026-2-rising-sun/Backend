@@ -78,7 +78,7 @@ public class PaymentRelayStore {
         return entities
                 .createQuery(
                         """
-                        select r.paymentGroupId, r.remotePaymentId, r.pgOrderId, r.paymentStatus, r.approvedAt
+                        select r.remotePaymentId, r.pgOrderId, r.paymentStatus, r.approvedAt
                         from OrderPaymentRelay r where r.paymentGroupId = :id
                         """,
                         Binding.class)
@@ -181,8 +181,7 @@ public class PaymentRelayStore {
         return true;
     }
 
-    public record Binding(
-            Long groupId, Long paymentId, String pgOrderId, String status, Instant approvedAt) {}
+    public record Binding(Long paymentId, String pgOrderId, String status, Instant approvedAt) {}
 
     private static BusinessException conflict(String message) {
         return new BusinessException(ErrorCode.CONFLICT, message);
