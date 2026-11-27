@@ -8,6 +8,7 @@ import com.shoppinglive.commercecore.product.service.ProductLifecycleService;
 import com.shoppinglive.commercecore.product.service.ProductTradingService;
 import com.shoppinglive.commercecore.product.service.SellerProductQueryService;
 import com.shoppinglive.commercecore.sales.entity.SalesStatus;
+import com.shoppinglive.commercecore.sales.exception.InsufficientStockException;
 import com.shoppinglive.commercecore.sku.dto.SkuView;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.outbox.OutboxMessageRepository;
@@ -199,6 +200,62 @@ class SkuSalesIntegrationTest
         }
         assertThat(skus.findByProductId(product.getId())).hasSize(1);
         assertThat(events.count()).isEqualTo(2);
+    }
+
+    @RepeatedTest(3)
+    @DisplayName("판매자가 재고 5개를 동시에 10번 차감하면 5번만 성공한다")
+    void concurrentSellerAdjustmentsStopAtZero() throws Exception {
+        var sku = register(5);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(10)) {
+            var results = new ArrayList<Future<Boolean>>();
+            for (int i = 0; i < 10; i++) {
+                results.add(
+                        executor.submit(
+                                () -> {
+                                    start.await();
+                                    try {
+                                        sales.adjustAvailable(sku.skuId(), -1, "seller");
+                                        return true;
+                                    } catch (InsufficientStockException exhausted) {
+                                        return false;
+                                    }
+                                }));
+            }
+            start.countDown();
+            int successes = 0;
+            for (var result : results) {
+                if (result.get(20, TimeUnit.SECONDS)) successes++;
+            }
+            assertThat(successes).isEqualTo(5);
+        }
+        assertThat(sales.getStock(sku.skuId(), "seller").available()).isZero();
+    }
+
+    @RepeatedTest(3)
+    @DisplayName("판매 시작과 비공개 요청을 동시에 접수해도 각 변경이 반영된다")
+    void concurrentSellerStatusChangesKeepValidState() throws Exception {
+        var sku = register(5);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var changes = new EnumMap<SalesStatus, Future<SkuView>>(SalesStatus.class);
+            for (var status : List.of(SalesStatus.ON_SALE, SalesStatus.PRIVATE)) {
+                changes.put(
+                        status,
+                        executor.submit(
+                                () -> {
+                                    start.await();
+                                    return sales.changeStatus(sku.skuId(), status, "seller");
+                                }));
+            }
+            start.countDown();
+            for (var change : changes.entrySet()) {
+                assertThat(change.getValue().get(20, TimeUnit.SECONDS).status())
+                        .isEqualTo(change.getKey());
+            }
+        }
+        assertThat(sales.getStock(sku.skuId(), "seller").status())
+                .isIn(SalesStatus.ON_SALE, SalesStatus.PRIVATE);
     }
 
     @Test
