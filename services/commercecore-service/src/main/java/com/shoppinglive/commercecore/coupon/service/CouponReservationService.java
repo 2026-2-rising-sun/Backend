@@ -51,10 +51,6 @@ public class CouponReservationService {
         }
     }
 
-    public void confirm(String memberId, String couponId) {
-        transition(memberId, couponId, "USED");
-    }
-
     public void confirmForOrder(String memberId, String couponId, long groupId) {
         if (couponId == null) return;
         if (entities.createQuery(
@@ -84,20 +80,15 @@ public class CouponReservationService {
     }
 
     public void release(String memberId, String couponId) {
-        transition(memberId, couponId, "AVAILABLE");
-    }
-
-    private void transition(String memberId, String couponId, String nextStatus) {
         if (couponId == null) {
             return;
         }
         int changed =
                 entities.createQuery(
                                 """
-            update IssuedCoupon set status = :nextStatus
+            update IssuedCoupon set status = 'AVAILABLE'
             where memberId = :memberId and couponId = :couponId and status = 'RESERVED'
             """)
-                        .setParameter("nextStatus", nextStatus)
                         .setParameter("memberId", memberId)
                         .setParameter("couponId", couponId)
                         .executeUpdate();
