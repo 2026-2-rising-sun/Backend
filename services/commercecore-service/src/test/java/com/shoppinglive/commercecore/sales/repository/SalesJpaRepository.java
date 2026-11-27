@@ -17,14 +17,6 @@ import org.springframework.data.repository.query.Param;
 public interface SalesJpaRepository extends JpaRepository<Sales, Long> {
 
     /**
-     * 상품에 이미 판매정보가 등록되어 있는지 확인한다 (판매 1).
-     *
-     * <p>"한 상품의 판매정보는 하나만 관리한다" 는 완료 기준의 선제 검사다. 최종 방어선은 {@code uk_sales_info_product_id} UNIQUE
-     * 제약이므로, 이 조회를 통과했더라도 동시 요청이 겹치면 INSERT 단계에서 제약 위반이 날 수 있다. 서비스 계층은 두 경우를 같은 409 로 매핑한다.
-     */
-    boolean existsByProductId(Long productId);
-
-    /**
      * 상품 식별자로 판매정보를 조회한다.
      *
      * <p>구매자는 상품 페이지·방송 화면에서 주문 흐름으로 들어오므로 {@code productId} 만 알고 {@code salesId} 는 모른다. 주문서 조회(주문

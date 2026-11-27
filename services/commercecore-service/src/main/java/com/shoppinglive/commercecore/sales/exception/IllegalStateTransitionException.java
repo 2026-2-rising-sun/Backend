@@ -1,6 +1,5 @@
 package com.shoppinglive.commercecore.sales.exception;
 
-import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 
@@ -11,10 +10,6 @@ import com.shoppinglive.common.core.ErrorCode;
  * 400 Bad Request 로 매핑한다.
  */
 public class IllegalStateTransitionException extends BusinessException {
-
-    public IllegalStateTransitionException(SalesStatus current, SalesStatus target) {
-        super(ErrorCode.INVALID_REQUEST, "허용되지 않는 상태 변경입니다: " + current + " -> " + target);
-    }
 
     public IllegalStateTransitionException(String message) {
         super(ErrorCode.INVALID_REQUEST, message);

@@ -22,7 +22,7 @@
 
 아래 V102·Product→SKU→Order 순서는 당시 모듈 통합 절차다. 현재 dev는 거래 연결과 #379 CDC를 포함하며 이 문서의 중간 브랜치 설명을 현재 미통합 상태로 읽지 않는다.
 
-기존 `/v1/sales` REST 경로는 SkuSalesService를 통해 SKU·Outbox만 쓴다. Product 본인·미삭제 검증과 잠금 뒤 가격·수량·상태를 변경하며 전체 중지 중에도 준비할 수 있다. 단일 상품 등록은 Product 행 배타 잠금으로 중복 생성을 직렬화한다. 조회·거래 내부 포트는 SKU 원본을 사용한다. 기존 SalesService/RegistrationService와 Sales 테이블은 선행 브랜치의 Order 호환·이력 경로로 남아 있으며 Order #331이 최종 거래 연결을 통합한다. 이 중간 브랜치를 독립 배포하지 않는다. Core API 최종 편집자는 Order이고 SKU 담당이 실제 변경 조각을 제공한다. Catalog API 판매/SKU 구간은 SKU가 맡는다.
+기존 `/v1/sales` REST 경로는 SkuSalesService를 통해 SKU·Outbox만 쓴다. Product 본인·미삭제 검증과 잠금 뒤 가격·수량·상태를 변경하며 전체 중지 중에도 준비할 수 있다. 단일 상품 등록은 Product 행 배타 잠금으로 중복 생성을 직렬화한다. 조회·거래 내부 포트는 SKU 원본을 사용한다. 과거 주문의 판매 식별자 조회에는 기존 Sales 테이블을 사용한다. 이 중간 브랜치를 독립 배포하지 않는다. Core API 최종 편집자는 Order이고 SKU 담당이 실제 변경 조각을 제공한다. Catalog API 판매/SKU 구간은 SKU가 맡는다.
 
 V102는 기존 Sales ID·가격·재고·버전을 SKU로 복사하는 확장 단계다. 소비자 연결 전에 이 중간 상태를 독립 배포하거나 두 원본에 병행 쓰지 않는다. V102/V3 번호와 Product→SKU→Cart→Order 순서는 코디네이터 기술 조정이며 사용자 개별 번호 정책이 아니다. 대표가·최저가·합산 재고·새 가격 정렬·SKU별 방송 노출은 미결정이다.
 
@@ -136,7 +136,7 @@ SKU는 판매자의 의도 READY·ON_SALE·PRIVATE를 저장한다. READY는 생
 - [SKU 상태 상세](overview.md)
 - [실행 계획·결과](../../../../worklog/plans/active/334-sku-module/README.md)
 
-기존 SalesService/RegistrationService·테이블은 이 브랜치의 전환 전 Order 호환·이력용이다. 판매 HTTP와 Product 판매 조회는 이 경로를 사용하지 않는다. 최종 Order/Cart 통합·실제 브로커 검증은 후행 PR에서 확인하며 이 중간 브랜치를 독립 배포하지 않는다.
+판매 HTTP와 Product 판매 조회는 SKU를 사용한다. 기존 Sales 테이블은 과거 주문의 식별자 조회를 위해 보존한다. 최종 Order/Cart 통합·실제 브로커 검증은 후행 PR에서 확인하며 이 중간 브랜치를 독립 배포하지 않는다.
 
 현재 기준은 dev `d42c3b787f12b716789d35c8df37dd63a2b42ddc`의 #379 병합 상태다. [이전 Order 감사](https://github.com/2026-2-rising-sun/Backend/tree/5048413b26337cbdc84e258347750d1870f763a8)와 모듈 체크포인트의 이행 배경은 보존하되, 현재 CDC·통합 상태는 [상위 흐름](../../../flows/catalog-sync.md)과 [검증 기록](../../../../worklog/2026-11-20-cdc-refund-status.md)을 따른다. 예약 해제 공간과 환불 복구 상한은 [SKU 수량 상세](overview.md#정수-범위와-남은-제한)를 따른다.
 

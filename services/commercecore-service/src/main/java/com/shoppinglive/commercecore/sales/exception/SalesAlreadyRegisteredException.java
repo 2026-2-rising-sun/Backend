@@ -17,8 +17,4 @@ public class SalesAlreadyRegisteredException extends BusinessException {
     public SalesAlreadyRegisteredException(Long productId) {
         super(ErrorCode.CONFLICT, "이미 판매정보가 등록된 상품입니다: productId=" + productId);
     }
-
-    public SalesAlreadyRegisteredException(Long productId, Throwable cause) {
-        super(ErrorCode.CONFLICT, "이미 판매정보가 등록된 상품입니다: productId=" + productId, cause);
-    }
 }
