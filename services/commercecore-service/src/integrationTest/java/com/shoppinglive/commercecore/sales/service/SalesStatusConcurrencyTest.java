@@ -157,7 +157,9 @@ class SalesStatusConcurrencyTest
                                                 bothRead.countDown();
                                                 awaitQuietly(bothRead);
                                                 return salesRepository.transitionStatus(
-                                                        salesId, "READY", target);
+                                                        salesId,
+                                                        SalesStatus.READY,
+                                                        SalesStatus.valueOf(target));
                                             });
                             if (updated != null && updated > 0) {
                                 winners.incrementAndGet();

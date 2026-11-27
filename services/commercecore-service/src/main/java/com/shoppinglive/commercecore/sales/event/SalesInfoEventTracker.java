@@ -1,15 +1,15 @@
 package com.shoppinglive.commercecore.sales.event;
 
+import com.shoppinglive.commercecore.sales.entity.*;
 import com.shoppinglive.commercecore.sales.exception.SalesNotFoundException;
 import com.shoppinglive.common.outbox.EventOutbox;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -17,12 +17,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** 업무 변경과 판매별 최종 스냅샷의 Outbox 기록을 같은 트랜잭션에 저장한다. */
 @Component
 public class SalesInfoEventTracker {
-    private final JdbcTemplate jdbc;
+    private final EntityManager entityManager;
     private final EventOutbox outbox;
-    @PersistenceContext private EntityManager entityManager;
 
-    public SalesInfoEventTracker(JdbcTemplate jdbc, EventOutbox outbox) {
-        this.jdbc = jdbc;
+    public SalesInfoEventTracker(EntityManager entityManager, EventOutbox outbox) {
+        this.entityManager = entityManager;
         this.outbox = outbox;
     }
 
@@ -30,17 +29,10 @@ public class SalesInfoEventTracker {
     public void watch(long salesId) {
         Pending pending = pending();
         if (pending.before.containsKey(salesId)) return;
-        if (jdbc.queryForList(
-                        "SELECT sales_info_id FROM sales_stock WHERE sales_info_id=? FOR UPDATE",
-                        Long.class,
-                        salesId)
-                .isEmpty())
+        if (entityManager.find(SalesStock.class, salesId, LockModeType.PESSIMISTIC_WRITE) == null)
             throw new SalesNotFoundException("sales stock not found: id=" + salesId);
-        if (jdbc.queryForList(
-                        "SELECT id FROM sales_info WHERE id=? FOR UPDATE", Long.class, salesId)
-                .isEmpty()) {
+        if (entityManager.find(Sales.class, salesId, LockModeType.PESSIMISTIC_WRITE) == null)
             throw new SalesNotFoundException("sales not found: id=" + salesId);
-        }
         pending.before.put(salesId, snapshot(salesId));
     }
 
@@ -67,22 +59,16 @@ public class SalesInfoEventTracker {
     }
 
     private SalesInfoSnapshot snapshot(long id) {
-        return jdbc.queryForObject(
-                """
-            SELECT s.id,s.product_id,s.snapshot_version,s.price,s.status,t.available,s.product_name_snapshot
-            FROM sales_info s JOIN sales_stock t ON t.sales_info_id=s.id WHERE s.id=?
-            """,
-                (rs, row) ->
-                        new SalesInfoSnapshot(
-                                rs.getLong(1),
-                                rs.getLong(2),
-                                rs.getLong(3),
-                                rs.getLong(4),
-                                SalesInfoStatus.valueOf(rs.getString(5)),
-                                rs.getInt(6),
-                                "KRW",
-                                rs.getString(7)),
-                id);
+        return entityManager
+                .createQuery(
+                        """
+                        select s.id, s.productId, s.snapshotVersion, s.price, s.status, t.available, s.productName
+                        from Sales s join SalesStock t on t.salesInfoId = s.id
+                        where s.id = :id
+                        """,
+                        SalesInfoSnapshot.class)
+                .setParameter("id", id)
+                .getSingleResult();
     }
 
     private final class Pending implements TransactionSynchronization {
@@ -110,9 +96,11 @@ public class SalesInfoEventTracker {
                 }
                 if (types.isEmpty()) continue;
                 if (initial != null) {
-                    if (jdbc.update(
-                                    "UPDATE sales_info SET snapshot_version=snapshot_version+1 WHERE id=?",
-                                    entry.getKey())
+                    if (entityManager
+                                    .createQuery(
+                                            "update Sales s set s.snapshotVersion=s.snapshotVersion+1 where s.id=:id")
+                                    .setParameter("id", entry.getKey())
+                                    .executeUpdate()
                             != 1) throw new IllegalStateException("판매정보 스냅샷이 사라졌습니다.");
                     current = snapshot(entry.getKey());
                 }

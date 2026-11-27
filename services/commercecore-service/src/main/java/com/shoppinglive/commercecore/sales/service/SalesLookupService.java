@@ -11,15 +11,7 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * 다른 서비스에 판매정보를 제공하는 배치 조회 유스케이스.
- *
- * <p>가격·재고·판매상태의 원본은 Commerce 가 가지고 있고, Shopping 상품 목록·상세와 Live 방송 상품 카드는 그 값을 빌려다 화면에 표시한다. 화면 하나에
- * 상품이 수십 개씩 올라가므로 상품마다 묻지 않고 한 번에 묻게 한다.
- *
- * <p><b>읽기 전용이다.</b> 재고를 잡거나 상태를 바꾸지 않는다. 호출한 쪽이 본 값은 그 순간의 스냅샷일 뿐이고, 실제 구매 가능 여부는 주문 생성(주문 2)이 다시
- * 검증한다. 그래서 같은 요청을 몇 번 보내도 결과가 달라지지 않는다 — 호출하는 쪽이 timeout·5xx 에 그대로 재시도할 수 있다.
- */
+/** SKU 판매정보의 배치 조회. 조회 결과는 재고 예약이나 구매 가능 여부를 보장하지 않는다. */
 @Service
 public class SalesLookupService {
 
@@ -31,10 +23,10 @@ public class SalesLookupService {
      */
     public static final int MAX_PRODUCT_IDS = 100;
 
-    private final SkuSalesService salesRepository;
+    private final SkuSalesService skuSales;
 
-    public SalesLookupService(SkuSalesService salesRepository) {
-        this.salesRepository = salesRepository;
+    public SalesLookupService(SkuSalesService skuSales) {
+        this.skuSales = skuSales;
     }
 
     /**
@@ -57,7 +49,7 @@ public class SalesLookupService {
         if (unique.isEmpty()) {
             return List.of();
         }
-        return salesRepository.findSingleByProductIds(unique);
+        return skuSales.findSingleByProductIds(unique);
     }
 
     /**

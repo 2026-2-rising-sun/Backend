@@ -158,8 +158,7 @@ public class SalesService {
             throw new IllegalStateTransitionException(current, requestedTarget);
         }
 
-        int updated =
-                salesRepository.transitionStatus(salesId, current.name(), effectiveTarget.name());
+        int updated = salesRepository.transitionStatus(salesId, current, effectiveTarget);
         if (updated == 0) {
             throw new ConcurrentStateChangeException(salesId);
         }

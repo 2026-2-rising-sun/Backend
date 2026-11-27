@@ -9,8 +9,8 @@ import org.springframework.data.repository.query.Param;
 /**
  * 판매 재고 JPA 리포지토리.
  *
- * <p>재고 조정은 조건부 UPDATE 네이티브 쿼리로만 수행한다. Java 계층에서 available/reserved 값을 읽고 조건 검사 후 setter · save()
- * 패턴을 쓰면 check-then-act 갭에서 초과 판매가 발생한다.
+ * <p>재고 조정은 조건부 UPDATE 쿼리로만 수행한다. Java 계층에서 available/reserved 값을 읽고 조건 검사 후 setter · save() 패턴을 쓰면
+ * check-then-act 갭에서 초과 판매가 발생한다.
  */
 public interface SalesStockJpaRepository extends JpaRepository<SalesStock, Long> {
 
@@ -21,15 +21,13 @@ public interface SalesStockJpaRepository extends JpaRepository<SalesStock, Long>
      *
      * @return 0 이면 실패 (재고 부족 또는 row 없음), 1 이면 성공
      */
-    @Modifying(clearAutomatically = true)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
-            value =
-                    "UPDATE sales_stock "
-                            + "   SET available = available + :delta, "
-                            + "       updated_at = CURRENT_TIMESTAMP "
-                            + " WHERE sales_info_id = :salesInfoId "
-                            + "   AND available + :delta >= 0",
-            nativeQuery = true)
+            """
+            update SalesStock
+            set available = available + :delta, updatedAt = instant
+            where salesInfoId = :salesInfoId AND available + :delta >= 0
+            """)
     int adjustAvailable(@Param("salesInfoId") Long salesInfoId, @Param("delta") int delta);
 
     /**
@@ -50,16 +48,13 @@ public interface SalesStockJpaRepository extends JpaRepository<SalesStock, Long>
      * @param qty 배정할 수량 (양수)
      * @return 0 이면 배정 실패 (available 부족 또는 row 없음), 1 이면 성공
      */
-    @Modifying(clearAutomatically = true)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
-            value =
-                    "UPDATE sales_stock "
-                            + "   SET available = available - :qty, "
-                            + "       reserved  = reserved  + :qty, "
-                            + "       updated_at = CURRENT_TIMESTAMP "
-                            + " WHERE sales_info_id = :salesInfoId "
-                            + "   AND available >= :qty",
-            nativeQuery = true)
+            """
+            update SalesStock
+            set available = available - :qty, reserved = reserved + :qty, updatedAt = instant
+            where salesInfoId = :salesInfoId AND available >= :qty
+            """)
     int reserve(@Param("salesInfoId") Long salesInfoId, @Param("qty") int qty);
 
     /**
@@ -71,16 +66,13 @@ public interface SalesStockJpaRepository extends JpaRepository<SalesStock, Long>
      *
      * @return 0 이면 복구 실패 (reserved 부족 · 재고 정합성 문제 또는 이미 복구됨), 1 이면 성공
      */
-    @Modifying(clearAutomatically = true)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
-            value =
-                    "UPDATE sales_stock "
-                            + "   SET reserved = reserved - :qty, "
-                            + "       available = available + :qty, "
-                            + "       updated_at = CURRENT_TIMESTAMP "
-                            + " WHERE sales_info_id = :salesInfoId "
-                            + "   AND reserved >= :qty",
-            nativeQuery = true)
+            """
+            update SalesStock
+            set reserved = reserved - :qty, available = available + :qty, updatedAt = instant
+            where salesInfoId = :salesInfoId AND reserved >= :qty
+            """)
     int restoreReserved(@Param("salesInfoId") Long salesInfoId, @Param("qty") int qty);
 
     /**
@@ -90,14 +82,12 @@ public interface SalesStockJpaRepository extends JpaRepository<SalesStock, Long>
      *
      * @return 0 이면 복구 실패, 1 이면 성공
      */
-    @Modifying(clearAutomatically = true)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
-            value =
-                    "UPDATE sales_stock "
-                            + "   SET reserved = reserved - :qty, "
-                            + "       updated_at = CURRENT_TIMESTAMP "
-                            + " WHERE sales_info_id = :salesInfoId "
-                            + "   AND reserved >= :qty",
-            nativeQuery = true)
+            """
+            update SalesStock
+            set reserved = reserved - :qty, updatedAt = instant
+            where salesInfoId = :salesInfoId AND reserved >= :qty
+            """)
     int consumeReserved(@Param("salesInfoId") Long salesInfoId, @Param("qty") int qty);
 }

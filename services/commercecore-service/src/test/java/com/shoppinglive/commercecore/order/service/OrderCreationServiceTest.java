@@ -227,7 +227,7 @@ class OrderCreationServiceTest {
         orderCreationService.create(command(1, null), null);
 
         verify(skus).reserve(SALES_ID, 1);
-        verify(salesRepository, never()).transitionStatus(any(), anyString(), anyString());
+        verify(salesRepository, never()).transitionStatus(any(), any(), any());
     }
 
     @Test
@@ -240,7 +240,7 @@ class OrderCreationServiceTest {
 
         orderCreationService.create(command(1, null), null);
 
-        verify(salesRepository, never()).transitionStatus(any(), anyString(), anyString());
+        verify(salesRepository, never()).transitionStatus(any(), any(), any());
     }
 
     // ----- 판매 상태 -----
