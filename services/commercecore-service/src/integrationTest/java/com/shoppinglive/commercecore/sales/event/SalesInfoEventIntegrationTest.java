@@ -229,21 +229,23 @@ class SalesInfoEventIntegrationTest extends CommerceCoreSecurityTestSupport {
     @DisplayName("여러 상품 예약과 만료 시 각 판매정보의 최종 스냅샷을 수집한다")
     @Test
     void multiProductReservationAndExpiryCaptureEachSale() {
-        long a = register(1), b = register(1);
-        sales.changeStatus(a, SalesStatus.ON_SALE, SELLER);
-        sales.changeStatus(b, SalesStatus.ON_SALE, SELLER);
+        long firstSaleId = register(1);
+        long secondSaleId = register(1);
+        sales.changeStatus(firstSaleId, SalesStatus.ON_SALE, SELLER);
+        sales.changeStatus(secondSaleId, SalesStatus.ON_SALE, SELLER);
         String member = member();
-        var ca = cart.addByProductId(member, product(a), 1);
-        var cb = cart.addByProductId(member, product(b), 1);
+        var firstCartItem = cart.addByProductId(member, product(firstSaleId), 1);
+        var secondCartItem = cart.addByProductId(member, product(secondSaleId), 1);
         emitted.clear();
         var group =
                 groups.create(
                                 member,
                                 List.of(
                                         new PaymentGroupService.Selection(
-                                                cb.getId(), cb.getVersion()),
+                                                secondCartItem.getId(),
+                                                secondCartItem.getVersion()),
                                         new PaymentGroupService.Selection(
-                                                ca.getId(), ca.getVersion())),
+                                                firstCartItem.getId(), firstCartItem.getVersion())),
                                 "구매자",
                                 "01012345678",
                                 2000,

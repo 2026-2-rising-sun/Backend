@@ -167,9 +167,13 @@ class CommerceCoreStateTransitionTest
             names = {"READY", "ON_SALE", "SOLD_OUT", "PRIVATE"})
     void derivesSoldOutWhenStartingZeroStockSku(SalesStatus current) throws Exception {
         long skuId = salesId;
+        String skuStatus = current.name();
+        if (current == SalesStatus.SOLD_OUT) {
+            skuStatus = "ON_SALE";
+        }
         jdbc.update(
                 "UPDATE sku SET sale_status=?,available=0 WHERE id=?",
-                current == SalesStatus.SOLD_OUT ? "ON_SALE" : current.name(),
+                skuStatus,
                 skuId);
         mvc.perform(
                         patch("/v1/sales/{id}/status", skuId)
