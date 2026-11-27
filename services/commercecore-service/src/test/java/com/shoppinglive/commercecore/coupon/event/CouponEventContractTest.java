@@ -1,11 +1,10 @@
-package com.shoppinglive.commercecore.coupon.service;
+package com.shoppinglive.commercecore.coupon.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.shoppinglive.commercecore.coupon.dto.CouponDisplaySnapshot;
-import com.shoppinglive.commercecore.coupon.event.CouponDisplayEventPublisher;
 import com.shoppinglive.common.events.EventEnvelope;
 import java.nio.file.Files;
 import java.nio.file.Path;

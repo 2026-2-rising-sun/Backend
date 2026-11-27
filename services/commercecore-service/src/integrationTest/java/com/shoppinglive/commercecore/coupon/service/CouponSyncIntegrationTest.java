@@ -278,32 +278,44 @@ class CouponSyncIntegrationTest extends CommerceCoreSecurityTestSupport {
     void paginatedInitialLoadIncludesFutureAndSoldOutButDetailIncludesEnded() {
         String prefix = "zz-sync-" + UUID.randomUUID().toString().substring(0, 8);
         Instant now = Instant.now();
-        for (int i = 1; i <= 3; i++) {
-            String id = prefix + i;
-            ids.add(id);
-            jdbc.update(
-                    "INSERT INTO coupon_definition(id,seller_id,name,fixed_discount,issuance_limit,issued_count,starts_at,ends_at,expires_at,created_at) VALUES(?,?,'조회 쿠폰',100,1,?,?,?,?,?)",
-                    id,
-                    SELLER,
-                    i == 2 ? 1 : 0,
-                    Timestamp.from(i == 1 ? now.plusSeconds(60) : now.minusSeconds(60)),
-                    Timestamp.from(i == 3 ? now.minusSeconds(1) : now.plusSeconds(120)),
-                    Timestamp.from(now.plusSeconds(120)),
-                    Timestamp.from(now));
-        }
-        var page = snapshots.list(prefix, 1);
+        String scheduledId = prefix + "1";
+        String activeId = prefix + "2";
+        String soldOutId = prefix + "3";
+        String endedId = prefix + "4";
+        Instant earlier = now.minusSeconds(60);
+        Instant later = now.plusSeconds(120);
+        insertCoupon(scheduledId, 0, now.plusSeconds(60), later, now);
+        insertCoupon(activeId, 0, earlier, later, now);
+        insertCoupon(soldOutId, 1, earlier, later, now);
+        insertCoupon(endedId, 0, earlier, now.minusSeconds(1), now);
+        var page = snapshots.list(prefix, 2);
         assertThat(page.items())
                 .extracting(CouponDisplaySnapshot::couponId)
-                .containsExactly(prefix + "1");
+                .containsExactly(scheduledId, activeId);
+        assertThat(page.items().getLast().soldOut()).isFalse();
         assertThat(page.hasNext()).isTrue();
         var next = snapshots.list(page.nextCursor(), 1);
         assertThat(next.items())
                 .extracting(CouponDisplaySnapshot::couponId)
-                .containsExactly(prefix + "2");
+                .containsExactly(soldOutId);
         assertThat(next.items().getFirst().soldOut()).isTrue();
         assertThat(next.hasNext()).isFalse();
         assertThat(next.nextCursor()).isNull();
-        assertThat(snapshots.get(prefix + "3").endsAt()).isBefore(now);
-        assertThat(snapshots.get(prefix + "3").productIds()).isEmpty();
+        assertThat(snapshots.get(endedId).endsAt()).isBefore(now);
+        assertThat(snapshots.get(endedId).productIds()).isEmpty();
+    }
+
+    private void insertCoupon(
+            String id, int issuedCount, Instant startsAt, Instant endsAt, Instant now) {
+        ids.add(id);
+        jdbc.update(
+                "INSERT INTO coupon_definition(id,seller_id,name,fixed_discount,issuance_limit,issued_count,starts_at,ends_at,expires_at,created_at) VALUES(?,?,'조회 쿠폰',100,1,?,?,?,?,?)",
+                id,
+                SELLER,
+                issuedCount,
+                Timestamp.from(startsAt),
+                Timestamp.from(endsAt),
+                Timestamp.from(now.plusSeconds(120)),
+                Timestamp.from(now));
     }
 }
