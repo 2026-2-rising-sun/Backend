@@ -93,9 +93,10 @@ public class ProductImageService {
             return null;
         }
         int codePoints = filename.codePointCount(0, filename.length());
-        return codePoints > ORIGINAL_FILENAME_MAX_LENGTH
-                ? filename.substring(
-                        filename.offsetByCodePoints(0, codePoints - ORIGINAL_FILENAME_MAX_LENGTH))
-                : filename;
+        if (codePoints > ORIGINAL_FILENAME_MAX_LENGTH) {
+            return filename.substring(
+                    filename.offsetByCodePoints(0, codePoints - ORIGINAL_FILENAME_MAX_LENGTH));
+        }
+        return filename;
     }
 }

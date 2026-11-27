@@ -28,10 +28,7 @@ public class ProductQueryService implements ProductLookup {
     }
 
     public ProductSnapshot getSnapshot(Long productId) {
-        return productRepository
-                .findById(productId)
-                .filter(product -> !product.isDeleted())
-                .map(this::toSnapshot)
+        return findProduct(productId)
                 .orElseThrow(
                         () ->
                                 new BusinessException(
@@ -39,7 +36,8 @@ public class ProductQueryService implements ProductLookup {
     }
 
     /** 없는 id 는 빠지고, 결과는 요청 순서를 따른다. */
-    public List<ProductSnapshot> findSnapshots(Collection<Long> productIds) {
+    @Override
+    public List<ProductSnapshot> findProducts(Collection<Long> productIds) {
         Map<Long, Product> byId =
                 productRepository.findAllById(productIds).stream()
                         .collect(Collectors.toMap(Product::getId, Function.identity()));
@@ -58,11 +56,6 @@ public class ProductQueryService implements ProductLookup {
                 .findById(productId)
                 .filter(product -> !product.isDeleted())
                 .map(this::toSnapshot);
-    }
-
-    @Override
-    public List<ProductSnapshot> findProducts(Collection<Long> productIds) {
-        return findSnapshots(productIds);
     }
 
     @Override

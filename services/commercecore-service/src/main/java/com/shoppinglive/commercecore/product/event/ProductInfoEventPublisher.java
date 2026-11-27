@@ -14,13 +14,13 @@ public class ProductInfoEventPublisher {
     public static final String EVENT_TYPE = "ProductSnapshotChanged";
     private final EventOutbox outbox;
     private final ImageUrlResolver images;
-    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final jakarta.persistence.EntityManager entities;
 
     public ProductInfoEventPublisher(
             EventOutbox outbox,
             ImageUrlResolver images,
-            org.springframework.jdbc.core.JdbcTemplate jdbc) {
-        this.jdbc = jdbc;
+            jakarta.persistence.EntityManager entities) {
+        this.entities = entities;
         this.outbox = outbox;
         this.images = images;
     }
@@ -45,16 +45,11 @@ public class ProductInfoEventPublisher {
     public void publish(Product product) {
         // flush 후 DB 정밀도의 시각을 사용해 같은 버전 재적재 원문을 보존한다.
         var times =
-                jdbc.queryForObject(
-                        "SELECT created_at,updated_at,deleted_at FROM product WHERE id=?",
-                        (rs, n) ->
-                                new Times(
-                                        rs.getTimestamp(1).toInstant(),
-                                        rs.getTimestamp(2).toInstant(),
-                                        rs.getTimestamp(3) == null
-                                                ? null
-                                                : rs.getTimestamp(3).toInstant()),
-                        product.getId());
+                entities.createQuery(
+                                "select p.createdAt,p.updatedAt,p.deletedAt from Product p where p.id=:id",
+                                Times.class)
+                        .setParameter("id", product.getId())
+                        .getSingleResult();
         var payload =
                 new ProductSnapshot(
                         product.getId(),

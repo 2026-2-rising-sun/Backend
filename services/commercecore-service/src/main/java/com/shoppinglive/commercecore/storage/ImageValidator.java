@@ -55,11 +55,15 @@ public class ImageValidator {
         if (!contentTypeMatches(format, declaredContentType)) {
             throw invalid("파일 형식(Content-Type)이 실제 이미지 형식과 일치하지 않습니다");
         }
+        String filename;
+        if (originalFilename == null) {
+            filename = "";
+        } else {
+            filename = originalFilename;
+        }
         String extension =
                 StringUtils.getFilenameExtension(
-                        StringUtils.getFilename(
-                                StringUtils.cleanPath(
-                                        originalFilename == null ? "" : originalFilename)));
+                        StringUtils.getFilename(StringUtils.cleanPath(filename)));
         if (StringUtils.hasText(extension)
                 && !format.acceptsExtension(extension.toLowerCase(Locale.ROOT))) {
             throw invalid("파일 확장자가 실제 이미지 형식과 일치하지 않습니다");

@@ -37,13 +37,4 @@ public enum SalesDisplayStatus {
     public static SalesDisplayStatus unknown() {
         return UNKNOWN;
     }
-
-    /** 공개 목록·상세 노출 여부. 품절은 노출하되 구매만 막는다. */
-    public boolean isPubliclyVisible() {
-        return this == ON_SALE || this == SOLD_OUT;
-    }
-
-    public boolean isPurchasable() {
-        return this == ON_SALE;
-    }
 }
