@@ -98,6 +98,33 @@ class SalesInfoEventIntegrationTest extends CommerceCoreSecurityTestSupport {
         }
     }
 
+    @jakarta.persistence.PersistenceContext jakarta.persistence.EntityManager entities;
+
+    @Test
+    @DisplayName("가격 변경 뒤 영속성 컨텍스트를 비워도 카탈로그 변경 버전과 이벤트를 함께 저장한다")
+    void publishesPriceChangeAfterContextClear() {
+        long id = register(3);
+        tx.executeWithoutResult(
+                status -> {
+                    sales.changePrice(id, 2000L, SELLER);
+                    entities.flush();
+                    entities.clear();
+                });
+        assertThat(
+                        entities.createNativeQuery(
+                                        "SELECT metadata_version FROM sku WHERE id=:id", Long.class)
+                                .setParameter("id", id)
+                                .getSingleResult())
+                .isEqualTo(1L);
+        long events =
+                entities.createQuery(
+                                "select count(m) from OutboxMessage m where m.messageKey=:key and m.eventType='SkuSnapshotChanged'",
+                                Long.class)
+                        .setParameter("key", "sku:" + id)
+                        .getSingleResult();
+        assertThat(events).isEqualTo(2L);
+    }
+
     private long product(long id) {
         return jdbc.queryForObject("SELECT product_id FROM sku WHERE id=?", Long.class, id);
     }

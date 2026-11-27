@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.commercecore.product.entity.Product;
 import com.shoppinglive.commercecore.product.repository.ProductRepository;
+import com.shoppinglive.commercecore.sku.repository.SkuRepository;
 import com.shoppinglive.commercecore.sku.service.SkuService;
 import com.shoppinglive.common.events.EventEnvelope;
 import com.shoppinglive.common.outbox.*;
@@ -59,6 +60,7 @@ class CatalogSnapshotPostgresTest
     }
 
     @Autowired JdbcTemplate jdbc;
+    @Autowired SkuRepository skuRepository;
     @Autowired ProductRepository products;
     @Autowired SkuService skus;
     @Autowired InventorySnapshotBatch batch;
@@ -142,7 +144,7 @@ class CatalogSnapshotPostgresTest
         assertThat(number("inventory_published_version", id)).isEqualTo(-1);
         assertThat(inventoryEvents()).isZero();
         reset(AopTestUtils.<EventOutbox>getUltimateTargetObject(outbox));
-        var restarted = new InventorySnapshotBatch(jdbc, publisher, manager, 500);
+        var restarted = new InventorySnapshotBatch(skuRepository, publisher, manager, 500);
         assertThat(restarted.publishChanged()).isEqualTo(1);
         assertThat(inventoryEvents()).isEqualTo(1);
     }
@@ -170,7 +172,9 @@ class CatalogSnapshotPostgresTest
         try (var executor = Executors.newFixedThreadPool(2)) {
             var first = executor.submit(batch::publishChanged);
             assertThat(entered.await(20, TimeUnit.SECONDS)).isTrue();
-            assertThat(new InventorySnapshotBatch(jdbc, publisher, manager, 500).publishChanged())
+            assertThat(
+                            new InventorySnapshotBatch(skuRepository, publisher, manager, 500)
+                                    .publishChanged())
                     .isZero();
             var mutation =
                     executor.submit(
@@ -202,7 +206,13 @@ class CatalogSnapshotPostgresTest
                         "SELECT payload FROM event_outbox WHERE event_type='InventorySnapshotChanged'",
                         String.class);
         tx.executeWithoutResult(
-                s -> jdbc.update("UPDATE product SET version=version+1 WHERE id=?", product));
+                s -> {
+                    products.findById(product).orElseThrow().changeSaleEnabled(true);
+                    skus.changePrice(id, 4500);
+                    skus.changePrice(id, 5000);
+                });
+        tx.executeWithoutResult(
+                s -> products.findById(product).orElseThrow().changeSaleEnabled(false));
         backfill.publishProduct(product);
         var payloads =
                 jdbc.queryForList(
@@ -214,8 +224,12 @@ class CatalogSnapshotPostgresTest
                 jdbc.queryForList(
                         "SELECT payload FROM event_outbox WHERE event_type='SkuSnapshotChanged' ORDER BY id",
                         String.class);
-        assertThat(mapper.readTree(metadata.getFirst()).get("payload"))
-                .isEqualTo(mapper.readTree(metadata.getLast()).get("payload"));
+        assertThat(metadata).hasSize(3);
+        var changed = mapper.readTree(metadata.get(1)).required("payload");
+        assertThat(changed.required("metadataVersion").longValue()).isEqualTo(2);
+        assertThat(changed.required("productMetadataVersion").longValue()).isEqualTo(1);
+        assertThat(changed.required("price").longValue()).isEqualTo(5000);
+        assertThat(mapper.readTree(metadata.getLast()).required("payload")).isEqualTo(changed);
     }
 
     @Test

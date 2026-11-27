@@ -31,7 +31,7 @@ V102는 기존 Sales ID·가격·재고·버전을 SKU로 복사하는 확장 �
 
 SKU의 일반 `version`은 수정 요청과 비교하지 않는 값이므로 V107에서 제거한다. `SkuView`와 판매 등록·가격 변경·상태 변경 응답에도 이 필드를 반환하지 않는다. Product의 `@Version`과 상품 수정 요청의 버전, Cart·기존 Sales의 버전은 유지한다.
 
-가격·상태·수량 변경은 `SkuEventTracker.watch()`의 SKU 행 잠금과 필드별 조건부 UPDATE로 보호한다. 신규 주문의 Product→SKU 잠금 순서와 활성 쓰기 트랜잭션 요구는 유지한다. 기존 판매 알림의 `snapshotVersion`은 별개로 유지한다. #379의 Catalog 경로는 SKU `metadata_version`과 `inventory_version`을 독립 사용한다. 메타데이터는 같은 업무 TX에 즉시 Outbox를 쓰고, 재고는 dirty revision을 기본 60초 fixedDelay 배치로 합친다. Catalog의 `product_sales.version`은 메타데이터 버전이며 재고 버전은 `catalog_snapshot_state`에서 따로 관리한다. [현재 CDC 흐름](../../../flows/catalog-sync.md)을 따른다.
+`SkuEventTracker.watch()`가 SKU 행에 비관적 쓰기 잠금을 획득한다. 엔티티가 가격·판매 상태·재고 규칙을 검사하고 값을 변경한다. 커밋 직전에는 JPA 변경을 DB에 반영한 뒤 같은 트랜잭션에서 이벤트 스냅샷을 읽는다. 신규 주문의 Product→SKU 잠금 순서와 활성 쓰기 트랜잭션 요구는 유지한다. 기존 판매 알림의 `snapshotVersion`은 별개로 유지한다. #379의 Catalog 경로는 SKU `metadata_version`과 `inventory_version`을 독립 사용한다. 메타데이터는 같은 업무 TX에 즉시 Outbox를 쓰고, 재고는 dirty revision을 기본 60초 fixedDelay 배치로 합친다. Catalog의 `product_sales.version`은 메타데이터 버전이며 재고 버전은 `catalog_snapshot_state`에서 따로 관리한다. [현재 CDC 흐름](../../../flows/catalog-sync.md)을 따른다.
 
 판매 응답의 필드 제거는 외부 계약 변경이다. 조사한 Frontend `e2748d7`은 판매 변경 응답을 사용하지 않고 상품을 다시 조회한다. Catalog·Live의 판매 일괄 조회 DTO에도 일반 SKU 버전은 없다. 저장소 밖 소비자와 실제 배포본은 별도 확인 대상이다. 구 애플리케이션은 `sku.version`을 읽고 쓰므로 컬럼 삭제 시 구 인스턴스를 함께 실행하지 않는다. 이번 변경은 배포 실행을 포함하지 않는다.
 
@@ -81,7 +81,7 @@ Product들을 ID순으로 공유 잠금·검증한 다음 SKU들을 ID순 FOR UP
 
 수량 조건만으로 주문 A/B의 예약을 구별하지 못한다. Order가 취소/환불 적용 여부를 먼저 보호한 뒤 SKU를 한 번 변경해야 한다. 이미 생성된 주문의 consume/release/restock에는 Product/SKU의 신규 판매허용 조건을 재사용하지 않는다.
 
-판매 등록·가격·판매 상태 전환 알림은 기존 sales-info 토픽/키를 보존한다. 순수 InventoryChanged Outbox는 만들지 않는다. 가격/판매의도 변경은 SKU metadata_version과 metadata_updated_at을 함께 바꾸고 업무 TX의 Catalog Outbox에 즉시 저장한다. 수량 변경은 공통 저장소 SQL에서 inventory_version과 inventory_changed_at을 함께 바꾼다. reserved만 소진해도 재고 dirty에 포함된다. 실제 CDC/Kafka 전달 검증은 별도다.
+판매 등록·가격·판매 상태 전환 알림은 기존 sales-info 토픽/키를 보존한다. 순수 InventoryChanged Outbox는 만들지 않는다. 가격이나 판매 의도가 바뀌면 추적기가 트랜잭션 안에서 변경 횟수를 센다. 커밋 전에 `SkuRepository`가 그 횟수만큼 메타데이터 버전을 올리고 상품 버전과 변경 시각을 기록한다. 발행기는 이 값으로 만든 스냅샷을 같은 트랜잭션의 Outbox에 저장한다. SKU 엔티티는 수량을 변경할 때 inventory_version과 inventory_changed_at을 함께 갱신한다. reserved만 소진해도 재고 dirty에 포함된다. 실제 CDC/Kafka 전달 검증은 별도다.
 
 ### 근거
 
@@ -94,7 +94,7 @@ Product들을 ID순으로 공유 잠금·검증한 다음 SKU들을 ID순 FOR UP
 
 ### 정수 범위와 남은 제한
 
-판매자 증감과 restock은 available+reserved가 INT_MAX를 넘지 않게 같은 UPDATE에서 검사한다. 예약은 합계를 유지하고 소진은 합계를 줄이며 해제는 합계를 유지하므로, 유효한 행에서 판매자 보충으로 기존 예약의 해제를 막는 상태를 만들지 않는다. 조건 실패는 수량·버전·Outbox와 호출자 작업 전체를 롤백한다.
+판매자 증감과 환불 복구는 SKU 행을 잠근 뒤 변경 후 가용 수량과 예약 수량의 합을 long으로 계산해 INT_MAX 이하인지 검사한다. 예약은 합계를 유지하고 소진은 합계를 줄이며 해제는 합계를 유지하므로, 유효한 행에서 판매자 보충으로 기존 예약의 해제를 막는 상태를 만들지 않는다. 조건 실패는 수량·버전·Outbox와 호출자 작업 전체를 롤백한다.
 
 소진한 과거 판매수량은 두 재고 열에 남지 않는다. 판매자가 이후 INT_MAX까지 보충한 뒤 과거 주문을 환불하면 restock 공간 부족으로 실패할 수 있다. 이번 수정은 별도 판매잔량 원장·BIGINT 재고 이행·환불 상한 정책을 추가하지 않으며 이 기존 한계를 숨기지 않는다. 이전 구현에서 이미 available+reserved가 INT_MAX를 넘은 행의 자동 보정도 하지 않는다. 재고0 판매시작 성공은 기존 기술 채택이며 직접 사용자 답변 대기다.
 
@@ -125,7 +125,7 @@ SKU는 판매자의 의도 READY·ON_SALE·PRIVATE를 저장한다. READY는 생
 
 ### 수량과 실패
 
-가격·수량·판매 의도는 SKU 행 잠금과 필드별 조건부 UPDATE로 변경한다. Order가 Product 정렬 공유 잠금 후 SKU 정렬 잠금·단가 스냅샷·선점을 같은 트랜잭션으로 묶는다. 소진·해제·환불 복구에는 Product 신규 판매 조건을 다시 검사하지 않는다. Order 전이/환불 적용 기록이 중복 수량 변경을 막으며 SKU는 주문별 멱등성 원장이 아니다.
+가격·수량·판매 의도는 잠근 SKU 엔티티의 변경 메서드로 갱신한다. Order가 Product 정렬 공유 잠금 후 SKU 정렬 잠금·단가 스냅샷·선점을 같은 트랜잭션으로 묶는다. 소진·해제·환불 복구에는 Product 신규 판매 조건을 다시 검사하지 않는다. Order 전이/환불 적용 기록이 중복 수량 변경을 막으며 SKU는 주문별 멱등성 원장이 아니다.
 
 표시 가격·available·외부 상태가 바뀐 커밋만 sales-info Outbox와 snapshot_version을 만든다. reserved만 소진하면 표시 이벤트가 없다. Outbox 저장 실패는 SKU 변경과 함께 롤백한다.
 
@@ -146,8 +146,10 @@ SKU는 판매자의 의도 READY·ON_SALE·PRIVATE를 저장한다. READY는 생
 
 ## 60초 재고 합침과 초기 적재
 
-V109는 metadata_version/metadata_product_version, inventory_version/inventory_published_version, 독립 변경시각, deleted_at을 추가한다. 기존 SKU와 새 SKU는 inventory_published_version=-1이므로 최초 수량도 배치 대상이다. 모든 수량 포트가 같은 UPDATE에서 dirty revision을 증가시켜 호출자에게 새 marker API를 요구하지 않는다. 기본 주기는 `commercecore.catalog.inventory-interval=60s`, 한 TX의 최대 SKU 수는500이다.
+V109는 metadata_version/metadata_product_version, inventory_version/inventory_published_version, 독립 변경시각, deleted_at을 추가한다. 기존 SKU와 새 SKU는 inventory_published_version=-1이므로 최초 수량도 배치 대상이다. 엔티티는 수량을 변경할 때마다 inventory_version을 증가시킨다. 기본 주기는 `commercecore.catalog.inventory-interval=60s`, 한 TX의 최대 SKU 수는500이다.
 
 `InventorySnapshotBatch`는 dirty SKU를 ID순 FOR UPDATE SKIP LOCKED로 선점한다. 수량·revision을 같은 잠금 아래 읽어 InventorySnapshotChanged를 Outbox에 쓰고 마지막 발행 revision을 같은 TX에서 완료한다. 다른 인스턴스는 잠긴 행을 건너뛴다. 동시 수량 변경은 이 잠금 뒤에 실행되므로 다음 주기에 남는다. Outbox 오류·프로세스 종료는 TX 롤백으로 완료 표시도 취소하며 재시작이 다시 가져간다. 별도 lease 만료나 메모리 큐에 의존하지 않는다.60초는 배치 주기이고 장애 포함 최대 전파 SLA가 아니다.
 
 초기 적재는 `commercecore.catalog.backfill.enabled=true`를 명시한 기동에서 Product ID를100개씩 읽고 상품별 TX를 실행한다. Product 공유 잠금→SKU ID순 잠금으로 현재 버전과 삭제 이력을 같은 새 계약에 저장한다. 중단 뒤 재기동은 동일 revision을 반복해도 안전하다. capturedAt은 영속 inventory_changed_at을 재사용하며 SKU productMetadataVersion도 해당 메타데이터 변경 시 저장한 참조 버전을 쓴다. 재적재 때문에 같은 revision의 원문이 달라지지 않는다.
+
+SKU 엔티티는 `metadataVersion`, `metadataUpdatedAt`, `inventoryPublishedVersion`을 매핑하지 않는다. 기존 CDC DB 컬럼과 이벤트 계약은 유지하며, 메타데이터 변경 횟수는 트랜잭션에서 추적한다. 백필과 판매정보 추적은 EntityManager를 사용한다.
