@@ -10,9 +10,9 @@ import com.shoppinglive.commercecore.order.entity.OrderCheckout;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import com.shoppinglive.commercecore.product.exception.ProductNotFoundException;
 import com.shoppinglive.commercecore.product.service.ProductLookup;
-import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.commercecore.sales.exception.SalesNotFoundException;
-import com.shoppinglive.commercecore.sales.repository.SalesJpaRepository;
+import com.shoppinglive.commercecore.sku.dto.SkuView;
+import com.shoppinglive.commercecore.sku.entity.SkuSaleStatus;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 import java.util.Optional;
@@ -20,6 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -28,9 +30,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 class OrderCheckoutServiceTest {
 
     private static final Long PRODUCT_ID = 100L;
-    private static final Long SALES_ID = 10L;
-
-    @Mock private SalesJpaRepository salesRepository;
+    private static final Long SKU_ID = 10L;
 
     @Mock private LegacyOrderSkuService trading;
 
@@ -43,20 +43,9 @@ class OrderCheckoutServiceTest {
         orderCheckoutService = new OrderCheckoutService(trading, productLookup);
     }
 
-    /** 판매정보·재고·상품명이 모두 준비된 기본 상태를 만든다. */
-    private void salesExists(long price, int available, SalesStatus status) {
+    private void givenSkuForCheckout(long price, int available, SkuSaleStatus status) {
         given(trading.read(PRODUCT_ID, null))
-                .willReturn(
-                        new com.shoppinglive.commercecore.sku.dto.SkuView(
-                                SALES_ID,
-                                PRODUCT_ID,
-                                price,
-                                available,
-                                0,
-                                com.shoppinglive.commercecore.sku.entity.SkuSaleStatus.valueOf(
-                                        status == SalesStatus.SOLD_OUT
-                                                ? "ON_SALE"
-                                                : status.name())));
+                .willReturn(new SkuView(SKU_ID, PRODUCT_ID, price, available, 0, status));
     }
 
     private void productExists() {
@@ -69,7 +58,7 @@ class OrderCheckoutServiceTest {
     @Test
     @DisplayName("주문서 조회는 상품명·단가·총액을 조합해 반환한다")
     void combinesProductNameUnitPriceAndTotalInPreview() {
-        salesExists(15_000L, 10, SalesStatus.ON_SALE);
+        givenSkuForCheckout(15_000L, 10, SkuSaleStatus.ON_SALE);
         productExists();
 
         OrderCheckout checkout = orderCheckoutService.preview(PRODUCT_ID, 2);
@@ -78,21 +67,15 @@ class OrderCheckoutServiceTest {
         assertThat(checkout.unitPrice()).isEqualTo(15_000L);
         assertThat(checkout.quantity()).isEqualTo(2);
         assertThat(checkout.totalAmount()).isEqualTo(30_000L);
-        assertThat(checkout.salesId()).isEqualTo(SALES_ID);
+        assertThat(checkout.salesId()).isEqualTo(SKU_ID);
         assertThat(checkout.orderable()).isTrue();
         assertThat(checkout.reason()).isNull();
     }
 
-    /**
-     * 주문 1 완료 기준: "주문서 확인 중에는 재고가 줄지 않는다".
-     *
-     * <p>{@code only()} 로 재고 리포지토리에 조회 말고는 어떤 호출도 없었음을 못 박는다. 개별 변경 메서드를 하나씩 {@code never()} 로 적으면
-     * 나중에 새 변경 쿼리가 생겼을 때 검증이 조용히 비게 된다.
-     */
     @Test
     @DisplayName("주문서 조회는 재고를 변경하지 않는다")
     void doesNotChangeStockDuringPreview() {
-        salesExists(15_000L, 10, SalesStatus.ON_SALE);
+        givenSkuForCheckout(15_000L, 10, SkuSaleStatus.ON_SALE);
         productExists();
 
         orderCheckoutService.preview(PRODUCT_ID, 2);
@@ -103,7 +86,7 @@ class OrderCheckoutServiceTest {
     @Test
     @DisplayName("재고와 같은 수량도 주문 가능한 견적으로 반환한다")
     void allowsPreviewQuantityEqualToStock() {
-        salesExists(15_000L, 3, SalesStatus.ON_SALE);
+        givenSkuForCheckout(15_000L, 3, SkuSaleStatus.ON_SALE);
         productExists();
 
         assertThat(orderCheckoutService.preview(PRODUCT_ID, 3).orderable()).isTrue();
@@ -114,7 +97,7 @@ class OrderCheckoutServiceTest {
     @Test
     @DisplayName("재고보다 많은 수량은 EXCEEDS_STOCK 사유를 반환한다")
     void reportsExceedsStockForExcessPreviewQuantity() {
-        salesExists(15_000L, 3, SalesStatus.ON_SALE);
+        givenSkuForCheckout(15_000L, 3, SkuSaleStatus.ON_SALE);
         productExists();
 
         OrderCheckout checkout = orderCheckoutService.preview(PRODUCT_ID, 4);
@@ -125,20 +108,9 @@ class OrderCheckoutServiceTest {
     }
 
     @Test
-    @DisplayName("품절 상태의 견적은 SOLD_OUT 사유를 반환한다")
-    void reportsSoldOutForSoldOutSale() {
-        salesExists(15_000L, 0, SalesStatus.SOLD_OUT);
-        productExists();
-
-        assertThat(orderCheckoutService.preview(PRODUCT_ID, 1).reason())
-                .isEqualTo(OrderCheckout.Reason.SOLD_OUT);
-    }
-
-    /** 재고가 0 이 됐지만 아직 SOLD_OUT 으로 전이되기 전의 찰나. 사용자 입장에선 품절이므로 "재고 부족" 이 아니라 품절로 안내한다. */
-    @Test
     @DisplayName("판매중이어도 재고가 0이면 SOLD_OUT 사유를 반환한다")
     void reportsSoldOutWhenActiveSaleHasZeroStock() {
-        salesExists(15_000L, 0, SalesStatus.ON_SALE);
+        givenSkuForCheckout(15_000L, 0, SkuSaleStatus.ON_SALE);
         productExists();
 
         assertThat(orderCheckoutService.preview(PRODUCT_ID, 1).reason())
@@ -146,10 +118,13 @@ class OrderCheckoutServiceTest {
     }
 
     /** 비공개 상품에 "재고 부족" 이라고 안내하면 곧 재입고될 것처럼 읽힌다. 상태를 먼저 본다. */
-    @Test
+    @ParameterizedTest
+    @EnumSource(
+            value = SkuSaleStatus.class,
+            names = {"PRIVATE", "READY"})
     @DisplayName("비공개·판매준비 상품의 견적은 NOT_ON_SALE 사유를 반환한다")
-    void reportsNotOnSaleForPrivateAndReadySales() {
-        salesExists(15_000L, 10, SalesStatus.PRIVATE);
+    void reportsNotOnSaleForPrivateAndReadySales(SkuSaleStatus status) {
+        givenSkuForCheckout(15_000L, 10, status);
         productExists();
 
         assertThat(orderCheckoutService.preview(PRODUCT_ID, 1).reason())
@@ -160,7 +135,7 @@ class OrderCheckoutServiceTest {
     @Test
     @DisplayName("주문할 수 없어도 예외 대신 견적에 사유를 담아 반환한다")
     void returnsReasonInsteadOfThrowingForUnorderableProduct() {
-        salesExists(15_000L, 0, SalesStatus.SOLD_OUT);
+        givenSkuForCheckout(15_000L, 0, SkuSaleStatus.ON_SALE);
         productExists();
 
         OrderCheckout checkout = orderCheckoutService.preview(PRODUCT_ID, 1);
@@ -185,7 +160,7 @@ class OrderCheckoutServiceTest {
     @Test
     @DisplayName("Core 상품 원본이 없으면 주문서 조회는 404로 응답한다")
     void returns404WhenProductIsMissing() {
-        salesExists(15_000L, 10, SalesStatus.ON_SALE);
+        givenSkuForCheckout(15_000L, 10, SkuSaleStatus.ON_SALE);
         given(productLookup.findProduct(PRODUCT_ID)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> orderCheckoutService.preview(PRODUCT_ID, 1))
@@ -196,7 +171,7 @@ class OrderCheckoutServiceTest {
     @Test
     @DisplayName("Core 상품 저장소 장애를 상품 없음으로 바꾸지 않고 전파한다")
     void propagatesProductLookupFailureWithoutMappingItTo404() {
-        salesExists(15_000L, 10, SalesStatus.ON_SALE);
+        givenSkuForCheckout(15_000L, 10, SkuSaleStatus.ON_SALE);
         given(productLookup.findProduct(PRODUCT_ID))
                 .willThrow(new DataAccessResourceFailureException("상품 저장소 조회 실패"));
 
