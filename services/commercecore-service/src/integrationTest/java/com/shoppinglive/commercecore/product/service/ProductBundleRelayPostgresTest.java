@@ -87,16 +87,19 @@ class ProductBundleRelayPostgresTest {
         consumerProperties.put("enable.auto.commit", "false");
         consumerProperties.put("key.deserializer", StringDeserializer.class.getName());
         consumerProperties.put("value.deserializer", StringDeserializer.class.getName());
-        var leases =
-                claimMode
-                        ? new OutboxLeaseStore(
-                                jdbc,
-                                transactions,
-                                Duration.ofSeconds(30),
-                                Duration.ofSeconds(1),
-                                Duration.ofSeconds(10),
-                                properties.excludedTopics())
-                        : null;
+        OutboxLeaseStore leases;
+        if (claimMode) {
+            leases =
+                    new OutboxLeaseStore(
+                            jdbc,
+                            transactions,
+                            Duration.ofSeconds(30),
+                            Duration.ofSeconds(1),
+                            Duration.ofSeconds(10),
+                            properties.excludedTopics());
+        } else {
+            leases = null;
+        }
         var relay = new OutboxRelay(repository, kafka, properties, Runnable::run, leases);
         var request =
                 new RegisterProductBundleRequest(

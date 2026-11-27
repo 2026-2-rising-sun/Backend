@@ -59,7 +59,7 @@ class ProductBundleHttpTest extends ProductSecuritySupport {
                         multipart("/v1/seller/products/registrations")
                                 .file(json("[{\"price\":100,\"initialStock\":0}]"))
                                 .file(file())
-                                .header("Authorization", sellerBearer())
+                                .header("Authorization", sellerOnlyBearer())
                                 .header("X-Idempotency-Key", "key"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.productId").value(7))
@@ -84,7 +84,7 @@ class ProductBundleHttpTest extends ProductSecuritySupport {
     @Test
     @DisplayName("파일·JSON·멱등키 누락과 잘못된 SKU 입력은 400이며 등록하지 않는다")
     void rejectsInvalidInput() throws Exception {
-        String token = sellerBearer();
+        String token = sellerOnlyBearer();
         mvc.perform(
                         multipart("/v1/seller/products/registrations")
                                 .file(file())
