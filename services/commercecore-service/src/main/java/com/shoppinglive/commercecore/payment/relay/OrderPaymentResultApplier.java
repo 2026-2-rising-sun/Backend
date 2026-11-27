@@ -61,7 +61,7 @@ public class OrderPaymentResultApplier {
             cart.lockForCompletion(group.getMemberId(), purchasedSkus);
         for (var item :
                 items.stream().sorted(Comparator.comparing(Order::getTradeSkuId)).toList()) {
-            if (orders.transitionStatus(item.getId(), group.getStatus().name(), next.name()) != 1)
+            if (orders.transitionStatus(item.getId(), group.getStatus(), next) != 1)
                 throw new IllegalStateException("승인 결과를 적용할 주문 항목 상태가 다릅니다.");
             if (success) {
                 skus.consume(item.getTradeSkuId(), item.getQuantity());

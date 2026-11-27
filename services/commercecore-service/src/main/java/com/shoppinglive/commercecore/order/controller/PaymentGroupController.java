@@ -14,6 +14,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -72,7 +73,13 @@ public class PaymentGroupController {
                         input.expectedTotalAmount(),
                         input.couponId(),
                         key);
-        return ResponseEntity.status(c.created() ? 201 : 200).body(c.group());
+        HttpStatus httpStatus;
+        if (c.created()) {
+            httpStatus = HttpStatus.CREATED;
+        } else {
+            httpStatus = HttpStatus.OK;
+        }
+        return ResponseEntity.status(httpStatus).body(c.group());
     }
 
     @GetMapping("/v1/payment-groups/active")

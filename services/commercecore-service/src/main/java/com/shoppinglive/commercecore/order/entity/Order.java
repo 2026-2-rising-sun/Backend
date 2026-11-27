@@ -131,18 +131,6 @@ public class Order extends BaseEntity {
     @Column(name = "selected_options_snapshot", updatable = false, columnDefinition = "TEXT")
     private String selectedOptionsSnapshot;
 
-    public void selectDiscount(long discount) {
-        if (paymentGroup == null
-                || !paymentGroup.isOrderSheet()
-                || paymentGroup.getPaymentId() != null
-                || status != OrderStatus.PENDING_PAYMENT
-                || discount < 0
-                || discount > totalAmount)
-            throw new IllegalStateException("결제 요청 전 항목의 할인만 변경할 수 있습니다.");
-        discountAmount = discount;
-        payableAmount = totalAmount - discount;
-    }
-
     public Long getSkuId() {
         return skuId;
     }
@@ -410,5 +398,10 @@ public class Order extends BaseEntity {
 
     public Long getVersion() {
         return version;
+    }
+
+    public void applyDiscount(long discount) {
+        discountAmount = discount;
+        payableAmount = totalAmount - discount;
     }
 }

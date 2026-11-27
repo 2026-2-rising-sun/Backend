@@ -24,7 +24,6 @@ import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -39,7 +38,6 @@ public class OrderSheetService {
     private final ProductTradingService products;
     private final SkuService skus;
     private final TransactionTemplate tx;
-    private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final OrderSheetLifecycleService lifecycle;
     private final OrderTimeSource time;
@@ -55,7 +53,6 @@ public class OrderSheetService {
             ProductTradingService products,
             SkuService skus,
             TransactionTemplate tx,
-            JdbcTemplate jdbc,
             ObjectMapper mapper,
             OrderSheetLifecycleService lifecycle,
             OrderTimeSource time,
@@ -69,7 +66,6 @@ public class OrderSheetService {
         this.products = products;
         this.skus = skus;
         this.tx = tx;
-        this.jdbc = jdbc;
         this.mapper = mapper;
         this.lifecycle = lifecycle;
         this.time = time;
@@ -276,11 +272,12 @@ public class OrderSheetService {
                         created.plusSeconds(600));
         group.useOrderSheetPolicy();
         groups.saveAndFlush(group);
-        jdbc.update(
-                "UPDATE payment_group SET created_at=?,updated_at=? WHERE id=?",
-                java.sql.Timestamp.from(created),
-                java.sql.Timestamp.from(created),
-                group.getId());
+        entityManager
+                .createQuery(
+                        "update PaymentGroup set createdAt = :created, updatedAt = :created where id = :id")
+                .setParameter("created", created)
+                .setParameter("id", group.getId())
+                .executeUpdate();
         entityManager.refresh(group);
         return group;
     }
@@ -292,20 +289,25 @@ public class OrderSheetService {
             List<Line> lines,
             Map<Long, SkuView> lockedSkus,
             Map<Long, ProductTradeSnapshot> productSnapshots) {
+        Set<Long> legacySales =
+                new HashSet<>(
+                        entityManager
+                                .createQuery(
+                                        """
+                        select s.id from Sales s join Sku k on k.skuId = s.id and k.productId = s.productId
+                        where k.skuId in :ids
+                        """,
+                                        Long.class)
+                                .setParameter("ids", lockedSkus.keySet())
+                                .getResultList());
         for (Line line : lines.stream().sorted(Comparator.comparing(Line::skuId)).toList()) {
             SkuView sku = lockedSkus.get(line.skuId());
             ProductTradeSnapshot product = productSnapshots.get(sku.productId());
-            List<Long> legacy =
-                    jdbc.queryForList(
-                            "SELECT id FROM sales_info WHERE id=? AND product_id=?",
-                            Long.class,
-                            sku.skuId(),
-                            sku.productId());
             Order item =
                     Order.sheetItem(
                             "OI-" + UUID.randomUUID(),
                             sku.skuId(),
-                            legacy.isEmpty() ? null : legacy.getFirst(),
+                            legacySales.contains(sku.skuId()) ? sku.skuId() : null,
                             sku.productId(),
                             line.quantity(),
                             sku.price(),
@@ -337,12 +339,15 @@ public class OrderSheetService {
                             .filter(o -> Objects.equals(o.getSkuId(), terms.couponSkuId()))
                             .findFirst()
                             .orElseThrow(() -> invalid("쿠폰 대상 SKU가 주문에 없습니다."));
-            if (jdbc.queryForObject(
-                            "SELECT COUNT(*) FROM coupon_definition WHERE id=? AND seller_id=?",
-                            Integer.class,
-                            terms.couponId(),
-                            item.getSellerIdSnapshot())
-                    != 1) {
+            boolean sameSeller =
+                    entityManager
+                            .createQuery(
+                                    "select count(c)>0 from CouponOffer c where c.id=:coupon and c.sellerId=:seller",
+                                    Boolean.class)
+                            .setParameter("coupon", terms.couponId())
+                            .setParameter("seller", item.getSellerIdSnapshot())
+                            .getSingleResult();
+            if (!sameSeller) {
                 throw conflict("쿠폰과 상품의 판매자가 다릅니다.");
             }
             var quote =
@@ -356,14 +361,9 @@ public class OrderSheetService {
                                             item.getTotalAmount())),
                             time.now());
             coupons.reserveAt(group.getMemberId(), terms.couponId(), time.now());
-            jdbc.update(
-                    "UPDATE orders SET discount_amount=?,payable_amount=total_amount-? WHERE id=?",
-                    quote.discountAmount(),
-                    quote.discountAmount(),
-                    item.getId());
+            item.applyDiscount(quote.discountAmount());
             group.selectCoupon(terms.couponId(), item.getId(), quote.discountAmount());
             groups.saveAndFlush(group);
-            entityManager.refresh(item);
         }
         if (group.getPayableAmount() <= 0) {
             throw invalid("새 Payment 계약은 실결제액이 양수여야 합니다.");

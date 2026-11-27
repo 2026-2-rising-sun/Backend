@@ -63,7 +63,12 @@ public class OrderCreationController {
                                 request.couponId()),
                         idempotencyKey);
 
-        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
-                .body(OrderResponse.from(result.order()));
+        HttpStatus httpStatus;
+        if (result.created()) {
+            httpStatus = HttpStatus.CREATED;
+        } else {
+            httpStatus = HttpStatus.OK;
+        }
+        return ResponseEntity.status(httpStatus).body(OrderResponse.from(result.order()));
     }
 }

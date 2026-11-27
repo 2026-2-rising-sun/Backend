@@ -35,7 +35,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -51,7 +50,6 @@ class PaymentGroupCheckoutService {
     private final ProductLookup productLookup;
     private final PurchaseGuard guard;
     private final TransactionTemplate tx;
-    private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final OrderNumberGenerator numbers;
     private final CouponPreviewService couponPreview;
@@ -70,7 +68,6 @@ class PaymentGroupCheckoutService {
             ProductLookup productLookup,
             PurchaseGuard guard,
             TransactionTemplate tx,
-            JdbcTemplate jdbc,
             ObjectMapper mapper,
             OrderNumberGenerator numbers,
             CouponPreviewService couponPreview,
@@ -88,7 +85,6 @@ class PaymentGroupCheckoutService {
         this.productLookup = productLookup;
         this.guard = guard;
         this.tx = tx;
-        this.jdbc = jdbc;
         this.mapper = mapper;
         this.numbers = numbers;
         this.couponPreview = couponPreview;
