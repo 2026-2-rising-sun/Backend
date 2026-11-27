@@ -34,12 +34,7 @@ public record CouponDefinition(
             Instant end,
             Instant expiration,
             List<Long> products) {
-        validate(name, discount, limit, start, end, expiration, products);
-        Instant storedStart = start.truncatedTo(ChronoUnit.MICROS);
-        Instant storedEnd = end.truncatedTo(ChronoUnit.MICROS);
-        Instant storedExpiration = expiration.truncatedTo(ChronoUnit.MICROS);
-        // DB 정밀도로 변환한 뒤에도 시작·종료 시각의 대소 관계가 유효해야 한다.
-        validate(name, discount, limit, storedStart, storedEnd, storedExpiration, products);
+        var schedule = validate(name, discount, limit, start, end, expiration, products);
         return new CouponDefinition(
                 UUID.randomUUID().toString(),
                 sellerId,
@@ -47,14 +42,16 @@ public record CouponDefinition(
                 discount,
                 limit,
                 0,
-                storedStart,
-                storedEnd,
-                storedExpiration,
+                schedule.startsAt(),
+                schedule.endsAt(),
+                schedule.expiresAt(),
                 0,
                 products);
     }
 
-    public static void validate(
+    public record Schedule(Instant startsAt, Instant endsAt, Instant expiresAt) {}
+
+    public static Schedule validate(
             String name,
             long discount,
             int limit,
@@ -65,6 +62,14 @@ public record CouponDefinition(
         requireDetails(name, discount, limit);
         requireSchedule(start, end, expiration);
         requireTargets(products);
+        var schedule =
+                new Schedule(
+                        start.truncatedTo(ChronoUnit.MICROS),
+                        end.truncatedTo(ChronoUnit.MICROS),
+                        expiration.truncatedTo(ChronoUnit.MICROS));
+        // 마이크로초 단위로 저장해도 시작과 종료가 구분되어야 한다.
+        if (!schedule.startsAt().isBefore(schedule.endsAt())) throw invalidDefinition();
+        return schedule;
     }
 
     private static void requireDetails(String name, long discount, int limit) {

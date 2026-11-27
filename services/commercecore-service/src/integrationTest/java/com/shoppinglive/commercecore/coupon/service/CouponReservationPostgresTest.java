@@ -148,7 +148,9 @@ class CouponReservationPostgresTest {
                                     status -> context.reservations().reserve(MEMBER, COUPON));
                     new TransactionTemplate(context.manager())
                             .executeWithoutResult(
-                                    status -> context.reservations().confirm(MEMBER, COUPON));
+                                    status ->
+                                            context.reservations()
+                                                    .confirmForOrder(MEMBER, COUPON, 42L));
                     assertThat(status(context.entities())).isEqualTo("USED");
                     assertThatThrownBy(
                                     () ->

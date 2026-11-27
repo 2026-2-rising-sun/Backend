@@ -9,7 +9,6 @@ import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 import jakarta.persistence.*;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -83,12 +82,8 @@ public class CouponManagementService {
             Instant end,
             Instant expiration,
             List<Long> products) {
-        CouponDefinition.validate(name, discount, limit, start, end, expiration, products);
-        Instant storedStart = start.truncatedTo(ChronoUnit.MICROS),
-                storedEnd = end.truncatedTo(ChronoUnit.MICROS),
-                storedExpiration = expiration.truncatedTo(ChronoUnit.MICROS);
-        CouponDefinition.validate(
-                name, discount, limit, storedStart, storedEnd, storedExpiration, products);
+        var schedule =
+                CouponDefinition.validate(name, discount, limit, start, end, expiration, products);
         CouponTargets.requireOwnership(productLookup, seller, products, "본인 상품만 지정할 수 있습니다.");
         return transaction.execute(
                 status -> {
@@ -98,9 +93,9 @@ public class CouponManagementService {
                             name,
                             discount,
                             limit,
-                            storedStart,
-                            storedEnd,
-                            storedExpiration,
+                            schedule.startsAt(),
+                            schedule.endsAt(),
+                            schedule.expiresAt(),
                             products);
                     events.publish(Type.CouponUpdated, id);
                     return offer.definition();
