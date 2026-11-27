@@ -1,9 +1,8 @@
-package com.shoppinglive.commercecore.payment.service;
+package com.shoppinglive.commercecore.payment.dto;
 
 import static org.assertj.core.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.shoppinglive.commercecore.payment.dto.RefundSelection;
 import com.shoppinglive.common.core.BusinessException;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,15 +40,15 @@ class RefundSelectionTest {
     @DisplayName("본문 생략은 전체 환불이며 항목 순서만 다른 입력은 같은 정규 원문이다")
     void normalizesOnlyArrayOrder() throws Exception {
         assertThat(RefundSelection.parse(null).mode()).isEqualTo("ALL");
-        var a =
+        var original =
                 RefundSelection.parse(
                         mapper.readTree(
                                 "{\"items\":[{\"orderId\":2,\"quantity\":1},{\"orderId\":1}],\"expectedAmount\":0}"));
-        var b =
+        var reordered =
                 RefundSelection.parse(
                         mapper.readTree(
                                 "{\"expectedAmount\":0,\"items\":[{\"orderId\":1},{\"orderId\":2,\"quantity\":1}]}"));
-        assertThat(a).isEqualTo(b);
-        assertThat(a.items().getFirst().quantity()).isNull();
+        assertThat(original).isEqualTo(reordered);
+        assertThat(original.items().getFirst().quantity()).isNull();
     }
 }

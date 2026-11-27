@@ -1,6 +1,7 @@
 package com.shoppinglive.commercecore.payment.service;
 
 import com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport;
+import com.shoppinglive.commercecore.support.PostgresTestUrl;
 import org.springframework.test.context.*;
 
 public abstract class PaymentDatabaseTestSupport extends CommerceCoreSecurityTestSupport {
@@ -11,9 +12,7 @@ public abstract class PaymentDatabaseTestSupport extends CommerceCoreSecurityTes
     static void paymentDatabase(DynamicPropertyRegistry p) {
         String url = System.getenv("COMMERCECORE_TEST_POSTGRES_URL");
         if (url == null) return;
-        p.add(
-                "spring.datasource.url",
-                () -> url + (url.contains("?") ? "&" : "?") + "currentSchema=" + SCHEMA);
+        p.add("spring.datasource.url", () -> PostgresTestUrl.withSchema(url, SCHEMA));
         p.add("spring.datasource.username", () -> System.getenv("COMMERCECORE_TEST_POSTGRES_USER"));
         p.add(
                 "spring.datasource.password",
