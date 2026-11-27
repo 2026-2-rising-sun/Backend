@@ -57,9 +57,13 @@ class CatalogSnapshotEventContractTest {
                 "INSERT INTO product VALUES(7,?,?,NULL)",
                 java.sql.Timestamp.from(time),
                 java.sql.Timestamp.from(time));
-        new ProductInfoEventPublisher(
-                        outbox, id -> "/api/commercecore/v1/product-images/" + id, jdbc)
-                .publish(product);
+        try (var jpa =
+                new com.shoppinglive.commercecore.support.JpaFixture(
+                        source, "com.shoppinglive.commercecore.product.entity")) {
+            new ProductInfoEventPublisher(
+                            outbox, id -> "/api/commercecore/v1/product-images/" + id, jpa.entities)
+                    .publish(product);
+        }
         jdbc.execute(
                 "CREATE TABLE sku(id BIGINT,product_id BIGINT,metadata_version BIGINT,metadata_product_version BIGINT,price BIGINT,option_label VARCHAR(255),product_name_snapshot VARCHAR(255),sale_status VARCHAR(32),created_at TIMESTAMP WITH TIME ZONE,metadata_updated_at TIMESTAMP WITH TIME ZONE,deleted_at TIMESTAMP WITH TIME ZONE,inventory_version BIGINT,available INT,reserved INT,inventory_changed_at TIMESTAMP WITH TIME ZONE)");
         jdbc.update(

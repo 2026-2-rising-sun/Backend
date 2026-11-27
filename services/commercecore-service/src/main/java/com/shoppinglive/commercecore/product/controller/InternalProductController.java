@@ -38,7 +38,7 @@ public class InternalProductController {
     @GetMapping
     public ApiResponse<List<ProductSnapshot>> getAll(
             @RequestParam(name = "ids", required = false) List<String> ids) {
-        return ApiResponse.ok(productQueryService.findSnapshots(parseIds(ids)));
+        return ApiResponse.ok(productQueryService.findProducts(parseIds(ids)));
     }
 
     /** 상세 경로의 누락 ID도 허용된 서비스 caller 확인 후 입력 오류로 응답한다. */
@@ -56,7 +56,10 @@ public class InternalProductController {
     private static Set<Long> parseIds(List<String> ids) {
         Set<Long> parsed = new LinkedHashSet<>();
         try {
-            for (String idsValue : ids == null ? List.<String>of() : ids) {
+            if (ids == null) {
+                throw invalidIds();
+            }
+            for (String idsValue : ids) {
                 for (String token : idsValue.split(",")) {
                     if (!token.isBlank()) {
                         parsed.add(Long.parseLong(token.strip()));

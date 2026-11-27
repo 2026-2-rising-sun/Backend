@@ -11,12 +11,15 @@ import com.shoppinglive.commercecore.product.repository.*;
 import com.shoppinglive.commercecore.sku.service.SkuService;
 import com.shoppinglive.commercecore.storage.*;
 import com.shoppinglive.common.core.*;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;
+import org.hibernate.LockOptions;
+import org.hibernate.jpa.SpecHints;
 import org.slf4j.*;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -27,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ProductBundleRegistrationService {
     private static final Logger log =
             LoggerFactory.getLogger(ProductBundleRegistrationService.class);
-    private final JdbcTemplate jdbc;
+    private final EntityManager entities;
     private final TransactionTemplate transactions;
     private final ProductRepository products;
     private final ProductImageRepository images;
@@ -39,7 +42,7 @@ public class ProductBundleRegistrationService {
     private final ObjectMapper mapper;
 
     public ProductBundleRegistrationService(
-            JdbcTemplate jdbc,
+            EntityManager entities,
             PlatformTransactionManager manager,
             ProductRepository products,
             ProductImageRepository images,
@@ -49,7 +52,7 @@ public class ProductBundleRegistrationService {
             ImageStorage storage,
             ImageUrlResolver urls,
             ObjectMapper mapper) {
-        this.jdbc = jdbc;
+        this.entities = entities;
         this.transactions = new TransactionTemplate(manager);
         this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.products = products;
@@ -81,87 +84,38 @@ public class ProductBundleRegistrationService {
         var image = validator.validate(content, contentType, filename);
         String fingerprint = fingerprint(request, content, filename);
         // 파일을 쓰기 전에 복구 위치를 별도 커밋한다. 요청 행 잠금은 저장·DB 커밋·정리와 재시도를 직렬화한다.
+        var registrationKey = new ProductRegistration.Key(seller, key);
+        String storageKey = "registration-" + UUID.randomUUID() + "." + image.format().extension();
         transactions.executeWithoutResult(
                 status ->
-                        jdbc.update(
-                                """
-                INSERT INTO product_registration(seller_id,request_key,fingerprint,storage_key)
-                VALUES(?,?,?,?) ON CONFLICT(seller_id,request_key) DO NOTHING
-                """,
-                                seller,
-                                key,
-                                fingerprint,
-                                "registration-"
-                                        + UUID.randomUUID()
-                                        + "."
-                                        + image.format().extension()));
+                        entities.createQuery(
+                                        """
+                        insert into ProductRegistration (sellerId, requestKey, fingerprint, storageKey, updatedAt)
+                        values (:seller, :key, :fingerprint, :storageKey, instant)
+                        on conflict (sellerId, requestKey) do nothing
+                        """)
+                                .setParameter("seller", seller)
+                                .setParameter("key", key)
+                                .setParameter("fingerprint", fingerprint)
+                                .setParameter("storageKey", storageKey)
+                                .executeUpdate());
         try {
             return transactions.execute(
                     status -> {
-                        var row = locked(seller, key);
-                        if (!row.fingerprint().equals(fingerprint))
+                        var row = locked(registrationKey);
+                        if (!row.matches(fingerprint))
                             throw new BusinessException(
                                     ErrorCode.CONFLICT, "같은 멱등키에 다른 등록 내용을 사용할 수 없습니다.");
                         if (row.response() != null) return decode(row.response());
-                        if (!storage.exists(row.storageKey())) {
-                            storage.store(
-                                    row.storageKey(),
-                                    new ByteArrayInputStream(content),
-                                    content.length,
-                                    image.format().contentType());
-                        }
-                        var savedImage =
-                                images.saveAndFlush(
-                                        new ProductImage(
-                                                row.storageKey(),
-                                                image.format(),
-                                                image.sizeBytes(),
-                                                image.width(),
-                                                image.height(),
-                                                displayFilename(filename)));
-                        var product =
-                                products.saveAndFlush(
-                                        Product.registerForSale(
-                                                request.name(),
-                                                request.description(),
-                                                savedImage.getId(),
-                                                seller,
-                                                request.category(),
-                                                request.skus().size()));
-                        var registered = new ArrayList<RegisteredSku>();
-                        for (var sku : request.skus()) {
-                            var created =
-                                    skus.createOnSale(
-                                            product.getId(),
-                                            sku.price(),
-                                            sku.initialStock(),
-                                            product.getName(),
-                                            sku.optionLabel());
-                            registered.add(
-                                    new RegisteredSku(
-                                            created.skuId(),
-                                            sku.optionLabel(),
-                                            created.price(),
-                                            created.available(),
-                                            created.reserved(),
-                                            created.status()));
-                        }
-                        events.publish(product);
                         var response =
-                                new ProductBundleResponse(
-                                        product.getId(),
-                                        savedImage.getId(),
-                                        urls.urlOf(savedImage.getId()),
-                                        true,
-                                        List.copyOf(registered));
-                        jdbc.update(
-                                """
-                        UPDATE product_registration SET response_json=?,updated_at=CURRENT_TIMESTAMP
-                        WHERE seller_id=? AND request_key=?
-                        """,
-                                encode(response),
-                                seller,
-                                key);
+                                registerProduct(
+                                        seller,
+                                        request,
+                                        image,
+                                        row.storageKey(),
+                                        filename,
+                                        content);
+                        row.complete(encode(response));
                         return response;
                     });
         } catch (RuntimeException failure) {
@@ -170,8 +124,8 @@ public class ProductBundleRegistrationService {
                 var committed =
                         transactions.execute(
                                 status -> {
-                                    var row = locked(seller, key);
-                                    if (!row.fingerprint().equals(fingerprint)) return null;
+                                    var row = locked(registrationKey);
+                                    if (!row.matches(fingerprint)) return null;
                                     if (row.response() != null) return decode(row.response());
                                     deleteUnreferenced(row.storageKey());
                                     return null;
@@ -185,6 +139,70 @@ public class ProductBundleRegistrationService {
         }
     }
 
+    private ProductBundleResponse registerProduct(
+            String seller,
+            RegisterProductBundleRequest request,
+            ValidatedImage image,
+            String storageKey,
+            String filename,
+            byte[] content) {
+        if (!storage.exists(storageKey)) {
+            storage.store(
+                    storageKey,
+                    new ByteArrayInputStream(content),
+                    content.length,
+                    image.format().contentType());
+        }
+        var savedImage =
+                images.saveAndFlush(
+                        new ProductImage(
+                                storageKey,
+                                image.format(),
+                                image.sizeBytes(),
+                                image.width(),
+                                image.height(),
+                                displayFilename(filename)));
+        var product =
+                products.saveAndFlush(
+                        Product.registerForSale(
+                                request.name(),
+                                request.description(),
+                                savedImage.getId(),
+                                seller,
+                                request.category(),
+                                request.skus().size()));
+        var registered = registerSkus(product, request.skus());
+        events.publish(product);
+        return new ProductBundleResponse(
+                product.getId(),
+                savedImage.getId(),
+                urls.urlOf(savedImage.getId()),
+                true,
+                List.copyOf(registered));
+    }
+
+    private List<RegisteredSku> registerSkus(Product product, List<InitialSku> skusToRegister) {
+        var registered = new ArrayList<RegisteredSku>();
+        for (var sku : skusToRegister) {
+            var created =
+                    skus.createOnSale(
+                            product.getId(),
+                            sku.price(),
+                            sku.initialStock(),
+                            product.getName(),
+                            sku.optionLabel());
+            registered.add(
+                    new RegisteredSku(
+                            created.skuId(),
+                            sku.optionLabel(),
+                            created.price(),
+                            created.available(),
+                            created.reserved(),
+                            created.status()));
+        }
+        return registered;
+    }
+
     /** 중단된 요청은 1시간 뒤 정리한다. 활성 등록이 잠근 행은 건너뛰고 참조가 없는 전용 파일만 지운다. */
     @Scheduled(
             initialDelayString = "${commercecore.product.registration-cleanup-delay-ms:60000}",
@@ -193,25 +211,28 @@ public class ProductBundleRegistrationService {
         transactions.executeWithoutResult(
                 status -> {
                     var rows =
-                            jdbc.query(
-                                    """
-                    SELECT seller_id,request_key,storage_key FROM product_registration
-                    WHERE response_json IS NULL AND updated_at < CURRENT_TIMESTAMP - INTERVAL '1 hour'
-                    ORDER BY updated_at LIMIT 50 FOR UPDATE SKIP LOCKED
-                    """,
-                                    (rs, n) ->
-                                            new String[] {
-                                                rs.getString(1), rs.getString(2), rs.getString(3)
-                                            });
+                            entities.createQuery(
+                                            """
+                                    from ProductRegistration
+                                    where response is null and updatedAt < instant - 1 hour
+                                    order by updatedAt
+                                    """,
+                                            ProductRegistration.class)
+                                    .setMaxResults(50)
+                                    .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                                    .setHint(
+                                            SpecHints.HINT_SPEC_LOCK_TIMEOUT,
+                                            LockOptions.SKIP_LOCKED)
+                                    .getResultList();
                     for (var row : rows) {
                         try {
-                            deleteUnreferenced(row[2]);
-                            jdbc.update(
-                                    "UPDATE product_registration SET updated_at=CURRENT_TIMESTAMP WHERE seller_id=? AND request_key=?",
-                                    row[0],
-                                    row[1]);
+                            deleteUnreferenced(row.storageKey());
+                            entities.createQuery(
+                                            "update ProductRegistration r set r.updatedAt = instant where r = :row")
+                                    .setParameter("row", row)
+                                    .executeUpdate();
                         } catch (ImageStorageException failure) {
-                            log.warn("미완료 등록 이미지 정리 재시도 예정: key={}", row[2], failure);
+                            log.warn("미완료 등록 이미지 정리 재시도 예정: key={}", row.storageKey(), failure);
                         }
                     }
                 });
@@ -219,20 +240,12 @@ public class ProductBundleRegistrationService {
 
     private void deleteUnreferenced(String key) {
         // 메타데이터가 존재하면 다른 상품이 공유했을 가능성까지 보존한다.
-        if (jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM product_image WHERE storage_key=?", Long.class, key)
-                == 0) storage.delete(key);
+        if (!images.existsByStorageKey(key)) storage.delete(key);
     }
 
-    private Registration locked(String seller, String key) {
-        return jdbc.queryForObject(
-                """
-                SELECT fingerprint,storage_key,response_json FROM product_registration
-                WHERE seller_id=? AND request_key=? FOR UPDATE
-                """,
-                (rs, n) -> new Registration(rs.getString(1), rs.getString(2), rs.getString(3)),
-                seller,
-                key);
+    private ProductRegistration locked(ProductRegistration.Key key) {
+        return Objects.requireNonNull(
+                entities.find(ProductRegistration.class, key, LockModeType.PESSIMISTIC_WRITE));
     }
 
     private RegisterProductBundleRequest normalize(RegisterProductBundleRequest request) {
@@ -307,6 +320,4 @@ public class ProductBundleRegistrationService {
     private static BusinessException invalid(String message) {
         return new BusinessException(ErrorCode.INVALID_REQUEST, message);
     }
-
-    private record Registration(String fingerprint, String storageKey, String response) {}
 }

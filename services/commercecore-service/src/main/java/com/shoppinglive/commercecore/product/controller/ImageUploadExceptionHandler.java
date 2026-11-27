@@ -70,10 +70,12 @@ public class ImageUploadExceptionHandler {
         var error = (org.springframework.web.ErrorResponse) failure;
         var status = error.getStatusCode();
         var resolved = org.springframework.http.HttpStatus.resolve(status.value());
-        String code =
-                request.getRequestURI().endsWith("/v1/seller/product-images") && resolved != null
-                        ? resolved.name()
-                        : ErrorCode.INVALID_REQUEST.name();
+        String code;
+        if (request.getRequestURI().endsWith("/v1/seller/product-images") && resolved != null) {
+            code = resolved.name();
+        } else {
+            code = ErrorCode.INVALID_REQUEST.name();
+        }
         return ResponseEntity.status(status)
                 .body(
                         new ApiResponse<>(
