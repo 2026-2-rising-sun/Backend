@@ -3,6 +3,7 @@ package com.shoppinglive.commercecore.coupon.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.shoppinglive.commercecore.support.PostgresTestUrl;
 import com.shoppinglive.common.core.BusinessException;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -21,6 +22,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 @Tag("postgres")
 @EnabledIfEnvironmentVariable(named = "COMMERCECORE_TEST_POSTGRES_URL", matches = ".+")
 class CouponPreviewPostgresTest {
+    @org.junit.jupiter.api.AutoClose private com.shoppinglive.commercecore.support.JpaFixture jpa;
     private static final String COUPON = "coupon-preview";
     private static final String MEMBER = "member";
 
@@ -31,7 +33,7 @@ class CouponPreviewPostgresTest {
         String url = System.getenv("COMMERCECORE_TEST_POSTGRES_URL");
         var dataSource =
                 new DriverManagerDataSource(
-                        url + (url.contains("?") ? "&" : "?") + "currentSchema=" + schema,
+                        PostgresTestUrl.withSchema(url, schema),
                         System.getenv().getOrDefault("COMMERCECORE_TEST_POSTGRES_USER", "postgres"),
                         System.getenv()
                                 .getOrDefault("COMMERCECORE_TEST_POSTGRES_PASSWORD", "postgres"));
@@ -65,7 +67,10 @@ class CouponPreviewPostgresTest {
                     COUPON,
                     MEMBER,
                     Timestamp.from(now));
-            var service = new CouponPreviewService(jdbc, Clock.fixed(now, ZoneOffset.UTC));
+            jpa =
+                    new com.shoppinglive.commercecore.support.JpaFixture(
+                            dataSource, "com.shoppinglive.commercecore.coupon.entity");
+            var service = new CouponPreviewService(jpa.entities, Clock.fixed(now, ZoneOffset.UTC));
 
             var quote =
                     service.preview(

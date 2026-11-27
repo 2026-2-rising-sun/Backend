@@ -16,13 +16,13 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("postgres")
 @EnabledIfEnvironmentVariable(named = "COMMERCECORE_TEST_POSTGRES_URL", matches = ".+")
 class CouponReservationPostgresTest {
+    @org.junit.jupiter.api.AutoClose private com.shoppinglive.commercecore.support.JpaFixture jpa;
     private static final String COUPON = "coupon-reservation";
     private static final String MEMBER = "member";
 
@@ -64,8 +64,12 @@ class CouponReservationPostgresTest {
                     COUPON,
                     MEMBER,
                     Timestamp.from(now));
-            var manager = new DataSourceTransactionManager(dataSource);
-            test.accept(new Context(jdbc, manager, new CouponReservationService(jdbc)));
+            jpa =
+                    new com.shoppinglive.commercecore.support.JpaFixture(
+                            dataSource, "com.shoppinglive.commercecore.coupon.entity");
+            test.accept(
+                    new Context(
+                            jpa.entities, jpa.manager, new CouponReservationService(jpa.entities)));
         } finally {
             flyway.clean();
         }
@@ -134,18 +138,18 @@ class CouponReservationPostgresTest {
                                 .isEqualTo(1);
                     }
 
-                    assertThat(status(context.jdbc())).isEqualTo("RESERVED");
+                    assertThat(status(context.entities())).isEqualTo("RESERVED");
                     new TransactionTemplate(context.manager())
                             .executeWithoutResult(
                                     status -> context.reservations().release(MEMBER, COUPON));
-                    assertThat(status(context.jdbc())).isEqualTo("AVAILABLE");
+                    assertThat(status(context.entities())).isEqualTo("AVAILABLE");
                     new TransactionTemplate(context.manager())
                             .executeWithoutResult(
                                     status -> context.reservations().reserve(MEMBER, COUPON));
                     new TransactionTemplate(context.manager())
                             .executeWithoutResult(
                                     status -> context.reservations().confirm(MEMBER, COUPON));
-                    assertThat(status(context.jdbc())).isEqualTo("USED");
+                    assertThat(status(context.entities())).isEqualTo("USED");
                     assertThatThrownBy(
                                     () ->
                                             new TransactionTemplate(context.manager())
@@ -170,7 +174,7 @@ class CouponReservationPostgresTest {
                                         context.reservations().reserve(MEMBER, COUPON);
                                         status.setRollbackOnly();
                                     });
-                    assertThat(status(context.jdbc())).isEqualTo("AVAILABLE");
+                    assertThat(status(context.entities())).isEqualTo("AVAILABLE");
                 });
     }
 
@@ -180,26 +184,34 @@ class CouponReservationPostgresTest {
         verify(
                 context -> {
                     Instant now = Instant.now();
-                    context.jdbc()
-                            .update(
-                                    "UPDATE coupon_definition SET ends_at=?,expires_at=? WHERE id=?",
-                                    Timestamp.from(now.minusSeconds(60)),
-                                    Timestamp.from(now.plusSeconds(3600)),
-                                    COUPON);
+                    new TransactionTemplate(context.manager())
+                            .executeWithoutResult(
+                                    tx ->
+                                            context.entities()
+                                                    .createQuery(
+                                                            "update CouponOffer set endsAt=:end,expiresAt=:expiry where id=:id")
+                                                    .setParameter("end", now.minusSeconds(60))
+                                                    .setParameter("expiry", now.plusSeconds(3600))
+                                                    .setParameter("id", COUPON)
+                                                    .executeUpdate());
 
                     new TransactionTemplate(context.manager())
                             .executeWithoutResult(
                                     status -> context.reservations().reserve(MEMBER, COUPON));
-                    assertThat(status(context.jdbc())).isEqualTo("RESERVED");
+                    assertThat(status(context.entities())).isEqualTo("RESERVED");
 
                     new TransactionTemplate(context.manager())
                             .executeWithoutResult(
                                     status -> context.reservations().release(MEMBER, COUPON));
-                    context.jdbc()
-                            .update(
-                                    "UPDATE coupon_definition SET expires_at=? WHERE id=?",
-                                    Timestamp.from(Instant.now().minusSeconds(1)),
-                                    COUPON);
+                    new TransactionTemplate(context.manager())
+                            .executeWithoutResult(
+                                    tx ->
+                                            context.entities()
+                                                    .createQuery(
+                                                            "update CouponOffer set expiresAt=:expiry where id=:id")
+                                                    .setParameter("expiry", now.minusSeconds(1))
+                                                    .setParameter("id", COUPON)
+                                                    .executeUpdate());
                     assertThatThrownBy(
                                     () ->
                                             new TransactionTemplate(context.manager())
@@ -213,16 +225,17 @@ class CouponReservationPostgresTest {
                 });
     }
 
-    private static String status(JdbcTemplate jdbc) {
-        return jdbc.queryForObject(
-                "SELECT status FROM member_coupon WHERE member_id=? AND coupon_id=?",
-                String.class,
-                MEMBER,
-                COUPON);
+    private static String status(jakarta.persistence.EntityManager entities) {
+        return entities.createQuery(
+                        "select c.status from IssuedCoupon c where c.memberId=:member and c.couponId=:coupon",
+                        String.class)
+                .setParameter("member", MEMBER)
+                .setParameter("coupon", COUPON)
+                .getSingleResult();
     }
 
     private record Context(
-            JdbcTemplate jdbc,
-            DataSourceTransactionManager manager,
+            jakarta.persistence.EntityManager entities,
+            org.springframework.transaction.PlatformTransactionManager manager,
             CouponReservationService reservations) {}
 }

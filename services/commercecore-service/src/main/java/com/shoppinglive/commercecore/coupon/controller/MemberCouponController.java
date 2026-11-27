@@ -4,6 +4,7 @@ import com.shoppinglive.commercecore.coupon.service.CouponClaimService;
 import com.shoppinglive.common.core.ApiResponse;
 import com.shoppinglive.common.security.AuthenticatedUser;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -28,8 +29,13 @@ public class MemberCouponController {
     public ResponseEntity<ApiResponse<CouponClaimService.MemberCoupon>> claim(
             @AuthenticationPrincipal AuthenticatedUser member, @PathVariable String id) {
         var claim = coupons.claim(member.memberId(), id);
-        return ResponseEntity.status(claim.created() ? 201 : 200)
-                .body(ApiResponse.ok(claim.coupon()));
+        HttpStatus httpStatus;
+        if (claim.created()) {
+            httpStatus = HttpStatus.CREATED;
+        } else {
+            httpStatus = HttpStatus.OK;
+        }
+        return ResponseEntity.status(httpStatus).body(ApiResponse.ok(claim.coupon()));
     }
 
     @GetMapping("/v1/me/coupons")

@@ -17,17 +17,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.jdbc.Sql;
 
 @SpringBootTest(
         properties =
                 "spring.datasource.url=jdbc:h2:mem:coupon_management_update;MODE=PostgreSQL;DB_CLOSE_DELAY=-1")
-@Sql(
-        scripts = {
-            "/db/migration/V5__coupon_definitions.sql",
-            "/db/migration/V17__coupon_display_snapshot_version.sql"
-        },
-        executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
 class CouponManagementUpdateTest extends CommerceCoreSecurityTestSupport {
     @Autowired CouponCreationService creation;
     @Autowired CouponManagementService management;
