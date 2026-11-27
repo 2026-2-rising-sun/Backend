@@ -20,24 +20,20 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class CartService {
     private final CartItemRepository items;
     private final ProductLookup productLookup;
     private final SkuService skus;
 
-    public CartService(CartItemRepository items, ProductLookup productLookup, SkuService skus) {
-        this.items = items;
-        this.productLookup = productLookup;
-        this.skus = skus;
-    }
-
     /** 기존 상품 ID 요청은 SKU가 정확히 하나일 때만 호환한다. */
-    public CartItem add(String memberId, Long productId, int quantity) {
+    public CartItem addByProductId(String memberId, Long productId, int quantity) {
         productLookup
                 .findProduct(productId)
                 .orElseThrow(() -> new ProductNotFoundException(productId));
@@ -45,11 +41,11 @@ public class CartService {
         if (variants.size() != 1) {
             throw new BusinessException(ErrorCode.CONFLICT, "담을 SKU를 지정해 주세요.");
         }
-        return addSku(memberId, variants.getFirst().skuId(), quantity);
+        return addBySkuId(memberId, variants.getFirst().skuId(), quantity);
     }
 
     /** 담기는 조회와 저장만 수행하며 재고 예약이나 거래 잠금을 요청하지 않는다. */
-    public CartItem addSku(String memberId, Long skuId, int quantity) {
+    public CartItem addBySkuId(String memberId, Long skuId, int quantity) {
         SkuView sku =
                 skus.findBySkuIds(List.of(skuId)).stream()
                         .filter(value -> value.skuId().equals(skuId))
@@ -91,11 +87,14 @@ public class CartService {
                         .filter(Objects::nonNull)
                         .distinct()
                         .toList();
-        Map<Long, SkuView> skuById =
-                skuIds.isEmpty()
-                        ? Map.of()
-                        : skus.findBySkuIds(skuIds).stream()
-                                .collect(Collectors.toMap(SkuView::skuId, Function.identity()));
+        Map<Long, SkuView> skuById;
+        if (skuIds.isEmpty()) {
+            skuById = Map.of();
+        } else {
+            skuById =
+                    skus.findBySkuIds(skuIds).stream()
+                            .collect(Collectors.toMap(SkuView::skuId, Function.identity()));
+        }
         Map<Long, ProductSnapshot> productById =
                 productLookup
                         .findProducts(
@@ -122,39 +121,44 @@ public class CartService {
                 cartItems.stream()
                         .map(
                                 item -> {
-                                    SkuView sku =
-                                            item.getSkuId() == null
-                                                    ? null
-                                                    : skusById.get(item.getSkuId());
+                                    SkuView sku = null;
+                                    if (item.getSkuId() != null) {
+                                        sku = skusById.get(item.getSkuId());
+                                    }
                                     return view(item, sku, saleEnabled);
                                 })
                         .toList();
+        if (product == null) {
+            return new CartProductGroup(productId, null, null, false, skuViews);
+        }
         return new CartProductGroup(
-                productId,
-                product == null ? null : product.name(),
-                product == null ? null : product.mainImageUrl(),
-                saleEnabled,
-                skuViews);
+                productId, product.name(), product.mainImageUrl(), saleEnabled, skuViews);
     }
 
     private CartSkuView view(CartItem item, SkuView candidate, boolean saleEnabled) {
-        SkuView sku =
-                candidate != null && Objects.equals(candidate.productId(), item.getProductId())
-                        ? candidate
-                        : null;
+        if (candidate == null || !Objects.equals(candidate.productId(), item.getProductId())) {
+            return new CartSkuView(
+                    item.getId(),
+                    item.getSkuId(),
+                    item.getQuantity(),
+                    item.getVersion(),
+                    null,
+                    null,
+                    null,
+                    false);
+        }
         boolean purchasable =
                 saleEnabled
-                        && sku != null
-                        && sku.status() == SalesStatus.ON_SALE
-                        && sku.available() >= item.getQuantity();
+                        && candidate.status() == SalesStatus.ON_SALE
+                        && candidate.available() >= item.getQuantity();
         return new CartSkuView(
                 item.getId(),
                 item.getSkuId(),
                 item.getQuantity(),
                 item.getVersion(),
-                sku == null ? null : sku.price(),
-                sku == null ? null : sku.available(),
-                sku == null ? null : sku.status().name(),
+                candidate.price(),
+                candidate.available(),
+                candidate.status().name(),
                 purchasable);
     }
 

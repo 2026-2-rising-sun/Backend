@@ -11,9 +11,9 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -33,13 +33,17 @@ public class CartSelectionService implements CartSelectionPort {
     @Transactional(readOnly = true)
     public List<SelectedCartItem> readOwned(String memberId, List<CartSelection> selections) {
         String owner = owner(memberId);
-        return validated(selections).stream()
+        var sorted = validated(selections);
+        var ids = sorted.stream().map(CartSelection::itemId).toList();
+        var byId = new HashMap<Long, CartItem>();
+        for (CartItem item : items.findByMemberIdAndIdIn(owner, ids)) byId.put(item.getId(), item);
+        return sorted.stream()
                 .map(
-                        selection ->
-                                snapshot(
-                                        items.findByIdAndMemberId(selection.itemId(), owner)
-                                                .orElseThrow(CartItemNotFoundException::new),
-                                        selection))
+                        selection -> {
+                            CartItem item = byId.get(selection.itemId());
+                            if (item == null) throw new CartItemNotFoundException();
+                            return snapshot(item, selection);
+                        })
                 .toList();
     }
 
@@ -83,12 +87,7 @@ public class CartSelectionService implements CartSelectionPort {
     }
 
     private SelectedCartItem snapshot(CartItem item, CartSelection selection) {
-        if (!Objects.equals(item.getVersion(), selection.version())) {
-            throw new BusinessException(ErrorCode.CONFLICT, "장바구니 항목이 변경되었습니다. 다시 확인해 주세요.");
-        }
-        if (item.getSkuId() == null) {
-            throw new BusinessException(ErrorCode.CONFLICT, "판매 단위가 준비되지 않은 장바구니 항목입니다.");
-        }
+        item.requireSelectable(selection.version());
         return new SelectedCartItem(
                 item.getId(),
                 item.getSkuId(),

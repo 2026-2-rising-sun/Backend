@@ -206,8 +206,8 @@ class SalesInfoEventIntegrationTest extends CommerceCoreSecurityTestSupport {
         sales.changeStatus(a, SalesStatus.ON_SALE, SELLER);
         sales.changeStatus(b, SalesStatus.ON_SALE, SELLER);
         String member = member();
-        var ca = cart.add(member, product(a), 1);
-        var cb = cart.add(member, product(b), 1);
+        var ca = cart.addByProductId(member, product(a), 1);
+        var cb = cart.addByProductId(member, product(b), 1);
         emitted.clear();
         var group =
                 groups.create(
