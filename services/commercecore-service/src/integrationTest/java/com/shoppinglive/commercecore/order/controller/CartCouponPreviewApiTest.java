@@ -16,6 +16,7 @@ import com.shoppinglive.commercecore.sales.entity.SalesStock;
 import com.shoppinglive.commercecore.sales.repository.SalesJpaRepository;
 import com.shoppinglive.commercecore.sales.repository.SalesStockJpaRepository;
 import com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport;
+import com.shoppinglive.commercecore.support.LegacyOrderTradeFixture;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -37,6 +38,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class CartCouponPreviewApiTest extends CommerceCoreSecurityTestSupport {
     private static final String COUPON_ID = "66666666-6666-4666-8666-666666666666";
 
+    @Autowired private LegacyOrderTradeFixture legacyTrades;
     @Autowired MockMvc mvc;
     @Autowired CartService cart;
     @Autowired CartItemRepository items;
@@ -60,7 +62,7 @@ class CartCouponPreviewApiTest extends CommerceCoreSecurityTestSupport {
         stocks.saveAndFlush(new SalesStock(firstSales.getId(), 10, 0));
         stocks.saveAndFlush(new SalesStock(secondSales.getId(), 10, 0));
         stocks.saveAndFlush(new SalesStock(thirdSales.getId(), 10, 0));
-        prepareLegacyTradeFixtures();
+        legacyTrades.rebuildSkusFromSales();
         first = cart.addByProductId(MEMBER_A, 1L, 2);
         second = cart.addByProductId(MEMBER_A, 2L, 1);
         ineligible = cart.addByProductId(MEMBER_A, 3L, 1);

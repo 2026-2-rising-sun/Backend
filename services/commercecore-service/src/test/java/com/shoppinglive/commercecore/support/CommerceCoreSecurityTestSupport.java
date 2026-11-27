@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -19,48 +18,10 @@ import org.springframework.test.context.DynamicPropertySource;
 @Import(CommerceCoreSecurityTestSupport.SessionTestConfiguration.class)
 public abstract class CommerceCoreSecurityTestSupport {
     @Autowired protected StubAccessSessionVerifier accessSessions;
-    @Autowired private LegacyOrderTradeFixture legacyTrades;
-
-    protected void prepareLegacyTradeFixtures() {
-        legacyTrades.prepare();
-    }
-
-    protected void addMissingLegacyTradeFixtures() {
-        legacyTrades.addMissing();
-    }
-
-    protected com.shoppinglive.commercecore.sales.entity.SalesStock legacyStock(long id) {
-        var sku = legacyTrades.sku(id);
-        return new com.shoppinglive.commercecore.sales.entity.SalesStock(
-                id, sku.available(), sku.reserved());
-    }
-
-    protected com.shoppinglive.commercecore.sku.dto.SkuView legacySku(long id) {
-        return legacyTrades.sku(id);
-    }
 
     @BeforeEach
     void resetAccessSessionFixture() {
         accessSessions.reset();
-    }
-
-    @Autowired(required = false)
-    private org.springframework.jdbc.core.JdbcTemplate fixtureJdbc;
-
-    @AfterEach
-    void removeOrphanPurchaseFixtures() {
-        // 하위 테스트가 주문·결제를 먼저 지운 뒤 묶음 키를 정리해 활성·재요청 상태가 다음 테스트에 남지 않게 한다.
-        if (fixtureJdbc != null && shouldCleanPurchaseFixtures()) {
-            fixtureJdbc.update(
-                    """
-            DELETE FROM payment_group g WHERE NOT EXISTS
-                (SELECT 1 FROM orders o WHERE o.payment_group_id = g.id)
-            """);
-        }
-    }
-
-    protected boolean shouldCleanPurchaseFixtures() {
-        return true;
     }
 
     @TestConfiguration(proxyBeanMethods = false)

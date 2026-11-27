@@ -9,6 +9,7 @@ import com.shoppinglive.commercecore.cart.service.CartService;
 import com.shoppinglive.commercecore.order.dto.CartOrderCommand;
 import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
 import com.shoppinglive.commercecore.order.repository.OrderJpaRepository;
+import com.shoppinglive.commercecore.order.repository.PaymentGroupRepository;
 import com.shoppinglive.commercecore.order.service.OrderCreationService;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import com.shoppinglive.commercecore.product.service.InMemoryProductLookupStub;
@@ -38,6 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Sql("classpath:cart/sku-fixture.sql")
 class CartOrderIntegrationTest
         extends com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport {
+    @Autowired private PaymentGroupRepository paymentGroupRepository;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     private static final String MEMBER_A = "11111111-1111-4111-8111-111111111111";
     private static final String MEMBER_B = "22222222-2222-4222-8222-222222222222";
@@ -77,6 +79,7 @@ class CartOrderIntegrationTest
     void clean() {
         jdbc.update("DELETE FROM payment_delivery_request");
         orders.deleteAll();
+        paymentGroupRepository.deleteAll();
         items.deleteAll();
         for (Long id : skuFixtures) {
             jdbc.update("DELETE FROM sku WHERE id=?", id);

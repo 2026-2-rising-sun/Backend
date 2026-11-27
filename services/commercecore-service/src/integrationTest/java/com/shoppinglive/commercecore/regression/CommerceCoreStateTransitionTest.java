@@ -9,6 +9,7 @@ import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
 import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.entity.OrderStatus;
 import com.shoppinglive.commercecore.order.repository.OrderJpaRepository;
+import com.shoppinglive.commercecore.order.repository.PaymentGroupRepository;
 import com.shoppinglive.commercecore.order.service.OrderCreationService;
 import com.shoppinglive.commercecore.order.service.OrderExpirationScheduler;
 import com.shoppinglive.commercecore.order.service.OrderService;
@@ -17,6 +18,8 @@ import com.shoppinglive.commercecore.product.service.InMemoryProductLookupStub;
 import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.commercecore.sales.repository.SalesJpaRepository;
 import com.shoppinglive.commercecore.sales.repository.SalesStockJpaRepository;
+import com.shoppinglive.commercecore.sku.dto.SkuView;
+import com.shoppinglive.commercecore.sku.repository.SkuRepository;
 import com.shoppinglive.commercecore.sku.service.SkuSalesService;
 import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
@@ -38,6 +41,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @AutoConfigureMockMvc
 class CommerceCoreStateTransitionTest
         extends com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport {
+    @Autowired private PaymentGroupRepository paymentGroupRepository;
+    @Autowired private SkuRepository skuRepository;
     @Autowired OrderCreationService creation;
     @Autowired OrderService orders;
     @Autowired OrderExpirationScheduler expiration;
@@ -68,10 +73,15 @@ class CommerceCoreStateTransitionTest
                         jdbc, 920, 10000, SalesStatus.ON_SALE, 1, 0);
     }
 
+    private SkuView currentSku() {
+        return SkuView.from(skuRepository.findById(salesId).orElseThrow());
+    }
+
     @AfterEach
     void clean() {
         jdbc.update("DELETE FROM payment_delivery_request");
         orderRepository.deleteAll();
+        paymentGroupRepository.deleteAll();
         stockRepository.deleteAll();
         salesRepository.deleteAll();
         jdbc.update("DELETE FROM sku");
@@ -113,10 +123,10 @@ class CommerceCoreStateTransitionTest
     @ValueSource(strings = {"cancel", "expire"})
     void allowsNewOrderAfterRestoringLastReservedItem(String path) {
         Order order = create();
-        assertThat(legacySku(salesId).status()).isEqualTo(SalesStatus.SOLD_OUT);
+        assertThat(currentSku().status()).isEqualTo(SalesStatus.SOLD_OUT);
         release(order, path);
-        assertThat(legacyStock(salesId).getAvailable()).isEqualTo(1);
-        assertThat(legacySku(salesId).status()).isEqualTo(SalesStatus.ON_SALE);
+        assertThat(currentSku().available()).isEqualTo(1);
+        assertThat(currentSku().status()).isEqualTo(SalesStatus.ON_SALE);
         assertThat(create().getStatus()).isEqualTo(OrderStatus.PENDING_PAYMENT);
     }
 
@@ -127,8 +137,8 @@ class CommerceCoreStateTransitionTest
         Order order = create();
         sales.changeStatus(salesId, SalesStatus.PRIVATE, SELLER);
         release(order, path);
-        assertThat(legacyStock(salesId).getAvailable()).isEqualTo(1);
-        assertThat(legacySku(salesId).status()).isEqualTo(SalesStatus.PRIVATE);
+        assertThat(currentSku().available()).isEqualTo(1);
+        assertThat(currentSku().status()).isEqualTo(SalesStatus.PRIVATE);
     }
 
     @DisplayName("실제 스케줄 진입점에서 재고 복구에 실패하면 주문 만료도 롤백한다")
@@ -147,7 +157,7 @@ class CommerceCoreStateTransitionTest
         groupExpiration.run();
         assertThat(orderRepository.findById(order.getId()).orElseThrow().getStatus())
                 .isEqualTo(OrderStatus.PENDING_PAYMENT);
-        assertThat(legacyStock(salesId).getAvailable()).isZero();
+        assertThat(currentSku().available()).isZero();
     }
 
     @DisplayName("0재고 SKU는 수동 상태를 ON_SALE로 저장하고 외부에는 SOLD_OUT을 반환한다")
@@ -186,10 +196,10 @@ class CommerceCoreStateTransitionTest
     void reopensOnlySoldOutSalesAfterStockReplenishment() {
         create();
         sales.adjustAvailable(salesId, 1, SELLER);
-        assertThat(legacySku(salesId).status()).isEqualTo(SalesStatus.ON_SALE);
+        assertThat(currentSku().status()).isEqualTo(SalesStatus.ON_SALE);
         sales.changeStatus(salesId, SalesStatus.PRIVATE, SELLER);
         sales.adjustAvailable(salesId, 1, SELLER);
-        assertThat(legacySku(salesId).status()).isEqualTo(SalesStatus.PRIVATE);
+        assertThat(currentSku().status()).isEqualTo(SalesStatus.PRIVATE);
     }
 
     @DisplayName("업무 거절은 500 대신 해당하는 400·404·409로 응답한다")
@@ -215,7 +225,7 @@ class CommerceCoreStateTransitionTest
                         post("/v1/orders/{number}/cancel", order.getOrderNumber())
                                 .header("Authorization", bearer(MEMBER_A)))
                 .andExpect(status().isNoContent());
-        assertThat(legacyStock(salesId).getAvailable()).isEqualTo(1);
+        assertThat(currentSku().available()).isEqualTo(1);
         mvc.perform(
                         post("/v1/orders/{number}/payments", order.getOrderNumber())
                                 .header("Authorization", bearer(MEMBER_A)))

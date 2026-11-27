@@ -16,6 +16,7 @@ import com.shoppinglive.commercecore.sales.entity.SalesStock;
 import com.shoppinglive.commercecore.sales.repository.SalesJpaRepository;
 import com.shoppinglive.commercecore.sales.repository.SalesStockJpaRepository;
 import com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport;
+import com.shoppinglive.commercecore.support.LegacyOrderTradeFixture;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 import org.junit.jupiter.api.AfterEach;
@@ -35,6 +36,7 @@ class OrderCreationConstraintIntegrationTest extends CommerceCoreSecurityTestSup
     private static final String COLLIDING_NUMBER = "OD-20261020-000001";
     private static final String NEW_NUMBER = "OD-20261020-000002";
 
+    @Autowired private LegacyOrderTradeFixture legacyTrades;
     @Autowired private OrderCreationService service;
     @Autowired private OrderJpaRepository orders;
     @Autowired private SalesJpaRepository sales;
@@ -51,7 +53,7 @@ class OrderCreationConstraintIntegrationTest extends CommerceCoreSecurityTestSup
         salesId = sales.saveAndFlush(new Sales(PRODUCT_ID, 1000L, SalesStatus.ON_SALE)).getId();
         stocks.saveAndFlush(new SalesStock(salesId, 5, 0));
         given(numbers.generate()).willReturn(COLLIDING_NUMBER);
-        prepareLegacyTradeFixtures();
+        legacyTrades.rebuildSkusFromSales();
         service.create(command(MEMBER_A), "first");
     }
 
@@ -77,8 +79,8 @@ class OrderCreationConstraintIntegrationTest extends CommerceCoreSecurityTestSup
         assertThat(orders.count()).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_group", Integer.class))
                 .isEqualTo(2);
-        assertThat(legacyStock(salesId).getAvailable()).isEqualTo(3);
-        assertThat(legacyStock(salesId).getReserved()).isEqualTo(2);
+        assertThat(legacyTrades.findSku(salesId).available()).isEqualTo(3);
+        assertThat(legacyTrades.findSku(salesId).reserved()).isEqualTo(2);
         verify(numbers, times(3)).generate();
     }
 
@@ -94,8 +96,8 @@ class OrderCreationConstraintIntegrationTest extends CommerceCoreSecurityTestSup
         assertThat(orders.findByMemberIdAndIdempotencyKey(MEMBER_B, "second")).isEmpty();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_group", Integer.class))
                 .isEqualTo(1);
-        assertThat(legacyStock(salesId).getAvailable()).isEqualTo(4);
-        assertThat(legacyStock(salesId).getReserved()).isEqualTo(1);
+        assertThat(legacyTrades.findSku(salesId).available()).isEqualTo(4);
+        assertThat(legacyTrades.findSku(salesId).reserved()).isEqualTo(1);
         verify(numbers, times(4)).generate();
     }
 
