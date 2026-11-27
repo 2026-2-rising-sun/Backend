@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.commercecore.order.repository.OrderJpaRepository;
+import com.shoppinglive.commercecore.order.repository.PaymentGroupRepository;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import com.shoppinglive.commercecore.product.service.InMemoryProductLookupStub;
 import com.shoppinglive.commercecore.sales.entity.Sales;
@@ -14,6 +15,7 @@ import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.commercecore.sales.entity.SalesStock;
 import com.shoppinglive.commercecore.sales.repository.SalesJpaRepository;
 import com.shoppinglive.commercecore.sales.repository.SalesStockJpaRepository;
+import com.shoppinglive.commercecore.support.LegacyOrderTradeFixture;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -45,6 +47,8 @@ class OrderCreationApiTest
     private static final long PRICE = 15_000L;
     private static final int INITIAL_STOCK = 5;
 
+    @Autowired private PaymentGroupRepository paymentGroupRepository;
+    @Autowired private LegacyOrderTradeFixture legacyTrades;
     @Autowired private MockMvc mockMvc;
 
     @Autowired private ObjectMapper objectMapper;
@@ -73,12 +77,13 @@ class OrderCreationApiTest
         Sales sales = salesRepository.save(new Sales(PRODUCT_ID, PRICE, SalesStatus.ON_SALE));
         salesId = sales.getId();
         salesStockRepository.save(new SalesStock(salesId, INITIAL_STOCK, 0));
-        prepareLegacyTradeFixtures();
+        legacyTrades.rebuildSkusFromSales();
     }
 
     @AfterEach
     void tearDown() {
         orderRepository.deleteAll();
+        paymentGroupRepository.deleteAll();
         salesStockRepository.deleteAll();
         salesRepository.deleteAll();
         productLookupStub.clear();
@@ -139,9 +144,9 @@ class OrderCreationApiTest
     void reservesStockWhenCreatingOrder() throws Exception {
         order(body(Map.of("quantity", 2)), null).andExpect(status().isCreated());
 
-        SalesStock stock = legacyStock(salesId);
-        assertThat(stock.getAvailable()).isEqualTo(3);
-        assertThat(stock.getReserved()).isEqualTo(2);
+        var stock = legacyTrades.findSku(salesId);
+        assertThat(stock.available()).isEqualTo(3);
+        assertThat(stock.reserved()).isEqualTo(2);
     }
 
     /** 같은 멱등키 재전송은 새 주문을 만들지 않고 기존 주문을 돌려준다. 아무것도 만들지 않았으니 201 이 아니라 200 이다. */
@@ -161,8 +166,8 @@ class OrderCreationApiTest
                 .andExpect(jsonPath("$.orderNumber").value(firstOrderNumber));
 
         assertThat(orderRepository.findAll()).hasSize(1);
-        SalesStock stock = legacyStock(salesId);
-        assertThat(stock.getReserved()).as("재고도 한 번만 잡힌다").isEqualTo(2);
+        var stock = legacyTrades.findSku(salesId);
+        assertThat(stock.reserved()).as("재고도 한 번만 잡힌다").isEqualTo(2);
     }
 
     static Stream<Map<String, Object>> conflictingRequests() {
@@ -188,7 +193,7 @@ class OrderCreationApiTest
                 .andExpect(jsonPath("$.buyerName").doesNotExist())
                 .andExpect(jsonPath("$.data").isEmpty());
         assertThat(orderRepository.count()).isEqualTo(1);
-        assertThat(legacyStock(salesId).getReserved()).isEqualTo(2);
+        assertThat(legacyTrades.findSku(salesId).reserved()).isEqualTo(2);
     }
 
     @DisplayName("활성 주문이 있으면 다른 멱등 키의 새 주문도 거절한다")
@@ -198,7 +203,7 @@ class OrderCreationApiTest
         order(body(Map.of("quantity", 1)), "key-2").andExpect(status().isConflict());
 
         assertThat(orderRepository.findAll()).hasSize(1);
-        assertThat(legacyStock(salesId).getReserved()).isEqualTo(1);
+        assertThat(legacyTrades.findSku(salesId).reserved()).isEqualTo(1);
     }
 
     @DisplayName("재고보다 많이 주문하면 409로 응답하고 재고를 유지한다")
@@ -208,9 +213,9 @@ class OrderCreationApiTest
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("CONFLICT"));
 
-        SalesStock stock = legacyStock(salesId);
-        assertThat(stock.getAvailable()).isEqualTo(INITIAL_STOCK);
-        assertThat(stock.getReserved()).isZero();
+        var stock = legacyTrades.findSku(salesId);
+        assertThat(stock.available()).isEqualTo(INITIAL_STOCK);
+        assertThat(stock.reserved()).isZero();
         assertThat(orderRepository.findAll()).isEmpty();
     }
 
@@ -242,7 +247,7 @@ class OrderCreationApiTest
         order(body(Map.of("expectedTotalAmount", 25_000L)), null).andExpect(status().isConflict());
 
         assertThat(orderRepository.findAll()).isEmpty();
-        assertThat(legacyStock(salesId).getReserved()).isZero();
+        assertThat(legacyTrades.findSku(salesId).reserved()).isZero();
     }
 
     @DisplayName("확인 금액이 현재 금액과 같으면 주문을 생성한다")
@@ -270,6 +275,6 @@ class OrderCreationApiTest
     void marksSaleSoldOutWhenStockIsExhausted() throws Exception {
         order(body(Map.of("quantity", 5)), null).andExpect(status().isCreated());
 
-        assertThat(legacySku(salesId).status()).isEqualTo(SalesStatus.SOLD_OUT);
+        assertThat(legacyTrades.findSku(salesId).status()).isEqualTo(SalesStatus.SOLD_OUT);
     }
 }

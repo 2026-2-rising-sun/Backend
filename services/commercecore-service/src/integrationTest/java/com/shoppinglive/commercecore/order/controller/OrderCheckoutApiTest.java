@@ -14,6 +14,7 @@ import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.commercecore.sales.entity.SalesStock;
 import com.shoppinglive.commercecore.sales.repository.SalesJpaRepository;
 import com.shoppinglive.commercecore.sales.repository.SalesStockJpaRepository;
+import com.shoppinglive.commercecore.support.LegacyOrderTradeFixture;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -43,6 +44,7 @@ class OrderCheckoutApiTest
 
     private static final long PRODUCT_ID = 700L;
 
+    @Autowired private LegacyOrderTradeFixture legacyTrades;
     @Autowired private MockMvc mockMvc;
 
     @Autowired private InMemoryProductLookupStub productLookupStub;
@@ -91,7 +93,7 @@ class OrderCheckoutApiTest
                 COUPON_ID,
                 MEMBER_A,
                 Timestamp.from(now));
-        prepareLegacyTradeFixtures();
+        legacyTrades.rebuildSkusFromSales();
     }
 
     @AfterEach
@@ -266,9 +268,9 @@ class OrderCheckoutApiTest
             checkout("?productId=" + PRODUCT_ID + "&quantity=2").andExpect(status().isOk());
         }
 
-        SalesStock stock = legacyStock(salesId);
-        assertThat(stock.getAvailable()).isEqualTo(5);
-        assertThat(stock.getReserved()).isZero();
+        var stock = legacyTrades.findSku(salesId);
+        assertThat(stock.available()).isEqualTo(5);
+        assertThat(stock.reserved()).isZero();
     }
 
     @DisplayName("판매정보가 없는 상품의 주문서는 404로 응답한다")

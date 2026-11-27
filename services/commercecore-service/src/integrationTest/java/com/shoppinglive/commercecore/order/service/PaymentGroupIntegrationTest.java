@@ -18,6 +18,7 @@ import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.commercecore.sales.entity.SalesStock;
 import com.shoppinglive.commercecore.sales.repository.SalesJpaRepository;
 import com.shoppinglive.commercecore.sales.repository.SalesStockJpaRepository;
+import com.shoppinglive.commercecore.support.LegacyOrderTradeFixture;
 import com.shoppinglive.common.core.BusinessException;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -43,6 +44,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 class PaymentGroupIntegrationTest
         extends com.shoppinglive.commercecore.payment.service.PaymentDatabaseTestSupport {
+    @Autowired private LegacyOrderTradeFixture legacyTrades;
     @Autowired io.micrometer.core.instrument.MeterRegistry metrics;
     @Autowired MockMvc mvc;
     @Autowired PaymentGroupService service;
@@ -77,7 +79,7 @@ class PaymentGroupIntegrationTest
         stocks.saveAndFlush(new SalesStock(salesB, 10, 0));
         var unselectedSales = sales.saveAndFlush(new Sales(3L, 1000L, SalesStatus.ON_SALE));
         stocks.saveAndFlush(new SalesStock(unselectedSales.getId(), 10, 0));
-        prepareLegacyTradeFixtures();
+        legacyTrades.rebuildSkusFromSales();
         a = cart.addByProductId(MEMBER_A, 1L, 2);
         b = cart.addByProductId(MEMBER_A, 2L, 1);
         unselected = cart.addByProductId(MEMBER_A, 3L, 1);
@@ -170,9 +172,9 @@ class PaymentGroupIntegrationTest
     }
 
     private void stock(Long id, int available, int reserved) {
-        var current = legacyStock(id);
-        assertThat(current.getAvailable()).isEqualTo(available);
-        assertThat(current.getReserved()).isEqualTo(reserved);
+        var current = legacyTrades.findSku(id);
+        assertThat(current.available()).isEqualTo(available);
+        assertThat(current.reserved()).isEqualTo(reserved);
     }
 
     private void issueCoupon() {

@@ -6,11 +6,13 @@ import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.entity.OrderStatus;
 import com.shoppinglive.commercecore.order.exception.OrderCannotBeCancelledException;
 import com.shoppinglive.commercecore.order.repository.OrderJpaRepository;
+import com.shoppinglive.commercecore.order.repository.PaymentGroupRepository;
 import com.shoppinglive.commercecore.sales.entity.Sales;
 import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.commercecore.sales.entity.SalesStock;
 import com.shoppinglive.commercecore.sales.repository.SalesJpaRepository;
 import com.shoppinglive.commercecore.sales.repository.SalesStockJpaRepository;
+import com.shoppinglive.commercecore.support.LegacyOrderTradeFixture;
 import java.time.Instant;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -37,6 +39,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 class OrderCancellationConcurrencyTest
         extends com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport {
 
+    @Autowired private PaymentGroupRepository paymentGroupRepository;
+    @Autowired private LegacyOrderTradeFixture legacyTrades;
     @Autowired private OrderService orderService;
 
     @Autowired private OrderJpaRepository orderRepository;
@@ -77,12 +81,13 @@ class OrderCancellationConcurrencyTest
                         null,
                         Instant.now().plusSeconds(900));
         orderRepository.save(order);
-        prepareLegacyTradeFixtures();
+        legacyTrades.rebuildSkusFromSales();
     }
 
     @AfterEach
     void tearDown() {
         orderRepository.deleteAll();
+        paymentGroupRepository.deleteAll();
         salesStockRepository.deleteAll();
         salesRepository.deleteAll();
     }
@@ -128,9 +133,9 @@ class OrderCancellationConcurrencyTest
         Order finalOrder = orderRepository.findByOrderNumber(orderNumber).orElseThrow();
         assertThat(finalOrder.getStatus()).isEqualTo(OrderStatus.CANCELLED);
 
-        SalesStock finalStock = legacyStock(salesInfoId);
-        assertThat(finalStock.getAvailable()).isEqualTo(5);
-        assertThat(finalStock.getReserved()).isZero();
+        var finalStock = legacyTrades.findSku(salesInfoId);
+        assertThat(finalStock.available()).isEqualTo(5);
+        assertThat(finalStock.reserved()).isZero();
     }
 
     @DisplayName("취소와 결제 시작을 동시에 요청하면 한쪽만 성공한다")

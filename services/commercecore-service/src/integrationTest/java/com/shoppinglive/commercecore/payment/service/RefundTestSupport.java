@@ -6,6 +6,7 @@ import com.shoppinglive.commercecore.cart.service.CartService;
 import com.shoppinglive.commercecore.order.repository.OrderJpaRepository;
 import com.shoppinglive.commercecore.order.repository.PaymentGroupRepository;
 import com.shoppinglive.commercecore.order.service.PaymentGroupService;
+import com.shoppinglive.commercecore.payment.service.PaymentDeliveryStore;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import com.shoppinglive.commercecore.product.service.InMemoryProductLookupStub;
 import com.shoppinglive.commercecore.sales.entity.Sales;
@@ -14,6 +15,8 @@ import com.shoppinglive.commercecore.sales.entity.SalesStock;
 import com.shoppinglive.commercecore.sales.repository.SalesJpaRepository;
 import com.shoppinglive.commercecore.sales.repository.SalesStockJpaRepository;
 import com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport;
+import com.shoppinglive.commercecore.support.LegacyOrderTradeFixture;
+import com.shoppinglive.commercecore.support.PostgresTestUrl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,9 +32,7 @@ public abstract class RefundTestSupport extends CommerceCoreSecurityTestSupport 
             org.springframework.test.context.DynamicPropertyRegistry properties) {
         String url = System.getenv("COMMERCECORE_TEST_POSTGRES_URL");
         if (url == null || url.isBlank()) return;
-        properties.add(
-                "spring.datasource.url",
-                () -> url + (url.contains("?") ? "&" : "?") + "currentSchema=" + CORE_SCHEMA);
+        properties.add("spring.datasource.url", () -> PostgresTestUrl.withSchema(url, CORE_SCHEMA));
         properties.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
         properties.add(
                 "spring.datasource.username",
@@ -46,6 +47,7 @@ public abstract class RefundTestSupport extends CommerceCoreSecurityTestSupport 
 
     protected static final String SELLER_B = "44444444-4444-4444-8444-444444444444";
     protected static final String REFUND_COUPON = "55555555-5555-4555-8555-555555555555";
+    @Autowired private LegacyOrderTradeFixture legacyTrades;
     @Autowired protected PaymentGroupService paymentGroups;
     @Autowired protected PaymentGroupRepository groups;
     @Autowired protected CartService cart;
@@ -68,7 +70,7 @@ public abstract class RefundTestSupport extends CommerceCoreSecurityTestSupport 
         Long salesB = sales.saveAndFlush(new Sales(81002L, 5000L, SalesStatus.ON_SALE)).getId();
         stocks.saveAndFlush(new SalesStock(salesA, 5, 0));
         stocks.saveAndFlush(new SalesStock(salesB, 5, 0));
-        prepareLegacyTradeFixtures();
+        legacyTrades.rebuildSkusFromSales();
         a = cart.addByProductId(MEMBER_A, 81001L, 2);
         b = cart.addByProductId(MEMBER_A, 81002L, 1);
     }

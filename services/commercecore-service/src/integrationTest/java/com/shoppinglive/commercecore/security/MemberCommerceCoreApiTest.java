@@ -10,12 +10,15 @@ import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
 import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.entity.OrderStatus;
 import com.shoppinglive.commercecore.order.repository.OrderJpaRepository;
+import com.shoppinglive.commercecore.order.repository.PaymentGroupRepository;
 import com.shoppinglive.commercecore.order.service.OrderCreationService;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import com.shoppinglive.commercecore.product.service.InMemoryProductLookupStub;
 import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.commercecore.sales.repository.SalesJpaRepository;
 import com.shoppinglive.commercecore.sales.repository.SalesStockJpaRepository;
+import com.shoppinglive.commercecore.sku.dto.SkuView;
+import com.shoppinglive.commercecore.sku.repository.SkuRepository;
 import com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport;
 import com.shoppinglive.common.security.test.JwtTestTokens;
 import java.time.Instant;
@@ -36,6 +39,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest
 @AutoConfigureMockMvc
 class MemberCommerceCoreApiTest extends CommerceCoreSecurityTestSupport {
+    @Autowired private PaymentGroupRepository paymentGroupRepository;
+    @Autowired private SkuRepository skuRepository;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
     @Autowired CartItemRepository items;
@@ -61,10 +66,15 @@ class MemberCommerceCoreApiTest extends CommerceCoreSecurityTestSupport {
         productLookup.register(new ProductSnapshot(2L, "새 상품", null, SELLER, false));
     }
 
+    private SkuView currentSku() {
+        return SkuView.from(skuRepository.findById(salesId).orElseThrow());
+    }
+
     @AfterEach
     void clean() {
         jdbc.update("DELETE FROM payment_delivery_request");
         orders.deleteAll();
+        paymentGroupRepository.deleteAll();
         items.deleteAll();
         stocks.deleteAll();
         sales.deleteAll();
@@ -107,7 +117,7 @@ class MemberCommerceCoreApiTest extends CommerceCoreSecurityTestSupport {
                 .andExpect(status().isOk());
         mvc.perform(get("/actuator/health/liveness")).andExpect(status().isOk());
         assertThat(orders.count()).isZero();
-        assertThat(legacyStock(salesId).getAvailable()).isEqualTo(10);
+        assertThat(currentSku().available()).isEqualTo(10);
     }
 
     @DisplayName("익명 거래와 기존 비밀번호 우회 경로를 허용하지 않는다")
@@ -135,7 +145,7 @@ class MemberCommerceCoreApiTest extends CommerceCoreSecurityTestSupport {
                     .andExpect(status().isUnauthorized());
         }
         assertThat(orders.count()).isZero();
-        assertThat(legacyStock(salesId).getAvailable()).isEqualTo(10);
+        assertThat(currentSku().available()).isEqualTo(10);
     }
 
     @DisplayName("잘못된 형식·만료·다른 서명의 JWT는 실제 검증기로 거절한다")
@@ -183,7 +193,7 @@ class MemberCommerceCoreApiTest extends CommerceCoreSecurityTestSupport {
                 .isEqualTo(OrderStatus.PENDING_PAYMENT);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_delivery_request", Long.class))
                 .isZero();
-        assertThat(legacyStock(salesId).getReserved()).isEqualTo(1);
+        assertThat(currentSku().reserved()).isEqualTo(1);
     }
 
     @DisplayName("결제 본문으로 시나리오를 선택하거나 일반 사용자가 개발 제어 API에 접근할 수 없다")
@@ -263,7 +273,7 @@ class MemberCommerceCoreApiTest extends CommerceCoreSecurityTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1));
         // 옛 결제 시작 경로가 없어 재고는 차감 없이 예약 상태로 남는다(만료 전까지).
-        assertThat(legacyStock(salesId).getAvailable()).isEqualTo(8);
+        assertThat(currentSku().available()).isEqualTo(8);
     }
 
     @DisplayName("일반 사용자는 판매를 관리할 수 없고 판매자는 가능하며 서비스가 회원을 대신할 수 없다")
@@ -347,7 +357,7 @@ class MemberCommerceCoreApiTest extends CommerceCoreSecurityTestSupport {
                 .andExpect(status().isBadRequest());
         assertThat(orders.count()).isZero();
         assertThat(items.existsById(item.getId())).isTrue();
-        assertThat(legacyStock(salesId).getAvailable()).isEqualTo(10);
-        assertThat(legacyStock(salesId).getReserved()).isZero();
+        assertThat(currentSku().available()).isEqualTo(10);
+        assertThat(currentSku().reserved()).isZero();
     }
 }
