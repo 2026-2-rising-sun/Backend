@@ -19,7 +19,7 @@ Cart 독립 구현은 `6f9dda99`에서 전달했고 최종 Order 통합 감사 �
 
 | 경로·타입 | 책임 |
 |---|---|
-| `cart/entity/CartItem` | 항목 ID·회원·상품·nullable SKU·수량·version·감사 시각 |
+| `cart/entity/CartItem` | 항목 ID·회원·상품·nullable SKU·수량·version·감사 시각, 선택 시 version·SKU 검증 |
 | `cart/repository/CartItemRepository` | 회원 소유 조회·잠금, 회원+SKU 중복 검사, 회원+SKU 삭제 |
 | `cart/service/CartService` | SKU 담기·기존 상품 ID 호환·상품별 표시 조회·절대 수량 변경·삭제 |
 | `cart/service/CartSelectionPort`·`CartSelectionService` | Order용 선택 검증·정렬 잠금·완료 잠금·조건부 정리 |

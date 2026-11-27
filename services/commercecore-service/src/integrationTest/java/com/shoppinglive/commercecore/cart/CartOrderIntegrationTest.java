@@ -99,8 +99,8 @@ class CartOrderIntegrationTest
     @DisplayName("장바구니는 재고를 예약하지 않고 같은 키 재전송은 같은 주문을 돌려준다")
     @Test
     void cartDoesNotReserveAndReplayReturnsSameOrder() {
-        var selected = cart.add(MEMBER_A, 1L, 2);
-        var other = cart.add(MEMBER_A, 2L, 1);
+        var selected = cart.addByProductId(MEMBER_A, 1L, 2);
+        var other = cart.addByProductId(MEMBER_A, 2L, 1);
         assertThat(skuSnapshot().reserved()).isZero();
         var first = creation.createFromCart(MEMBER_A, selected.getId(), request(2000), "cart-key");
         assertThat(first.created()).isTrue();
@@ -122,7 +122,7 @@ class CartOrderIntegrationTest
     @DisplayName("다른 회원의 장바구니 항목은 조회·수정·삭제·주문할 수 없다")
     @Test
     void anotherMemberCannotReadChangeDeleteOrOrderSelectedItem() {
-        var selected = cart.add(MEMBER_A, 1L, 2);
+        var selected = cart.addByProductId(MEMBER_A, 1L, 2);
         assertThat(cart.list(MEMBER_B)).isEmpty();
         assertThatThrownBy(() -> cart.changeQuantity(MEMBER_B, selected.getId(), 3))
                 .isInstanceOf(CartItemNotFoundException.class);
@@ -141,7 +141,7 @@ class CartOrderIntegrationTest
     @DisplayName("재고가 부족하면 주문을 롤백하고 장바구니를 유지한다")
     @Test
     void insufficientStockRollsBackOrderAndPreservesCart() {
-        var selected = cart.add(MEMBER_A, 1L, 11);
+        var selected = cart.addByProductId(MEMBER_A, 1L, 11);
         assertThatThrownBy(
                         () ->
                                 creation.createFromCart(
@@ -155,7 +155,7 @@ class CartOrderIntegrationTest
     @DisplayName("주문 시 최신 가격과 판매 상태를 다시 확인하고 장바구니 항목을 유지한다")
     @Test
     void latestPriceAndSalesStatusAreRecheckedWithoutRemovingItem() {
-        var selected = cart.add(MEMBER_A, 1L, 1);
+        var selected = cart.addByProductId(MEMBER_A, 1L, 1);
         assertThatThrownBy(
                         () ->
                                 creation.createFromCart(
@@ -189,7 +189,7 @@ class CartOrderIntegrationTest
     @DisplayName("장바구니 주문을 동시에 재전송해도 주문과 재고 예약은 한 번만 생성한다")
     @Test
     void concurrentCartReplayCreatesOneOrderAndReservesOnce() throws Exception {
-        var item = cart.add(MEMBER_A, 1L, 2);
+        var item = cart.addByProductId(MEMBER_A, 1L, 2);
         var failures = new ConcurrentLinkedQueue<Throwable>();
         var numbers = new ConcurrentLinkedQueue<String>();
         var start = new CountDownLatch(1);

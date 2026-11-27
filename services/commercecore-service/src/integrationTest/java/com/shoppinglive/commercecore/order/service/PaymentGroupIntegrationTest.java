@@ -78,9 +78,9 @@ class PaymentGroupIntegrationTest
         var unselectedSales = sales.saveAndFlush(new Sales(3L, 1000L, SalesStatus.ON_SALE));
         stocks.saveAndFlush(new SalesStock(unselectedSales.getId(), 10, 0));
         prepareLegacyTradeFixtures();
-        a = cart.add(MEMBER_A, 1L, 2);
-        b = cart.add(MEMBER_A, 2L, 1);
-        unselected = cart.add(MEMBER_A, 3L, 1);
+        a = cart.addByProductId(MEMBER_A, 1L, 2);
+        b = cart.addByProductId(MEMBER_A, 2L, 1);
+        unselected = cart.addByProductId(MEMBER_A, 3L, 1);
     }
 
     @AfterEach

@@ -45,7 +45,12 @@ class CartApiIntegrationTest extends CommerceCoreSecurityTestSupport {
         products.register(new ProductSnapshot(501L, "옵션 상품", null, SELLER, true));
         products.register(new ProductSnapshot(502L, "판매 준비 상품", null, SELLER, false));
         for (long id : List.of(10101L, 10102L, 10103L)) {
-            long product = id == 10103L ? 502L : 501L;
+            long product;
+            if (id == 10103L) {
+                product = 502L;
+            } else {
+                product = 501L;
+            }
             jdbc.update(
                     "INSERT INTO sku(id,product_id,price,available,reserved,sale_status,snapshot_version,product_name_snapshot,created_at,updated_at) VALUES(?,?,1000,10,0,'ON_SALE',1,'상품',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
                     id,

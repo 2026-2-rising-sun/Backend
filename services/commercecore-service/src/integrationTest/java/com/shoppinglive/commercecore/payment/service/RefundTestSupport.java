@@ -69,8 +69,8 @@ public abstract class RefundTestSupport extends CommerceCoreSecurityTestSupport 
         stocks.saveAndFlush(new SalesStock(salesA, 5, 0));
         stocks.saveAndFlush(new SalesStock(salesB, 5, 0));
         prepareLegacyTradeFixtures();
-        a = cart.add(MEMBER_A, 81001L, 2);
-        b = cart.add(MEMBER_A, 81002L, 1);
+        a = cart.addByProductId(MEMBER_A, 81001L, 2);
+        b = cart.addByProductId(MEMBER_A, 81002L, 1);
     }
 
     @AfterEach

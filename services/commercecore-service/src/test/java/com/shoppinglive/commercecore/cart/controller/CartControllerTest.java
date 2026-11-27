@@ -91,7 +91,7 @@ class CartControllerTest {
     @Test
     @DisplayName("SKU 식별자로 담으면 인증된 회원의 SKU 항목과 상품 참조를 반환한다")
     void addsSkuReference() throws Exception {
-        when(cart.addSku(MEMBER, 101L, 2)).thenReturn(item(2, 0L));
+        when(cart.addBySkuId(MEMBER, 101L, 2)).thenReturn(item(2, 0L));
 
         mvc.perform(
                         post("/v1/cart/items")
@@ -101,13 +101,13 @@ class CartControllerTest {
                 .andExpect(jsonPath("$.id").value(7))
                 .andExpect(jsonPath("$.skuId").value(101))
                 .andExpect(jsonPath("$.productId").value(501));
-        verify(cart).addSku(MEMBER, 101L, 2);
+        verify(cart).addBySkuId(MEMBER, 101L, 2);
     }
 
     @Test
     @DisplayName("기존 상품 식별자 요청은 별도 호환 경로로 전달한다")
     void routesLegacyProductReference() throws Exception {
-        when(cart.add(MEMBER, 501L, 2)).thenReturn(item(2, 0L));
+        when(cart.addByProductId(MEMBER, 501L, 2)).thenReturn(item(2, 0L));
 
         mvc.perform(
                         post("/v1/cart/items")
@@ -115,7 +115,7 @@ class CartControllerTest {
                                 .content("{\"productId\":501,\"quantity\":2}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.skuId").value(101));
-        verify(cart).add(MEMBER, 501L, 2);
+        verify(cart).addByProductId(MEMBER, 501L, 2);
     }
 
     @Test
