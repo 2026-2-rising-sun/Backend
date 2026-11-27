@@ -10,6 +10,7 @@ import com.shoppinglive.commercecore.coupon.service.CouponClaimService;
 import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
 import com.shoppinglive.commercecore.order.service.OrderCreationService;
 import com.shoppinglive.commercecore.order.service.PaymentGroupService;
+import com.shoppinglive.commercecore.support.PostgresTestUrl;
 import com.shoppinglive.common.events.EventEnvelope;
 import com.shoppinglive.common.outbox.EventOutbox;
 import com.shoppinglive.common.outbox.OutboxMessageRepository;
@@ -65,7 +66,7 @@ class NotificationEventPostgresTest extends RefundTestSupport {
 
     private static String databaseUrl() {
         String url = System.getenv("COMMERCECORE_TEST_POSTGRES_URL");
-        return url + (url.contains("?") ? "&" : "?") + "currentSchema=" + SCHEMA;
+        return PostgresTestUrl.withSchema(url, SCHEMA);
     }
 
     @BeforeEach

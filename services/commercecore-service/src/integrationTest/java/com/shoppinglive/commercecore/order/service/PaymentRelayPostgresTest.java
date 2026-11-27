@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.commercecore.order.dto.CreateOrderSheetRequest;
 import com.shoppinglive.commercecore.payment.relay.*;
+import com.shoppinglive.commercecore.payment.service.PaymentDeliveryStore;
 import com.shoppinglive.common.outbox.EventOutbox;
 import java.time.Instant;
 import java.util.*;
@@ -102,6 +103,14 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
     }
 
     PaymentRelayService.Creation createRelay(String key, boolean coupon) {
+        long expectedAmount = 11000L;
+        String couponId = null;
+        Long couponSkuId = null;
+        if (coupon) {
+            expectedAmount = 9000L;
+            couponId = COUPON;
+            couponSkuId = 501L;
+        }
         return relay.create(
                 MEMBER_A,
                 key,
@@ -112,9 +121,9 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                         null,
                         "구매자",
                         "01012345678",
-                        coupon ? 9000L : 11000L,
-                        coupon ? COUPON : null,
-                        coupon ? 501L : null));
+                        expectedAmount,
+                        couponId,
+                        couponSkuId));
     }
 
     void dispatchPaymentPreparation(String number) {
@@ -125,8 +134,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         return new Approval(MEMBER_A, "toss-key", remotePgOrderId, remoteCreate.amount());
     }
 
-    com.shoppinglive.commercecore.payment.service.PaymentDeliveryStore.Delivery acceptApproval(
-            String number) {
+    PaymentDeliveryStore.Delivery acceptApproval(String number) {
         return relay.acceptApproval(MEMBER_A, number, "approval", approvalRequest());
     }
 
