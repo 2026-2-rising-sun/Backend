@@ -22,5 +22,12 @@ class OrderPaymentRelay {
     @Column(name = "approved_at")
     private Instant approvedAt;
 
+    private Instant approvalSendStartedAt;
+
     protected OrderPaymentRelay() {}
+
+    OrderPaymentRelay(long groupId) {
+        paymentGroupId = groupId;
+        paymentStatus = "PREPARING";
+    }
 }

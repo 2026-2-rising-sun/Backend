@@ -32,4 +32,20 @@ class SellerOrderSnapshot {
     private BigDecimal commissionRate;
 
     protected SellerOrderSnapshot() {}
+
+    SellerOrderSnapshot(
+            Long groupId,
+            String number,
+            String seller,
+            long total,
+            long discount,
+            BigDecimal rate) {
+        paymentGroupId = groupId;
+        sellerOrderNumber = number;
+        sellerId = seller;
+        totalAmount = total;
+        discountAmount = discount;
+        payableAmount = total - discount;
+        commissionRate = rate;
+    }
 }

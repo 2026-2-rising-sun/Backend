@@ -86,7 +86,7 @@ V3에서 비회원 lookup_password_hash를 제거하고 member_id를 필수화�
 
 JPA 매핑: [PaymentDeliveryRequest.java](../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/order/entity/PaymentDeliveryRequest.java) · [Order.java](../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/order/entity/Order.java) · [MemberPurchaseGuard.java](../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/order/entity/MemberPurchaseGuard.java) · [PaymentGroup.java](../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/order/entity/PaymentGroup.java) · [CartItem.java](../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/cart/entity/CartItem.java) · [Sales.java](../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/entity/Sales.java) · [SalesStock.java](../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/entity/SalesStock.java) · [Product.java](../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/product/entity/Product.java) · [ProductImage.java](../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/product/entity/ProductImage.java).
 
-JPA로 매핑하지 않는 테이블은 JDBC 저장 코드와 DDL을 함께 본다. 상태·제약을 변경할 때 이 문서와 HTML을 재생성하고 실제 DB 검증 여부를 별도로 기록한다.
+쿠폰 정의와 발급 내역은 `CouponOffer`와 `IssuedCoupon`이, 환불 요청과 주문별 대상은 `RefundRequest`와 `RefundTargetOrder`가 매핑한다. 상품 등록의 멱등키·이미지 복구 기록은 `ProductRegistration`에, 처리한 환불 결과의 이벤트 ID와 원문은 `RefundResultEvent`에 저장한다. `SkuRepository`는 SKU 행을 잠근 트랜잭션에서 메타데이터 버전과 재고 발행 위치를 갱신한다. 상태·제약을 변경할 때 이 문서와 HTML을 재생성하고 실제 DB 검증 여부를 별도로 기록한다.
 
 ## Order V104 상세
 

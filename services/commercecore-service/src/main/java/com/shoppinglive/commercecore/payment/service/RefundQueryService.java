@@ -32,12 +32,7 @@ public class RefundQueryService {
     }
 
     public List<RefundableTarget> refundableTargets(String memberId, String groupNumber) {
-        PaymentGroup group =
-                groups.findByGroupNumberAndMemberId(groupNumber, memberId)
-                        .orElseThrow(
-                                () ->
-                                        new BusinessException(
-                                                ErrorCode.NOT_FOUND, "결제 묶음을 찾을 수 없습니다."));
+        PaymentGroup group = ownedGroup(memberId, groupNumber);
         if (group.isOrderSheet()) return repository.sheetTargets(group);
         // 이전 정책 주문은 Payment 결과를 조회하지 않고 환불 불가 사유만 돌려준다.
         Set<Long> requestedIds = new HashSet<>(repository.requestedOrderIds(group.getId()));
@@ -71,14 +66,14 @@ public class RefundQueryService {
                 .toList();
     }
 
+    private PaymentGroup ownedGroup(String memberId, String groupNumber) {
+        return groups.findByGroupNumberAndMemberId(groupNumber, memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "결제 묶음을 찾을 수 없습니다."));
+    }
+
     @Transactional(readOnly = true)
     public List<RefundView> list(String memberId, String groupNumber) {
-        PaymentGroup group =
-                groups.findByGroupNumberAndMemberId(groupNumber, memberId)
-                        .orElseThrow(
-                                () ->
-                                        new BusinessException(
-                                                ErrorCode.NOT_FOUND, "결제 묶음을 찾을 수 없습니다."));
+        PaymentGroup group = ownedGroup(memberId, groupNumber);
         List<RequestRow> requests = repository.requests(group.getId());
         if (requests.isEmpty()) return List.of();
         Map<Long, List<RefundTarget>> targets = repository.targetsForGroup(group.getId());
@@ -96,17 +91,8 @@ public class RefundQueryService {
 
     @Transactional(readOnly = true)
     public RefundView get(String memberId, String groupNumber, long requestId) {
-        PaymentGroup group =
-                groups.findByGroupNumberAndMemberId(groupNumber, memberId)
-                        .orElseThrow(
-                                () ->
-                                        new BusinessException(
-                                                ErrorCode.NOT_FOUND, "결제 묶음을 찾을 수 없습니다."));
-        Long matched = repository.ownedRequestId(requestId, group.getId(), memberId);
-        if (matched == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND, "환불 요청을 찾을 수 없습니다.");
-        }
-        return load(requestId, groupNumber);
+        PaymentGroup group = ownedGroup(memberId, groupNumber);
+        return load(repository.ownedRequest(requestId, group.getId(), memberId), groupNumber);
     }
 
     @Transactional(readOnly = true)
@@ -132,25 +118,31 @@ public class RefundQueryService {
 
     @Transactional(readOnly = true)
     public SellerRefundView getSeller(String sellerId, long requestId) {
-        Integer count = repository.sellerTargetCount(requestId, sellerId);
-        if (count == null || count == 0) {
+        RequestRow request = repository.sellerRequest(requestId, sellerId);
+        if (request == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "환불 요청을 찾을 수 없습니다.");
         }
-        return loadSeller(requestId, sellerId);
+        List<RefundTarget> targets = repository.sellerTargets(requestId, sellerId);
+        long cumulative = repository.sellerCumulativeAmount(request.groupId(), sellerId);
+        return sellerView(request, targets, cumulative);
     }
 
     RefundView load(long id, String groupNumber) {
-        RequestRow request = repository.request(id);
+        return load(repository.request(id), groupNumber);
+    }
+
+    private RefundView load(RequestRow request, String groupNumber) {
         if (request == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "환불 요청을 찾을 수 없습니다.");
         }
         long cumulative = repository.cumulativeAmount(request.groupId());
-        List<RefundTarget> targets = repository.targets(id);
+        List<RefundTarget> targets = repository.targets(request.id());
         return refundView(request, groupNumber, targets, cumulative);
     }
 
     private RefundView refundView(
             RequestRow request, String groupNumber, List<RefundTarget> targets, long cumulative) {
+        String kafkaId = request.kafkaRequestId();
         return new RefundView(
                 request.id(),
                 groupNumber,
@@ -160,18 +152,8 @@ public class RefundQueryService {
                 request.requestedAt(),
                 request.resolvedAt(),
                 targets,
-                repository.kafkaRequestId(request.id()) == null ? recoveryView(request) : null,
-                repository.kafkaRequestId(request.id()));
-    }
-
-    private SellerRefundView loadSeller(long id, String sellerId) {
-        RequestRow request = repository.request(id);
-        if (request == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND, "환불 요청을 찾을 수 없습니다.");
-        }
-        List<RefundTarget> targets = repository.sellerTargets(id, sellerId);
-        Long cumulative = repository.sellerCumulativeAmount(request.groupId(), sellerId);
-        return sellerView(request, targets, cumulative == null ? 0L : cumulative);
+                kafkaId == null ? recoveryView(request) : null,
+                kafkaId);
     }
 
     private SellerRefundView sellerView(
@@ -192,7 +174,7 @@ public class RefundQueryService {
                 request.requestedAt(),
                 request.resolvedAt(),
                 targets,
-                repository.kafkaRequestId(request.id()) == null ? recoveryView(request) : null);
+                request.kafkaRequestId() == null ? recoveryView(request) : null);
     }
 
     private static RefundRecoveryView recoveryView(RequestRow request) {

@@ -32,7 +32,6 @@ class PaymentGroupEventContractTest {
         var groups =
                 mock(com.shoppinglive.commercecore.order.repository.PaymentGroupRepository.class);
         var orders = mock(com.shoppinglive.commercecore.order.repository.OrderJpaRepository.class);
-        var entities = mock(jakarta.persistence.EntityManager.class);
         var group = mock(com.shoppinglive.commercecore.order.entity.PaymentGroup.class);
         String number = "PG-00000000-0000-4000-8000-000000000001";
         String member = "11111111-1111-4111-8111-111111111111";
@@ -43,18 +42,17 @@ class PaymentGroupEventContractTest {
         when(groups.findById(101L)).thenReturn(java.util.Optional.of(group));
         var items = List.of(item("ORDER-A", "상품 A", 19000L), item("ORDER-B", "상품 B", 5000L));
         when(orders.findByPaymentGroupIdOrderByIdAsc(101L)).thenReturn(items);
-        var sum = mock(jakarta.persistence.Query.class, RETURNS_SELF);
-        when(entities.createNativeQuery(anyString(), eq(Long.class))).thenReturn(sum);
-        when(sum.getSingleResult()).thenReturn(19000L);
         var directory = Path.of("build/contract-samples");
         Files.createDirectories(directory);
         doAnswer(
                         call -> {
                             EventEnvelope<?> event = call.getArgument(1);
-                            String contract =
-                                    event.eventType().equals("CouponIssued")
-                                            ? "commerce-coupon-info.yaml"
-                                            : "commerce-payment-group.yaml";
+                            String contract;
+                            if (event.eventType().equals("CouponIssued")) {
+                                contract = "commerce-coupon-info.yaml";
+                            } else {
+                                contract = "commerce-payment-group.yaml";
+                            }
                             mapper.writeValue(
                                     directory.resolve(event.eventType() + ".json").toFile(),
                                     Map.of(
@@ -69,7 +67,7 @@ class PaymentGroupEventContractTest {
                         })
                 .when(outbox)
                 .append(anyString(), any());
-        var publisher = new PaymentGroupEventPublisher(groups, orders, entities, outbox);
+        var publisher = new PaymentGroupEventPublisher(groups, orders, outbox);
         publisher.publish("PaymentGroupCreated", 101L, Map.of());
         publisher.publish(
                 "PaymentSucceeded", 101L, Map.of("paymentId", 201L, "paidAmount", 24000L));
@@ -79,7 +77,7 @@ class PaymentGroupEventContractTest {
                 Map.of("paymentId", 201L, "attemptedAmount", 24000L, "failureCode", "REJECTED"));
         publisher.publish("OrderCancelled", 101L, Map.of("cancelledAmount", 24000L));
         publisher.publish("OrderExpired", 101L, Map.of("expiredAmount", 24000L));
-        publisher.refunded(101L, 301L, 19000L);
+        publisher.refunded(101L, 301L, 19000L, 19000L);
         var snapshots = mock(CouponSnapshotService.class);
         when(snapshots.get("coupon"))
                 .thenReturn(

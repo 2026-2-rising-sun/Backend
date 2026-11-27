@@ -1,66 +1,27 @@
 package com.shoppinglive.commercecore.payment.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shoppinglive.commercecore.order.entity.PaymentDeliveryRequest;
 import com.shoppinglive.commercecore.order.service.OrderTimeSource;
 import com.shoppinglive.commercecore.payment.dto.*;
 import com.shoppinglive.commercecore.payment.entity.*;
 import com.shoppinglive.common.core.*;
-import java.sql.*;
+import jakarta.persistence.EntityManager;
 import java.time.*;
 import java.util.*;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.*;
 
 @Repository
 public class PaymentDeliveryStore {
-    private final JdbcTemplate jdbc;
+    private final EntityManager entities;
     private final ObjectMapper mapper;
     private final OrderTimeSource time;
 
-    public PaymentDeliveryStore(JdbcTemplate jdbc, ObjectMapper mapper, OrderTimeSource time) {
-        this.jdbc = jdbc;
+    public PaymentDeliveryStore(EntityManager entities, ObjectMapper mapper, OrderTimeSource time) {
+        this.entities = entities;
         this.mapper = mapper;
         this.time = time;
-    }
-
-    private long insert(
-            String requestId,
-            String kind,
-            Long orderId,
-            Long groupId,
-            String number,
-            long amount,
-            String key,
-            Long paymentId,
-            Long refundId,
-            Instant now) {
-        var holder = new GeneratedKeyHolder();
-        jdbc.update(
-                connection -> {
-                    var p =
-                            connection.prepareStatement(
-                                    "INSERT INTO payment_delivery_request(request_id,kind,order_id,payment_group_id,reference_number,amount,request_key,payment_id,core_refund_request_id,command,status,requested_at,next_action_at) VALUES (?,?,?,?,?,?,?,?,?,'','PROCESSING',?,?)",
-                                    new String[] {"id"});
-                    Object[] values = {
-                        requestId,
-                        kind,
-                        orderId,
-                        groupId,
-                        number,
-                        amount,
-                        key,
-                        paymentId,
-                        refundId,
-                        Timestamp.from(now),
-                        Timestamp.from(now)
-                    };
-                    for (int i = 0; i < values.length; i++) p.setObject(i + 1, values[i]);
-                    return p;
-                },
-                holder);
-        return holder.getKey().longValue();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -75,28 +36,17 @@ public class PaymentDeliveryStore {
             Object command) {
         if (!"PREPARE".equals(kind) && !"APPROVAL".equals(kind))
             throw new IllegalArgumentException("지원하지 않는 중계 종류입니다.");
-        var existing =
-                jdbc.queryForList(
-                        "SELECT request_id FROM payment_delivery_request WHERE payment_group_id=? AND kind=?",
-                        String.class,
-                        groupId,
-                        kind);
-        if (!existing.isEmpty()) {
-            Delivery prior = get(existing.getFirst());
-            String priorKey =
-                    jdbc.queryForObject(
-                            "SELECT request_key FROM payment_delivery_request WHERE id=?",
-                            String.class,
-                            prior.id());
-            if (!Objects.equals(key, priorKey)
-                    || !Objects.equals(readTree(json(command)), readTree(prior.command())))
+        var existing = stored(groupId, kind);
+        String payload = json(command);
+        if (existing != null) {
+            if (!Objects.equals(key, existing.getRequestKey())
+                    || !Objects.equals(readTree(payload), readTree(existing.getCommand())))
                 throw new BusinessException(ErrorCode.CONFLICT, "기존 중계 요청과 입력이 다릅니다.");
-            return prior;
+            return get(existing.getRequestId());
         }
-        String requestId = UUID.randomUUID().toString();
-        long id =
-                insert(
-                        requestId,
+        var delivery =
+                new PaymentDeliveryRequest(
+                        UUID.randomUUID().toString(),
                         kind,
                         orderId,
                         groupId,
@@ -104,82 +54,80 @@ public class PaymentDeliveryStore {
                         amount,
                         key,
                         paymentId,
-                        null,
+                        payload,
                         time.now());
-        jdbc.update("UPDATE payment_delivery_request SET command=? WHERE id=?", json(command), id);
-        return get(requestId);
+        entities.persist(delivery);
+        return Delivery.from(delivery);
+    }
+
+    private PaymentDeliveryRequest stored(Long groupId, String kind) {
+        return entities
+                .createQuery(
+                        "from PaymentDeliveryRequest d where d.paymentGroupId=:groupId and d.kind=:kind",
+                        PaymentDeliveryRequest.class)
+                .setParameter("groupId", groupId)
+                .setParameter("kind", kind)
+                .getResultList()
+                .stream()
+                .findFirst()
+                .orElse(null);
     }
 
     public Delivery relay(Long groupId, String kind) {
-        var ids =
-                jdbc.queryForList(
-                        "SELECT request_id FROM payment_delivery_request WHERE payment_group_id=? AND kind=?",
-                        String.class,
-                        groupId,
-                        kind);
-        return ids.isEmpty() ? null : get(ids.getFirst());
+        return deliveries("where d.paymentGroupId=:groupId and d.kind=:kind")
+                .setParameter("groupId", groupId)
+                .setParameter("kind", kind)
+                .getResultList()
+                .stream()
+                .findFirst()
+                .orElse(null);
     }
 
-    public java.util.List<Delivery> relayDue() {
-        return jdbc.query(
-                "SELECT id,request_id,kind,command,result,status FROM payment_delivery_request WHERE kind IN ('PREPARE','APPROVAL') AND status IN ('PROCESSING','UNKNOWN') AND next_action_at<=CURRENT_TIMESTAMP ORDER BY id LIMIT 100",
-                (r, n) ->
-                        new Delivery(
-                                r.getLong(1),
-                                r.getString(2),
-                                r.getString(3),
-                                r.getString(4),
-                                r.getString(5),
-                                r.getString(6)));
+    private jakarta.persistence.TypedQuery<Delivery> deliveries(String where) {
+        return entities.createQuery(
+                """
+            select new com.shoppinglive.commercecore.payment.service.PaymentDeliveryStore$Delivery(d.id,d.requestId,d.kind,d.command,d.result,d.status)
+            from PaymentDeliveryRequest d
+            """
+                        + where,
+                Delivery.class);
+    }
+
+    public List<Delivery> relayDue() {
+        return deliveries(
+                        "where d.kind in ('PREPARE','APPROVAL') and d.status in ('PROCESSING','UNKNOWN') and d.nextActionAt<=instant order by d.id")
+                .setMaxResults(100)
+                .getResultList();
     }
 
     public Delivery get(String requestId) {
-        var rows =
-                jdbc.query(
-                        "SELECT id,request_id,kind,command,result,status FROM payment_delivery_request WHERE request_id=?",
-                        (r, n) ->
-                                new Delivery(
-                                        r.getLong(1),
-                                        r.getString(2),
-                                        r.getString(3),
-                                        r.getString(4),
-                                        r.getString(5),
-                                        r.getString(6)),
-                        requestId);
-        if (rows.isEmpty()) throw new BusinessException(ErrorCode.CONFLICT, "저장된 전달 요청이 없습니다.");
-        return rows.getFirst();
+        return deliveries("where d.requestId=:requestId")
+                .setParameter("requestId", requestId)
+                .getResultList()
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(ErrorCode.CONFLICT, "저장된 전달 요청이 없습니다."));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(Delivery d, Object result, String status) {
         // 확정 결과를 늦게 도착한 PROCESSING/UNKNOWN 응답으로 덮어쓰지 않는다.
-        jdbc.update(
-                "UPDATE payment_delivery_request SET result=?,status=?,next_action_at=? WHERE id=? AND status IN ('PROCESSING','UNKNOWN')",
-                json(result),
-                status,
-                Timestamp.from(time.now().plusSeconds(1)),
-                d.id());
+        entities.createQuery(
+                        "update PaymentDeliveryRequest SET result=:result,status=:status,nextActionAt=:nextAction WHERE id=:id AND status IN ('PROCESSING','UNKNOWN')")
+                .setParameter("result", json(result))
+                .setParameter("status", status)
+                .setParameter("nextAction", time.now().plusSeconds(1))
+                .setParameter("id", d.id())
+                .executeUpdate();
     }
 
+    @Transactional
     public void delay(Delivery d) {
-        jdbc.update(
-                "UPDATE payment_delivery_request SET next_action_at=? WHERE id=?",
-                Timestamp.from(time.now().plusSeconds(1)),
-                d.id());
-    }
-
-    public void requireSameResult(Delivery d, Object result) {
-        if (!Objects.equals(comparable(d.result()), comparable(json(result))))
-            throw new BusinessException(ErrorCode.CONFLICT, "이미 반영한 확정 결과와 다릅니다.");
-    }
-
-    private com.fasterxml.jackson.databind.JsonNode comparable(String value) {
-        var node = readTree(value);
-        if (node instanceof com.fasterxml.jackson.databind.node.ObjectNode object) {
-            object.remove("retryCount");
-            object.remove("nextActionAt");
-        }
-        return node;
+        entities.createQuery(
+                        "update PaymentDeliveryRequest SET nextActionAt=:nextAction WHERE id=:id")
+                .setParameter("nextAction", time.now().plusSeconds(1))
+                .setParameter("id", d.id())
+                .executeUpdate();
     }
 
     private com.fasterxml.jackson.databind.JsonNode readTree(String value) {
@@ -206,14 +154,18 @@ public class PaymentDeliveryStore {
         }
     }
 
-    private static Instant instant(Object value) {
-        return value instanceof java.time.OffsetDateTime d
-                ? d.toInstant()
-                : ((Timestamp) value).toInstant();
-    }
-
     public record Delivery(
             long id, String requestId, String kind, String command, String result, String status) {
+        private static Delivery from(PaymentDeliveryRequest row) {
+            return new Delivery(
+                    row.getId(),
+                    row.getRequestId(),
+                    row.getKind(),
+                    row.getCommand(),
+                    row.getResult(),
+                    row.getStatus());
+        }
+
         public boolean terminal() {
             return "SUCCESS".equals(status) || "FAILED".equals(status) || "TIMEOUT".equals(status);
         }
