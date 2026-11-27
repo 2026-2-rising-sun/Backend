@@ -77,7 +77,7 @@ class ProductBundleApiPostgresTest extends ProductSecuritySupport {
                                     multipart("/v1/seller/products/registrations")
                                             .file(file)
                                             .file(json)
-                                            .header("Authorization", sellerBearer())
+                                            .header("Authorization", sellerOnlyBearer())
                                             .header("X-Idempotency-Key", "http-retry"))
                             .andExpect(status().isCreated())
                             .andExpect(jsonPath("$.data.saleEnabled").value(true))

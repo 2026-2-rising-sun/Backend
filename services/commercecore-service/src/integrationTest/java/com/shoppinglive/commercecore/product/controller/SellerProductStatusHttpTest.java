@@ -68,8 +68,14 @@ class SellerProductStatusHttpTest extends ProductSecuritySupport {
                                         name, name, imageId, UUID.randomUUID().toString(), seller))
                         .getId();
         if (status != null) {
+            int available;
+            if (status == SalesStatus.SOLD_OUT) {
+                available = 0;
+            } else {
+                available = 1;
+            }
             com.shoppinglive.commercecore.sku.SkuFixtures.insert(
-                    jdbc, id, price, status, status == SalesStatus.SOLD_OUT ? 0 : 1, 0);
+                    jdbc, id, price, status, available, 0);
         }
         return id;
     }
@@ -88,7 +94,7 @@ class SellerProductStatusHttpTest extends ProductSecuritySupport {
                 mapper.readTree(
                                 mvc.perform(
                                                 get("/v1/seller/products")
-                                                        .header("Authorization", sellerBearer())
+                                                        .header("Authorization", sellerOnlyBearer())
                                                         .param("status", "SOLD_OUT")
                                                         .param("size", "2")
                                                         .param("page", "2"))
@@ -109,7 +115,7 @@ class SellerProductStatusHttpTest extends ProductSecuritySupport {
                 .andExpect(status().isForbidden());
         mvc.perform(
                         get("/v1/seller/products")
-                                .header("Authorization", sellerBearer())
+                                .header("Authorization", sellerOnlyBearer())
                                 .param("status", "UNKNOWN"))
                 .andExpect(status().isBadRequest());
     }
@@ -123,7 +129,7 @@ class SellerProductStatusHttpTest extends ProductSecuritySupport {
                 mapper.readTree(
                                 mvc.perform(
                                                 get("/v1/seller/products")
-                                                        .header("Authorization", sellerBearer())
+                                                        .header("Authorization", sellerOnlyBearer())
                                                         .param("status", "NOT_REGISTERED"))
                                         .andExpect(status().isOk())
                                         .andReturn()

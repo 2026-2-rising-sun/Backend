@@ -66,13 +66,13 @@ class ProductSellerQueryHttpTest extends ProductSecuritySupport {
         long id = result.path("productId").asLong();
         assertThat(products.findById(id).orElseThrow().getSellerId())
                 .isEqualTo(JwtTestTokens.SELLER);
-        mvc.perform(get("/v1/internal/products/{id}", id).header("X-Service-Token", LIVE_KEY))
+        mvc.perform(get("/v1/internal/products/{id}", id).header("X-Service-Token", LIVE_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.sellerId").value(JwtTestTokens.SELLER));
         mvc.perform(
                         get("/v1/internal/products")
                                 .param("ids", Long.toString(id))
-                                .header("X-Service-Token", LIVE_KEY))
+                                .header("X-Service-Token", LIVE_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].sellerId").value(JwtTestTokens.SELLER));
     }
@@ -85,13 +85,13 @@ class ProductSellerQueryHttpTest extends ProductSecuritySupport {
                 products.saveAndFlush(new Product("legacy", "legacy", imageId, "legacy-key"));
         products.saveAndFlush(
                 new Product("other", "other", imageId, "other-key", JwtTestTokens.MEMBER_A));
-        mvc.perform(get("/v1/seller/products").header("Authorization", sellerBearer()))
+        mvc.perform(get("/v1/seller/products").header("Authorization", sellerOnlyBearer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(1))
                 .andExpect(jsonPath("$.data.items[0].name").value("owned"));
         mvc.perform(
                         get("/v1/internal/products/{id}", legacy.getId())
-                                .header("X-Service-Token", LIVE_KEY))
+                                .header("X-Service-Token", LIVE_TOKEN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.sellerId").isEmpty());
         assertThat(products.findById(legacy.getId()).orElseThrow().getSellerId()).isNull();
@@ -105,7 +105,7 @@ class ProductSellerQueryHttpTest extends ProductSecuritySupport {
                 .andExpect(status().isForbidden());
         mvc.perform(
                         get("/v1/seller/products")
-                                .header("Authorization", sellerBearer())
+                                .header("Authorization", sellerOnlyBearer())
                                 .param("size", "101"))
                 .andExpect(status().isBadRequest());
     }
@@ -115,14 +115,14 @@ class ProductSellerQueryHttpTest extends ProductSecuritySupport {
     void rejectsOffsetOverflowAndAcceptsLargestSupportedOffset() throws Exception {
         mvc.perform(
                         get("/v1/seller/products")
-                                .header("Authorization", sellerBearer())
+                                .header("Authorization", sellerOnlyBearer())
                                 .param("page", "2147483647")
                                 .param("size", "100"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
         mvc.perform(
                         get("/v1/seller/products")
-                                .header("Authorization", sellerBearer())
+                                .header("Authorization", sellerOnlyBearer())
                                 .param("page", "2147483647")
                                 .param("size", "1"))
                 .andExpect(status().isOk());
@@ -145,14 +145,16 @@ class ProductSellerQueryHttpTest extends ProductSecuritySupport {
                 products.saveAndFlush(new Product("legacy", "legacy", imageId, "detail-legacy-key"))
                         .getId();
 
-        mvc.perform(get("/v1/seller/products/{id}", own).header("Authorization", sellerBearer()))
+        mvc.perform(
+                        get("/v1/seller/products/{id}", own)
+                                .header("Authorization", sellerOnlyBearer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.name").value("owned"));
         // 남의 상품도 "없는 상품"과 같은 상태 코드·오류 코드여야 다른 판매자의 상품 ID 존재 여부가 드러나지 않는다.
         for (long hidden : new long[] {other, unassigned, Long.MAX_VALUE}) {
             mvc.perform(
                             get("/v1/seller/products/{id}", hidden)
-                                    .header("Authorization", sellerBearer()))
+                                    .header("Authorization", sellerOnlyBearer()))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
         }
@@ -162,7 +164,7 @@ class ProductSellerQueryHttpTest extends ProductSecuritySupport {
         String result =
                 mvc.perform(
                                 post("/v1/seller/products")
-                                        .header("Authorization", sellerBearer())
+                                        .header("Authorization", sellerOnlyBearer())
                                         .header("X-Idempotency-Key", key)
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content(
