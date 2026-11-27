@@ -32,9 +32,4 @@ public enum SalesDisplayStatus {
             case PRIVATE -> PRIVATE;
         };
     }
-
-    /** 판매정보 조회에 실패했을 때. */
-    public static SalesDisplayStatus unknown() {
-        return UNKNOWN;
-    }
 }
