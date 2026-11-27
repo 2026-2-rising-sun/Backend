@@ -1449,4 +1449,23 @@ class KafkaRefundPostgresTest extends OrderSheetPostgresSupport {
         assertThat(reserved(501)).isZero();
         assertThat(couponStatus()).isEqualTo("AVAILABLE");
     }
+
+    @Test
+    @DisplayName("판매자별 성공 환불 누적액과 접근 범위를 유지하고 큰 페이지는 빈 목록을 반환한다")
+    void sellerAmountAndVisibilityAcrossPages() throws Exception {
+        String n = paid(false);
+        var first = refunds.request(MEMBER_A, n, "seller-first", quantity(n, 1)).refund();
+        apply(result(requestIdByKey("seller-first"), "SUCCEEDED", 1, UUID.randomUUID().toString()));
+        var held = refunds.request(MEMBER_A, n, "seller-held", quantity(n, 1)).refund();
+        assertThat(queries.getSeller(SELLER, first.id()).cumulativeRefundAmount()).isEqualTo(4000);
+        var page = queries.listSeller(SELLER, 0, 1);
+        assertThat(page).hasSize(1);
+        assertThat(page.getFirst().id()).isEqualTo(held.id());
+        assertThat(page.getFirst().cumulativeRefundAmount()).isEqualTo(4000);
+        assertThat(queries.listSeller(SELLER, 1, 1).getFirst().id()).isEqualTo(first.id());
+        assertThat(queries.listSeller(SELLER, Integer.MAX_VALUE, 100)).isEmpty();
+        assertThat(queries.listSeller("other", 0, 10)).isEmpty();
+        assertThatThrownBy(() -> queries.getSeller("other", first.id()))
+                .isInstanceOf(BusinessException.class);
+    }
 }

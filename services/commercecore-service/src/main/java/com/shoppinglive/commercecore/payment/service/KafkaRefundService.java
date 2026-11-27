@@ -8,6 +8,11 @@ import com.shoppinglive.commercecore.order.event.PaymentGroupEventPublisher;
 import com.shoppinglive.commercecore.order.repository.*;
 import com.shoppinglive.commercecore.order.service.PurchaseGuard;
 import com.shoppinglive.commercecore.payment.dto.*;
+import com.shoppinglive.commercecore.payment.entity.CoreRefundIntent;
+import com.shoppinglive.commercecore.payment.entity.RefundRequest;
+import com.shoppinglive.commercecore.payment.entity.RefundResultEvent;
+import com.shoppinglive.commercecore.payment.entity.RefundStatus;
+import com.shoppinglive.commercecore.payment.entity.RefundTargetOrder;
 import com.shoppinglive.commercecore.payment.relay.*;
 import com.shoppinglive.commercecore.sku.service.SkuService;
 import com.shoppinglive.common.core.*;
@@ -16,11 +21,9 @@ import com.shoppinglive.common.outbox.EventOutbox;
 import jakarta.persistence.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,10 +31,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** 신규 주문서의 공통 Kafka 환불. 외부 금전 실행과 로컬 자원 반영을 분리한다. */
 @Service
 public class KafkaRefundService {
-    public record RequestResult(
-            com.shoppinglive.commercecore.payment.dto.RefundView refund, boolean created) {}
+    public record RequestResult(RefundView refund, boolean created) {}
 
-    private final JdbcTemplate jdbc;
     private final PaymentGroupRepository groups;
     private final OrderJpaRepository orders;
     private final PurchaseGuard guard;
@@ -48,7 +49,6 @@ public class KafkaRefundService {
     @PersistenceContext private EntityManager em;
 
     public KafkaRefundService(
-            JdbcTemplate jdbc,
             PaymentGroupRepository groups,
             OrderJpaRepository orders,
             PurchaseGuard guard,
@@ -62,7 +62,6 @@ public class KafkaRefundService {
             CouponReservationService coupons,
             OrderPaymentResultApplier outcomes,
             PaymentGroupEventPublisher events) {
-        this.jdbc = jdbc;
         this.groups = groups;
         this.orders = orders;
         this.guard = guard;
@@ -93,19 +92,18 @@ public class KafkaRefundService {
                     var group = locked(found.getId());
                     String fingerprint = hash(group.getId() + ":" + json(input));
                     var existing =
-                            jdbc.queryForList(
-                                    "SELECT id,request_fingerprint FROM refund_request WHERE member_id=? AND idempotency_key=?",
-                                    member,
-                                    key);
+                            em.createQuery(
+                                            "select r.id, r.requestFingerprint from RefundRequest r where r.memberId=:member and r.idempotencyKey=:key",
+                                            ExistingRequest.class)
+                                    .setParameter("member", member)
+                                    .setParameter("key", key)
+                                    .getResultList();
                     if (!existing.isEmpty()) {
                         require(
-                                fingerprint.equals(existing.getFirst().get("request_fingerprint")),
+                                fingerprint.equals(existing.getFirst().fingerprint()),
                                 "같은 키의 환불 원문이 다릅니다.");
                         return new RequestResult(
-                                queries.load(
-                                        ((Number) existing.getFirst().get("id")).longValue(),
-                                        number),
-                                false);
+                                queries.load(existing.getFirst().id(), number), false);
                     }
                     require(group.isOrderSheet(), "신규 주문서 환불만 지원합니다.");
                     require(!intents.fenced(group.getId()), "시스템 보상 중에는 사용자 환불을 접수할 수 없습니다.");
@@ -121,83 +119,26 @@ public class KafkaRefundService {
                                     && RefundWindowPolicy.isOpen(
                                             Instant.now(), binding.approvedAt()),
                             "환불 가능 결제 이력이나 기간을 확인할 수 없습니다.");
-                    var all = orders.findByPaymentGroupIdOrderByIdAsc(group.getId());
-                    Map<Long, Integer> selected = new TreeMap<>();
-                    if (input.mode().equals("ALL"))
-                        for (var o : all) {
-                            if (remaining(o) > 0) selected.put(o.getId(), remaining(o));
-                        }
-                    else if (input.mode().equals("ITEMS"))
-                        for (var item : input.items()) {
-                            var o =
-                                    all.stream()
-                                            .filter(v -> v.getId() == item.orderId())
-                                            .findFirst()
-                                            .orElseThrow(() -> missing("주문 항목을 찾을 수 없습니다."));
-                            selected.put(
-                                    o.getId(),
-                                    item.quantity() == null ? remaining(o) : item.quantity());
-                        }
-                    else
-                        for (long cart : input.cartItemIds()) {
-                            var matches =
-                                    all.stream()
-                                            .filter(
-                                                    o ->
-                                                            Objects.equals(
-                                                                    o.getSourceCartItemId(), cart))
-                                            .toList();
-                            if (matches.isEmpty()) throw missing("장바구니 출처를 찾을 수 없습니다.");
-                            require(matches.size() == 1, "장바구니 출처가 모호합니다.");
-                            var o = matches.getFirst();
-                            selected.put(o.getId(), remaining(o));
-                        }
-                    require(!selected.isEmpty(), "환불 가능한 잔여 수량이 없습니다.");
-                    List<Target> targets = new ArrayList<>();
-                    long amount = 0;
-                    for (var o : all)
-                        if (selected.containsKey(o.getId())) {
-                            int quantity = selected.get(o.getId());
-                            require(quantity > 0 && quantity <= remaining(o), "잔여 환불 수량을 초과했습니다.");
-                            require(
-                                    Set.of(OrderStatus.PAID, OrderStatus.PARTIALLY_REFUNDED)
-                                            .contains(o.getStatus()),
-                                    "항목을 환불할 수 없는 상태입니다.");
-                            long paid = o.getPayableAmount() - committedAmount(o.getId());
-                            long money =
-                                    OrderRefundAmounts.refund(o.getUnitPrice(), quantity, paid);
-                            amount = Math.addExact(amount, money);
-                            targets.add(new Target(o, quantity, money));
-                        }
+                    var targets = refundTargets(group, input);
+                    long amount =
+                            targets.stream().mapToLong(Target::amount).reduce(0L, Math::addExact);
                     require(
                             input.expectedAmount() == null || input.expectedAmount() == amount,
                             "예상 환불 금액이 서버 계산과 다릅니다.");
                     Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
                     String uuid = UUID.randomUUID().toString();
-                    long id =
-                            jdbc.queryForObject(
-                                    "INSERT INTO refund_request(payment_group_id,member_id,idempotency_key,request_fingerprint,refund_amount,status,requested_at,created_at,updated_at) VALUES(?,?,?,?,?,'PROCESSING',?,?,?) RETURNING id",
-                                    Long.class,
-                                    group.getId(),
-                                    member,
-                                    key,
-                                    fingerprint,
-                                    amount,
-                                    Timestamp.from(now),
-                                    Timestamp.from(now),
-                                    Timestamp.from(now));
+                    var request =
+                            new RefundRequest(group.getId(), member, key, fingerprint, amount, now);
+                    em.persist(request);
+                    long id = request.getId();
                     for (var target : targets) {
-                        var o = target.order();
-                        jdbc.update(
-                                "INSERT INTO refund_target_order(refund_request_id,order_id,product_id_snapshot,seller_id_snapshot,refund_amount,created_at,quantity,previous_status) VALUES(?,?,?,?,?,?,?,?)",
-                                id,
-                                o.getId(),
-                                o.getProductIdSnapshot(),
-                                o.getSellerIdSnapshot(),
-                                target.amount(),
-                                Timestamp.from(now),
-                                target.quantity(),
-                                o.getStatus().name());
+                        em.persist(
+                                new RefundTargetOrder(
+                                        id,
+                                        target.order(),
+                                        target.quantity(),
+                                        target.amount(),
+                                        now));
                     }
                     save(
                             group,
@@ -212,6 +153,66 @@ public class KafkaRefundService {
                                     now));
                     return new RequestResult(queries.load(id, number), true);
                 });
+    }
+
+    private List<Target> refundTargets(PaymentGroup group, RefundSelection input) {
+        var ordersInGroup = orders.findByPaymentGroupIdOrderByIdAsc(group.getId());
+        var balances = committed(group.getId());
+        var quantities = selectedQuantities(ordersInGroup, balances, input);
+        require(!quantities.isEmpty(), "환불 가능한 잔여 수량이 없습니다.");
+        List<Target> targets = new ArrayList<>();
+        for (var order : ordersInGroup) {
+            var quantity = quantities.get(order.getId());
+            if (quantity == null) continue;
+            var balance = balance(balances, order);
+            require(quantity > 0 && quantity <= balance.remaining(order), "잔여 환불 수량을 초과했습니다.");
+            require(
+                    Set.of(OrderStatus.PAID, OrderStatus.PARTIALLY_REFUNDED)
+                            .contains(order.getStatus()),
+                    "항목을 환불할 수 없는 상태입니다.");
+            long available = order.getPayableAmount() - balance.amount();
+            targets.add(
+                    new Target(
+                            order,
+                            quantity,
+                            OrderRefundAmounts.refund(order.getUnitPrice(), quantity, available)));
+        }
+        return targets;
+    }
+
+    private Map<Long, Integer> selectedQuantities(
+            List<Order> all, Map<Long, Committed> balances, RefundSelection input) {
+        Map<Long, Integer> selected = new TreeMap<>();
+        if (input.mode().equals("ALL"))
+            for (var o : all) {
+                int remaining = balance(balances, o).remaining(o);
+                if (remaining > 0) selected.put(o.getId(), remaining);
+            }
+        else if (input.mode().equals("ITEMS"))
+            for (var item : input.items()) {
+                var o =
+                        all.stream()
+                                .filter(v -> v.getId() == item.orderId())
+                                .findFirst()
+                                .orElseThrow(() -> missing("주문 항목을 찾을 수 없습니다."));
+                selected.put(
+                        o.getId(),
+                        item.quantity() == null
+                                ? balance(balances, o).remaining(o)
+                                : item.quantity());
+            }
+        else
+            for (long cart : input.cartItemIds()) {
+                var matches =
+                        all.stream()
+                                .filter(o -> Objects.equals(o.getSourceCartItemId(), cart))
+                                .toList();
+                if (matches.isEmpty()) throw missing("장바구니 출처를 찾을 수 없습니다.");
+                require(matches.size() == 1, "장바구니 출처가 모호합니다.");
+                var o = matches.getFirst();
+                selected.put(o.getId(), balance(balances, o).remaining(o));
+            }
+        return selected;
     }
 
     /** 승인 작업 응답 유실 또는 닫힌 주문의 늦은 승인에서만 호출한다. */
@@ -229,11 +230,11 @@ public class KafkaRefundService {
         // 결제 대기 주문은 승인 응답 유실로 보상할 수 없다. 상태를 바꾸지 않고 원문만 남지 않게 막는다.
         require(group.getStatus() != OrderStatus.PENDING_PAYMENT, "결제 대기 주문은 보상할 수 없습니다.");
         require(
-                jdbc.queryForObject(
-                                "SELECT COUNT(*) FROM payment_relay_refund WHERE payment_group_id=?",
-                                Long.class,
-                                group.getId())
-                        == 0,
+                em.createQuery(
+                                "select count(r) = 0 from PaymentRelayRefund r where r.paymentGroupId = :id",
+                                Boolean.class)
+                        .setParameter("id", group.getId())
+                        .getSingleResult(),
                 "기존 보상 원문은 별도 복구가 필요합니다.");
         if (group.getStatus() == OrderStatus.PAYMENT_CONFIRMING) {
             for (var item : orders.findByPaymentGroupIdOrderByIdAsc(group.getId()))
@@ -283,22 +284,23 @@ public class KafkaRefundService {
                         targets.stream().mapToLong(Target::amount).reduce(0, Math::addExact));
         ArrayNode items = payload.putArray("items");
         var sellers =
-                jdbc.queryForList(
-                        "SELECT seller_id,seller_order_number FROM seller_order WHERE payment_group_id=? ORDER BY seller_order_number",
-                        group.getId());
+                em.createQuery(
+                                "select s.sellerId,s.sellerOrderNumber from SellerOrderSnapshot s where s.paymentGroupId=:id order by s.sellerOrderNumber",
+                                SellerOrder.class)
+                        .setParameter("id", group.getId())
+                        .getResultList();
         for (var seller : sellers) {
             var parts =
                     targets.stream()
                             .filter(
                                     v ->
                                             Objects.equals(
-                                                    v.order().getSellerIdSnapshot(),
-                                                    seller.get("seller_id")))
+                                                    v.order().getSellerIdSnapshot(), seller.id()))
                             .sorted(Comparator.comparing(v -> v.order().getId()))
                             .toList();
             if (parts.isEmpty()) continue;
             var item = items.addObject();
-            item.put("sellerOrderNumber", (String) seller.get("seller_order_number"))
+            item.put("sellerOrderNumber", seller.number())
                     .put(
                             "amount",
                             parts.stream().mapToLong(Target::amount).reduce(0, Math::addExact));
@@ -319,13 +321,13 @@ public class KafkaRefundService {
     }
 
     private void save(PaymentGroup group, Long userId, ObjectNode payload) {
-        jdbc.update(
-                "INSERT INTO core_refund_intent(refund_request_id,payment_group_id,user_request_id,purpose,request_payload,status) VALUES(?,?,?,?,?,'REQUESTED')",
-                payload.path("refundRequestId").asText(),
-                group.getId(),
-                userId,
-                payload.path("purpose").asText(),
-                json(payload));
+        em.persist(
+                new CoreRefundIntent(
+                        payload.path("refundRequestId").asText(),
+                        group.getId(),
+                        userId,
+                        payload.path("purpose").asText(),
+                        json(payload)));
         outbox.append(
                 "commerce.refund.requests.v1",
                 EventEnvelope.create(
@@ -390,13 +392,13 @@ public class KafkaRefundService {
                         && key.equals(result.path("orderRef").asText()),
                 "환불 결과 키가 주문과 다릅니다.");
         var found =
-                jdbc.queryForList(
-                        "SELECT payment_group_id FROM core_refund_intent WHERE refund_request_id=?",
-                        requestId);
+                em.createQuery(
+                                "select i.groupId from CoreRefundIntent i where i.id=:id",
+                                Long.class)
+                        .setParameter("id", requestId)
+                        .getResultList();
         contract(!found.isEmpty(), "저장된 환불 요청이 없습니다.");
-        var group =
-                groups.findById(((Number) found.getFirst().get("payment_group_id")).longValue())
-                        .orElseThrow();
+        var group = groups.findById(found.getFirst()).orElseThrow();
         guard.ensure(group.getMemberId());
         return tx.execute(
                 t -> {
@@ -408,11 +410,8 @@ public class KafkaRefundService {
 
     private boolean applyLocked(PaymentGroup group, JsonNode event, JsonNode result) {
         String id = result.path("refundRequestId").asText();
-        var row =
-                jdbc.queryForMap(
-                        "SELECT * FROM core_refund_intent WHERE refund_request_id=? FOR UPDATE",
-                        id);
-        JsonNode request = tree((String) row.get("request_payload"));
+        var row = em.find(CoreRefundIntent.class, id, LockModeType.PESSIMISTIC_WRITE);
+        JsonNode request = tree(row.getRequestPayload());
         validateOriginal(request, result);
         ((ObjectNode) result).set("items", normalizeItems(result.path("items")));
         if (!request.has("paymentId") && result.hasNonNull("paymentId")) {
@@ -455,23 +454,18 @@ public class KafkaRefundService {
             instant(result.path("resolvedAt"));
             require(result.path("nextActionAt").isNull(), "확정 결과의 재처리 시각은 비어야 합니다.");
         }
-        var seen =
-                jdbc.queryForList(
-                        "SELECT payload FROM core_refund_result_event WHERE event_id=?",
-                        event.path("eventId").asText());
-        if (!seen.isEmpty()) {
-            require(
-                    tree((String) seen.getFirst().get("payload")).equals(event),
-                    "같은 이벤트 ID의 원문이 다릅니다.");
+        var seen = em.find(RefundResultEvent.class, event.path("eventId").asText());
+        if (seen != null) {
+            require(tree(seen.payload()).equals(event), "같은 이벤트 ID의 원문이 다릅니다.");
             return false;
         }
-        long previous = ((Number) row.get("result_version")).longValue();
-        String execution = (String) row.get("execution_id");
+        long previous = row.getResultVersion();
+        String execution = row.getExecutionId();
         require(
                 execution == null || execution.equals(result.path("executionId").asText()),
                 "환불 실행 ID가 변경되었습니다.");
         if (version == previous) {
-            require(tree((String) row.get("result_payload")).equals(result), "같은 결과 버전의 원문이 다릅니다.");
+            require(tree(row.getResultPayload()).equals(result), "같은 결과 버전의 원문이 다릅니다.");
             remember(event, id);
             return false;
         }
@@ -479,19 +473,14 @@ public class KafkaRefundService {
             require(
                     status.equals("UNKNOWN")
                             || system && status.equals("FAILED")
-                            || Objects.equals(row.get("outcome"), status),
+                            || Objects.equals(row.getOutcome(), status),
                     "역순 확정 결과가 현재 결과와 모순됩니다.");
             remember(event, id);
             return false;
         }
-        if ("COMPLETED".equals(row.get("status"))
-                || !system && "FAILED".equals(row.get("status"))) {
-            require(Objects.equals(row.get("outcome"), status), "확정 결과를 다른 결과로 변경할 수 없습니다.");
-            jdbc.update(
-                    "UPDATE core_refund_intent SET result_version=?,result_payload=? WHERE refund_request_id=?",
-                    version,
-                    json(result),
-                    id);
+        if ("COMPLETED".equals(row.getStatus()) || !system && "FAILED".equals(row.getStatus())) {
+            require(Objects.equals(row.getOutcome(), status), "확정 결과를 다른 결과로 변경할 수 없습니다.");
+            row.recordVersion(version, json(result));
             remember(event, id);
             return false;
         }
@@ -499,21 +488,18 @@ public class KafkaRefundService {
             if (Set.of("SUCCEEDED", "NO_CHARGE").contains(status)
                     && group.getStatus() == OrderStatus.COMPENSATION_PENDING)
                 outcomes.completeCompensation(group);
-        } else applyUser(group, ((Number) row.get("user_request_id")).longValue(), status, result);
-        jdbc.update(
-                "UPDATE core_refund_intent SET status=?,outcome=?,execution_id=?,result_version=?,result_payload=?,completed_at=?,failure_code=? WHERE refund_request_id=?",
-                status.equals("UNKNOWN")
-                        ? "UNKNOWN"
-                        : status.equals("FAILED") ? "FAILED" : "COMPLETED",
-                status,
-                result.path("executionId").asText(),
-                version,
-                json(result),
-                Set.of("SUCCEEDED", "NO_CHARGE").contains(status)
-                        ? Timestamp.from(instant(result.path("resolvedAt")))
-                        : null,
-                result.path("failureCode").isNull() ? null : result.path("failureCode").asText(),
-                id);
+        } else applyUser(group, row.getUserId(), status, result);
+        // 주문의 조건부 상태 변경이 영속성 컨텍스트를 비울 수 있다.
+        em.find(CoreRefundIntent.class, id)
+                .recordOutcome(
+                        status,
+                        result.path("executionId").asText(),
+                        version,
+                        json(result),
+                        Set.of("SUCCEEDED", "NO_CHARGE").contains(status)
+                                ? instant(result.path("resolvedAt"))
+                                : null,
+                        result.path("failureCode").asText(null));
         remember(event, id);
         return true;
     }
@@ -524,67 +510,91 @@ public class KafkaRefundService {
                 Set.of(OrderStatus.PAID, OrderStatus.PARTIALLY_REFUNDED, OrderStatus.CANCEL_PENDING)
                         .contains(group.getStatus()),
                 "환불 가능한 주문 상태가 아닙니다.");
-        if (!status.equals("UNKNOWN")) {
-            var targets =
-                    jdbc.queryForList(
-                            "SELECT t.order_id,t.quantity,t.previous_status,o.status AS current_status,COALESCE(o.sku_id,o.sales_info_id) AS sku_id,o.quantity AS original_quantity FROM refund_target_order t JOIN orders o ON o.id=t.order_id WHERE t.refund_request_id=? ORDER BY COALESCE(o.sku_id,o.sales_info_id),o.id",
-                            id);
-            for (var target : targets) {
-                long orderId = ((Number) target.get("order_id")).longValue();
-                int q = ((Number) target.get("quantity")).intValue();
-                String current = (String) target.get("current_status");
-                String next = current;
-                if (status.equals("SUCCEEDED")) {
-                    int total = succeededQuantity(orderId) + q;
-                    require(
-                            total <= ((Number) target.get("original_quantity")).intValue(),
-                            "환불 누적 수량을 초과했습니다.");
-                    next =
-                            total == ((Number) target.get("original_quantity")).intValue()
-                                    ? "REFUNDED"
-                                    : "PARTIALLY_REFUNDED";
-                    skus.restock(((Number) target.get("sku_id")).longValue(), q);
-                } else if (current.equals("CANCEL_PENDING")) {
-                    next = (String) target.get("previous_status");
-                }
-                if (!next.equals(current))
-                    require(
-                            orders.transitionStatus(orderId, OrderStatus.valueOf(current), OrderStatus.valueOf(next)) == 1,
-                            "환불 대상 상태가 변경되었습니다.");
+        boolean unresolved = status.equals("UNKNOWN");
+        boolean succeeded = status.equals("SUCCEEDED");
+        if (!unresolved) applyOrderResults(id, succeeded);
+        Instant resolvedAt = unresolved ? null : instant(result.path("resolvedAt"));
+        em.createQuery(
+                        """
+                        update RefundRequest set status = :status, resolvedAt = :resolved, resultDetail = :detail,
+                               nextActionAt = :nextAction, updatedAt = instant
+                        where id = :id and status in (PROCESSING, UNKNOWN)
+                        """)
+                .setParameter(
+                        "status", succeeded ? RefundStatus.SUCCESS : RefundStatus.valueOf(status))
+                .setParameter("resolved", resolvedAt)
+                .setParameter("detail", result.path("failureCode").asText(null))
+                .setParameter(
+                        "nextAction",
+                        unresolved ? instant(result.path("nextActionAt")) : resolvedAt)
+                .setParameter("id", id)
+                .executeUpdate();
+        if (!unresolved) finishUserRefund(group, id, succeeded, result.path("amount").longValue());
+    }
+
+    private void applyOrderResults(long id, boolean succeeded) {
+        var targets =
+                em.createQuery(
+                                """
+                            select t.orderId, t.quantity, t.previousStatus, o.status,
+                                   coalesce(o.skuId, o.salesInfoId), o.quantity,
+                                   (select coalesce(sum(p.quantity), 0L) from RefundTargetOrder p
+                                    join RefundRequest r on r.id = p.refundRequestId
+                                    where p.orderId = t.orderId and r.status = SUCCESS)
+                            from RefundTargetOrder t join Order o on o.id = t.orderId
+                            where t.refundRequestId = :id
+                            order by coalesce(o.skuId, o.salesInfoId), o.id
+                            """,
+                                AppliedItem.class)
+                        .setParameter("id", id)
+                        .getResultList();
+        for (var target : targets) {
+            long orderId = target.orderId();
+            int q = target.quantity();
+            OrderStatus current = target.currentStatus();
+            OrderStatus next = current;
+            if (succeeded) {
+                long total = target.succeededQuantity() + q;
+                require(total <= target.originalQuantity(), "환불 누적 수량을 초과했습니다.");
+                next =
+                        total == target.originalQuantity()
+                                ? OrderStatus.REFUNDED
+                                : OrderStatus.PARTIALLY_REFUNDED;
+                skus.restock(target.skuId(), q);
+            } else if (current == OrderStatus.CANCEL_PENDING) {
+                next = target.previousStatus();
             }
+            if (!next.equals(current))
+                require(orders.transitionStatus(orderId, current, next) == 1, "환불 대상 상태가 변경되었습니다.");
         }
-        jdbc.update(
-                "UPDATE refund_request SET status=?,resolved_at=?,result_detail=?,next_action_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('PROCESSING','UNKNOWN')",
-                status.equals("SUCCEEDED") ? "SUCCESS" : status,
-                status.equals("UNKNOWN")
-                        ? null
-                        : Timestamp.from(instant(result.path("resolvedAt"))),
-                result.path("failureCode").asText(null),
-                status.equals("UNKNOWN")
-                        ? Timestamp.from(instant(result.path("nextActionAt")))
-                        : Timestamp.from(instant(result.path("resolvedAt"))),
-                id);
-        if (!status.equals("UNKNOWN")) {
-            long remaining =
-                    jdbc.queryForObject(
-                            "SELECT COUNT(*) FROM orders WHERE payment_group_id=? AND status<>'REFUNDED'",
-                            Long.class,
-                            group.getId());
-            long successes =
-                    jdbc.queryForObject(
-                            "SELECT COUNT(*) FROM refund_request WHERE payment_group_id=? AND status='SUCCESS'",
-                            Long.class,
-                            group.getId());
-            group.transition(
-                    remaining == 0
-                            ? OrderStatus.REFUNDED
-                            : successes > 0 ? OrderStatus.PARTIALLY_REFUNDED : OrderStatus.PAID);
-            groups.saveAndFlush(group);
-            if (status.equals("SUCCEEDED") && remaining == 0)
-                coupons.restoreForOrder(group.getMemberId(), group.getCouponId(), group.getId());
-            if (status.equals("SUCCEEDED"))
-                events.refunded(group.getId(), id, result.path("amount").longValue());
-        }
+    }
+
+    private void finishUserRefund(PaymentGroup group, long id, boolean succeeded, long amount) {
+        boolean fullyRefunded =
+                em.createQuery(
+                                "select count(o) = 0 from Order o where o.paymentGroup.id = :id and o.status <> REFUNDED",
+                                Boolean.class)
+                        .setParameter("id", group.getId())
+                        .getSingleResult();
+        var successes =
+                em.createQuery(
+                                """
+                            select count(r), coalesce(sum(r.refundAmount), 0L)
+                            from RefundRequest r where r.groupId = :id and r.status = SUCCESS
+                            """,
+                                SuccessfulRefunds.class)
+                        .setParameter("id", group.getId())
+                        .getSingleResult();
+        group.transition(
+                fullyRefunded
+                        ? OrderStatus.REFUNDED
+                        : successes.count() > 0
+                                ? OrderStatus.PARTIALLY_REFUNDED
+                                : OrderStatus.PAID);
+        groups.saveAndFlush(group);
+        if (succeeded && fullyRefunded)
+            coupons.restoreForOrder(group.getMemberId(), group.getCouponId(), group.getId());
+        if (succeeded) events.refunded(group.getId(), id, amount, successes.amount());
     }
 
     private void validateOriginal(JsonNode request, JsonNode result) {
@@ -647,44 +657,48 @@ public class KafkaRefundService {
     }
 
     private void remember(JsonNode event, String id) {
-        jdbc.update(
-                "INSERT INTO core_refund_result_event(event_id,refund_request_id,payload) VALUES(?,?,?)",
-                event.path("eventId").asText(),
-                id,
-                json(event));
+        em.persist(new RefundResultEvent(event.path("eventId").asText(), id, json(event)));
     }
 
-    public int succeededQuantity(long orderId) {
-        return jdbc.queryForObject(
-                "SELECT COALESCE(SUM(t.quantity),0) FROM refund_target_order t JOIN refund_request r ON r.id=t.refund_request_id WHERE t.order_id=? AND r.status='SUCCESS'",
-                Integer.class,
-                orderId);
+    private record SuccessfulRefunds(Long count, Long amount) {}
+
+    private record AppliedItem(
+            Long orderId,
+            Integer quantity,
+            OrderStatus previousStatus,
+            OrderStatus currentStatus,
+            Long skuId,
+            Integer originalQuantity,
+            Long succeededQuantity) {}
+
+    private record ExistingRequest(Long id, String fingerprint) {}
+
+    private record SellerOrder(String id, String number) {}
+
+    private record Committed(Long orderId, Long quantity, Long amount) {
+        int remaining(Order order) {
+            return Math.toIntExact(order.getQuantity() - quantity);
+        }
     }
 
-    public long succeededAmount(long orderId) {
-        return jdbc.queryForObject(
-                "SELECT COALESCE(SUM(t.refund_amount),0) FROM refund_target_order t JOIN refund_request r ON r.id=t.refund_request_id WHERE t.order_id=? AND r.status='SUCCESS'",
-                Long.class,
-                orderId);
+    private static Committed balance(Map<Long, Committed> balances, Order order) {
+        return balances.getOrDefault(order.getId(), new Committed(order.getId(), 0L, 0L));
     }
 
-    /** 성공·처리 중·미확정 수량을 모두 뺀 환불 가능 수량. 호출 전 결제 묶음 잠금을 확보한다. */
-    private int remaining(Order order) {
-        return order.getQuantity() - committedQuantity(order.getId());
-    }
-
-    private int committedQuantity(long orderId) {
-        return jdbc.queryForObject(
-                "SELECT COALESCE(SUM(t.quantity),0) FROM refund_target_order t JOIN refund_request r ON r.id=t.refund_request_id WHERE t.order_id=? AND r.status IN ('SUCCESS','PROCESSING','UNKNOWN')",
-                Integer.class,
-                orderId);
-    }
-
-    private long committedAmount(long orderId) {
-        return jdbc.queryForObject(
-                "SELECT COALESCE(SUM(t.refund_amount),0) FROM refund_target_order t JOIN refund_request r ON r.id=t.refund_request_id WHERE t.order_id=? AND r.status IN ('SUCCESS','PROCESSING','UNKNOWN')",
-                Long.class,
-                orderId);
+    private Map<Long, Committed> committed(long groupId) {
+        var rows =
+                em.createQuery(
+                                """
+        select t.orderId, coalesce(sum(t.quantity), 0L), sum(t.refundAmount)
+        from RefundTargetOrder t join RefundRequest r on r.id = t.refundRequestId
+        where r.groupId=:id and r.status in (SUCCESS,PROCESSING,UNKNOWN) group by t.orderId
+        """,
+                                Committed.class)
+                        .setParameter("id", groupId)
+                        .getResultList();
+        Map<Long, Committed> result = new HashMap<>();
+        for (var row : rows) result.put(row.orderId(), row);
+        return result;
     }
 
     private PaymentGroup owned(String member, String number) {

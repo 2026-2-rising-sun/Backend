@@ -10,11 +10,11 @@ import com.shoppinglive.commercecore.order.service.*;
 import com.shoppinglive.commercecore.payment.service.PaymentDeliveryStore;
 import com.shoppinglive.common.core.*;
 import jakarta.persistence.*;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -34,7 +34,6 @@ public class PaymentRelayService {
     private final PaymentRelayStore store;
     private final PaymentDeliveryStore deliveries;
     private final OrderPaymentResultApplier orderOutcomes;
-    private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final String commissionRate;
     @PersistenceContext private EntityManager em;
@@ -49,7 +48,6 @@ public class PaymentRelayService {
             PaymentRelayStore store,
             PaymentDeliveryStore deliveries,
             OrderPaymentResultApplier orderOutcomes,
-            JdbcTemplate jdbc,
             TransactionTemplate tx,
             com.shoppinglive.commercecore.payment.service.KafkaRefundService kafkaRefunds,
             com.shoppinglive.commercecore.payment.service.RefundIntentStore refundIntents,
@@ -63,7 +61,6 @@ public class PaymentRelayService {
         this.store = store;
         this.deliveries = deliveries;
         this.orderOutcomes = orderOutcomes;
-        this.jdbc = jdbc;
         this.tx = tx;
         this.kafkaRefunds = kafkaRefunds;
         this.refundIntents = refundIntents;
@@ -168,7 +165,9 @@ public class PaymentRelayService {
                     groups.saveAndFlush(group);
                     for (var item : orders.findByPaymentGroupIdOrderByIdAsc(group.getId()))
                         if (orders.transitionStatus(
-                                        item.getId(), OrderStatus.PENDING_PAYMENT, OrderStatus.PAYMENT_CONFIRMING)
+                                        item.getId(),
+                                        OrderStatus.PENDING_PAYMENT,
+                                        OrderStatus.PAYMENT_CONFIRMING)
                                 != 1) throw new IllegalStateException("승인 접수 항목 상태가 다릅니다.");
                     return deliveries.relay(
                             "APPROVAL",
@@ -263,10 +262,15 @@ public class PaymentRelayService {
                     if (refundIntents.fenced(group.getId())
                             || group.getStatus() != OrderStatus.PAYMENT_CONFIRMING) return false;
                     // 이 커밋이 송신 시작의 직렬화 지점이다. 이후 보상은 이 호출을 이미 진행 중인 호출로 취급한다.
-                    return jdbc.update(
-                                    "UPDATE order_payment_relay SET approval_send_started_at=CURRENT_TIMESTAMP WHERE payment_group_id=? AND NOT EXISTS(SELECT 1 FROM core_refund_intent WHERE payment_group_id=? AND purpose='SYSTEM_COMPENSATION')",
-                                    group.getId(),
-                                    group.getId())
+                    return em.createQuery(
+                                            """
+                                            update OrderPaymentRelay set approvalSendStartedAt = instant
+                                            where paymentGroupId = :id and not exists (
+                                                select 1 from CoreRefundIntent i
+                                                where i.groupId = :id and i.purpose = 'SYSTEM_COMPENSATION')
+                                            """)
+                                    .setParameter("id", group.getId())
+                                    .executeUpdate()
                             == 1;
                 });
     }
@@ -511,13 +515,15 @@ public class PaymentRelayService {
     }
 
     private String memberFor(String ref) {
-        var rows =
-                jdbc.queryForList(
-                        "SELECT member_id FROM payment_group WHERE group_number=?",
-                        String.class,
-                        ref);
-        if (rows.isEmpty()) throw conflict("결과의 주문 참조가 없습니다.");
-        return rows.getFirst();
+        return em
+                .createQuery(
+                        "select g.memberId from PaymentGroup g where g.groupNumber=:ref",
+                        String.class)
+                .setParameter("ref", ref)
+                .getResultList()
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> conflict("결과의 주문 참조가 없습니다."));
     }
 
     private BigDecimal rate() {

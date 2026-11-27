@@ -22,9 +22,17 @@ public record RefundSelection(
         if (itemMode == cartMode) throw invalid();
         Long expected = null;
         if (body.has("expectedAmount")) {
-            expected = integer(body.get("expectedAmount"), false);
+            expected = integer(body.get("expectedAmount"), 0);
         }
-        JsonNode values = body.get(itemMode ? "items" : "cartItemIds");
+        JsonNode values;
+        String selectionMode;
+        if (itemMode) {
+            values = body.get("items");
+            selectionMode = "ITEMS";
+        } else {
+            values = body.get("cartItemIds");
+            selectionMode = "CART";
+        }
         if (!values.isArray() || values.isEmpty() || values.size() > 100) throw invalid();
         List<Item> items = new ArrayList<>();
         List<Long> carts = new ArrayList<>();
@@ -38,32 +46,32 @@ public record RefundSelection(
                                 k -> {
                                     if (!Set.of("orderId", "quantity").contains(k)) throw invalid();
                                 });
-                id = integer(value.get("orderId"), true);
+                id = integer(value.get("orderId"), 1);
                 Integer quantity = null;
                 if (value.has("quantity")) {
-                    long q = integer(value.get("quantity"), true);
+                    long q = integer(value.get("quantity"), 1);
                     if (q > Integer.MAX_VALUE) throw invalid();
                     quantity = (int) q;
                 }
                 items.add(new Item(id, quantity));
             } else {
-                id = integer(value, true);
+                id = integer(value, 1);
                 carts.add(id);
             }
             if (!ids.add(id)) throw invalid();
         }
         return new RefundSelection(
-                itemMode ? "ITEMS" : "CART",
+                selectionMode,
                 items.stream().sorted(Comparator.comparingLong(Item::orderId)).toList(),
                 carts.stream().sorted().toList(),
                 expected);
     }
 
-    private static long integer(JsonNode node, boolean positive) {
+    private static long integer(JsonNode node, long minimum) {
         if (node == null
                 || !node.isIntegralNumber()
                 || !node.canConvertToLong()
-                || node.longValue() < (positive ? 1 : 0)) throw invalid();
+                || node.longValue() < minimum) throw invalid();
         return node.longValue();
     }
 

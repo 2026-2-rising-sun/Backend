@@ -3,7 +3,6 @@ package com.shoppinglive.commercecore.order.event;
 import com.shoppinglive.commercecore.order.repository.*;
 import com.shoppinglive.common.events.EventEnvelope;
 import com.shoppinglive.common.outbox.EventOutbox;
-import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -18,16 +17,11 @@ public class PaymentGroupEventPublisher {
     private final PaymentGroupRepository groups;
     private final OrderJpaRepository orders;
     private final EventOutbox outbox;
-    private final EntityManager entities;
 
     public PaymentGroupEventPublisher(
-            PaymentGroupRepository groups,
-            OrderJpaRepository orders,
-            EntityManager entities,
-            EventOutbox outbox) {
+            PaymentGroupRepository groups, OrderJpaRepository orders, EventOutbox outbox) {
         this.groups = groups;
         this.orders = orders;
-        this.entities = entities;
         this.outbox = outbox;
     }
 
@@ -63,17 +57,7 @@ public class PaymentGroupEventPublisher {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void refunded(long groupId, long requestId, long amount) {
-        Long cumulative =
-                ((Long)
-                        entities.createNativeQuery(
-                                        """
-            SELECT COALESCE(SUM(refund_amount),0) FROM refund_request
-             WHERE payment_group_id=:groupId AND status='SUCCESS'
-            """,
-                                        Long.class)
-                                .setParameter("groupId", groupId)
-                                .getSingleResult());
+    public void refunded(long groupId, long requestId, long amount, long cumulative) {
         publish(
                 "RefundCompleted",
                 groupId,

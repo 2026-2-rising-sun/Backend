@@ -47,8 +47,13 @@ public class RefundController {
         if (!kafkaRefunds.supports(member.memberId(), number))
             throw new BusinessException(ErrorCode.CONFLICT, "이전 정책 주문은 환불을 요청할 수 없습니다.");
         var result = kafkaRefunds.request(member.memberId(), number, key, selection);
-        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
-                .body(ApiResponse.ok(result.refund()));
+        HttpStatus httpStatus;
+        if (result.created()) {
+            httpStatus = HttpStatus.CREATED;
+        } else {
+            httpStatus = HttpStatus.OK;
+        }
+        return ResponseEntity.status(httpStatus).body(ApiResponse.ok(result.refund()));
     }
 
     @GetMapping("/v1/payment-groups/{number}/refundable-targets")
