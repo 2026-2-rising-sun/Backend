@@ -69,8 +69,7 @@ class ProductPersistenceTest {
         ProductTradingService.class,
         ProductInfoEventPublisher.class,
         ProductQueryService.class,
-        SellerProductQueryService.class,
-        SellerProductCatalogQueryService.class
+        SellerProductQueryService.class
     })
     static class Configuration {}
 
@@ -84,7 +83,6 @@ class ProductPersistenceTest {
     @Autowired ProductImageRepository images;
     @Autowired OutboxMessageRepository messages;
     @Autowired SellerProductQueryService sellerQueries;
-    @Autowired SellerProductCatalogQueryService sellerFilters;
     @Autowired SalesJpaRepository sales;
     @Autowired SalesStockJpaRepository stocks;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
@@ -249,10 +247,10 @@ class ProductPersistenceTest {
         assertThat(detail.price()).isEqualTo(39000);
         assertThat(detail.available()).isEqualTo(4);
         assertThat(detail.salesStatus()).isEqualTo(SalesDisplayStatus.ON_SALE);
-        assertThat(sellerQueries.list("seller", 0, 20).items()).hasSize(1);
-        assertThat(sellerFilters.sellerList("seller", SalesDisplayStatus.ON_SALE, 0, 20).items())
+        assertThat(sellerQueries.list("seller", null, 0, 20).items()).hasSize(1);
+        assertThat(sellerQueries.list("seller", SalesDisplayStatus.ON_SALE, 0, 20).items())
                 .hasSize(1);
-        assertThat(sellerQueries.list("other", 0, 20).items()).isEmpty();
+        assertThat(sellerQueries.list("other", null, 0, 20).items()).isEmpty();
     }
 
     @Test
@@ -307,7 +305,7 @@ class ProductPersistenceTest {
         assertThat(images.existsById(imageId)).isTrue();
         assertThat(lookup.findProduct(p.getId())).isEmpty();
         assertThat(lookup.findProducts(List.of(p.getId()))).isEmpty();
-        assertThat(sellerQueries.list("seller", 0, 20).totalElements()).isZero();
+        assertThat(sellerQueries.list("seller", null, 0, 20).totalElements()).isZero();
         assertThatThrownBy(() -> lifecycle.changeSaleState(p.getId(), true, 2L, "seller"))
                 .isInstanceOf(com.shoppinglive.common.core.BusinessException.class);
         assertThatThrownBy(

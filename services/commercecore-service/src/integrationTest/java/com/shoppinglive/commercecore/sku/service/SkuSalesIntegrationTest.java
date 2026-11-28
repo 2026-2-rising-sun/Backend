@@ -115,7 +115,7 @@ class SkuSalesIntegrationTest
         assertThat(skus.findByProductIds(List.of(product.getId(), product.getId()))).hasSize(2);
         assertThatThrownBy(() -> sales.findSingleByProductIds(List.of(product.getId())))
                 .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> queries.list("seller", 0, 10))
+        assertThatThrownBy(() -> queries.list("seller", null, 0, 10))
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> queries.listSkus(product.getId(), "other"))
                 .isInstanceOf(BusinessException.class);
@@ -267,12 +267,12 @@ class SkuSalesIntegrationTest
                 products.saveAndFlush(
                         new Product("최신 상품", "설명", 1L, UUID.randomUUID().toString(), "seller"));
         sales.register(newest.getId(), 3000, 4, "seller");
-        var page = queries.list("seller", 0, 1);
+        var page = queries.list("seller", null, 0, 1);
         assertThat(page.totalElements()).isEqualTo(2);
         assertThat(page.items()).hasSize(1);
         assertThat(page.items().getFirst().productId()).isEqualTo(newest.getId());
         var filtered =
-                filters.sellerList(
+                queries.list(
                         "seller",
                         com.shoppinglive.commercecore.product.dto.SalesDisplayStatus.READY,
                         0,
@@ -280,7 +280,7 @@ class SkuSalesIntegrationTest
         assertThat(filtered.totalElements()).isEqualTo(2);
         assertThat(filtered.items()).hasSize(1);
         assertThat(filtered.items().getFirst().productId()).isEqualTo(newest.getId());
-        assertThatThrownBy(() -> queries.list("seller", 1, 1))
+        assertThatThrownBy(() -> queries.list("seller", null, 1, 1))
                 .isInstanceOf(BusinessException.class);
     }
 
@@ -327,9 +327,6 @@ class SkuSalesIntegrationTest
         assertThat(current.available()).isEqualTo(Integer.MAX_VALUE);
         assertThat(current.reserved()).isZero();
     }
-
-    @Autowired
-    com.shoppinglive.commercecore.product.service.SellerProductCatalogQueryService filters;
 
     @Test
     @DisplayName("상품 전체 중지·재개는 SKU의 비공개 의도와 예약 수량을 덮어쓰지 않는다")
