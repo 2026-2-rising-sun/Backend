@@ -3,12 +3,12 @@ package com.shoppinglive.commercecore.product.controller;
 import com.shoppinglive.commercecore.product.dto.SalesDisplayStatus;
 import com.shoppinglive.commercecore.product.dto.SellerProductDetail;
 import com.shoppinglive.commercecore.product.dto.SellerProductPage;
-import com.shoppinglive.commercecore.product.service.SellerProductCatalogQueryService;
 import com.shoppinglive.commercecore.product.service.SellerProductQueryService;
 import com.shoppinglive.common.core.ApiResponse;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 import com.shoppinglive.common.security.AuthenticatedUser;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,19 +19,12 @@ import org.springframework.web.bind.annotation.RestController;
 /** 인증된 판매자 본인 상품과 판매·재고 원본을 로컬 조회한다. */
 @RestController
 @RequestMapping("/v1/seller/products")
+@RequiredArgsConstructor
 public class SellerProductQueryController {
 
     private static final int MAX_PAGE_SIZE = 100;
 
     private final SellerProductQueryService queryService;
-    private final SellerProductCatalogQueryService filteredQuery;
-
-    public SellerProductQueryController(
-            SellerProductQueryService queryService,
-            SellerProductCatalogQueryService filteredQuery) {
-        this.queryService = queryService;
-        this.filteredQuery = filteredQuery;
-    }
 
     /** 최신 등록순. page 는 0부터, size 는 1~100. */
     @GetMapping
@@ -45,10 +38,7 @@ public class SellerProductQueryController {
                     ErrorCode.INVALID_REQUEST,
                     "page 는 0 이상, size 는 1~" + MAX_PAGE_SIZE + " 이어야 합니다.");
         }
-        return ApiResponse.ok(
-                status == null
-                        ? queryService.list(seller.memberId(), page, size)
-                        : filteredQuery.sellerList(seller.memberId(), status, page, size));
+        return ApiResponse.ok(queryService.list(seller.memberId(), status, page, size));
     }
 
     /** 상세 경로의 누락 ID는 SELLER 인가 후 입력 오류로 응답한다. */
