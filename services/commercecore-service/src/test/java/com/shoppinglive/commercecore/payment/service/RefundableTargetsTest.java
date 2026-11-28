@@ -46,8 +46,8 @@ class RefundableTargetsTest {
     }
 
     @Test
-    @DisplayName("이전 정책 주문은 Payment를 호출하지 않고 환불 불가 사유를 반환한다")
-    void legacyGroupsAreUnavailableWithoutPaymentCall() {
+    @DisplayName("이전 정책 주문의 각 항목에 환불 불가 사유를 반환한다")
+    void returnsUnavailableReasonForLegacyOrderItems() {
         doReturn(List.of(order(1, 101L), order(2, null)))
                 .when(orders)
                 .findByPaymentGroupIdOrderByIdAsc(10L);

@@ -6,7 +6,7 @@
 
 2026-11-13 후속 구현 Task `task_65aabcea44d3`/`ctx_af90941ad5c7`를 시작했다. 사용자의 코드·MD/HTML 구현 지시가 아래 과거 착수 대기를 대체한다. Core V102·Catalog V3와 적용 순서는 코디네이터 기술 조정으로 배정됐다. 같은 세션 Sol Medium 적용은 코디네이터가 저장·재조회했다. [모듈 상세·ERD·상태 HTML](../../../../design-docs/services/commercecore/sku/overview.md)을 실제 코드와 함께 갱신한다.
 
-현재 SkuService/SkuRepository/SkuView/SkuEventTracker·V102, Catalog SKU별 사본/V3 위에 Product729d2d5f를 일반 merge했다. Sales HTTP 등록·변경·조회와 Product 판매 조회는 SkuSalesService를 통해 SKU 원본으로 전환했으며 API 의미·오류 조각을 Order 최종 편집자에게 전달했다. 기존 Order/Cart 연계는 후행 PR에서 통합하므로 이 중간 상태를 독립 배포하지 않는다. 대표가·가격 정렬·다중 SKU 활성화 미결정은 독립 내부 기반 구현을 막지 않는다.
+현재 SkuService/SkuRepository/SkuView/SkuEventTracker·V102, Catalog SKU별 사본/V3 위에 Product729d2d5f를 일반 merge했다. Sales HTTP 등록·변경·조회와 Product 판매 조회는 LegacySalesSkuAdapter를 통해 SKU 원본으로 전환했으며 API 의미·오류 조각을 Order 최종 편집자에게 전달했다. 기존 Order/Cart 연계는 후행 PR에서 통합하므로 이 중간 상태를 독립 배포하지 않는다. 대표가·가격 정렬·다중 SKU 활성화 미결정은 독립 내부 기반 구현을 막지 않는다.
 
 관련 자료: [이슈 #334](https://github.com/2026-2-rising-sun/Backend/issues/334) · [ADR 0334](../../../../adr/0334-sku-price-inventory.md) · [작업 기록](../../../2026-11-13.md) · [SKU FigJam](https://www.figma.com/board/1lr73O8XYEhMGHAgWAEeOv/?node-id=424-1279)
 
@@ -243,7 +243,7 @@ PostgreSQL은 격리 DB와 COMMERCECORE_TEST_POSTGRES_ 환경 설정을 확인�
 
 시작0b36ba47·clean에서 fetch 및 origin/dev ff-only 확인 후 Product729d2d5f를 merge1b9b4d5b로 통합했다. 충돌은 서비스 ERD/지도·실행 계획·워크로그의 양쪽 내용을 보존하고 생성 HTML을 재생성해 해결했다. 다른 워크트리와 FigJam은 편집하지 않았다.
 
-기존 판매 HTTP는 SkuSalesService의 실제 Product 본인·미삭제 잠금/검증과 SKU·Outbox만 사용한다. 기존 단일 상품 등록은 Product 배타 잠금으로 중복 생성 경합을 직렬화하며 여러 SKU 생성 내부 포트와 구분한다. 가격·수량·상태 변경은 SKU 행을 잠그고 조건부 갱신한다. findByProductIds 배치 포트와 판매자 내부 listSkus를 제공하며, Product 먼저 페이지→일괄SKU 조회 및 페이지 전 상태필터로 N+1/상품 중복 건수를 방지한다.
+기존 판매 HTTP는 LegacySalesSkuAdapter의 실제 Product 본인·미삭제 잠금/검증과 SKU·Outbox만 사용한다. 기존 단일 상품 등록은 Product 배타 잠금으로 중복 생성 경합을 직렬화하며 여러 SKU 생성 내부 포트와 구분한다. 가격·수량·상태 변경은 SKU 행을 잠그고 조건부 갱신한다. findByProductIds 배치 포트와 판매자 내부 listSkus를 제공하며, Product 먼저 페이지→일괄SKU 조회 및 페이지 전 상태필터로 N+1/상품 중복 건수를 방지한다.
 
 공개 다중 SKU 생성·판매자 HTTP 목록·고객 옵션 선택·상품별 공개 skus[]·대표가·새 가격 정렬·Live 다중 SKU는 미완/보류다. 기존 단일 응답에 복수 SKU가 있으면 Core409/Catalog503이며 임의 대표값은 없다. 기존 SalesService/RegistrationService와 sales_info/sales_stock은 선행 브랜치의 Order 호환·이력 경로로 남는다. Order #331이 신규 등록의 식별/거래/완료/해제·보상 경로를 SKU에 연결하고 sales_info_id 과거 참조를 보존한다. 이 브랜치만으로 전체 원본 전환·운영 배포 완료를 주장하지 않는다.
 

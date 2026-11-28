@@ -80,7 +80,7 @@ Catalog V4와 소비자·조회 보호를 먼저 모든 인스턴스에 적용�
 
 ## Catalog CDC 상품 스냅샷
 
-`ProductInfoEventPublisher`는 상품 저장과 같은 TX에서 `commerce.catalog.snapshots.v1`의 ProductSnapshotChanged를 저장한다. key/aggregateId는 product:{id}, metadataVersion은 Product의 JPA version(최초0)이다. 이미지 ID/URL·설명·카테고리·판매자·판매 제어·삭제 이력·initialSkuCount를 모두 담는다. timestamp는 flush 후 DB 저장 정밀도로 읽어 재적재 같은 버전과 원문을 일치시킨다. 구 commerce.product-info.v1에 이중 발행하지 않는다. 삭제 Product는 재적재에서도 남고 복원 기능을 추가하지 않는다.
+`ProductSnapshotPublisher`는 상품 저장과 같은 TX에서 `commerce.catalog.snapshots.v1`의 ProductSnapshotChanged를 저장한다. key/aggregateId는 product:{id}, metadataVersion은 Product의 JPA version(최초0)이다. 이미지 ID/URL·설명·카테고리·판매자·판매 제어·삭제 이력·initialSkuCount를 모두 담는다. timestamp는 flush 후 DB 저장 정밀도로 읽어 재적재 같은 버전과 원문을 일치시킨다. 구 commerce.product-info.v1에 이중 발행하지 않는다. 삭제 Product는 재적재에서도 남고 복원 기능을 추가하지 않는다.
 
 ## 통합 등록 직후의 CDC·알림 분포
 

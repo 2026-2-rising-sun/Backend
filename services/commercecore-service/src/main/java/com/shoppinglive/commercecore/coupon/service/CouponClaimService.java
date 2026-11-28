@@ -70,25 +70,25 @@ public class CouponClaimService {
                     if (offer == null) {
                         throw new BusinessException(ErrorCode.NOT_FOUND, "쿠폰을 찾을 수 없습니다.");
                     }
-                    var existing = owned(member, couponId);
-                    if (!existing.isEmpty()) {
-                        return new Claim(existing.getFirst(), false);
+                    var existingClaims = owned(member, couponId);
+                    if (!existingClaims.isEmpty()) {
+                        return new Claim(existingClaims.getFirst(), false);
                     }
                     Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
-                    boolean soldOut = offer.issue(now);
+                    boolean becameSoldOut = offer.issueAndCheckSoldOut(now);
                     entities.persist(
                             new IssuedCoupon(UUID.randomUUID().toString(), couponId, member, now));
-                    if (soldOut) {
+                    if (becameSoldOut) {
                         events.publish(Type.CouponSoldOut, couponId);
                     }
-                    var claimed = owned(member, couponId).getFirst();
-                    events.issued(member, claimed);
-                    return new Claim(claimed, true);
+                    MemberCoupon issuedCoupon = owned(member, couponId).getFirst();
+                    events.issued(member, issuedCoupon);
+                    return new Claim(issuedCoupon, true);
                 });
     }
 
     public List<AvailableCoupon> available(String member, int page, int size) {
-        page(page, size);
+        validatePageRequest(page, size);
         return entities.createQuery(
                         """
              select new com.shoppinglive.commercecore.coupon.service.CouponClaimService$AvailableCoupon(
@@ -124,7 +124,7 @@ public class CouponClaimService {
     }
 
     public List<MemberCoupon> list(String member, int page, int size) {
-        page(page, size);
+        validatePageRequest(page, size);
         return claims("order by m.claimedAt desc,m.id", member)
                 .setFirstResult(page * size)
                 .setMaxResults(size)
@@ -135,7 +135,7 @@ public class CouponClaimService {
         return claims("and m.couponId=:id", member).setParameter("id", couponId).getResultList();
     }
 
-    private static void page(int page, int size) {
+    private static void validatePageRequest(int page, int size) {
         if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "페이지 범위를 확인해 주세요.");
         }

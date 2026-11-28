@@ -3,7 +3,7 @@ package com.shoppinglive.commercecore.product.service;
 import com.shoppinglive.commercecore.product.dto.UpdateProductCommand;
 import com.shoppinglive.commercecore.product.entity.Product;
 import com.shoppinglive.commercecore.product.entity.ProductCategory;
-import com.shoppinglive.commercecore.product.event.ProductInfoEventPublisher;
+import com.shoppinglive.commercecore.product.event.ProductSnapshotPublisher;
 import com.shoppinglive.commercecore.product.repository.ProductImageRepository;
 import com.shoppinglive.commercecore.product.repository.ProductRepository;
 import com.shoppinglive.common.core.BusinessException;
@@ -27,12 +27,12 @@ public class ProductUpdateService {
     private final ProductRepository productRepository;
     private final ProductImageRepository productImageRepository;
 
-    private final ProductInfoEventPublisher events;
+    private final ProductSnapshotPublisher events;
 
     public ProductUpdateService(
             ProductRepository productRepository,
             ProductImageRepository productImageRepository,
-            ProductInfoEventPublisher events) {
+            ProductSnapshotPublisher events) {
         this.events = events;
         this.productRepository = productRepository;
         this.productImageRepository = productImageRepository;
@@ -42,8 +42,8 @@ public class ProductUpdateService {
      * 요청 버전이 현재 버전과 다르면 다른 수정을 덮어쓰지 않도록 409 로 거절한다. 확인과 저장 사이에 끼어든 수정은 {@code @Version} 이 flush 시점에
      * 잡아 같은 409 가 된다.
      *
-     * <p>대표 이미지 교체는 이미 저장된 새 이미지로 main_image_id 만 바꾸므로 실패해도 기존 이미지가 유지된다. 이전 이미지 파일은 지우지 않는다. P1 에는
-     * 이미지 참조 추적·정리 작업이 없어, 지운 뒤 롤백되거나 다른 곳에서 참조 중이면 깨진 이미지가 생기기 때문이다.
+     * <p>대표 이미지 교체는 이미 저장된 새 이미지로 main_image_id 만 바꾸므로 실패해도 기존 이미지가 유지된다. 이전 이미지 파일은 다른 상품도 참조할 수
+     * 있어 보존한다.
      */
     @Transactional
     public Product update(Long productId, UpdateProductCommand command, String sellerId) {
@@ -65,23 +65,27 @@ public class ProductUpdateService {
         if (!Objects.equals(product.getVersion(), command.version())) {
             throw new BusinessException(ErrorCode.CONFLICT, CONFLICT_MESSAGE);
         }
-        String name =
-                command.name() == null
-                        ? product.getName()
-                        : ProductRegistrationService.requireName(command.name());
-        String description =
-                command.description() == null
-                        ? product.getDescription()
-                        : ProductRegistrationService.requireDescription(command.description());
-        Long mainImageId =
-                command.mainImageId() == null ? product.getMainImageId() : command.mainImageId();
+        String name = product.getName();
+        if (command.name() != null) {
+            name = ProductRegistrationService.requireName(command.name());
+        }
+        String description = product.getDescription();
+        if (command.description() != null) {
+            description = ProductRegistrationService.requireDescription(command.description());
+        }
+        Long mainImageId = product.getMainImageId();
+        if (command.mainImageId() != null) {
+            mainImageId = command.mainImageId();
+        }
         if (!mainImageId.equals(product.getMainImageId())
                 && !productImageRepository.existsById(mainImageId)) {
             throw new BusinessException(
                     ErrorCode.INVALID_REQUEST, ProductRegistrationService.MAIN_IMAGE_NOT_FOUND);
         }
-        ProductCategory category =
-                command.category() == null ? product.getCategory() : command.category();
+        ProductCategory category = product.getCategory();
+        if (command.category() != null) {
+            category = command.category();
+        }
         Long previousVersion = product.getVersion();
         product.changeBasicInfo(name, description, mainImageId, category);
         try {

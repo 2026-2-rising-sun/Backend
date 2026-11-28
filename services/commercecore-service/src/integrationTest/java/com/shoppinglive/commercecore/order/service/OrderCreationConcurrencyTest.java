@@ -31,16 +31,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 /**
- * 주문 생성의 동시성 안전 검증.
- *
- * <p>P1 통합 완료 기준: "재고 5개에 수량 1개 주문 10건 동시 요청 → 주문 성공은 최대 5건이며 재고는 음수가 되지 않는다".
- *
- * <p><b>이 테스트가 막는 사고:</b> 방어가 없으면 10 개 요청이 모두 "재고 5 개 있으니 주문 가능" 이라고 판단한 뒤 각자 차감한다. 아무도 아직 줄이지 않은
- * 시점에 다 같이 읽기 때문이다. 결과는 주문 10 건에 재고 -5 이고, 5 명은 없는 물건을 결제하게 된다. {@code reserve} 의 {@code WHERE
- * available >= :qty} 조건이 이 창을 닫는다.
- *
- * <p><b>테스트 격리:</b> {@code @SpringBootTest} 는 rollback 을 걸지 않으므로 각 테스트가 실제로 커밋한다. {@link
- * BeforeEach} 에서 명시적으로 청소한다.
+ * 여러 구매자가 같은 SKU를 동시에 주문할 때, 각 트랜잭션은 SKU 행을 잠근 뒤 가용 수량을 확인하고 재고를 예약한다. 별도 트랜잭션으로 주문을 실행하고 커밋된 주문 수와
+ * 예약 수량을 대조한다.
  */
 @SpringBootTest
 class OrderCreationConcurrencyTest
@@ -101,9 +93,9 @@ class OrderCreationConcurrencyTest
      * 실패한 요청은 "재고 부족" 또는 "품절" 중 하나를 받는다. 두 가지가 되는 이유: 재고를 정확히 소진시킨 주문이 판매 상태를 품절로 바꾸기 때문에, 그 뒤에 도착한
      * 요청은 재고 조건에 닿기도 전에 판매 상태에서 먼저 걸린다. 사용자에게는 둘 다 "지금 살 수 없다" 로 같다.
      */
-    @DisplayName("재고 5개에 10명이 동시에 주문하면 5명만 성공한다")
+    @DisplayName("재고 5개에 10명이 동시에 주문해도 판매 수량은 5개를 넘지 않는다")
     @RepeatedTest(3)
-    void allowsFiveOrdersAmongTenConcurrentRequestsForFiveItems() throws Exception {
+    void doesNotOversellWhenTenBuyersOrderFiveItems() throws Exception {
         ExecutorService executor = Executors.newFixedThreadPool(THREADS);
         CountDownLatch startGate = new CountDownLatch(1);
         CountDownLatch doneGate = new CountDownLatch(THREADS);
@@ -153,13 +145,14 @@ class OrderCreationConcurrencyTest
         assertThat(orders.stream().mapToInt(Order::getQuantity).sum()).isEqualTo(stock.reserved());
     }
 
-    /** 재고를 정확히 소진하면 판매 상태가 품절로 바뀌어야 한다. 남아 있으면 공개 목록에 "판매 중" 으로 뜨는데 정작 아무도 못 사는 상태가 된다. */
-    @DisplayName("재고가 모두 예약되면 품절로 전이한다")
+    /** 재고를 정확히 소진하면 품절로 표시해야 한다. 남아 있으면 공개 목록에 "판매 중" 으로 뜨는데 정작 아무도 못 사는 상태가 된다. */
+    @DisplayName("가용 재고가 모두 예약되면 품절로 표시한다")
     @RepeatedTest(3)
-    void marksSaleSoldOutWhenAllStockIsReserved() throws Exception {
+    void reportsSoldOutWhenAllAvailableStockIsReserved() throws Exception {
         ExecutorService executor = Executors.newFixedThreadPool(THREADS);
         CountDownLatch startGate = new CountDownLatch(1);
         CountDownLatch doneGate = new CountDownLatch(THREADS);
+        var unexpected = new ConcurrentLinkedQueue<Throwable>();
 
         for (int i = 0; i < THREADS; i++) {
             int index = i;
@@ -168,8 +161,11 @@ class OrderCreationConcurrencyTest
                         try {
                             startGate.await();
                             orderCreationService.create(command(index), null);
-                        } catch (Exception ignored) {
-                            // 재고 부족은 이 테스트의 관심사가 아니다.
+                        } catch (InsufficientStockException
+                                | OrderNotAcceptableException expected) {
+                            // 재고 소진 뒤의 주문 거절은 정상이다.
+                        } catch (Throwable failure) {
+                            unexpected.add(failure);
                         } finally {
                             doneGate.countDown();
                         }
@@ -177,9 +173,13 @@ class OrderCreationConcurrencyTest
         }
 
         startGate.countDown();
-        assertThat(doneGate.await(30, TimeUnit.SECONDS)).isTrue();
-        executor.shutdownNow();
+        try {
+            assertThat(doneGate.await(30, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            executor.shutdownNow();
+        }
 
+        assertThat(unexpected).as("예상하지 못한 주문 실패").isEmpty();
         assertThat(legacyTrades.findSku(salesId).available()).isZero();
         assertThat(legacyTrades.findSku(salesId).status()).isEqualTo(SalesStatus.SOLD_OUT);
     }

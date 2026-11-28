@@ -19,12 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
-/**
- * 판매정보 배치 조회의 동작을 검증한다.
- *
- * <p>Mockito 대신 {@link SpringBootTest} 를 쓰는 이유: 이 기능의 핵심은 판단 로직이 아니라 {@code sales_info} 와 {@code
- * sales_stock} 을 이어 붙이는 JPQL 이다. 리포지토리를 mock 으로 바꾸면 정작 확인해야 할 쿼리가 실행되지 않는다.
- */
+/** 같은 DB에 저장한 SKU를 읽어 단일 판매 API의 표시 상태와 가용 재고를 구성하는지 검증한다. */
 @SpringBootTest
 class SalesLookupServiceTest
         extends com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport {
@@ -67,9 +62,9 @@ class SalesLookupServiceTest
                 jdbc, productId, price, status, available, reserved);
     }
 
-    @DisplayName("요청한 상품의 가격·상태·재고를 한 번에 반환한다")
+    @DisplayName("배치 조회 결과에 요청한 세 상품의 ID가 모두 포함된다")
     @Test
-    void returnsRequestedPricesStatusesAndStockInOneLookup() {
+    void returnsAllRequestedProductIds() {
         List<SalesLookup> found =
                 salesLookupService.findByProductIds(
                         List.of(ON_SALE_PRODUCT, SOLD_OUT_PRODUCT, READY_PRODUCT));
@@ -80,9 +75,9 @@ class SalesLookupServiceTest
                 .containsExactlyInAnyOrder(ON_SALE_PRODUCT, SOLD_OUT_PRODUCT, READY_PRODUCT);
     }
 
-    @DisplayName("판매 조회 필드는 판매정보와 재고의 값을 그대로 반환한다")
+    @DisplayName("판매 조회 결과에 SKU 식별자와 판매가·표시 상태가 담긴다")
     @Test
-    void copiesFieldsFromSalesInformationAndStock() {
+    void returnsSkuIdPriceAndDisplayStatus() {
         SalesLookup lookup = onlyOne(ON_SALE_PRODUCT);
 
         assertThat(lookup.price()).isEqualTo(15_000L);

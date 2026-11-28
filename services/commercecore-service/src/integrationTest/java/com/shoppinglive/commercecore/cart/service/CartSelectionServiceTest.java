@@ -129,14 +129,14 @@ class CartSelectionServiceTest {
         CartItem readded = add(1L, 4);
         entityManager.clear();
 
-        selections.lockForCompletion(MEMBER_A, purchased.reversed());
-        assertThat(selections.deletePurchased(MEMBER_A, purchased)).isEqualTo(2);
+        selections.lockCartItemsBySkuIds(MEMBER_A, purchased.reversed());
+        assertThat(selections.deleteCartItemsBySkuIds(MEMBER_A, purchased)).isEqualTo(2);
         entityManager.clear();
         assertThat(items.findById(first.getId())).isEmpty();
         assertThat(items.findById(changed.getId())).isEmpty();
         assertThat(items.findById(readded.getId())).isEmpty();
         assertThat(items.findById(unselected.getId()).orElseThrow().getQuantity()).isEqualTo(8);
-        assertThat(selections.deletePurchased(MEMBER_A, purchased)).isZero();
+        assertThat(selections.deleteCartItemsBySkuIds(MEMBER_A, purchased)).isZero();
     }
 
     @Test
@@ -144,8 +144,8 @@ class CartSelectionServiceTest {
     void neverDeletesAnotherMembersItem() {
         CartItem item = add(1L, 2);
 
-        selections.lockForCompletion(MEMBER_B, List.of(item.getSkuId()));
-        assertThat(selections.deletePurchased(MEMBER_B, List.of(item.getSkuId()))).isZero();
+        selections.lockCartItemsBySkuIds(MEMBER_B, List.of(item.getSkuId()));
+        assertThat(selections.deleteCartItemsBySkuIds(MEMBER_B, List.of(item.getSkuId()))).isZero();
         assertThat(items.existsById(item.getId())).isTrue();
     }
 
@@ -156,7 +156,7 @@ class CartSelectionServiceTest {
         var input = List.of(new CartSelection(1L, 0L));
         assertThatThrownBy(() -> selections.lockOwned(MEMBER_A, input))
                 .isInstanceOf(IllegalTransactionStateException.class);
-        assertThatThrownBy(() -> selections.deletePurchased(MEMBER_A, List.of(101L)))
+        assertThatThrownBy(() -> selections.deleteCartItemsBySkuIds(MEMBER_A, List.of(101L)))
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 
@@ -192,7 +192,7 @@ class CartSelectionServiceTest {
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(
                         () ->
-                                selections.lockForCompletion(
+                                selections.lockCartItemsBySkuIds(
                                         MEMBER_A,
                                         oversized.stream().map(CartSelection::itemId).toList()))
                 .isInstanceOf(BusinessException.class);

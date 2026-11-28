@@ -1,14 +1,10 @@
 package com.shoppinglive.commercecore.product.dto;
 
 import com.shoppinglive.commercecore.sales.dto.SalesLookup;
-import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 
 /**
- * 상품 화면(판매자 목록·공개 목록·공개 상세)에 보여줄 판매 상태.
- *
- * <p>{@link SalesStatus} 에 두 가지를 더한다. {@link #NOT_REGISTERED} 는 판매정보가 아직 없는 상품, {@link #UNKNOWN} 은
- * Commerce 조회 실패다. UNKNOWN 을 품절로 보여주면 사용자가 잘못 판단하므로 {@link #SOLD_OUT} 으로 대체하지 않는다. 품절 판정은 Commerce
- * status 를 따르고 재고 수량으로 다시 하지 않는다.
+ * 판매자 상품 화면의 표시 상태. SKU가 없으면 {@link #NOT_REGISTERED}, 있으면 조회한 SKU의 판매 상태를 사용한다. {@link #UNKNOWN}은
+ * 조회 실패를 나타내는 계약 값이며 로컬 조회에서는 생성하지 않는다.
  */
 public enum SalesDisplayStatus {
     NOT_REGISTERED,

@@ -1,5 +1,6 @@
 package com.shoppinglive.commercecore.payment.entity;
 
+import com.shoppinglive.commercecore.payment.dto.RefundRequestRow;
 import jakarta.persistence.*;
 import java.time.Instant;
 import org.hibernate.annotations.ColumnDefault;
@@ -7,6 +8,22 @@ import org.hibernate.annotations.ColumnDefault;
 /** 결제 묶음에서 고객이 요청한 환불 원장. */
 @Entity
 @Table(name = "refund_request")
+@SqlResultSetMapping(
+        name = RefundRequestRow.MAPPING,
+        classes =
+                @ConstructorResult(
+                        targetClass = RefundRequestRow.class,
+                        columns = {
+                            @ColumnResult(name = "id"),
+                            @ColumnResult(name = "payment_group_id"),
+                            @ColumnResult(name = "refund_amount"),
+                            @ColumnResult(name = "status", type = RefundStatus.class),
+                            @ColumnResult(name = "requested_at", type = Instant.class),
+                            @ColumnResult(name = "resolved_at", type = Instant.class),
+                            @ColumnResult(name = "retry_count", type = Integer.class),
+                            @ColumnResult(name = "next_action_at", type = Instant.class),
+                            @ColumnResult(name = "refund_request_id")
+                        }))
 public class RefundRequest {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

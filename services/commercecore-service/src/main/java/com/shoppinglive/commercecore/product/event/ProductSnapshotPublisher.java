@@ -1,35 +1,30 @@
 package com.shoppinglive.commercecore.product.event;
 
 import com.shoppinglive.commercecore.product.entity.Product;
+import com.shoppinglive.commercecore.product.entity.ProductCategory;
 import com.shoppinglive.commercecore.storage.ImageUrlResolver;
 import com.shoppinglive.common.events.EventEnvelope;
 import com.shoppinglive.common.outbox.EventOutbox;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /** 상품 저장과 같은 트랜잭션에 전송할 전체 상태를 기록한다. */
 @Component
-public class ProductInfoEventPublisher {
+@RequiredArgsConstructor
+public class ProductSnapshotPublisher {
     public static final String TOPIC = "commerce.catalog.snapshots.v1";
     public static final String EVENT_TYPE = "ProductSnapshotChanged";
     private final EventOutbox outbox;
     private final ImageUrlResolver images;
-    private final jakarta.persistence.EntityManager entities;
+    private final EntityManager entities;
 
-    public ProductInfoEventPublisher(
-            EventOutbox outbox,
-            ImageUrlResolver images,
-            jakarta.persistence.EntityManager entities) {
-        this.entities = entities;
-        this.outbox = outbox;
-        this.images = images;
-    }
-
-    public record ProductSnapshot(
+    public record ProductSnapshotPayload(
             long productId,
             String name,
             String description,
-            com.shoppinglive.commercecore.product.entity.ProductCategory category,
+            ProductCategory category,
             long mainImageId,
             String mainImageUrl,
             String sellerId,
@@ -51,7 +46,7 @@ public class ProductInfoEventPublisher {
                         .setParameter("id", product.getId())
                         .getSingleResult();
         var payload =
-                new ProductSnapshot(
+                new ProductSnapshotPayload(
                         product.getId(),
                         product.getName(),
                         product.getDescription(),

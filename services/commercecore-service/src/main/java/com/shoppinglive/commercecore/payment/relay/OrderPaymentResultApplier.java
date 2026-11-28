@@ -36,8 +36,24 @@ public class OrderPaymentResultApplier {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void finish(PaymentGroup group, boolean success) {
-        finishLocked(group, success, true, success ? OrderStatus.PAID : OrderStatus.FAILED);
+    public void completeApprovedPayment(PaymentGroup group) {
+        finishLocked(group, OrderStatus.PAID);
+        events.publish(
+                "PaymentSucceeded",
+                group.getId(),
+                Map.of("paymentId", group.getPaymentId(), "paidAmount", group.getPayableAmount()));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void completeDeclinedPayment(PaymentGroup group) {
+        finishLocked(group, OrderStatus.FAILED);
+        events.publish(
+                "PaymentFailed",
+                group.getId(),
+                Map.of(
+                        "paymentId", group.getPaymentId(),
+                        "attemptedAmount", group.getPayableAmount(),
+                        "failureCode", "REJECTED"));
     }
 
     /** 시스템 보상 완료는 PG 거절 알림을 합성하지 않고 주문·예약만 종료한다. */
@@ -45,11 +61,11 @@ public class OrderPaymentResultApplier {
     public void completeCompensation(PaymentGroup group) {
         if (group.getStatus() != OrderStatus.COMPENSATION_PENDING)
             throw new IllegalStateException("시스템 보상을 종료할 진행 주문이 아닙니다.");
-        finishLocked(group, false, false, OrderStatus.CANCELLED);
+        finishLocked(group, OrderStatus.CANCELLED);
     }
 
-    private void finishLocked(
-            PaymentGroup group, boolean success, boolean notify, OrderStatus next) {
+    private void finishLocked(PaymentGroup group, OrderStatus next) {
+        boolean paid = next == OrderStatus.PAID;
         var items = orders.findByPaymentGroupIdOrderByIdAsc(group.getId());
         var purchasedSkus =
                 items.stream()
@@ -57,40 +73,22 @@ public class OrderPaymentResultApplier {
                         .map(Order::getTradeSkuId)
                         .distinct()
                         .toList();
-        if (success && !purchasedSkus.isEmpty())
-            cart.lockForCompletion(group.getMemberId(), purchasedSkus);
+        if (paid && !purchasedSkus.isEmpty())
+            cart.lockCartItemsBySkuIds(group.getMemberId(), purchasedSkus);
         for (var item :
                 items.stream().sorted(Comparator.comparing(Order::getTradeSkuId)).toList()) {
             if (orders.transitionStatus(item.getId(), group.getStatus(), next) != 1)
                 throw new IllegalStateException("승인 결과를 적용할 주문 항목 상태가 다릅니다.");
-            if (success) {
+            if (paid) {
                 skus.consume(item.getTradeSkuId(), item.getQuantity());
             } else skus.release(item.getTradeSkuId(), item.getQuantity());
         }
-        if (success && !purchasedSkus.isEmpty())
-            cart.deletePurchased(group.getMemberId(), purchasedSkus);
-        if (success)
-            coupons.confirmForOrder(group.getMemberId(), group.getCouponId(), group.getId());
+        if (paid && !purchasedSkus.isEmpty())
+            cart.deleteCartItemsBySkuIds(group.getMemberId(), purchasedSkus);
+        if (paid) coupons.confirmForOrder(group.getMemberId(), group.getCouponId(), group.getId());
         else coupons.release(group.getMemberId(), group.getCouponId());
         if (next == OrderStatus.FAILED) group.failOrderSheet();
         else group.transition(next);
         groups.saveAndFlush(group);
-        if (notify)
-            events.publish(
-                    success ? "PaymentSucceeded" : "PaymentFailed",
-                    group.getId(),
-                    success
-                            ? Map.of(
-                                    "paymentId",
-                                    group.getPaymentId(),
-                                    "paidAmount",
-                                    group.getPayableAmount())
-                            : Map.of(
-                                    "paymentId",
-                                    group.getPaymentId(),
-                                    "attemptedAmount",
-                                    group.getPayableAmount(),
-                                    "failureCode",
-                                    "REJECTED"));
     }
 }

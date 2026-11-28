@@ -10,6 +10,7 @@ import com.shoppinglive.common.core.BusinessException;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -44,7 +45,7 @@ class CouponReservationPostgresTest extends CouponPostgresTestSupport {
                                 now.plusSeconds(7200),
                                 0,
                                 List.of()));
-        offer.issue(now);
+        offer.issueAndCheckSoldOut(now);
         transactions.executeWithoutResult(
                 tx -> {
                     jpa.entities.persist(offer);
@@ -55,53 +56,30 @@ class CouponReservationPostgresTest extends CouponPostgresTestSupport {
 
     @DisplayName("동시 쿠폰 예약은 한 요청만 성공하고 상태 전이를 원자적으로 처리한다")
     @Test
-    void oneConcurrentReservationWinsAndTransitionsAreAtomic() {
+    void oneConcurrentReservationWinsAndTransitionsAreAtomic() throws Exception {
         var ready = new CountDownLatch(2);
         var start = new CountDownLatch(1);
         try (var executor = Executors.newFixedThreadPool(2)) {
-            var results =
-                    java.util.stream.IntStream.range(0, 2)
-                            .mapToObj(
-                                    index ->
-                                            executor.submit(
-                                                    () -> {
-                                                        ready.countDown();
-                                                        if (!start.await(5, TimeUnit.SECONDS)) {
-                                                            throw new IllegalStateException(
-                                                                    "쿠폰 동시 예약이 시작되지 않았습니다.");
-                                                        }
-                                                        try {
-                                                            return transactions.execute(
-                                                                    status -> {
-                                                                        reservations.reserve(
-                                                                                MEMBER, COUPON);
-                                                                        return true;
-                                                                    });
-                                                        } catch (BusinessException conflict) {
-                                                            return false;
-                                                        }
-                                                    }))
-                            .toList();
-            try {
-                assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
-            } catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
-                throw new RuntimeException(exception);
-            }
+            Callable<Boolean> reserveCoupon =
+                    () -> {
+                        ready.countDown();
+                        if (!start.await(5, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("쿠폰 동시 예약이 시작되지 않았습니다.");
+                        }
+                        try {
+                            transactions.executeWithoutResult(
+                                    status -> reservations.reserve(MEMBER, COUPON));
+                            return true;
+                        } catch (BusinessException conflict) {
+                            return false;
+                        }
+                    };
+            var first = executor.submit(reserveCoupon);
+            var second = executor.submit(reserveCoupon);
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
             start.countDown();
-            assertThat(
-                            results.stream()
-                                    .map(
-                                            future -> {
-                                                try {
-                                                    return future.get(10, TimeUnit.SECONDS);
-                                                } catch (Exception exception) {
-                                                    throw new RuntimeException(exception);
-                                                }
-                                            })
-                                    .filter(Boolean.TRUE::equals)
-                                    .count())
-                    .isEqualTo(1);
+            assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
         }
 
         assertThat(issuedCouponStatus()).isEqualTo("RESERVED");

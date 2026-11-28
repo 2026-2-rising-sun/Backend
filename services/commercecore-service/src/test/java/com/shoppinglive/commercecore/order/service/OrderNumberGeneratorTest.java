@@ -15,8 +15,8 @@ class OrderNumberGeneratorTest {
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     @Test
-    @DisplayName("주문번호는 OD 접두사·날짜 8자리·일련번호 6자리로 생성한다")
-    void generatesOrderNumberWithPrefixDateAndSixDigitSequence() {
+    @DisplayName("주문번호는 OD 접두사·날짜 8자리·숫자 접미사 6자리로 생성한다")
+    void formatsOrderNumberWithSixDigitSuffix() {
         OrderNumberGenerator generator =
                 new OrderNumberGenerator(Clock.fixed(Instant.parse("2026-09-20T03:00:00Z"), KST));
 
@@ -36,10 +36,10 @@ class OrderNumberGeneratorTest {
         assertThat(generator.generate()).startsWith("OD-20260920-");
     }
 
-    /** 일련번호는 6 자리로 zero-padding 된다. 자리수가 들쭉날쭉하면 주문번호 길이가 달라져 화면·로그에서 다루기 번거롭다. */
+    /** 숫자 접미사는 6 자리로 zero-padding 된다. 자리수가 들쭉날쭉하면 주문번호 길이가 달라져 화면·로그에서 다루기 번거롭다. */
     @Test
-    @DisplayName("주문번호의 일련번호는 6자리로 채운다")
-    void padsSequenceToSixDigits() {
+    @DisplayName("주문번호의 숫자 접미사는 6자리로 채운다")
+    void padsRandomSuffixToSixDigits() {
         OrderNumberGenerator generator =
                 new OrderNumberGenerator(Clock.fixed(Instant.parse("2026-09-20T03:00:00Z"), KST));
 

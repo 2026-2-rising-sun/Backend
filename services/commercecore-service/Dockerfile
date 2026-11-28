@@ -11,7 +11,7 @@ RUN --mount=type=cache,target=/root/.gradle \
 
 COPY settings.gradle.kts build.gradle.kts ./
 COPY common-module common-module
-# settings.gradle.kts가 include하는 프로젝트는 디렉터리가 실재해야 하므로 5개 서비스의 빌드 스크립트를 모두 가져온다.
+# 의존성 캐시를 소스 변경 후에도 재사용할 수 있도록 서비스 빌드 스크립트를 먼저 복사한다.
 COPY services/member-service/build.gradle.kts services/member-service/
 COPY services/catalog-service/build.gradle.kts services/catalog-service/
 COPY services/commercecore-service/build.gradle.kts services/commercecore-service/
@@ -34,7 +34,7 @@ COPY --from=build --chown=spring:spring /workspace/services/commercecore-service
 
 USER spring
 
-# 컨테이너 포트는 5개 서비스 모두 8080으로 통일한다 (application.yml의 서비스별 포트는 로컬 동시 기동용).
+# CommerceCore 컨테이너는 8080을 사용한다. 로컬 실행 포트는 application.yml에서 설정한다.
 ENV SERVER_PORT=8080
 EXPOSE 8080
 

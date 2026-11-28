@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.only;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.shoppinglive.commercecore.order.entity.OrderCheckout;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
@@ -32,7 +33,7 @@ class OrderCheckoutServiceTest {
     private static final Long PRODUCT_ID = 100L;
     private static final Long SKU_ID = 10L;
 
-    @Mock private LegacyOrderSkuService trading;
+    @Mock private LegacyOrderSkuService legacyOrderSkus;
 
     @Mock private ProductLookup productLookup;
 
@@ -40,11 +41,11 @@ class OrderCheckoutServiceTest {
 
     @BeforeEach
     void setUp() {
-        orderCheckoutService = new OrderCheckoutService(trading, productLookup);
+        orderCheckoutService = new OrderCheckoutService(legacyOrderSkus, productLookup);
     }
 
     private void givenSkuForCheckout(long price, int available, SkuSaleStatus status) {
-        given(trading.read(PRODUCT_ID, null))
+        given(legacyOrderSkus.requireSingleSku(PRODUCT_ID))
                 .willReturn(new SkuView(SKU_ID, PRODUCT_ID, price, available, 0, status));
     }
 
@@ -80,7 +81,7 @@ class OrderCheckoutServiceTest {
 
         orderCheckoutService.preview(PRODUCT_ID, 2);
 
-        verify(trading, only()).read(PRODUCT_ID, null);
+        verify(legacyOrderSkus, only()).requireSingleSku(PRODUCT_ID);
     }
 
     @Test
@@ -142,19 +143,22 @@ class OrderCheckoutServiceTest {
 
         assertThat(checkout.productName()).isEqualTo("테스트 상품");
         assertThat(checkout.orderable()).isFalse();
+        assertThat(checkout.reason()).isEqualTo(OrderCheckout.Reason.SOLD_OUT);
     }
 
     // ----- 조회 실패 -----
 
     @Test
-    @DisplayName("판매정보가 없으면 주문서 조회는 404로 응답한다")
-    void returns404WhenPreviewSalesAreMissing() {
-        given(trading.read(PRODUCT_ID, null)).willThrow(new SalesNotFoundException("판매 정보 없음"));
+    @DisplayName("미리보기용 SKU가 없으면 판매정보 조회 실패를 전파한다")
+    void propagatesNotFoundWhenPreviewSkuIsMissing() {
+        given(legacyOrderSkus.requireSingleSku(PRODUCT_ID))
+                .willThrow(new SalesNotFoundException("판매 정보 없음"));
 
         assertThatThrownBy(() -> orderCheckoutService.preview(PRODUCT_ID, 1))
                 .isInstanceOf(SalesNotFoundException.class)
                 .extracting(e -> ((BusinessException) e).errorCode())
                 .isEqualTo(ErrorCode.NOT_FOUND);
+        verifyNoInteractions(productLookup);
     }
 
     @Test
@@ -191,7 +195,10 @@ class OrderCheckoutServiceTest {
                 .isEqualTo(ErrorCode.INVALID_REQUEST);
 
         assertThatThrownBy(() -> orderCheckoutService.preview(PRODUCT_ID, -1))
-                .isInstanceOf(BusinessException.class);
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).errorCode())
+                .isEqualTo(ErrorCode.INVALID_REQUEST);
+        verifyNoInteractions(legacyOrderSkus, productLookup);
     }
 
     @Test
@@ -201,5 +208,6 @@ class OrderCheckoutServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).errorCode())
                 .isEqualTo(ErrorCode.INVALID_REQUEST);
+        verifyNoInteractions(legacyOrderSkus, productLookup);
     }
 }

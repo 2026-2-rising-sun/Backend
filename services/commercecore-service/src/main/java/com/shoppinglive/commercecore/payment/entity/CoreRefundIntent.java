@@ -15,7 +15,7 @@ public class CoreRefundIntent {
     private Long groupId;
 
     @Column(name = "user_request_id")
-    private Long userId;
+    private Long userRefundRequestId;
 
     @Column(name = "purpose", nullable = false, length = 32)
     private String purpose;
@@ -36,10 +36,11 @@ public class CoreRefundIntent {
     @Column(columnDefinition = "text")
     private String failureCode;
 
-    public CoreRefundIntent(String id, long groupId, Long userId, String purpose, String payload) {
+    public CoreRefundIntent(
+            String id, long groupId, Long userRefundRequestId, String purpose, String payload) {
         this.id = id;
         this.groupId = groupId;
-        this.userId = userId;
+        this.userRefundRequestId = userRefundRequestId;
         this.purpose = purpose;
         requestPayload = payload;
         status = "REQUESTED";

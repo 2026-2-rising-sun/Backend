@@ -6,7 +6,7 @@ import com.shoppinglive.commercecore.product.dto.*;
 import com.shoppinglive.commercecore.product.dto.ProductBundleResponse.RegisteredSku;
 import com.shoppinglive.commercecore.product.dto.RegisterProductBundleRequest.InitialSku;
 import com.shoppinglive.commercecore.product.entity.*;
-import com.shoppinglive.commercecore.product.event.ProductInfoEventPublisher;
+import com.shoppinglive.commercecore.product.event.ProductSnapshotPublisher;
 import com.shoppinglive.commercecore.product.repository.*;
 import com.shoppinglive.commercecore.sku.service.SkuService;
 import com.shoppinglive.commercecore.storage.*;
@@ -30,11 +30,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ProductBundleRegistrationService {
     private static final Logger log =
             LoggerFactory.getLogger(ProductBundleRegistrationService.class);
+    private static final String INVALID_OPTION_LABEL = "다중 SKU는 서로 다른 옵션 표시명(1~255자)이 필요합니다.";
     private final EntityManager entities;
     private final TransactionTemplate transactions;
     private final ProductRepository products;
     private final ProductImageRepository images;
-    private final ProductInfoEventPublisher events;
+    private final ProductSnapshotPublisher events;
     private final SkuService skus;
     private final ImageValidator validator;
     private final ImageStorage storage;
@@ -46,7 +47,7 @@ public class ProductBundleRegistrationService {
             PlatformTransactionManager manager,
             ProductRepository products,
             ProductImageRepository images,
-            ProductInfoEventPublisher events,
+            ProductSnapshotPublisher events,
             SkuService skus,
             ImageValidator validator,
             ImageStorage storage,
@@ -67,7 +68,7 @@ public class ProductBundleRegistrationService {
 
     public ProductBundleResponse register(
             String seller,
-            String key,
+            String idempotencyKey,
             RegisterProductBundleRequest input,
             byte[] content,
             String contentType,
@@ -75,16 +76,57 @@ public class ProductBundleRegistrationService {
         if (seller == null
                 || seller.isBlank()
                 || seller.length() > 36
-                || key == null
-                || key.isBlank()
-                || key.length() > 64) {
+                || idempotencyKey == null
+                || idempotencyKey.isBlank()
+                || idempotencyKey.length() > 64) {
             throw invalid("판매자와 X-Idempotency-Key(1~64자)가 필요합니다.");
         }
         var request = normalize(input);
         var image = validator.validate(content, contentType, filename);
-        String fingerprint = fingerprint(request, content, filename);
+        String displayFilename = displayFilename(filename);
+        String fingerprint = fingerprint(request, content, displayFilename);
         // 파일을 쓰기 전에 복구 위치를 별도 커밋한다. 요청 행 잠금은 저장·DB 커밋·정리와 재시도를 직렬화한다.
-        var registrationKey = new ProductRegistration.Key(seller, key);
+        var registrationKey = new ProductRegistration.Key(seller, idempotencyKey);
+        reserveRegistration(registrationKey, fingerprint, image);
+        try {
+            return transactions.execute(
+                    status -> {
+                        var row = lockRegistration(registrationKey);
+                        if (!row.matches(fingerprint)) {
+                            throw new BusinessException(
+                                    ErrorCode.CONFLICT, "같은 멱등키에 다른 등록 내용을 사용할 수 없습니다.");
+                        }
+                        if (row.response() != null) {
+                            return decode(row.response());
+                        }
+                        var response =
+                                registerProduct(
+                                        seller,
+                                        request,
+                                        image,
+                                        row.storageKey(),
+                                        displayFilename,
+                                        content);
+                        row.complete(encode(response));
+                        return response;
+                    });
+        } catch (RuntimeException failure) {
+            // 커밋 결과가 불명확해도 완료 행을 확인하기 전에는 파일을 지우지 않는다.
+            try {
+                var committed = recoverRegistration(registrationKey, fingerprint);
+                if (committed != null) {
+                    return committed;
+                }
+            } catch (RuntimeException cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+                log.warn("등록 실패 후 파일 정리 보류: 판매자={}, 키={}", seller, idempotencyKey, cleanupFailure);
+            }
+            throw failure;
+        }
+    }
+
+    private void reserveRegistration(
+            ProductRegistration.Key registrationKey, String fingerprint, ValidatedImage image) {
         String storageKey = "registration-" + UUID.randomUUID() + "." + image.format().extension();
         transactions.executeWithoutResult(
                 status ->
@@ -94,49 +136,23 @@ public class ProductBundleRegistrationService {
                         values (:seller, :key, :fingerprint, :storageKey, instant)
                         on conflict (sellerId, requestKey) do nothing
                         """)
-                                .setParameter("seller", seller)
-                                .setParameter("key", key)
+                                .setParameter("seller", registrationKey.sellerId())
+                                .setParameter("key", registrationKey.requestKey())
                                 .setParameter("fingerprint", fingerprint)
                                 .setParameter("storageKey", storageKey)
                                 .executeUpdate());
-        try {
-            return transactions.execute(
-                    status -> {
-                        var row = locked(registrationKey);
-                        if (!row.matches(fingerprint))
-                            throw new BusinessException(
-                                    ErrorCode.CONFLICT, "같은 멱등키에 다른 등록 내용을 사용할 수 없습니다.");
-                        if (row.response() != null) return decode(row.response());
-                        var response =
-                                registerProduct(
-                                        seller,
-                                        request,
-                                        image,
-                                        row.storageKey(),
-                                        filename,
-                                        content);
-                        row.complete(encode(response));
-                        return response;
-                    });
-        } catch (RuntimeException failure) {
-            // 커밋 결과가 불명확해도 완료 행을 확인하기 전에는 파일을 지우지 않는다.
-            try {
-                var committed =
-                        transactions.execute(
-                                status -> {
-                                    var row = locked(registrationKey);
-                                    if (!row.matches(fingerprint)) return null;
-                                    if (row.response() != null) return decode(row.response());
-                                    deleteUnreferenced(row.storageKey());
-                                    return null;
-                                });
-                if (committed != null) return committed;
-            } catch (RuntimeException cleanupFailure) {
-                failure.addSuppressed(cleanupFailure);
-                log.warn("등록 실패 후 파일 정리 보류: 판매자={}, 키={}", seller, key, cleanupFailure);
-            }
-            throw failure;
-        }
+    }
+
+    private ProductBundleResponse recoverRegistration(
+            ProductRegistration.Key registrationKey, String fingerprint) {
+        return transactions.execute(
+                status -> {
+                    var row = lockRegistration(registrationKey);
+                    if (!row.matches(fingerprint)) return null;
+                    if (row.response() != null) return decode(row.response());
+                    deleteUnreferenced(row.storageKey());
+                    return null;
+                });
     }
 
     private ProductBundleResponse registerProduct(
@@ -144,7 +160,7 @@ public class ProductBundleRegistrationService {
             RegisterProductBundleRequest request,
             ValidatedImage image,
             String storageKey,
-            String filename,
+            String displayFilename,
             byte[] content) {
         if (!storage.exists(storageKey)) {
             storage.store(
@@ -161,7 +177,7 @@ public class ProductBundleRegistrationService {
                                 image.sizeBytes(),
                                 image.width(),
                                 image.height(),
-                                displayFilename(filename)));
+                                displayFilename));
         var product =
                 products.saveAndFlush(
                         Product.registerForSale(
@@ -238,53 +254,68 @@ public class ProductBundleRegistrationService {
                 });
     }
 
-    private void deleteUnreferenced(String key) {
+    private void deleteUnreferenced(String storageKey) {
         // 메타데이터가 존재하면 다른 상품이 공유했을 가능성까지 보존한다.
-        if (!images.existsByStorageKey(key)) storage.delete(key);
+        if (!images.existsByStorageKey(storageKey)) storage.delete(storageKey);
     }
 
-    private ProductRegistration locked(ProductRegistration.Key key) {
+    private ProductRegistration lockRegistration(ProductRegistration.Key registrationKey) {
         return Objects.requireNonNull(
-                entities.find(ProductRegistration.class, key, LockModeType.PESSIMISTIC_WRITE));
+                entities.find(
+                        ProductRegistration.class,
+                        registrationKey,
+                        LockModeType.PESSIMISTIC_WRITE));
     }
 
     private RegisterProductBundleRequest normalize(RegisterProductBundleRequest request) {
         if (request == null
                 || request.skus() == null
                 || request.skus().isEmpty()
-                || request.skus().size() > 100) throw invalid("SKU는 1~100개가 필요합니다.");
-        var labels = new HashSet<String>();
-        var normalized = new ArrayList<InitialSku>();
+                || request.skus().size() > 100) {
+            throw invalid("SKU는 1~100개가 필요합니다.");
+        }
+        boolean multipleSkus = request.skus().size() > 1;
+        var optionLabels = new HashSet<String>();
+        var normalizedSkus = new ArrayList<InitialSku>();
         for (var sku : request.skus()) {
             if (sku == null
                     || sku.price() == null
                     || sku.price() <= 0
                     || sku.initialStock() == null
-                    || sku.initialStock() < 0) throw invalid("SKU 가격은 양수, 초기 재고는 0 이상이어야 합니다.");
-            String label = sku.optionLabel() == null ? "" : sku.optionLabel().strip();
-            if (label.length() > 255
-                    || (request.skus().size() > 1 && label.isEmpty())
-                    || !labels.add(label)) throw invalid("다중 SKU는 서로 다른 옵션 표시명(1~255자)이 필요합니다.");
-            normalized.add(
-                    new InitialSku(
-                            label.isEmpty() ? null : label, sku.price(), sku.initialStock()));
+                    || sku.initialStock() < 0) {
+                throw invalid("SKU 가격은 양수, 초기 재고는 0 이상이어야 합니다.");
+            }
+            String label = normalizeOptionLabel(sku.optionLabel(), multipleSkus);
+            if (!optionLabels.add(label)) {
+                throw invalid(INVALID_OPTION_LABEL);
+            }
+            normalizedSkus.add(new InitialSku(label, sku.price(), sku.initialStock()));
         }
         return new RegisterProductBundleRequest(
                 ProductRegistrationService.requireName(request.name()),
                 ProductRegistrationService.requireDescription(request.description()),
                 request.category(),
-                List.copyOf(normalized));
+                List.copyOf(normalizedSkus));
+    }
+
+    private static String normalizeOptionLabel(String optionLabel, boolean multipleSkus) {
+        String label = Objects.toString(optionLabel, "").strip();
+        if (label.length() > 255 || (multipleSkus && label.isEmpty())) {
+            throw invalid(INVALID_OPTION_LABEL);
+        }
+        if (label.isEmpty()) {
+            return null;
+        }
+        return label;
     }
 
     private String fingerprint(
-            RegisterProductBundleRequest request, byte[] content, String filename) {
+            RegisterProductBundleRequest request, byte[] content, String displayFilename) {
         try {
             var digest = MessageDigest.getInstance("SHA-256");
             digest.update(encode(request).getBytes(StandardCharsets.UTF_8));
             digest.update((byte) 0);
-            digest.update(
-                    Objects.toString(displayFilename(filename), "")
-                            .getBytes(StandardCharsets.UTF_8));
+            digest.update(Objects.toString(displayFilename, "").getBytes(StandardCharsets.UTF_8));
             digest.update((byte) 0);
             return HexFormat.of().formatHex(digest.digest(content));
         } catch (NoSuchAlgorithmException failure) {
@@ -308,6 +339,7 @@ public class ProductBundleRegistrationService {
         }
     }
 
+    /** 묶음 등록의 멱등 지문과 이미지 행은 같은 파일명을 쓴다. 빈 이름은 빈 문자열로 두고 긴 이름은 앞쪽 255자를 보존한다. */
     private static String displayFilename(String value) {
         if (value == null) return null;
         String name = value.replace('\\', '/');

@@ -62,7 +62,7 @@ class OrderCreationServiceTest {
 
     @Mock private OrderJpaRepository orderRepository;
 
-    @Mock private LegacyOrderSkuService trading;
+    @Mock private LegacyOrderSkuService legacyOrderSkus;
     @Mock private SkuService skus;
 
     @Mock private ProductLookup productLookup;
@@ -86,7 +86,7 @@ class OrderCreationServiceTest {
         orderCreationService =
                 new OrderCreationService(
                         orderRepository,
-                        trading,
+                        legacyOrderSkus,
                         skus,
                         productLookup,
                         orderNumberGenerator,
@@ -123,7 +123,7 @@ class OrderCreationServiceTest {
     }
 
     private void givenLockedSku(SkuSaleStatus status, int available) {
-        given(trading.lockForNewOrder(any()))
+        given(legacyOrderSkus.lockForNewOrder(any()))
                 .willReturn(List.of(new SkuView(SKU_ID, PRODUCT_ID, PRICE, available, 0, status)));
     }
 
@@ -243,11 +243,12 @@ class OrderCreationServiceTest {
     }
 
     @Test
-    @DisplayName("판매정보가 없으면 주문 생성은 404로 응답한다")
-    void returns404ForMissingSale() {
+    @DisplayName("주문 생성 중 SKU 잠금에서 발생한 판매정보 조회 실패를 전파한다")
+    void propagatesSalesNotFoundWhenSkuLockFails() {
         productExists();
         executeTransactionInline();
-        given(trading.lockForNewOrder(any())).willThrow(new SalesNotFoundException("판매 정보 없음"));
+        given(legacyOrderSkus.lockForNewOrder(any()))
+                .willThrow(new SalesNotFoundException("판매 정보 없음"));
 
         assertThatThrownBy(() -> orderCreationService.create(command(1, null), null))
                 .isInstanceOf(SalesNotFoundException.class);

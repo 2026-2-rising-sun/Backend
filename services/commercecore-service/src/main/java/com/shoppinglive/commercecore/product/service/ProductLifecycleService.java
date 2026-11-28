@@ -1,25 +1,22 @@
 package com.shoppinglive.commercecore.product.service;
 
 import com.shoppinglive.commercecore.product.entity.Product;
-import com.shoppinglive.commercecore.product.event.ProductInfoEventPublisher;
+import com.shoppinglive.commercecore.product.event.ProductSnapshotPublisher;
 import com.shoppinglive.commercecore.product.repository.ProductRepository;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 import java.time.Instant;
 import java.util.Objects;
+import lombok.RequiredArgsConstructor;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class ProductLifecycleService {
     private final ProductRepository products;
-    private final ProductInfoEventPublisher events;
-
-    public ProductLifecycleService(ProductRepository products, ProductInfoEventPublisher events) {
-        this.products = products;
-        this.events = events;
-    }
+    private final ProductSnapshotPublisher events;
 
     @Transactional
     public Product changeSaleState(

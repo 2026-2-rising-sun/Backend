@@ -16,12 +16,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * 주문 생성 API (주문 2).
- *
- * <p>조회·취소는 {@link OrderQueryController} 가 같은 {@code /v1/orders} 아래에서 담당한다. 생성만 따로 둔 이유는 의존하는 협력자가
- * 전혀 달라서다 (Shopping · 재고 · 주문번호 생성기).
- */
+/** 회원의 단건 주문을 생성한다. 같은 멱등 키로 같은 주문을 다시 요청하면 기존 주문을 반환한다. */
 @RestController
 @RequestMapping("/v1/orders")
 public class OrderCreationController {

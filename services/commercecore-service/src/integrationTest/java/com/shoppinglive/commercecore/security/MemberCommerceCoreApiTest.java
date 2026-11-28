@@ -51,14 +51,14 @@ class MemberCommerceCoreApiTest extends CommerceCoreSecurityTestSupport {
     @Autowired SalesStockJpaRepository stocks;
     @Autowired InMemoryProductLookupStub productLookup;
     @Autowired org.springframework.transaction.support.TransactionTemplate transaction;
-    private Long salesId;
+    private Long skuId;
 
     @BeforeEach
     void seed() {
         clean();
         com.shoppinglive.commercecore.sku.SkuFixtures.product(jdbc, 1L, SELLER);
         com.shoppinglive.commercecore.sku.SkuFixtures.product(jdbc, 2L, SELLER);
-        salesId =
+        skuId =
                 com.shoppinglive.commercecore.sku.SkuFixtures.insert(
                         jdbc, 1, 1000, SalesStatus.ON_SALE, 10, 0);
         jdbc.update("UPDATE product SET sale_enabled=TRUE WHERE id=1");
@@ -67,7 +67,7 @@ class MemberCommerceCoreApiTest extends CommerceCoreSecurityTestSupport {
     }
 
     private SkuView currentSku() {
-        return SkuView.from(skuRepository.findById(salesId).orElseThrow());
+        return SkuView.from(skuRepository.findById(skuId).orElseThrow());
     }
 
     @AfterEach
@@ -218,10 +218,9 @@ class MemberCommerceCoreApiTest extends CommerceCoreSecurityTestSupport {
                 .isEqualTo(OrderStatus.PENDING_PAYMENT);
     }
 
-    @DisplayName("장바구니·주문·결제 시작·이력에 같은 회원 소유권과 상위 결제 소유권을 유지한다")
+    @DisplayName("본인만 장바구니 항목으로 주문할 수 있고 생성한 주문은 본인 이력에 표시된다")
     @Test
-    void cartOrderPaymentStartAndHistoryUseSameMemberAndPreserveParentPaymentOwnership()
-            throws Exception {
+    void onlyOwnerCanOrderCartItemAndSeeItInHistory() throws Exception {
         String cartBody =
                 mvc.perform(
                                 post("/v1/cart/items")
@@ -287,15 +286,15 @@ class MemberCommerceCoreApiTest extends CommerceCoreSecurityTestSupport {
                 .andExpect(status().isForbidden());
         for (String path : List.of("price", "stock", "status")) {
             mvc.perform(
-                            patch("/v1/sales/{id}/{path}", salesId, path)
+                            patch("/v1/sales/{id}/{path}", skuId, path)
                                     .header("Authorization", bearer(MEMBER_A))
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content("{}"))
                     .andExpect(status().isForbidden());
         }
-        mvc.perform(get("/v1/sales/{id}/stock", salesId).header("Authorization", bearer(MEMBER_A)))
+        mvc.perform(get("/v1/sales/{id}/stock", skuId).header("Authorization", bearer(MEMBER_A)))
                 .andExpect(status().isForbidden());
-        mvc.perform(get("/v1/sales/{id}/stock", salesId).header("Authorization", sellerBearer()))
+        mvc.perform(get("/v1/sales/{id}/stock", skuId).header("Authorization", sellerBearer()))
                 .andExpect(status().isOk());
         mvc.perform(
                         post("/v1/sales")
@@ -324,14 +323,16 @@ class MemberCommerceCoreApiTest extends CommerceCoreSecurityTestSupport {
         mvc.perform(get("/actuator/health")).andExpect(status().isUnauthorized());
     }
 
+    @DisplayName("회원의 주문 금액이 범위를 넘으면 미리보기와 단건·장바구니 주문을 모두 거부한다")
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(ints = {2, 3, Integer.MAX_VALUE})
     void amountOverflowRejectsPreviewDirectAndCartWithoutMutation(int quantity) throws Exception {
         transaction.executeWithoutResult(
-                status ->
-                        jdbc.update("UPDATE sku SET price=? WHERE id=?", Long.MAX_VALUE, salesId));
+                status -> jdbc.update("UPDATE sku SET price=? WHERE id=?", Long.MAX_VALUE, skuId));
         mvc.perform(
-                        get("/v1/orders/checkout?productId=1&quantity=" + quantity)
+                        get("/v1/orders/checkout")
+                                .param("productId", "1")
+                                .param("quantity", Integer.toString(quantity))
                                 .header("Authorization", bearer(MEMBER_A)))
                 .andExpect(status().isBadRequest());
         mvc.perform(

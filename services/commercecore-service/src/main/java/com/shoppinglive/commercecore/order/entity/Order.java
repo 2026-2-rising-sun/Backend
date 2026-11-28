@@ -13,16 +13,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 주문 엔티티.
- *
- * <p>주문 한 건은 판매정보 하나를 참조하며, 여러 주문은 결제 묶음으로 연결한다.
- *
- * <p><b>불변 필드 (updatable=false):</b> orderNumber · salesInfoId · quantity · unitPrice · totalAmount
- * · discountAmount · payableAmount · productNameSnapshot · buyerName · buyerPhone · memberId ·
- * idempotencyKey · expiresAt. 주문 생성 시점의 스냅샷이며 이후 어떤 유스케이스도 이를 바꾸지 않는다 (상품 3 · 판매 2 등 후속 변경은 기존 주문에
- * 영향 없음).
- *
- * <p><b>변경 가능:</b> status · cancelledAt · version. 상태 전이는 서비스 계층의 조건부 UPDATE 로 수행한다.
+ * 한 SKU의 주문 항목. 단가와 수량은 주문 시점의 값이며, 주문서에 쿠폰을 적용할 때 할인액과 실결제액이 확정된다. 같은 주문서의 항목은 {@link
+ * PaymentGroup}으로 연결된다.
  */
 @Entity
 @Table(
@@ -136,18 +128,10 @@ public class Order extends BaseEntity {
     }
 
     public Long getTradeSkuId() {
-        return skuId == null ? salesInfoId : skuId;
-    }
-
-    public void recordSkuSource(Long skuId, Long productId) {
-        this.skuId = Objects.requireNonNull(skuId);
-        this.productIdSnapshot = Objects.requireNonNull(productId);
-        this.salesInfoId = null;
-    }
-
-    public void recordSkuSource(Long skuId, Long productId, String sellerId) {
-        recordSkuSource(skuId, productId);
-        this.sellerIdSnapshot = sellerId;
+        if (skuId == null) {
+            return salesInfoId;
+        }
+        return skuId;
     }
 
     public Long getProductIdSnapshot() {
@@ -164,6 +148,43 @@ public class Order extends BaseEntity {
 
     public String getSelectedOptionsSnapshot() {
         return selectedOptionsSnapshot;
+    }
+
+    public static Order createForSku(
+            String orderNumber,
+            Long skuId,
+            Long productId,
+            String sellerId,
+            int quantity,
+            long unitPrice,
+            String buyerName,
+            String buyerPhone,
+            String memberId,
+            String productNameSnapshot,
+            String idempotencyKey,
+            Instant expiresAt,
+            Long sourceCartItemId,
+            Long requestedTotalAmount,
+            long discountAmount) {
+        Order order =
+                new Order(
+                        orderNumber,
+                        null,
+                        skuId,
+                        quantity,
+                        unitPrice,
+                        buyerName,
+                        buyerPhone,
+                        memberId,
+                        productNameSnapshot,
+                        idempotencyKey,
+                        expiresAt,
+                        sourceCartItemId,
+                        requestedTotalAmount,
+                        discountAmount);
+        order.productIdSnapshot = Objects.requireNonNull(productId);
+        order.sellerIdSnapshot = sellerId;
+        return order;
     }
 
     public static Order sheetItem(
@@ -185,6 +206,7 @@ public class Order extends BaseEntity {
         Order item =
                 new Order(
                         number,
+                        null,
                         skuId,
                         quantity,
                         price,
@@ -195,9 +217,9 @@ public class Order extends BaseEntity {
                         null,
                         group.getExpiresAt(),
                         cartId,
-                        null);
+                        null,
+                        0L);
         item.salesInfoId = legacySalesId;
-        item.skuId = skuId;
         item.productIdSnapshot = productId;
         item.sellerIdSnapshot = seller;
         item.mainImageSnapshot = image;
@@ -283,10 +305,42 @@ public class Order extends BaseEntity {
             Long sourceCartItemId,
             Long requestedTotalAmount,
             long discountAmount) {
+        this(
+                orderNumber,
+                salesInfoId,
+                null,
+                quantity,
+                unitPrice,
+                buyerName,
+                buyerPhone,
+                memberId,
+                productNameSnapshot,
+                idempotencyKey,
+                expiresAt,
+                sourceCartItemId,
+                requestedTotalAmount,
+                discountAmount);
+    }
+
+    private Order(
+            String orderNumber,
+            Long salesInfoId,
+            Long skuId,
+            int quantity,
+            long unitPrice,
+            String buyerName,
+            String buyerPhone,
+            String memberId,
+            String productNameSnapshot,
+            String idempotencyKey,
+            Instant expiresAt,
+            Long sourceCartItemId,
+            Long requestedTotalAmount,
+            long discountAmount) {
         if (orderNumber == null || orderNumber.isBlank()) {
             throw new IllegalArgumentException("orderNumber는 비어 있을 수 없습니다.");
         }
-        if (salesInfoId == null) {
+        if (skuId == null && salesInfoId == null) {
             throw new IllegalArgumentException("salesInfoId는 필수입니다.");
         }
         if (quantity <= 0) {
@@ -309,6 +363,7 @@ public class Order extends BaseEntity {
         }
         this.orderNumber = orderNumber;
         this.salesInfoId = salesInfoId;
+        this.skuId = skuId;
         this.quantity = quantity;
         this.unitPrice = unitPrice;
         this.totalAmount = OrderAmounts.total(unitPrice, quantity);

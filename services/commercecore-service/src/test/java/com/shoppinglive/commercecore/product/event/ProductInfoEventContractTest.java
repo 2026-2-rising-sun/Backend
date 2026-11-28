@@ -137,7 +137,7 @@ class ProductInfoEventContractTest {
                 .isEqualTo("/api/commercecore/v1/product-images/10");
         assertThat(json.path("occurredAt").asText())
                 .isNotEqualTo(json.at("/payload/updatedAt").asText());
-        assertThat(ProductInfoEventPublisher.TOPIC).isEqualTo("commerce.catalog.snapshots.v1");
+        assertThat(ProductSnapshotPublisher.TOPIC).isEqualTo("commerce.catalog.snapshots.v1");
         var dir = Path.of("build/contract-samples");
         Files.createDirectories(dir);
         mapper.writeValue(

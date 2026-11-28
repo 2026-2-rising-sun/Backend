@@ -11,7 +11,7 @@ import com.shoppinglive.commercecore.order.service.OrderService;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import com.shoppinglive.commercecore.product.service.InMemoryProductLookupStub;
 import com.shoppinglive.commercecore.sales.entity.SalesStatus;
-import com.shoppinglive.commercecore.sku.service.SkuSalesService;
+import com.shoppinglive.commercecore.sku.service.LegacySalesSkuAdapter;
 import com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport;
 import com.shoppinglive.common.events.EventEnvelope;
 import java.time.Duration;
@@ -50,7 +50,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class SalesInfoEventKafkaTest extends CommerceCoreSecurityTestSupport {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
-    @Autowired SkuSalesService sales;
+    @Autowired LegacySalesSkuAdapter sales;
     @Autowired OrderCreationService creation;
     @Autowired OrderService orders;
     @Autowired InMemoryProductLookupStub productLookup;

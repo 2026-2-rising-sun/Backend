@@ -11,18 +11,18 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** 짧은 행 잠금이 다중 인스턴스 claim이다. Outbox 저장과 완료 표시는 함께 커밋/롤백한다. */
 @Component
 public class InventorySnapshotBatch {
-    private final SkuRepository skus;
+    private final SkuRepository skuRepository;
     private final CatalogSnapshotPublisher publisher;
     private final TransactionTemplate transactions;
     private final int batchSize;
 
     public InventorySnapshotBatch(
-            SkuRepository skus,
+            SkuRepository skuRepository,
             CatalogSnapshotPublisher publisher,
             PlatformTransactionManager manager,
             @Value("${commercecore.catalog.inventory-batch-size:500}") int batchSize) {
         if (batchSize < 1) throw new IllegalArgumentException("배치 크기는 양수여야 합니다.");
-        this.skus = skus;
+        this.skuRepository = skuRepository;
         this.publisher = publisher;
         this.transactions = new TransactionTemplate(manager);
         this.batchSize = batchSize;
@@ -34,11 +34,11 @@ public class InventorySnapshotBatch {
     }
 
     private int publishBatch() {
-        var ids = skus.lockUnpublishedInventory(Limit.of(batchSize));
-        for (long id : ids) {
-            publisher.publishInventory(id);
-            skus.markInventoryPublished(id);
+        var skuIds = skuRepository.lockUnpublishedInventory(Limit.of(batchSize));
+        for (long skuId : skuIds) {
+            publisher.publishInventory(skuId);
+            skuRepository.markInventoryPublished(skuId);
         }
-        return ids.size();
+        return skuIds.size();
     }
 }

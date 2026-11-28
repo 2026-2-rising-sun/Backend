@@ -213,6 +213,10 @@ class OrderCheckoutApiTest
                                 String.class,
                                 COUPON_ID))
                 .isEqualTo("AVAILABLE");
+        long skuId = salesRepository.findByProductId(PRODUCT_ID).orElseThrow().getId();
+        var sku = legacyTrades.findSku(skuId);
+        assertThat(sku.available()).isEqualTo(5);
+        assertThat(sku.reserved()).isZero();
         assertThat(salesStockRepository.findAll())
                 .extracting(SalesStock::getAvailable)
                 .containsExactly(5);
@@ -291,10 +295,6 @@ class OrderCheckoutApiTest
         checkout("?productId=" + PRODUCT_ID).andExpect(status().isBadRequest());
     }
 
-    /**
-     * {@code productId} 를 {@code Long} 으로 받으면 숫자가 아닌 값은 타입 변환 실패가 된다. 공통 예외 핸들러에 맡기면 500 이 되므로 전용
-     * 매핑으로 400 을 보장한다.
-     */
     @DisplayName("숫자가 아닌 상품 ID는 400으로 응답한다")
     @Test
     void returns400ForNonNumericProductId() throws Exception {
@@ -307,10 +307,6 @@ class OrderCheckoutApiTest
         checkout("?quantity=1").andExpect(status().isBadRequest());
     }
 
-    /**
-     * {@code /v1/orders/checkout} 은 {@code /v1/orders/&#123;orderNumber&#125;} 와 경로가 겹칠 수 있다. 리터럴이
-     * 먼저 매칭되는 것이 Spring 의 규칙이지만, 주문 조회 컨트롤러로 잘못 흘러가면 비밀번호 헤더가 없다는 이유로 엉뚱한 응답이 나가므로 회귀를 막아둔다.
-     */
     @DisplayName("checkout 경로를 주문번호 조회로 처리하지 않는다")
     @Test
     void keepsCheckoutPathSeparateFromOrderNumberLookup() throws Exception {

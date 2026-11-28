@@ -30,25 +30,21 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.util.UriComponentsBuilder;
 
 @SpringBootTest(
         classes = com.shoppinglive.commercecore.product.support.ProductHttpTestApplication.class,
         properties = {
-            // 판매정보 장애 계약은 되돌리기 스위치인 http 경로에서 유지한다.
-            "catalog.sales.source=http",
             "spring.datasource.url=jdbc:h2:mem:shopping_http_contracts;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH",
         })
 @AutoConfigureMockMvc
-@DisplayName("Shopping 실제 HTTP 핵심 계약")
+@DisplayName("CommerceCore 상품 API의 요청과 응답")
 class ProductHttpContractTest extends ProductSecuritySupport {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
     @Autowired ProductRepository products;
     @Autowired ProductImageRepository images;
-    @Autowired JdbcTemplate jdbc;
 
     private long imageId;
 
@@ -86,7 +82,7 @@ class ProductHttpContractTest extends ProductSecuritySupport {
 
     @Test
     @DisplayName("내부 벌크 조회는 쉼표·반복·혼합 ids를 지원하고 중복 제거 후 100개까지 조회한다")
-    void internalLookupDoesNotDependOnSalesPublication() throws Exception {
+    void bulkLookupAcceptsCommaSeparatedAndRepeatedIdsWithinDistinctLimit() throws Exception {
         long id = register().path("productId").asLong();
 
         List<List<String>> queries =
@@ -108,7 +104,6 @@ class ProductHttpContractTest extends ProductSecuritySupport {
                                 .toList());
 
         for (List<String> ids : queries) {
-            // Live HttpProductClient도 Collection을 queryParam에 전달하여 반복 파라미터를 만든다.
             var uri =
                     UriComponentsBuilder.fromPath("/v1/internal/products")
                             .queryParam("ids", ids)

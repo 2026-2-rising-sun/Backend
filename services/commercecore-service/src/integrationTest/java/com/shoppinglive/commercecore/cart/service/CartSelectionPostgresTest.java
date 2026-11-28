@@ -159,9 +159,9 @@ class CartSelectionPostgresTest extends CartSelectionServiceTest {
                             () ->
                                     transaction.executeWithoutResult(
                                             status -> {
-                                                port.lockForCompletion(MEMBER, List.of(1201L));
+                                                port.lockCartItemsBySkuIds(MEMBER, List.of(1201L));
                                                 assertThat(
-                                                                port.deletePurchased(
+                                                                port.deleteCartItemsBySkuIds(
                                                                         MEMBER, List.of(1201L)))
                                                         .isEqualTo(1);
                                                 throw new IllegalStateException("주문 결과 반영 실패");
@@ -211,8 +211,9 @@ class CartSelectionPostgresTest extends CartSelectionServiceTest {
                             () ->
                                     transaction.execute(
                                             status -> {
-                                                port.lockForCompletion(MEMBER, List.of(1301L));
-                                                return port.deletePurchased(MEMBER, List.of(1301L));
+                                                port.lockCartItemsBySkuIds(MEMBER, List.of(1301L));
+                                                return port.deleteCartItemsBySkuIds(
+                                                        MEMBER, List.of(1301L));
                                             }));
             JdbcTemplate jdbc = new JdbcTemplate(dataSource);
             Awaitility.await()

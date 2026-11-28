@@ -26,7 +26,7 @@ public class OrderNumberGenerator {
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter DATE_PART = DateTimeFormatter.ofPattern("yyyyMMdd");
     private static final String PREFIX = "OD";
-    private static final int SEQUENCE_BOUND = 1_000_000;
+    private static final int RANDOM_SUFFIX_BOUND = 1_000_000;
 
     private final Clock clock;
 
@@ -39,10 +39,10 @@ public class OrderNumberGenerator {
         this.clock = clock;
     }
 
-    /** 새 주문번호를 만든다. 호출마다 다른 값을 돌려주지만 유일성은 보장하지 않는다 (클래스 주석의 충돌 처리 참고). */
+    /** 새 주문번호를 만든다. 난수 접미사가 중복될 수 있으므로 유일성은 DB 제약으로 보장한다 (클래스 주석의 충돌 처리 참고). */
     public String generate() {
         String date = LocalDate.now(clock).format(DATE_PART);
-        int sequence = ThreadLocalRandom.current().nextInt(SEQUENCE_BOUND);
-        return "%s-%s-%06d".formatted(PREFIX, date, sequence);
+        int randomSuffix = ThreadLocalRandom.current().nextInt(RANDOM_SUFFIX_BOUND);
+        return "%s-%s-%06d".formatted(PREFIX, date, randomSuffix);
     }
 }

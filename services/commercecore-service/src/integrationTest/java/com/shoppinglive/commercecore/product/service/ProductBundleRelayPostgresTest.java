@@ -81,26 +81,7 @@ class ProductBundleRelayPostgresTest {
     @ValueSource(booleans = {false, true})
     @DisplayName("실패 등록은 미발행이며 일반·claim relay 모두 CDC 행을 남기고 기존 판매 알림만 전송한다")
     void relaysOnlyCommittedSalesNotifications(boolean claimMode) throws Exception {
-        var consumerProperties = new Properties();
-        consumerProperties.put("bootstrap.servers", broker);
-        consumerProperties.put("group.id", "bundle-" + UUID.randomUUID());
-        consumerProperties.put("enable.auto.commit", "false");
-        consumerProperties.put("key.deserializer", StringDeserializer.class.getName());
-        consumerProperties.put("value.deserializer", StringDeserializer.class.getName());
-        OutboxLeaseStore leases;
-        if (claimMode) {
-            leases =
-                    new OutboxLeaseStore(
-                            jdbc,
-                            transactions,
-                            Duration.ofSeconds(30),
-                            Duration.ofSeconds(1),
-                            Duration.ofSeconds(10),
-                            properties.excludedTopics());
-        } else {
-            leases = null;
-        }
-        var relay = new OutboxRelay(repository, kafka, properties, Runnable::run, leases);
+        var relay = relay(claimMode);
         var request =
                 new RegisterProductBundleRequest(
                         "릴레이 상품",
@@ -109,7 +90,7 @@ class ProductBundleRelayPostgresTest {
                         List.of(new InitialSku("빨강", 100L, 2), new InitialSku("파랑", 200L, 0)));
         var bytes = new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2, 2, 1), "png", bytes);
-        try (var consumer = new KafkaConsumer<String, String>(consumerProperties)) {
+        try (var consumer = newConsumer()) {
             var partitions =
                     List.of(
                             new TopicPartition("commerce.catalog.snapshots.v1", 0),
@@ -145,40 +126,7 @@ class ProductBundleRelayPostgresTest {
             ProductBundleOutboxAssertions.assertRegisteredBundle(
                     jdbc, mapper, result.productId(), skuIds);
             assertThat(relay.relay()).isEqualTo(2);
-            var received = new LinkedHashMap<String, JsonNode>();
-            long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-            while (received.size() < 2 && System.nanoTime() < deadline) {
-                for (var record : consumer.poll(Duration.ofMillis(200))) {
-                    assertThat(record.topic()).isEqualTo("commerce.sales-info.v1");
-                    var envelope = mapper.readTree(record.value());
-                    assertThat(envelope.path("eventType").asText()).isEqualTo("SalesRegistered");
-                    assertThat(envelope.path("payload").path("productId").asLong())
-                            .isEqualTo(result.productId());
-                    assertThat(record.key()).isEqualTo(envelope.path("aggregateId").asText());
-                    assertThat(skuIds).contains(Long.valueOf(record.key()));
-                    assertThat(
-                                    new String(
-                                            record.headers()
-                                                    .lastHeader(OutboxRelay.EVENT_ID_HEADER)
-                                                    .value(),
-                                            java.nio.charset.StandardCharsets.UTF_8))
-                            .isEqualTo(envelope.path("eventId").asText());
-                    assertThat(
-                                    new String(
-                                            record.headers()
-                                                    .lastHeader(OutboxRelay.EVENT_TYPE_HEADER)
-                                                    .value(),
-                                            java.nio.charset.StandardCharsets.UTF_8))
-                            .isEqualTo("SalesRegistered");
-                    received.put(envelope.path("eventId").asText(), envelope);
-                }
-            }
-            assertThat(received).hasSize(2);
-            assertThat(
-                            received.values().stream()
-                                    .map(n -> n.path("payload").path("status").asText())
-                                    .toList())
-                    .containsExactlyInAnyOrder("ON_SALE", "SOLD_OUT");
+            assertSalesRegistrationNotifications(consumer, result.productId(), skuIds);
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT count(*) FROM event_outbox WHERE topic='commerce.sales-info.v1' AND published_at IS NOT NULL",
@@ -196,5 +144,71 @@ class ProductBundleRelayPostgresTest {
                     .isZero();
             assertThat(relay.relay()).isZero();
         }
+    }
+
+    private KafkaConsumer<String, String> newConsumer() {
+        var consumerProperties = new Properties();
+        consumerProperties.put("bootstrap.servers", broker);
+        consumerProperties.put("group.id", "bundle-" + UUID.randomUUID());
+        consumerProperties.put("enable.auto.commit", "false");
+        consumerProperties.put("key.deserializer", StringDeserializer.class.getName());
+        consumerProperties.put("value.deserializer", StringDeserializer.class.getName());
+        return new KafkaConsumer<>(consumerProperties);
+    }
+
+    private OutboxRelay relay(boolean claimMode) {
+        OutboxLeaseStore leases;
+        if (claimMode) {
+            leases =
+                    new OutboxLeaseStore(
+                            jdbc,
+                            transactions,
+                            Duration.ofSeconds(30),
+                            Duration.ofSeconds(1),
+                            Duration.ofSeconds(10),
+                            properties.excludedTopics());
+        } else {
+            leases = null;
+        }
+        return new OutboxRelay(repository, kafka, properties, Runnable::run, leases);
+    }
+
+    private void assertSalesRegistrationNotifications(
+            KafkaConsumer<String, String> consumer, long productId, List<Long> skuIds)
+            throws Exception {
+        var received = new LinkedHashMap<String, JsonNode>();
+        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (received.size() < 2 && System.nanoTime() < deadline) {
+            for (var record : consumer.poll(Duration.ofMillis(200))) {
+                assertThat(record.topic()).isEqualTo("commerce.sales-info.v1");
+                var envelope = mapper.readTree(record.value());
+                assertThat(envelope.path("eventType").asText()).isEqualTo("SalesRegistered");
+                assertThat(envelope.path("payload").path("productId").asLong())
+                        .isEqualTo(productId);
+                assertThat(record.key()).isEqualTo(envelope.path("aggregateId").asText());
+                assertThat(skuIds).contains(Long.valueOf(record.key()));
+                assertThat(
+                                new String(
+                                        record.headers()
+                                                .lastHeader(OutboxRelay.EVENT_ID_HEADER)
+                                                .value(),
+                                        java.nio.charset.StandardCharsets.UTF_8))
+                        .isEqualTo(envelope.path("eventId").asText());
+                assertThat(
+                                new String(
+                                        record.headers()
+                                                .lastHeader(OutboxRelay.EVENT_TYPE_HEADER)
+                                                .value(),
+                                        java.nio.charset.StandardCharsets.UTF_8))
+                        .isEqualTo("SalesRegistered");
+                received.put(envelope.path("eventId").asText(), envelope);
+            }
+        }
+        assertThat(received).hasSize(2);
+        assertThat(
+                        received.values().stream()
+                                .map(n -> n.path("payload").path("status").asText())
+                                .toList())
+                .containsExactlyInAnyOrder("ON_SALE", "SOLD_OUT");
     }
 }

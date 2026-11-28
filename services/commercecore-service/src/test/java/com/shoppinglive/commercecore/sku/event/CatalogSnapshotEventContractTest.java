@@ -7,7 +7,7 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.shoppinglive.commercecore.product.entity.Product;
-import com.shoppinglive.commercecore.product.event.ProductInfoEventPublisher;
+import com.shoppinglive.commercecore.product.event.ProductSnapshotPublisher;
 import com.shoppinglive.commercecore.sku.repository.SkuRepository;
 import com.shoppinglive.common.outbox.*;
 import jakarta.persistence.NoResultException;
@@ -68,7 +68,7 @@ class CatalogSnapshotEventContractTest {
                                                     "INSERT INTO product VALUES(7,:time,:time,NULL)")
                                             .setParameter("time", time)
                                             .executeUpdate());
-            new ProductInfoEventPublisher(
+            new ProductSnapshotPublisher(
                             outbox, id -> "/api/commercecore/v1/product-images/" + id, jpa.entities)
                     .publish(product);
             jpa.execute(

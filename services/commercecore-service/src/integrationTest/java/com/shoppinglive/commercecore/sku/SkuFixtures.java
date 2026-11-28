@@ -4,7 +4,7 @@ import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 
-/** 실제 SKU 테이블에만 저장하는 통합 테스트 준비 데이터. */
+/** 통합 테스트에 사용할 상품과 SKU를 각각 저장한다. */
 public final class SkuFixtures {
     private SkuFixtures() {}
 

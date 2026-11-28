@@ -12,8 +12,8 @@ public interface CartSelectionPort {
     List<SelectedCartItem> lockOwned(String memberId, List<CartSelection> selections);
 
     /** 완료 처리는 중간에 삭제되거나 수정된 행도 허용하고 구매한 SKU의 현재 본인 행을 ID순으로 잠근다. */
-    void lockForCompletion(String memberId, List<Long> skuIds);
+    void lockCartItemsBySkuIds(String memberId, List<Long> skuIds);
 
     /** 최초 성공 반영 트랜잭션에 참여하며 본인의 구매 SKU 행 전체를 정리한다. */
-    int deletePurchased(String memberId, List<Long> skuIds);
+    int deleteCartItemsBySkuIds(String memberId, List<Long> skuIds);
 }

@@ -62,12 +62,16 @@ class OrderSheetDomainPostgresTest extends OrderSheetPostgresSupport {
     void expiresLocallyAtBoundaryOnce() {
         var order = createOrderSheet(2);
         doReturn(order.expiresAt().minusNanos(1000)).when(time).now();
-        assertThat(lifecycle.expire(paymentGroupId(order.orderNumber()))).isFalse();
+        assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(order.orderNumber())))
+                .isFalse();
         doReturn(order.expiresAt()).when(time).now();
-        assertThat(lifecycle.expire(paymentGroupId(order.orderNumber()))).isTrue();
-        assertThat(lifecycle.expire(paymentGroupId(order.orderNumber()))).isFalse();
+        assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(order.orderNumber())))
+                .isTrue();
+        assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(order.orderNumber())))
+                .isFalse();
         assertThat(available(501)).isEqualTo(20);
-        assertThat(sheets.get(MEMBER_A, order.orderNumber()).status()).isEqualTo("EXPIRED");
+        assertThat(sheets.loadAfterDeadlineCheck(MEMBER_A, order.orderNumber()).status())
+                .isEqualTo("EXPIRED");
         assertNoFinancialExecution();
     }
 

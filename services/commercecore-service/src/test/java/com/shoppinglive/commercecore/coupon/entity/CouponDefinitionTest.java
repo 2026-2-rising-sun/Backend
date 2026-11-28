@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.shoppinglive.commercecore.coupon.dto.CouponSettings;
 import com.shoppinglive.common.core.BusinessException;
 import java.time.Duration;
 import java.time.Instant;
@@ -21,7 +22,14 @@ class CouponDefinitionTest {
         assertThatCode(
                         () ->
                                 CouponDefinition.validate(
-                                        "쿠폰", Long.MAX_VALUE, 10000, start, end, end, List.of(1L)))
+                                        new CouponSettings(
+                                                "쿠폰",
+                                                Long.MAX_VALUE,
+                                                10000,
+                                                start,
+                                                end,
+                                                end,
+                                                List.of(1L))))
                 .doesNotThrowAnyException();
     }
 
@@ -31,23 +39,32 @@ class CouponDefinitionTest {
         assertThatThrownBy(
                         () ->
                                 CouponDefinition.validate(
-                                        "쿠폰", 1, 10001, start, end, end, List.of(1L)))
+                                        new CouponSettings(
+                                                "쿠폰", 1L, 10001, start, end, end, List.of(1L))))
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(
                         () ->
                                 CouponDefinition.validate(
-                                        "쿠폰",
-                                        1,
-                                        1,
-                                        start,
-                                        end.plusNanos(1),
-                                        end.plusNanos(1),
-                                        List.of(1L)))
+                                        new CouponSettings(
+                                                "쿠폰",
+                                                1L,
+                                                1,
+                                                start,
+                                                end.plusNanos(1),
+                                                end.plusNanos(1),
+                                                List.of(1L))))
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(
                         () ->
                                 CouponDefinition.validate(
-                                        "쿠폰", 1, 1, start, end, end.minusNanos(1), List.of(1L)))
+                                        new CouponSettings(
+                                                "쿠폰",
+                                                1L,
+                                                1,
+                                                start,
+                                                end,
+                                                end.minusNanos(1),
+                                                List.of(1L))))
                 .isInstanceOf(BusinessException.class);
     }
 
@@ -57,10 +74,14 @@ class CouponDefinitionTest {
         assertThatThrownBy(
                         () ->
                                 CouponDefinition.validate(
-                                        "쿠폰", 1, 1, start, end, end, List.of(1L, 1L)))
+                                        new CouponSettings(
+                                                "쿠폰", 1L, 1, start, end, end, List.of(1L, 1L))))
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(
-                        () -> CouponDefinition.validate("쿠폰", 0, 1, start, end, end, List.of(1L)))
+                        () ->
+                                CouponDefinition.validate(
+                                        new CouponSettings(
+                                                "쿠폰", 0L, 1, start, end, end, List.of(1L))))
                 .isInstanceOf(BusinessException.class);
     }
 
@@ -70,13 +91,14 @@ class CouponDefinitionTest {
         var coupon =
                 CouponDefinition.create(
                         "seller",
-                        "쿠폰",
-                        100,
-                        10,
-                        start.plusNanos(1234),
-                        end.plusNanos(1234),
-                        end.plusNanos(5678),
-                        List.of(1L));
+                        new CouponSettings(
+                                "쿠폰",
+                                100L,
+                                10,
+                                start.plusNanos(1234),
+                                end.plusNanos(1234),
+                                end.plusNanos(5678),
+                                List.of(1L)));
         assertThat(coupon.startsAt()).isEqualTo(start.plusNanos(1000));
         assertThat(coupon.endsAt()).isEqualTo(end.plusNanos(1000));
         assertThat(coupon.expiresAt()).isEqualTo(end.plusNanos(5000));
@@ -92,13 +114,14 @@ class CouponDefinitionTest {
                         () ->
                                 CouponDefinition.create(
                                         "seller",
-                                        "쿠폰",
-                                        100,
-                                        10,
-                                        start.plusNanos(1),
-                                        start.plusNanos(2),
-                                        end,
-                                        List.of(1L)))
+                                        new CouponSettings(
+                                                "쿠폰",
+                                                100L,
+                                                10,
+                                                start.plusNanos(1),
+                                                start.plusNanos(2),
+                                                end,
+                                                List.of(1L))))
                 .isInstanceOf(BusinessException.class);
     }
 }

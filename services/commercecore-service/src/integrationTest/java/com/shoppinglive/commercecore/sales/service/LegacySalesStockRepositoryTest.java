@@ -25,14 +25,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 재고 배정 조건부 UPDATE ({@code SalesStockJpaRepository#reserve}) 검증.
  *
- * <p>주문 2 가 재고를 잡는 유일한 경로이므로, 주문 유스케이스를 얹기 전에 쿼리 자체의 안전을 먼저 확인한다. 배정·복구·소진 세 쿼리가 재고 총량을 어떻게 보존하는지도
- * 함께 본다.
+ * <p>기존 판매 재고 행에서 예약·복구·소진 쿼리가 가용 수량과 예약 수량을 어떻게 변경하는지 확인한다.
  *
  * <p><b>테스트 격리:</b> {@code @SpringBootTest} 는 rollback 을 걸지 않으므로 각 테스트가 실제로 커밋한다. {@link
  * BeforeEach} 에서 명시적으로 청소한다.
  */
 @SpringBootTest
-class SalesStockReserveTest
+class LegacySalesStockRepositoryTest
         extends com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport {
 
     private static final int INITIAL_AVAILABLE = 5;
@@ -125,7 +124,6 @@ class SalesStockReserveTest
         assertThat(salesStockRepository.reserve(-1L, 1)).isZero();
     }
 
-    /** 주문 4 · 주문 5 · 결제 실패가 쓰는 복구 경로와 왕복이 맞는지 확인한다. 배정 후 복구하면 원래 상태로 정확히 돌아와야 한다. */
     @DisplayName("예약 후 복구하면 원래 재고로 돌아온다")
     @Test
     @Transactional
@@ -153,10 +151,6 @@ class SalesStockReserveTest
         assertThat(stock.getReserved()).isZero();
     }
 
-    /**
-     * P1 통합 완료 기준: "재고 5개에 수량 1개 주문 10건 동시 요청 → 성공 최대 5건, 재고 음수 안 됨". 주문 유스케이스를 붙이기 전에 쿼리 계층에서 먼저
-     * 보장되는지 확인한다.
-     */
     @DisplayName("재고 5개에 수량 1개의 예약을 10건 동시 요청하면 최대 5건 성공한다")
     @RepeatedTest(3)
     void allowsAtMostFiveOneItemReservationsAcrossTenRequests() throws Exception {

@@ -17,7 +17,7 @@ import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.commercecore.sales.exception.InsufficientStockException;
 import com.shoppinglive.commercecore.sales.exception.SalesNotFoundException;
 import com.shoppinglive.commercecore.sku.event.SkuEventTracker;
-import com.shoppinglive.commercecore.sku.service.SkuSalesService;
+import com.shoppinglive.commercecore.sku.service.LegacySalesSkuAdapter;
 import com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport;
 import com.shoppinglive.common.events.EventEnvelope;
 import com.shoppinglive.common.outbox.EventOutbox;
@@ -43,8 +43,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest
 class SalesInfoEventIntegrationTest extends CommerceCoreSecurityTestSupport {
-    @Autowired SkuSalesService registration;
-    @Autowired SkuSalesService sales;
+    @Autowired LegacySalesSkuAdapter registration;
+    @Autowired LegacySalesSkuAdapter sales;
     @Autowired SkuEventTracker tracker;
     @Autowired OrderCreationService creation;
     @Autowired OrderService orders;
@@ -102,7 +102,7 @@ class SalesInfoEventIntegrationTest extends CommerceCoreSecurityTestSupport {
 
     @Test
     @DisplayName("가격 변경 뒤 영속성 컨텍스트를 비워도 카탈로그 변경 버전과 이벤트를 함께 저장한다")
-    void publishesPriceChangeAfterContextClear() {
+    void recordsSkuSnapshotAfterContextClear() {
         long id = register(3);
         tx.executeWithoutResult(
                 status -> {
@@ -137,9 +137,9 @@ class SalesInfoEventIntegrationTest extends CommerceCoreSecurityTestSupport {
         return UUID.randomUUID().toString();
     }
 
-    @DisplayName("트랜잭션별 최종 스냅샷에서 필요한 판매 알림을 수집하고 순수 재고 알림을 제외한다")
+    @DisplayName("등록 알림 이후 가격·재고·상태를 함께 바꾸면 최종 스냅샷으로 가격·상태 알림만 기록한다")
     @Test
-    void capturesFourTypesAndOneFinalSnapshotPerTransaction() {
+    void recordsOnlyPriceAndStatusEventsForCombinedChanges() {
         long id = register(3);
         assertThat(emitted).extracting(EventEnvelope::eventType).containsExactly("SalesRegistered");
         assertThat(emitted.getFirst().payload().snapshotVersion()).isEqualTo(1);
@@ -268,7 +268,7 @@ class SalesInfoEventIntegrationTest extends CommerceCoreSecurityTestSupport {
                 Timestamp.from(Instant.now().minusSeconds(60)),
                 groupId);
         emitted.clear();
-        assertThat(groups.expire(groupId)).isTrue();
+        assertThat(groups.processPaymentDeadlineIfDue(groupId)).isTrue();
         assertThat(emitted).hasSize(2);
         assertThat(emitted)
                 .allSatisfy(
@@ -279,9 +279,9 @@ class SalesInfoEventIntegrationTest extends CommerceCoreSecurityTestSupport {
                         });
     }
 
-    @DisplayName("가격과 재고를 동시에 변경해도 일관된 스냅샷 버전이 증가한다")
+    @DisplayName("가격·재고 동시 변경은 버전을 두 번 올리고 가격 변경 알림 한 건을 기록한다")
     @Test
-    void concurrentPriceAndStockChangesHaveConsistentMonotonicSnapshots() throws Exception {
+    void concurrentPriceAndStockChangesAdvanceTwoVersionsAndRecordOnePriceEvent() throws Exception {
         long id = register(10);
         emitted.clear();
         CountDownLatch start = new CountDownLatch(1);
@@ -304,16 +304,11 @@ class SalesInfoEventIntegrationTest extends CommerceCoreSecurityTestSupport {
             price.get(10, TimeUnit.SECONDS);
             stock.get(10, TimeUnit.SECONDS);
         }
-        var ordered =
-                emitted.stream()
-                        .sorted(
-                                java.util.Comparator.comparingLong(
-                                        e -> e.payload().snapshotVersion()))
-                        .toList();
-        assertThat(ordered).hasSize(1);
-        assertThat(ordered.getFirst().eventType()).isEqualTo("PriceChanged");
-        assertThat(ordered.getFirst().payload().snapshotVersion()).isIn(2L, 3L);
-        assertThat(ordered.getFirst().payload().price()).isEqualTo(2000);
+        assertThat(emitted).hasSize(1);
+        var priceEvent = emitted.getFirst();
+        assertThat(priceEvent.eventType()).isEqualTo("PriceChanged");
+        assertThat(priceEvent.payload().snapshotVersion()).isIn(2L, 3L);
+        assertThat(priceEvent.payload().price()).isEqualTo(2000);
         assertThat(jdbc.queryForObject("SELECT available FROM sku WHERE id=?", Integer.class, id))
                 .isEqualTo(9);
         assertThat(
@@ -357,7 +352,8 @@ class SalesInfoEventIntegrationTest extends CommerceCoreSecurityTestSupport {
     @DisplayName("트랜잭션 없는 수집을 거절하고 없는 판매정보는 기존 미존재 오류를 유지한다")
     @Test
     void trackerRejectsNonTransactionalCallsAndMissingSaleRemainsNotFound() {
-        assertThatThrownBy(() -> tracker.watch(-1)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> tracker.lockAndTrack(-1))
+                .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> sales.changePrice(Long.MAX_VALUE, 1000L, SELLER))
                 .isInstanceOf(SalesNotFoundException.class);
     }

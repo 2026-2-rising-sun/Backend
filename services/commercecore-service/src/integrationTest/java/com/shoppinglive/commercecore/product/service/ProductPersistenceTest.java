@@ -6,7 +6,7 @@ import static org.mockito.ArgumentMatchers.*;
 import com.shoppinglive.commercecore.product.config.ProductConfiguration;
 import com.shoppinglive.commercecore.product.dto.*;
 import com.shoppinglive.commercecore.product.entity.*;
-import com.shoppinglive.commercecore.product.event.ProductInfoEventPublisher;
+import com.shoppinglive.commercecore.product.event.ProductSnapshotPublisher;
 import com.shoppinglive.commercecore.product.repository.*;
 import com.shoppinglive.commercecore.sales.entity.Sales;
 import com.shoppinglive.commercecore.sales.entity.SalesStatus;
@@ -56,7 +56,7 @@ class ProductPersistenceTest {
             })
     @Import({
         com.shoppinglive.commercecore.sku.service.SkuService.class,
-        com.shoppinglive.commercecore.sku.service.SkuSalesService.class,
+        com.shoppinglive.commercecore.sku.service.LegacySalesSkuAdapter.class,
         com.shoppinglive.commercecore.sku.event.SkuEventTracker.class,
         com.shoppinglive.commercecore.sku.event.CatalogSnapshotPublisher.class,
         JpaAuditingConfig.class,
@@ -67,7 +67,7 @@ class ProductPersistenceTest {
         ProductUpdateService.class,
         ProductLifecycleService.class,
         ProductTradingService.class,
-        ProductInfoEventPublisher.class,
+        ProductSnapshotPublisher.class,
         ProductQueryService.class,
         SellerProductQueryService.class
     })
@@ -348,13 +348,18 @@ class ProductPersistenceTest {
                         org.springframework.transaction.IllegalTransactionStateException.class);
         assertThat(
                         transactions
-                                .execute(status -> trading.lockForSkuCreation(p.getId(), "seller"))
+                                .execute(
+                                        status ->
+                                                trading.lockSellerProductForSkuWrite(
+                                                        p.getId(), "seller"))
                                 .productId())
                 .isEqualTo(p.getId());
         assertThatThrownBy(
                         () ->
                                 transactions.execute(
-                                        status -> trading.lockForSkuCreation(p.getId(), "other")))
+                                        status ->
+                                                trading.lockSellerProductForSkuWrite(
+                                                        p.getId(), "other")))
                 .isInstanceOf(com.shoppinglive.common.core.BusinessException.class);
         assertThatThrownBy(
                         () ->
@@ -381,7 +386,9 @@ class ProductPersistenceTest {
         assertThatThrownBy(
                         () ->
                                 transactions.execute(
-                                        status -> trading.lockForSkuCreation(p.getId(), "seller")))
+                                        status ->
+                                                trading.lockSellerProductForSkuWrite(
+                                                        p.getId(), "seller")))
                 .isInstanceOf(com.shoppinglive.common.core.BusinessException.class);
     }
 

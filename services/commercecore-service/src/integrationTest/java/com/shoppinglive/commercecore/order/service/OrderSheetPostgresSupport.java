@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 import com.shoppinglive.commercecore.order.dto.*;
 import com.shoppinglive.commercecore.order.repository.PaymentGroupRepository;
 import com.shoppinglive.commercecore.payment.dto.*;
-import com.shoppinglive.commercecore.payment.service.PaymentDeliveryStore;
+import com.shoppinglive.commercecore.payment.relay.PaymentDeliveryStore;
 import com.shoppinglive.commercecore.payment.service.*;
 import com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport;
 import com.shoppinglive.commercecore.support.PostgresTestUrl;

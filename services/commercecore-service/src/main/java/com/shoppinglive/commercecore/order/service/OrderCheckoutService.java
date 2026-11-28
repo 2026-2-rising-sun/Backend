@@ -4,7 +4,9 @@ import com.shoppinglive.commercecore.order.entity.OrderCheckout;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import com.shoppinglive.commercecore.product.exception.ProductNotFoundException;
 import com.shoppinglive.commercecore.product.service.ProductLookup;
+import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.commercecore.sales.exception.SalesNotFoundException;
+import com.shoppinglive.commercecore.sku.dto.SkuView;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 import org.springframework.stereotype.Service;
@@ -21,11 +23,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class OrderCheckoutService {
 
-    private final LegacyOrderSkuService trading;
+    private final LegacyOrderSkuService legacyOrderSkus;
     private final ProductLookup productLookup;
 
-    public OrderCheckoutService(LegacyOrderSkuService trading, ProductLookup productLookup) {
-        this.trading = trading;
+    public OrderCheckoutService(
+            LegacyOrderSkuService legacyOrderSkus, ProductLookup productLookup) {
+        this.legacyOrderSkus = legacyOrderSkus;
         this.productLookup = productLookup;
     }
 
@@ -51,24 +54,27 @@ public class OrderCheckoutService {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "수량은 1 이상이어야 합니다: " + quantity);
         }
 
-        var sales = trading.read(productId, null);
+        SkuView sku = legacyOrderSkus.requireSingleSku(productId);
 
-        // 상품명 없이 주문서를 그리면 무엇을 사는지 모르는 화면이 된다. 상품 저장소 장애는 그대로
-        // 전파해 503 으로 재시도를 안내하고, 확인된 "없음" 만 404 로 구분한다.
+        // 상품이 없으면 404로 응답하고, 저장소 조회 중 발생한 예외는 그대로 전파한다.
         ProductSnapshot product =
                 productLookup
                         .findProduct(productId)
                         .orElseThrow(() -> new ProductNotFoundException(productId));
 
+        SalesStatus saleStatus;
+        if (product.saleEnabled()) {
+            saleStatus = sku.status();
+        } else {
+            saleStatus = SalesStatus.PRIVATE;
+        }
         return OrderCheckout.of(
                 productId,
-                sales.skuId(),
+                sku.skuId(),
                 product.name(),
-                sales.price(),
+                sku.price(),
                 quantity,
-                sales.available(),
-                product.saleEnabled()
-                        ? sales.status()
-                        : com.shoppinglive.commercecore.sales.entity.SalesStatus.PRIVATE);
+                sku.available(),
+                saleStatus);
     }
 }

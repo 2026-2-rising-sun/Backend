@@ -58,13 +58,13 @@ public class CartService {
                 .findProduct(sku.productId())
                 .orElseThrow(() -> new ProductNotFoundException(sku.productId()));
         if (items.existsByMemberIdAndSkuId(memberId, skuId)) {
-            throw duplicate();
+            throw duplicateCartSku();
         }
         try {
             return items.saveAndFlush(new CartItem(memberId, sku.productId(), skuId, quantity));
         } catch (DataIntegrityViolationException e) {
             if (items.existsByMemberIdAndSkuId(memberId, skuId)) {
-                throw duplicate();
+                throw duplicateCartSku();
             }
             throw e;
         }
@@ -171,10 +171,11 @@ public class CartService {
 
     @Transactional
     public void delete(String memberId, Long id) {
-        items.delete(items.lockOwned(id, memberId).orElseThrow(CartItemNotFoundException::new));
+        CartItem item = items.lockOwned(id, memberId).orElseThrow(CartItemNotFoundException::new);
+        items.delete(item);
     }
 
-    private BusinessException duplicate() {
+    private BusinessException duplicateCartSku() {
         return new BusinessException(ErrorCode.CONFLICT, "이미 장바구니에 있는 상품입니다. 수량을 변경해 주세요.");
     }
 }

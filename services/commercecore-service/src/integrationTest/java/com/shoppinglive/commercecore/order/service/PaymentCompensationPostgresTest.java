@@ -7,7 +7,7 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.*;
 import com.shoppinglive.commercecore.payment.dto.*;
 import com.shoppinglive.commercecore.payment.relay.*;
-import com.shoppinglive.commercecore.payment.service.RefundIntentStore;
+import com.shoppinglive.commercecore.payment.repository.RefundIntentStore;
 import com.shoppinglive.commercecore.payment.service.*;
 import com.shoppinglive.common.core.BusinessException;
 import java.time.Instant;
@@ -30,7 +30,7 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
     void lostApprovalFencesLateSuccessAndExpiry() throws Exception {
         String groupNumber = prepareOrderForPayment(COUPON);
         var delivery = acceptApproval(groupNumber);
-        relay.approvalUnknown(delivery, Map.of("code", "UNKNOWN"));
+        relay.requestCompensationForUnknownApproval(delivery, Map.of("code", "UNKNOWN"));
         writeRefundRequestSample(groupNumber, "SystemRefundRequested");
         assertThat(paymentGroupStatus(groupNumber)).isEqualTo("COMPENSATION_PENDING");
         assertThat(intents.compensation(paymentGroupId(groupNumber)).status())
@@ -38,10 +38,10 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
         jdbc.update(
                 "UPDATE payment_group SET processing_expires_at=CURRENT_TIMESTAMP-INTERVAL '1 second' WHERE id=?",
                 paymentGroupId(groupNumber));
-        assertThat(lifecycle.expire(paymentGroupId(groupNumber))).isFalse();
+        assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(groupNumber))).isFalse();
         relayDispatcher.dispatch(delivery);
         verifyNoInteractions(remote);
-        relay.approved(new Approved(PAYMENT_ID, groupNumber, 10000, Instant.now()));
+        relay.applyPaymentApproval(new Approved(PAYMENT_ID, groupNumber, 10000, Instant.now()));
         assertThat(paymentGroupStatus(groupNumber)).isEqualTo("COMPENSATION_PENDING");
         assertThat(available(501)).isEqualTo(17);
         assertThat(reserved(501)).isEqualTo(3);
@@ -63,7 +63,7 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
     void noChargeAndAlreadyClosed() throws Exception {
         String groupNumber = prepareOrderForPayment(COUPON);
         var delivery = acceptApproval(groupNumber);
-        relay.approvalUnknown(delivery, Map.of("code", "UNKNOWN"));
+        relay.requestCompensationForUnknownApproval(delivery, Map.of("code", "UNKNOWN"));
         var done =
                 refundResultEvent(
                         latestRefundRequestId(groupNumber),
@@ -75,7 +75,7 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
         assertThat(paymentGroupStatus(groupNumber)).isEqualTo("CANCELLED");
         assertThat(available(501)).isEqualTo(20);
         assertThat(couponStatus()).isEqualTo("AVAILABLE");
-        relay.approved(new Approved(PAYMENT_ID, groupNumber, 10000, Instant.now()));
+        relay.applyPaymentApproval(new Approved(PAYMENT_ID, groupNumber, 10000, Instant.now()));
         assertThat(paymentGroupStatus(groupNumber)).isEqualTo("CANCELLED");
         assertThat(available(501)).isEqualTo(20);
     }
@@ -87,8 +87,8 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
         jdbc.update(
                 "UPDATE payment_group SET expires_at=CURRENT_TIMESTAMP-INTERVAL '1 second' WHERE id=?",
                 paymentGroupId(groupNumber));
-        lifecycle.expire(paymentGroupId(groupNumber));
-        relay.approved(new Approved(PAYMENT_ID, groupNumber, 10000, Instant.now()));
+        lifecycle.processPaymentDeadlineIfDue(paymentGroupId(groupNumber));
+        relay.applyPaymentApproval(new Approved(PAYMENT_ID, groupNumber, 10000, Instant.now()));
         applyRefundResult(
                 refundResultEvent(
                         latestRefundRequestId(groupNumber),
@@ -111,7 +111,7 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                     pool.submit(
                             () -> {
                                 gate.await();
-                                relay.approved(
+                                relay.applyPaymentApproval(
                                         new Approved(
                                                 PAYMENT_ID, groupNumber, 12000, Instant.now()));
                                 return true;
@@ -120,13 +120,14 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                     pool.submit(
                             () -> {
                                 gate.await();
-                                relay.approvalUnknown(delivery, Map.of("code", "UNKNOWN"));
+                                relay.requestCompensationForUnknownApproval(
+                                        delivery, Map.of("code", "UNKNOWN"));
                                 return true;
                             });
             approval.get(20, TimeUnit.SECONDS);
             unknownApproval.get(20, TimeUnit.SECONDS);
         }
-        if (intents.fenced(paymentGroupId(groupNumber))) {
+        if (intents.hasSystemCompensationIntent(paymentGroupId(groupNumber))) {
             assertThat(paymentGroupStatus(groupNumber)).isEqualTo("COMPENSATION_PENDING");
             assertThat(reserved(501)).isEqualTo(3);
         } else {
@@ -152,7 +153,7 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
         when(remote.approve(eq(groupNumber), any()))
                 .thenThrow(new org.springframework.web.client.ResourceAccessException("승인 응답 유실"));
         relayDispatcher.dispatch(delivery);
-        assertThat(intents.fenced(paymentGroupId(groupNumber))).isFalse();
+        assertThat(intents.hasSystemCompensationIntent(paymentGroupId(groupNumber))).isFalse();
         assertThat(paymentGroupStatus(groupNumber)).isEqualTo("PAYMENT_CONFIRMING");
         jdbc.update(
                 "UPDATE payment_group SET processing_expires_at=CURRENT_TIMESTAMP-INTERVAL '1 second' WHERE id=?",
@@ -188,8 +189,8 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                                 null,
                                 null));
         relayDispatcher.dispatch(delivery);
-        assertThat(intents.fenced(paymentGroupId(groupNumber))).isFalse();
-        relay.approved(new Approved(PAYMENT_ID, groupNumber, 12000, Instant.now()));
+        assertThat(intents.hasSystemCompensationIntent(paymentGroupId(groupNumber))).isFalse();
+        relay.applyPaymentApproval(new Approved(PAYMENT_ID, groupNumber, 12000, Instant.now()));
         assertThat(paymentGroupStatus(groupNumber)).isEqualTo("PAID");
     }
 
@@ -197,7 +198,8 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
     @DisplayName("시스템 보상 실패·미확정은 주문 예약을 유지하고 사용자 취소 대기로 바꾸지 않는다")
     void systemFailedAndUnknownKeepReservations() throws Exception {
         String groupNumber = prepareOrderForPayment(COUPON);
-        relay.approvalUnknown(acceptApproval(groupNumber), Map.of("code", "UNKNOWN"));
+        relay.requestCompensationForUnknownApproval(
+                acceptApproval(groupNumber), Map.of("code", "UNKNOWN"));
         String refundRequestId = latestRefundRequestId(groupNumber),
                 executionId = UUID.randomUUID().toString();
         applyRefundResult(refundResultEvent(refundRequestId, "UNKNOWN", 1, executionId));
@@ -207,7 +209,7 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
         assertThat(paymentGroupStatus(groupNumber)).isEqualTo("COMPENSATION_PENDING");
         assertThat(reserved(501)).isEqualTo(3);
         assertThat(couponStatus()).isEqualTo("RESERVED");
-        assertThat(lifecycle.expire(paymentGroupId(groupNumber))).isFalse();
+        assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(groupNumber))).isFalse();
     }
 
     @Test
@@ -227,7 +229,7 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
         when(remote.approve(eq(groupNumber), any()))
                 .thenReturn(new Reply<>(401, false, null, "UNAUTHORIZED", null));
         relayDispatcher.dispatch(delivery);
-        assertThat(intents.fenced(paymentGroupId(groupNumber))).isFalse();
+        assertThat(intents.hasSystemCompensationIntent(paymentGroupId(groupNumber))).isFalse();
         assertThat(paymentGroupStatus(groupNumber)).isEqualTo("PAYMENT_CONFIRMING");
     }
 
@@ -239,7 +241,8 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
         when(remote.get(groupNumber))
                 .thenAnswer(
                         call -> {
-                            relay.approvalUnknown(delivery, Map.of("code", "UNKNOWN"));
+                            relay.requestCompensationForUnknownApproval(
+                                    delivery, Map.of("code", "UNKNOWN"));
                             return new Reply<>(
                                     200,
                                     true,
@@ -261,15 +264,16 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                                 java.sql.Timestamp.class,
                                 paymentGroupId(groupNumber)))
                 .isNull();
-        assertThat(intents.fenced(paymentGroupId(groupNumber))).isTrue();
+        assertThat(intents.hasSystemCompensationIntent(paymentGroupId(groupNumber))).isTrue();
     }
 
     @Test
     @DisplayName("늦은 승인 뒤 시스템 환불 완료는 승인 사실을 보존하고 결제실패 알림을 발행하지 않는다")
     void systemCompletionDoesNotPublishRejectedPayment() throws Exception {
         String groupNumber = prepareOrderForPayment(COUPON);
-        relay.approvalUnknown(acceptApproval(groupNumber), Map.of("code", "UNKNOWN"));
-        relay.approved(new Approved(PAYMENT_ID, groupNumber, 10000, Instant.now()));
+        relay.requestCompensationForUnknownApproval(
+                acceptApproval(groupNumber), Map.of("code", "UNKNOWN"));
+        relay.applyPaymentApproval(new Approved(PAYMENT_ID, groupNumber, 10000, Instant.now()));
         var done =
                 refundResultEvent(
                         latestRefundRequestId(groupNumber),
@@ -293,7 +297,7 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
     void normalDeclinePublishesOneRejectionNotification() throws Exception {
         String groupNumber = prepareOrderForPayment();
         var delivery = acceptApproval(groupNumber);
-        relay.declined(delivery, Map.of("status", "DECLINED"));
+        relay.applyPaymentDecline(delivery, Map.of("status", "DECLINED"));
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT COUNT(*) FROM event_outbox WHERE event_type='PaymentFailed'",
@@ -320,7 +324,7 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                         refunds.compensateLocked(
                                 groups.findById(paymentGroupId(groupNumber)).orElseThrow(),
                                 "APPROVAL_UNKNOWN"));
-        assertThat(intents.fenced(paymentGroupId(groupNumber))).isFalse();
+        assertThat(intents.hasSystemCompensationIntent(paymentGroupId(groupNumber))).isFalse();
         assertThat(refundRequestEventCount(groupNumber)).isEqualTo(1);
         assertThat(paymentGroupStatus(groupNumber)).isEqualTo("PAID");
         assertThat(queries.refundableTargets(MEMBER_A, groupNumber).getFirst().heldQuantity())
@@ -335,18 +339,18 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
         Instant deadline =
                 groups.findById(paymentGroupId(groupNumber)).orElseThrow().getProcessingExpiresAt();
         doReturn(deadline.minusSeconds(1)).when(time).now();
-        assertThat(lifecycle.expire(paymentGroupId(groupNumber))).isFalse();
+        assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(groupNumber))).isFalse();
         assertThat(paymentGroupStatus(groupNumber)).isEqualTo("PAYMENT_CONFIRMING");
         assertThat(refundRequestEventCount(groupNumber)).isZero();
         assertThat(acceptApproval(groupNumber).requestId()).isEqualTo(delivery.requestId());
-        relay.pending(delivery, Map.of("code", "TRANSPORT_UNKNOWN"), null);
+        relay.recordDeliveryForRetry(delivery, Map.of("code", "TRANSPORT_UNKNOWN"), null);
         assertThat(
                         groups.findById(paymentGroupId(groupNumber))
                                 .orElseThrow()
                                 .getProcessingExpiresAt())
                 .isEqualTo(deadline);
         doReturn(deadline).when(time).now();
-        assertThat(lifecycle.expire(paymentGroupId(groupNumber))).isTrue();
+        assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(groupNumber))).isTrue();
         assertThat(paymentGroupStatus(groupNumber)).isEqualTo("COMPENSATION_PENDING");
         assertThat(
                         jdbc.queryForList(
@@ -356,8 +360,8 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                 .containsOnly("COMPENSATION_PENDING");
         assertThat(refundRequestEventCount(groupNumber)).isEqualTo(1);
         String refundRequestId = latestRefundRequestId(groupNumber);
-        assertThat(lifecycle.expire(paymentGroupId(groupNumber))).isFalse();
-        relay.approvalUnknown(delivery, Map.of("code", "UNKNOWN"));
+        assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(groupNumber))).isFalse();
+        relay.requestCompensationForUnknownApproval(delivery, Map.of("code", "UNKNOWN"));
         assertThat(latestRefundRequestId(groupNumber)).isEqualTo(refundRequestId);
         assertThat(refundRequestEventCount(groupNumber)).isEqualTo(1);
         var outgoing =
@@ -371,11 +375,11 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
         assertThat(available(501)).isEqualTo(17);
         assertThat(reserved(501)).isEqualTo(3);
         assertThat(couponStatus()).isEqualTo("RESERVED");
-        assertThat(relay.view(MEMBER_A, groupNumber).order().status())
+        assertThat(relay.loadViewAfterDeadlineCheck(MEMBER_A, groupNumber).order().status())
                 .isEqualTo("COMPENSATION_PENDING");
-        assertThat(relay.view(MEMBER_A, groupNumber).order().items())
+        assertThat(relay.loadViewAfterDeadlineCheck(MEMBER_A, groupNumber).order().items())
                 .allSatisfy(item -> assertThat(item.status()).isEqualTo("COMPENSATION_PENDING"));
-        assertThat(relay.active(MEMBER_A)).isEmpty();
+        assertThat(relay.findActiveAfterDeadlineCheck(MEMBER_A)).isEmpty();
     }
 
     @ParameterizedTest
@@ -445,7 +449,10 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                                 .when(outbox)
                                 .append(eq("commerce.refund.requests.v1"), any()));
         try {
-            assertThatThrownBy(() -> lifecycle.expire(paymentGroupId(groupNumber)))
+            assertThatThrownBy(
+                            () ->
+                                    lifecycle.processPaymentDeadlineIfDue(
+                                            paymentGroupId(groupNumber)))
                     .isInstanceOf(IllegalStateException.class);
             assertThat(paymentGroupStatus(groupNumber)).isEqualTo("PAYMENT_CONFIRMING");
             assertThat(
@@ -454,7 +461,7 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                                     String.class,
                                     paymentGroupId(groupNumber)))
                     .containsOnly("PAYMENT_CONFIRMING");
-            assertThat(intents.fenced(paymentGroupId(groupNumber))).isFalse();
+            assertThat(intents.hasSystemCompensationIntent(paymentGroupId(groupNumber))).isFalse();
             assertThat(refundRequestEventCount(groupNumber)).isZero();
             assertThat(reserved(501)).isEqualTo(3);
             assertThat(couponStatus()).isEqualTo("RESERVED");
@@ -462,7 +469,7 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
             tx.executeWithoutResult(
                     t -> doCallRealMethod().when(outbox).append(anyString(), any()));
         }
-        assertThat(lifecycle.expire(paymentGroupId(groupNumber))).isTrue();
+        assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(groupNumber))).isTrue();
         assertThat(refundRequestEventCount(groupNumber)).isEqualTo(1);
     }
 
@@ -483,13 +490,15 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                     pool.submit(
                             () -> {
                                 gate.await();
-                                return lifecycle.expire(paymentGroupId(groupNumber));
+                                return lifecycle.processPaymentDeadlineIfDue(
+                                        paymentGroupId(groupNumber));
                             });
             var unknownApproval =
                     pool.submit(
                             () -> {
                                 gate.await();
-                                relay.approvalUnknown(delivery, Map.of("code", "UNKNOWN"));
+                                relay.requestCompensationForUnknownApproval(
+                                        delivery, Map.of("code", "UNKNOWN"));
                                 return true;
                             });
             expiry.get(20, TimeUnit.SECONDS);
@@ -506,7 +515,7 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
     void compensationPendingCannotBeBypassed() {
         String groupNumber = prepareOrderForPayment(COUPON);
         var delivery = acceptApproval(groupNumber);
-        relay.approvalUnknown(delivery, Map.of("code", "UNKNOWN"));
+        relay.requestCompensationForUnknownApproval(delivery, Map.of("code", "UNKNOWN"));
         assertThatThrownBy(() -> acceptApproval(groupNumber)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> lifecycle.cancel(MEMBER_A, groupNumber))
                 .isInstanceOf(BusinessException.class);
@@ -520,11 +529,11 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                                         "no-user-refund",
                                         selectAllRemaining()))
                 .isInstanceOf(BusinessException.class);
-        assertThat(lifecycle.expire(paymentGroupId(groupNumber))).isFalse();
+        assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(groupNumber))).isFalse();
         assertThat(relay.claimApprovalSend(delivery)).isFalse();
         relayDispatcher.dispatch(delivery);
         verifyNoInteractions(remote);
-        relay.approved(new Approved(PAYMENT_ID, groupNumber, 10000, Instant.now()));
+        relay.applyPaymentApproval(new Approved(PAYMENT_ID, groupNumber, 10000, Instant.now()));
         assertThat(paymentGroupStatus(groupNumber)).isEqualTo("COMPENSATION_PENDING");
         assertThat(reserved(501)).isEqualTo(3);
     }
@@ -533,14 +542,15 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
     @DisplayName("보상 대기 주문이 있어도 같은 회원은 새 주문을 만들 수 있고 결제 대기 주문은 1건만 허용한다")
     void compensationPendingAllowsNewPurchaseWithOneActive() throws Exception {
         String old = prepareOrderForPayment(COUPON);
-        relay.approvalUnknown(acceptApproval(old), Map.of("code", "UNKNOWN"));
+        relay.requestCompensationForUnknownApproval(acceptApproval(old), Map.of("code", "UNKNOWN"));
         assertThat(paymentGroupStatus(old)).isEqualTo("COMPENSATION_PENDING");
         assertThat(couponStatus()).isEqualTo("RESERVED");
         String fresh = prepareOrderForPayment(null, PAYMENT_ID + 1);
         assertThat(paymentGroupStatus(fresh)).isEqualTo("PENDING_PAYMENT");
         assertThat(couponStatus()).isEqualTo("RESERVED");
         assertThat(reserved(501)).isEqualTo(6);
-        assertThat(relay.active(MEMBER_A).orElseThrow().order().orderNumber()).isEqualTo(fresh);
+        assertThat(relay.findActiveAfterDeadlineCheck(MEMBER_A).orElseThrow().order().orderNumber())
+                .isEqualTo(fresh);
         assertThatThrownBy(() -> prepareOrderForPayment()).isInstanceOf(BusinessException.class);
         assertThat(paymentGroupStatus(old)).isEqualTo("COMPENSATION_PENDING");
         assertThat(reserved(501)).isEqualTo(6);
@@ -581,7 +591,8 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
     @DisplayName("동시에 같은 완료 결과를 받아도 취소·재고·쿠폰은 한 번만 확정한다")
     void concurrentCompensationCompletionReleasesOnce() throws Exception {
         String groupNumber = prepareOrderForPayment(COUPON);
-        relay.approvalUnknown(acceptApproval(groupNumber), Map.of("code", "UNKNOWN"));
+        relay.requestCompensationForUnknownApproval(
+                acceptApproval(groupNumber), Map.of("code", "UNKNOWN"));
         var done =
                 refundResultEvent(
                         latestRefundRequestId(groupNumber),
@@ -634,7 +645,7 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                 .thenReturn(new Reply<>(500, false, null, "INTERNAL", null));
         relayDispatcher.dispatch(delivery);
         assertThat(paymentGroupStatus(groupNumber)).isEqualTo("PAYMENT_CONFIRMING");
-        assertThat(intents.fenced(paymentGroupId(groupNumber))).isFalse();
+        assertThat(intents.hasSystemCompensationIntent(paymentGroupId(groupNumber))).isFalse();
         assertThat(refundRequestEventCount(groupNumber)).isZero();
     }
 
@@ -642,7 +653,8 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
     @DisplayName("보상 완료 저장에 실패하면 주문 취소와 예약 해제를 롤백하고 같은 결과를 다시 적용할 수 있다")
     void systemCompletionDatabaseFailureRollsBackResources() throws Exception {
         String groupNumber = prepareOrderForPayment(COUPON);
-        relay.approvalUnknown(acceptApproval(groupNumber), Map.of("code", "UNKNOWN"));
+        relay.requestCompensationForUnknownApproval(
+                acceptApproval(groupNumber), Map.of("code", "UNKNOWN"));
         var done =
                 refundResultEvent(
                         latestRefundRequestId(groupNumber),
@@ -687,7 +699,8 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
     @DisplayName("보상 실패 후 같은 실행의 상위 버전 완료 결과가 오면 주문을 취소하고 예약을 한 번 해제한다")
     void failedSystemResultCanConvergeWithoutNewRequest(String finalStatus) throws Exception {
         String groupNumber = prepareOrderForPayment(COUPON);
-        relay.approvalUnknown(acceptApproval(groupNumber), Map.of("code", "UNKNOWN"));
+        relay.requestCompensationForUnknownApproval(
+                acceptApproval(groupNumber), Map.of("code", "UNKNOWN"));
         String refundRequestId = latestRefundRequestId(groupNumber),
                 executionId = UUID.randomUUID().toString();
         var unknown = refundResultEvent(refundRequestId, "UNKNOWN", 1, executionId);

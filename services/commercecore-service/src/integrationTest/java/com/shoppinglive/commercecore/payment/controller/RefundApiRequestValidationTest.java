@@ -46,9 +46,9 @@ class RefundApiRequestValidationTest extends CommerceCoreSecurityTestSupport {
                 .andExpect(status().isBadRequest());
     }
 
-    @DisplayName("환불 본문이 있으면 누락되거나 null인 장바구니 ID 목록을 거절한다")
+    @DisplayName("환불 대상을 비워 둔 객체와 cartItemIds가 null인 요청은 거절한다")
     @Test
-    void rejectsNullOrMissingCartIdsWhenARequestBodyIsPresent() throws Exception {
+    void rejectsEmptyObjectAndNullCartItemIds() throws Exception {
         mvc.perform(
                         post("/v1/payment-groups/{number}/refunds", "PG-unknown")
                                 .header("Authorization", bearer(MEMBER_A))

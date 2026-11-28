@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.commercecore.product.support.*;
 import org.junit.jupiter.api.*;
@@ -70,32 +71,31 @@ class ProductBundleApiPostgresTest extends ProductSecuritySupport {
                         "",
                         "application/json",
                         payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        String first = null;
-        for (int i = 0; i < 2; i++) {
-            var response =
-                    mvc.perform(
-                                    multipart("/v1/seller/products/registrations")
-                                            .file(file)
-                                            .file(json)
-                                            .header("Authorization", sellerOnlyBearer())
-                                            .header("X-Idempotency-Key", "http-retry"))
-                            .andExpect(status().isCreated())
-                            .andExpect(jsonPath("$.data.saleEnabled").value(true))
-                            .andExpect(jsonPath("$.data.skus[1].status").value("SOLD_OUT"))
-                            .andReturn()
-                            .getResponse()
-                            .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
-            if (first == null) first = response;
-            else
-                assertThat(mapper.readTree(response).path("data"))
-                        .isEqualTo(mapper.readTree(first).path("data"));
-        }
+        var first = register(file, json);
+        var replay = register(file, json);
+        assertThat(replay).isEqualTo(first);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM product", Long.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sku", Long.class)).isEqualTo(2);
-        var result = mapper.readTree(first).path("data");
         var skuIds = new java.util.ArrayList<Long>();
-        result.path("skus").forEach(sku -> skuIds.add(sku.path("skuId").asLong()));
+        first.path("skus").forEach(sku -> skuIds.add(sku.path("skuId").asLong()));
         ProductBundleOutboxAssertions.assertRegisteredBundle(
-                jdbc, mapper, result.path("productId").asLong(), skuIds);
+                jdbc, mapper, first.path("productId").asLong(), skuIds);
+    }
+
+    private JsonNode register(MockMultipartFile file, MockMultipartFile json) throws Exception {
+        String response =
+                mvc.perform(
+                                multipart("/v1/seller/products/registrations")
+                                        .file(file)
+                                        .file(json)
+                                        .header("Authorization", sellerOnlyBearer())
+                                        .header("X-Idempotency-Key", "http-retry"))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.data.saleEnabled").value(true))
+                        .andExpect(jsonPath("$.data.skus[1].status").value("SOLD_OUT"))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        return mapper.readTree(response).path("data");
     }
 }

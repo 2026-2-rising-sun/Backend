@@ -99,16 +99,18 @@ public class LocalImageStorage implements ImageStorage {
 
     /** 통합 등록은 같은 키를 행 잠금으로 직렬화하므로 중단된 임시 파일만 여기에 남는다. */
     private void deleteIncompleteFiles(String key) throws IOException {
+        String prefix = temporaryFilePrefix(key);
         try (var files = Files.list(root)) {
-            for (Path file :
+            var incompleteUploads =
                     files.filter(
-                                    path ->
-                                            path.getFileName()
-                                                    .toString()
-                                                    .startsWith(temporaryFilePrefix(key)))
-                            .filter(path -> path.getFileName().toString().endsWith(".tmp"))
-                            .toList()) {
-                Files.deleteIfExists(file);
+                                    path -> {
+                                        String filename = path.getFileName().toString();
+                                        return filename.startsWith(prefix)
+                                                && filename.endsWith(".tmp");
+                                    })
+                            .toList();
+            for (Path upload : incompleteUploads) {
+                Files.deleteIfExists(upload);
             }
         }
     }

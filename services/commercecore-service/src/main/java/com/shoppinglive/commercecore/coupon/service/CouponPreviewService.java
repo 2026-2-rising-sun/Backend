@@ -49,7 +49,7 @@ public class CouponPreviewService {
         }
         long total = totalAmount(items);
         if (couponId == null) {
-            return new Preview(null, 0, total, zeroDiscounts(items));
+            return new Preview(null, 0, total, zeroDiscountsByItemKey(items));
         }
         if (couponId.isBlank() || couponId.length() > 64) {
             throw invalid("쿠폰 식별자를 확인해 주세요.");
@@ -76,10 +76,10 @@ public class CouponPreviewService {
                                                 item.amount(),
                                                 targets.contains(item.productId())))
                         .toList();
-        Map<String, Long> discounts =
+        Map<String, Long> discountsByItemKey =
                 CouponDiscountAllocator.allocate(coupon.fixedDiscount(), allocationItems);
-        long discount = discounts.values().stream().mapToLong(Long::longValue).sum();
-        return new Preview(couponId, discount, total - discount, discounts);
+        long discount = discountsByItemKey.values().stream().mapToLong(Long::longValue).sum();
+        return new Preview(couponId, discount, total - discount, discountsByItemKey);
     }
 
     private static long totalAmount(List<PricedItem> items) {
@@ -131,7 +131,7 @@ public class CouponPreviewService {
         return coupon;
     }
 
-    private static Map<String, Long> zeroDiscounts(List<PricedItem> items) {
+    private static Map<String, Long> zeroDiscountsByItemKey(List<PricedItem> items) {
         return items.stream()
                 .collect(
                         java.util.stream.Collectors.toUnmodifiableMap(PricedItem::key, item -> 0L));

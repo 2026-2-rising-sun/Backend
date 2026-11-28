@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.commercecore.order.dto.CreateOrderSheetRequest;
 import com.shoppinglive.commercecore.payment.relay.*;
-import com.shoppinglive.commercecore.payment.service.PaymentDeliveryStore;
 import com.shoppinglive.common.outbox.EventOutbox;
 import java.time.Instant;
 import java.util.*;
@@ -22,6 +21,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.*;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.client.ResourceAccessException;
 
 @SpringBootTest(
@@ -40,6 +40,8 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
     @MockitoBean PaymentRelayClient remote;
     @MockitoSpyBean OrderTimeSource time;
     @MockitoSpyBean EventOutbox outbox;
+    @MockitoSpyBean OrderSheetService transactionalSheets;
+    @Autowired PaymentGroupDeadlineScheduler expiryScheduler;
     Create remoteCreate;
     String remoteStatus;
     String remotePgOrderId;
@@ -198,7 +200,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
             current = insertCartItem(MEMBER_A, 501, 8);
         }
         var approved = approvedPayment(number);
-        assertThat(relay.approved(approved)).isTrue();
+        assertThat(relay.applyPaymentApproval(approved)).isTrue();
         assertThat(cartExists(current)).isFalse();
         assertThat(cartExists(otherSku)).isTrue();
         assertThat(cartExists(otherProduct)).isTrue();
@@ -210,7 +212,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                 .containsEntry("source_cart_item_id", selected)
                 .containsEntry("source_cart_item_version", 0L);
         long readded = insertCartItem(MEMBER_A, 501, 5);
-        assertThat(relay.approved(approved)).isFalse();
+        assertThat(relay.applyPaymentApproval(approved)).isFalse();
         assertThat(cartExists(readded)).isTrue();
         assertThat(reserved(501)).isZero();
         assertThat(available(501)).isEqualTo(18);
@@ -224,7 +226,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         String number = createRelay("direct", false).number();
         dispatchPaymentPreparation(number);
         acceptApproval(number);
-        assertThat(relay.approved(approvedPayment(number))).isTrue();
+        assertThat(relay.applyPaymentApproval(approvedPayment(number))).isTrue();
         assertThat(cartExists(cart)).isTrue();
     }
 
@@ -236,15 +238,16 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         String number = createOrderFromCartItem(cart);
         if (outcome.equals("cancelled")) lifecycle.cancel(MEMBER_A, number);
         else if (outcome.equals("expired")) {
-            movePaymentDeadlineToPast(sheets.get(MEMBER_A, number));
-            assertThat(lifecycle.expire(paymentGroupId(number))).isTrue();
+            movePaymentDeadlineToPast(sheets.loadAfterDeadlineCheck(MEMBER_A, number));
+            assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(number))).isTrue();
         } else {
             dispatchPaymentPreparation(number);
             var delivery = acceptApproval(number);
-            if (outcome.equals("declined")) relay.declined(delivery, Map.of("status", "DECLINED"));
+            if (outcome.equals("declined"))
+                relay.applyPaymentDecline(delivery, Map.of("status", "DECLINED"));
             else {
                 advanceClockToProcessingDeadline(number);
-                assertThat(relay.approved(approvedPayment(number))).isTrue();
+                assertThat(relay.applyPaymentApproval(approvedPayment(number))).isTrue();
             }
         }
         assertThat(cartExists(cart)).isTrue();
@@ -278,7 +281,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                                         .TOPIC),
                         any());
         var approved = approvedPayment(number);
-        assertThatThrownBy(() -> relay.approved(approved))
+        assertThatThrownBy(() -> relay.applyPaymentApproval(approved))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(cartExists(cart)).isTrue();
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PROCESSING");
@@ -298,14 +301,14 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                                 com.shoppinglive.commercecore.order.event.PaymentGroupEventPublisher
                                         .TOPIC),
                         any());
-        assertThat(relay.approved(approved)).isTrue();
+        assertThat(relay.applyPaymentApproval(approved)).isTrue();
         assertThat(cartExists(cart)).isFalse();
         assertThat(reserved(501)).isZero();
         assertThat(couponStatus()).isEqualTo("USED");
     }
 
     @Test
-    @DisplayName("준비는 판매자별 할인후 금액과 설정 수수료를 보존하고 PENDING과 원래600초 기한을 유지한다")
+    @DisplayName("결제를 준비하면 판매자별 할인 후 금액과 수수료율이 보존되고 주문은 원래 기한까지 PENDING으로 유지된다")
     void preparationPreservesPendingAndImmutableSellerSnapshot() throws Exception {
         var created = createRelay("snapshot", true);
         String number = created.number();
@@ -327,8 +330,13 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                 .allSatisfy(s -> assertThat(s.commissionRate()).isEqualByComparingTo("0.1250"));
         jdbc.update("UPDATE sku SET price=99999 WHERE id=501");
         assertThat(createRelay("snapshot", true).number()).isEqualTo(number);
-        assertThat(relayStore.creation(groups.findById(paymentGroupId(number)).orElseThrow()))
-                .isEqualTo(remoteCreate);
+        var storedGroup = groups.findById(paymentGroupId(number)).orElseThrow();
+        assertThat(remoteCreate.orderRef()).isEqualTo(storedGroup.getGroupNumber());
+        assertThat(remoteCreate.buyerId()).isEqualTo(storedGroup.getMemberId());
+        assertThat(remoteCreate.amount()).isEqualTo(storedGroup.getPayableAmount());
+        assertThat(remoteCreate.expiresAt()).isEqualTo(storedGroup.getExpiresAt());
+        assertThat(relayStore.loadSellerAmounts(storedGroup.getId()))
+                .containsExactlyElementsOf(remoteCreate.sellerAmounts());
         assertThat(couponStatus()).isEqualTo("RESERVED");
         assertThat(reserved(501)).isEqualTo(2);
         var createdPayload =
@@ -363,7 +371,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         assertThatThrownBy(() -> relay.acceptApproval(MEMBER_A, number, "approval", changed))
                 .isInstanceOf(com.shoppinglive.common.core.BusinessException.class)
                 .hasMessage("기존 중계 요청과 입력이 다릅니다.");
-        assertThat(deliveries.relay(paymentGroupId(number), "APPROVAL").requestId())
+        assertThat(deliveries.findDelivery(paymentGroupId(number), "APPROVAL").requestId())
                 .isEqualTo(accepted.requestId());
     }
 
@@ -375,12 +383,12 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         var delivery = acceptApproval(number);
         relayDispatcher.dispatch(delivery);
         remoteStatus = "UNKNOWN";
-        relayDispatcher.dispatch(deliveries.relay(paymentGroupId(number), "APPROVAL"));
+        relayDispatcher.dispatch(deliveries.findDelivery(paymentGroupId(number), "APPROVAL"));
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("COMPENSATION_PENDING");
         assertThat(reserved(501)).isEqualTo(2);
         assertThat(couponStatus()).isEqualTo("RESERVED");
         verify(remote, times(1)).approve(anyString(), any());
-        assertThat(deliveries.relay(paymentGroupId(number), "APPROVAL").status())
+        assertThat(deliveries.findDelivery(paymentGroupId(number), "APPROVAL").status())
                 .isEqualTo("UNKNOWN");
     }
 
@@ -400,7 +408,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         var delivery = acceptApproval(number);
         relayDispatcher.dispatch(delivery);
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PROCESSING");
-        relayDispatcher.dispatch(deliveries.relay(paymentGroupId(number), "APPROVAL"));
+        relayDispatcher.dispatch(deliveries.findDelivery(paymentGroupId(number), "APPROVAL"));
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PAID");
         assertThat(relay.state(MEMBER_A, number).compensation()).isNull();
         assertThat(available(501)).isEqualTo(18);
@@ -408,7 +416,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         assertThat(couponStatus()).isEqualTo("USED");
         verify(remote, times(1)).approve(anyString(), any());
         assertThat(
-                        relay.approved(
+                        relay.applyPaymentApproval(
                                 new Approved(paymentId, number, remoteCreate.amount(), approvedAt)))
                 .isFalse();
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PAID");
@@ -462,8 +470,8 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         acceptApproval(number);
         advanceClockToProcessingDeadline(number);
         var fact = approvedPayment(number);
-        assertThat(relay.approved(fact)).isTrue();
-        assertThat(relay.approved(fact)).isFalse();
+        assertThat(relay.applyPaymentApproval(fact)).isTrue();
+        assertThat(relay.applyPaymentApproval(fact)).isFalse();
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("COMPENSATION_PENDING");
         assertThat(relay.state(MEMBER_A, number).refundStatus()).isEqualTo("REQUESTED");
         assertThat(
@@ -480,7 +488,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
     }
 
     @Test
-    @DisplayName("늦은 승인 outbox 저장 실패는 주문 만료·선점해제·환불 요청을 함께 롤백한다")
+    @DisplayName("늦은 승인의 보상 요청을 기록하지 못하면 주문은 승인 확인 중으로 남고 재고와 쿠폰 예약이 유지된다")
     void rollsBackLateApprovalWhenOutboxFails() {
         String number = createRelay("rollback", true).number();
         dispatchPaymentPreparation(number);
@@ -491,7 +499,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         doThrow(new IllegalStateException("outbox 저장 실패"))
                 .when(target)
                 .append(eq("commerce.refund.requests.v1"), any());
-        assertThatThrownBy(() -> relay.approved(approvedPayment(number)))
+        assertThatThrownBy(() -> relay.applyPaymentApproval(approvedPayment(number)))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(groups.findById(paymentGroupId(number)).orElseThrow().getStatus().name())
                 .isEqualTo("PAYMENT_CONFIRMING");
@@ -515,13 +523,14 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                     pool.submit(
                             () -> {
                                 start.await();
-                                return relay.approved(fact);
+                                return relay.applyPaymentApproval(fact);
                             });
             var b =
                     pool.submit(
                             () -> {
                                 start.await();
-                                return lifecycle.expire(paymentGroupId(number));
+                                return lifecycle.processPaymentDeadlineIfDue(
+                                        paymentGroupId(number));
                             });
             start.countDown();
             assertThat(a.get(15, TimeUnit.SECONDS)).isTrue();
@@ -562,7 +571,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                 .approve(anyString(), any());
         var delivery = acceptApproval(number);
         relayDispatcher.dispatch(delivery);
-        relayDispatcher.dispatch(deliveries.relay(paymentGroupId(number), "APPROVAL"));
+        relayDispatcher.dispatch(deliveries.findDelivery(paymentGroupId(number), "APPROVAL"));
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("FAILED");
         assertThat(available(501)).isEqualTo(20);
         assertThat(couponStatus()).isEqualTo("AVAILABLE");
@@ -576,7 +585,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         doReturn(groups.findById(paymentGroupId(number)).orElseThrow().getExpiresAt())
                 .when(time)
                 .now();
-        lifecycle.expire(paymentGroupId(number));
+        lifecycle.processPaymentDeadlineIfDue(paymentGroupId(number));
         jdbc.update(
                 "INSERT INTO payment_relay_refund(refund_request_id,payment_group_id,remote_payment_id,amount,reason,status,approved_at,requested_at) VALUES('late-7001',?,7001,9000,'LATE_APPROVAL','REQUESTED',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
                 paymentGroupId(number));
@@ -601,7 +610,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
     }
 
     @Test
-    @DisplayName("금액·수수료·원문 저장 중 실패하면 전체 주문과 선점이 롤백한다")
+    @DisplayName("예상 금액이 계산한 결제액과 다르면 주문 생성과 재고 예약이 롤백된다")
     void rejectedAmountRollsBackWholeOrder() {
         assertThatThrownBy(
                         () ->
@@ -696,7 +705,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         doReturn(groups.findById(paymentGroupId(number)).orElseThrow().getExpiresAt())
                 .when(time)
                 .now();
-        lifecycle.expire(paymentGroupId(number));
+        lifecycle.processPaymentDeadlineIfDue(paymentGroupId(number));
         jdbc.update(
                 "INSERT INTO payment_relay_refund(refund_request_id,payment_group_id,remote_payment_id,amount,reason,status,approved_at,requested_at) VALUES('late-7001',?,7001,9000,'LATE_APPROVAL','REQUESTED',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
                 paymentGroupId(number));
@@ -751,9 +760,9 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                 .create(any());
         dispatchPaymentPreparation(number);
         assertThat(relay.state(MEMBER_A, number).paymentId()).isNull();
-        var original = deliveries.relay(paymentGroupId(number), "PREPARE").requestId();
+        var original = deliveries.findDelivery(paymentGroupId(number), "PREPARE").requestId();
         dispatchPaymentPreparation(number);
-        assertThat(deliveries.relay(paymentGroupId(number), "PREPARE").requestId())
+        assertThat(deliveries.findDelivery(paymentGroupId(number), "PREPARE").requestId())
                 .isEqualTo(original);
         assertThat(relay.state(MEMBER_A, number).expiresAt()).isEqualTo(before.expiresAt());
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PENDING");
@@ -845,8 +854,6 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         }
     }
 
-    @Autowired PaymentGroupExpirationScheduler expiryScheduler;
-
     @Test
     @DisplayName("준비된 PENDING 주문도 추가 사용자 요청 없이 만료 배치가 선점과 쿠폰을 한 번 해제한다")
     void preparedPendingExpiresByScheduler() {
@@ -865,52 +872,40 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         verify(remote, never()).approve(anyString(), any());
     }
 
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
-    OrderSheetService transactionalSheets;
-
     @Test
     @DisplayName("연결 풀 크기만큼 동시에 접수해도 내부 guard 준비에 추가 연결을 기다리지 않고 원자적으로 생성한다")
     void concurrentCreationDoesNotRequireNestedGuardConnection() throws Exception {
-        var barrier = new java.util.concurrent.CyclicBarrier(3);
+        var barrier = new CyclicBarrier(3);
         doAnswer(
                         i -> {
                             assertThat(
-                                            org.springframework.transaction.support
-                                                    .TransactionSynchronizationManager
+                                            TransactionSynchronizationManager
                                                     .isActualTransactionActive())
                                     .isTrue();
-                            barrier.await(15, java.util.concurrent.TimeUnit.SECONDS);
+                            barrier.await(15, TimeUnit.SECONDS);
                             return i.callRealMethod();
                         })
                 .when(transactionalSheets)
                 .createForPayment(anyString(), anyString(), any(), any());
         var members = List.of(MEMBER_A, MEMBER_B, "55555555-5555-4555-8555-555555555555");
-        try (var workers = java.util.concurrent.Executors.newFixedThreadPool(3)) {
-            var requests =
-                    members.stream()
-                            .map(
-                                    member ->
-                                            workers.submit(
-                                                    () ->
-                                                            relay.create(
-                                                                    member,
-                                                                    "concurrent",
-                                                                    new RelayOrderRequest(
-                                                                            List.of(
-                                                                                    new CreateOrderSheetRequest
-                                                                                            .Item(
-                                                                                            501L,
-                                                                                            1)),
-                                                                            null,
-                                                                            "구매자",
-                                                                            "01012345678",
-                                                                            4000L,
-                                                                            null,
-                                                                            null))))
-                            .toList();
-            for (var request : requests)
-                assertThat(request.get(20, java.util.concurrent.TimeUnit.SECONDS).created())
-                        .isTrue();
+        var orderRequest =
+                new RelayOrderRequest(
+                        List.of(new CreateOrderSheetRequest.Item(501L, 1)),
+                        null,
+                        "구매자",
+                        "01012345678",
+                        4000L,
+                        null,
+                        null);
+        try (var workers = Executors.newFixedThreadPool(3)) {
+            List<Future<PaymentRelayService.Creation>> requests = new ArrayList<>();
+            for (String member : members) {
+                requests.add(
+                        workers.submit(() -> relay.create(member, "concurrent", orderRequest)));
+            }
+            for (var request : requests) {
+                assertThat(request.get(20, TimeUnit.SECONDS).created()).isTrue();
+            }
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM payment_group", Integer.class))
                 .isEqualTo(3);
@@ -929,7 +924,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
     void latePreparationDoesNotRestoreStaleCheckout() {
         String number = createRelay("late-prepare", false).number();
         dispatchPaymentPreparation(number);
-        var delivery = deliveries.relay(paymentGroupId(number), "PREPARE");
+        var delivery = deliveries.findDelivery(paymentGroupId(number), "PREPARE");
         var original =
                 new Created(
                         paymentId,
@@ -941,7 +936,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                 MEMBER_A,
                 number,
                 new Checkout(number + "-2", remoteCreate.amount(), remoteCreate.expiresAt()));
-        relay.prepared(delivery, original);
+        relay.recordPreparedPayment(delivery, original);
         assertThat(relay.state(MEMBER_A, number).pgOrderId()).isEqualTo(number + "-2");
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PENDING");
     }
@@ -952,15 +947,15 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         String number = createRelay("late-pending", false).number();
         dispatchPaymentPreparation(number);
         var delivery = acceptApproval(number);
-        relay.declined(delivery, java.util.Map.of("status", "DECLINED"));
-        relay.pending(delivery, java.util.Map.of("status", "PENDING"), "PENDING");
+        relay.applyPaymentDecline(delivery, java.util.Map.of("status", "DECLINED"));
+        relay.recordDeliveryForRetry(delivery, java.util.Map.of("status", "PENDING"), "PENDING");
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("FAILED");
         assertThat(relay.state(MEMBER_A, number).paymentStatus()).isEqualTo("DECLINED");
-        assertThat(deliveries.relay(paymentGroupId(number), "APPROVAL").status())
+        assertThat(deliveries.findDelivery(paymentGroupId(number), "APPROVAL").status())
                 .isEqualTo("FAILED");
         assertThat(available(501)).isEqualTo(20);
-        relay.approved(approvedPayment(number));
-        relay.pending(delivery, java.util.Map.of("status", "PENDING"), "PENDING");
+        relay.applyPaymentApproval(approvedPayment(number));
+        relay.recordDeliveryForRetry(delivery, java.util.Map.of("status", "PENDING"), "PENDING");
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("FAILED");
         assertThat(relay.state(MEMBER_A, number).paymentStatus()).isEqualTo("APPROVED");
         assertThat(relay.state(MEMBER_A, number).refundStatus()).isEqualTo("REQUESTED");
@@ -984,7 +979,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         mvc.perform(get("/v1/order-sheets/active").header("Authorization", bearer(MEMBER_B)))
                 .andExpect(status().isNoContent());
         assertThat(relay.state(MEMBER_A, number).expiresAt()).isEqualTo(before.expiresAt());
-        assertThat(deliveries.relay(paymentGroupId(number), "APPROVAL").requestId())
+        assertThat(deliveries.findDelivery(paymentGroupId(number), "APPROVAL").requestId())
                 .isEqualTo(delivery.requestId());
         verify(remote, never()).get(anyString());
         verify(remote, never()).approve(anyString(), any());
@@ -992,7 +987,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
 
     @Test
     @DisplayName("활성 조회의 처리기한 경계는 보상대기 주문과 예약을 유지한다")
-    void activeReadExpiresAtBoundaryOnce() throws Exception {
+    void activeLookupKeepsReservationsWhenApprovalDeadlineTriggersCompensation() throws Exception {
         String number = createRelay("active-expiry", true).number();
         dispatchPaymentPreparation(number);
         acceptApproval(number);

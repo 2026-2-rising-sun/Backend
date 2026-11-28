@@ -42,9 +42,11 @@ public class SkuService {
     /** 호출자가 Product를 ID순 공유 잠금·검증한 뒤 SKU를 ID순으로 잠근다. */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<SkuView> lockForOrder(Collection<Long> skuIds) {
-        List<Long> ids = sortedIds(skuIds);
-        List<SkuView> views = repository.lockInIdOrder(ids).stream().map(SkuView::from).toList();
-        if (views.size() != ids.size()) throw new SalesNotFoundException("요청한 SKU를 모두 찾을 수 없습니다.");
+        List<Long> sortedSkuIds = sortedIds(skuIds);
+        var lockedSkus = repository.lockInIdOrder(sortedSkuIds);
+        List<SkuView> views = lockedSkus.stream().map(SkuView::from).toList();
+        if (views.size() != sortedSkuIds.size())
+            throw new SalesNotFoundException("요청한 SKU를 모두 찾을 수 없습니다.");
         return views;
     }
 
@@ -70,49 +72,55 @@ public class SkuService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public SkuView changePrice(Long skuId, long price) {
-        Sku sku = trackedSku(skuId);
-        if (sku.changePrice(price)) events.metadataChanged(skuId);
+        Sku sku = lockSkuForChange(skuId);
+        boolean priceChanged = sku.changePrice(price);
+        if (priceChanged) {
+            events.recordMetadataChange(skuId);
+        }
         return SkuView.from(sku);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public SkuView changeSaleStatus(Long skuId, SkuSaleStatus status) {
-        Sku sku = trackedSku(skuId);
-        if (sku.changeSaleStatus(status)) events.metadataChanged(skuId);
+        Sku sku = lockSkuForChange(skuId);
+        boolean saleStatusChanged = sku.changeSaleStatus(status);
+        if (saleStatusChanged) {
+            events.recordMetadataChange(skuId);
+        }
         return SkuView.from(sku);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public SkuView adjustAvailable(Long skuId, int delta) {
-        Sku sku = trackedSku(skuId);
+        Sku sku = lockSkuForChange(skuId);
         sku.adjustAvailable(delta);
         return SkuView.from(sku);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void reserve(Long skuId, int quantity) {
-        trackedSku(skuId).reserve(quantity);
+        lockSkuForChange(skuId).reserve(quantity);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void consume(Long skuId, int quantity) {
-        trackedSku(skuId).consume(quantity);
+        lockSkuForChange(skuId).consume(quantity);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void release(Long skuId, int quantity) {
-        trackedSku(skuId).release(quantity);
+        lockSkuForChange(skuId).release(quantity);
     }
 
     /** Order가 판매된 항목에 환불 성공을 처음 적용할 때 호출한다. 만료 후 보상 환불은 제외한다. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void restock(Long skuId, int quantity) {
-        trackedSku(skuId).restock(quantity);
+        lockSkuForChange(skuId).restock(quantity);
     }
 
-    private Sku trackedSku(Long skuId) {
+    private Sku lockSkuForChange(Long skuId) {
         requireId(skuId);
-        return events.watch(skuId);
+        return events.lockAndTrack(skuId);
     }
 
     private static List<Long> sortedIds(Collection<Long> ids) {

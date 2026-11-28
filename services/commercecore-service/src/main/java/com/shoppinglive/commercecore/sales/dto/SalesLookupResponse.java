@@ -3,19 +3,13 @@ package com.shoppinglive.commercecore.sales.dto;
 import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 
 /**
- * 서비스 간 판매정보 배치 조회 응답 DTO.
+ * 상품별 단일 SKU의 판매정보를 반환하는 배치 조회 응답.
  *
- * <p>Shopping {@code CommerceSalesResponse} · Live {@code SalesSnapshot} 과 필드 이름·타입이 같아야 한다. 이름을
- * 바꾸거나 필드를 빼면 두 서비스가 동시에 깨지므로 계약 합의 없이 손대지 않는다. 필드 추가는 호환된다 — 부르는 쪽은 모르는 필드를 무시한다.
- *
- * <p>{@code version} 을 담지 않는 이유: 낙관적 락 버전은 판매자 화면(판매 2)의 관심사이고, 조회만 하는 다른 서비스에는 의미가 없다. 필요 없는 내부 값을
- * 계약에 넣으면 나중에 못 뺀다.
- *
- * @param productId Shopping 상품 식별자
- * @param salesId 판매정보 식별자
- * @param price 판매가 (원)
- * @param status 판매 상태. 부르는 쪽은 모르는 값이 오면 추측하지 않고 조회 실패로 처리한다
- * @param available 주문 가능 재고 (결제 대기로 잡힌 수량 제외)
+ * @param productId CommerceCore 상품 ID
+ * @param salesId 기존 판매 API에서 판매 ID로 사용하는 SKU ID
+ * @param price 원 단위 판매가
+ * @param status 가용 재고를 반영한 판매 표시 상태
+ * @param available 주문 가능한 수량. 이미 예약된 재고는 제외한다.
  */
 public record SalesLookupResponse(
         Long productId, Long salesId, Long price, SalesStatus status, Integer available) {

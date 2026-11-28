@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
+import com.shoppinglive.commercecore.coupon.dto.CouponSettings;
+import com.shoppinglive.commercecore.coupon.event.CouponDisplayEventPublisher;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import com.shoppinglive.commercecore.product.service.ProductLookup;
 import com.shoppinglive.common.core.BusinessException;
@@ -16,32 +18,39 @@ import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
 
 class CouponCreationServiceTest {
+    private final EntityManager entities = mock(EntityManager.class);
+    private final ProductLookup products = mock(ProductLookup.class);
+    private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+    private final CouponCreationService service =
+            new CouponCreationService(
+                    entities, products, transactions, mock(CouponDisplayEventPublisher.class));
+    private final Instant startsAt = Instant.parse("2026-10-09T00:00:00Z");
+    private final Instant endsAt = startsAt.plusSeconds(60);
+    private final CouponSettings settings =
+            new CouponSettings("쿠폰", 1L, 1, startsAt, endsAt, endsAt, List.of(1L));
+
     @Test
-    @DisplayName("없거나 다른 판매자의 상품이면 DB에 쓰지 않는다")
-    void missingAndForeignProductsNeverStartDatabaseWrites() {
-        var entities = mock(EntityManager.class);
-        var products = mock(ProductLookup.class);
-        var manager = mock(PlatformTransactionManager.class);
-        var service =
-                new CouponCreationService(
-                        entities,
-                        products,
-                        manager,
-                        org.mockito.Mockito.mock(
-                                com.shoppinglive.commercecore.coupon.event
-                                        .CouponDisplayEventPublisher.class));
-        Instant start = Instant.parse("2026-10-09T00:00:00Z"), end = start.plusSeconds(60);
+    @DisplayName("다른 판매자의 상품이면 권한 오류를 반환하고 쿠폰을 저장하지 않는다")
+    void rejectsAnotherSellersProductBeforeStartingTransaction() {
         when(products.findProducts(List.of(1L)))
                 .thenReturn(List.of(new ProductSnapshot(1L, "상품", null, "other")));
-        assertThatThrownBy(() -> service.create("seller", "쿠폰", 1, 1, start, end, end, List.of(1L)))
+
+        assertThatThrownBy(() -> service.create("seller", settings))
                 .isInstanceOfSatisfying(
                         BusinessException.class,
                         ex -> assertThat(ex.errorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+        verifyNoInteractions(entities, transactions);
+    }
+
+    @Test
+    @DisplayName("없는 상품이면 조회 오류를 반환하고 쿠폰을 저장하지 않는다")
+    void rejectsMissingProductBeforeStartingTransaction() {
         when(products.findProducts(List.of(1L))).thenReturn(List.of());
-        assertThatThrownBy(() -> service.create("seller", "쿠폰", 1, 1, start, end, end, List.of(1L)))
+
+        assertThatThrownBy(() -> service.create("seller", settings))
                 .isInstanceOfSatisfying(
                         BusinessException.class,
                         ex -> assertThat(ex.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
-        verifyNoInteractions(entities, manager);
+        verifyNoInteractions(entities, transactions);
     }
 }

@@ -53,7 +53,8 @@ public class CouponReservationService {
 
     public void confirmForOrder(String memberId, String couponId, long groupId) {
         if (couponId == null) return;
-        if (entities.createQuery(
+        int changed =
+                entities.createQuery(
                                 """
                                 update IssuedCoupon set status = 'USED', usedPaymentGroupId = :groupId
                                 where memberId = :memberId and couponId = :couponId and status = 'RESERVED'
@@ -61,8 +62,10 @@ public class CouponReservationService {
                         .setParameter("groupId", groupId)
                         .setParameter("memberId", memberId)
                         .setParameter("couponId", couponId)
-                        .executeUpdate()
-                != 1) throw new IllegalStateException("예약된 쿠폰의 상태가 일치하지 않습니다.");
+                        .executeUpdate();
+        if (changed != 1) {
+            throw new IllegalStateException("예약된 쿠폰의 상태가 일치하지 않습니다.");
+        }
     }
 
     public void restoreForOrder(String memberId, String couponId, long groupId) {
