@@ -51,4 +51,19 @@ class RefundSelectionTest {
         assertThat(original).isEqualTo(reordered);
         assertThat(original.items().getFirst().quantity()).isNull();
     }
+
+    @Test
+    @DisplayName("장바구니 항목 ID는 오름차순으로 정렬하고 예상 금액과 선택 방식을 유지한다")
+    void normalizesCartItemIdsInNumericOrder() throws Exception {
+        var selection =
+                RefundSelection.parse(
+                        mapper.readTree(
+                                """
+                {"cartItemIds":[10,2],"expectedAmount":4000}
+                """));
+        assertThat(selection.mode()).isEqualTo("CART");
+        assertThat(selection.items()).isEmpty();
+        assertThat(selection.cartItemIds()).containsExactly(2L, 10L);
+        assertThat(selection.expectedAmount()).isEqualTo(4000L);
+    }
 }

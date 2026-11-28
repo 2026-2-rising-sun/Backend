@@ -25,7 +25,20 @@ public class PaymentGroupService {
             Long unitPrice,
             Long totalAmount,
             Long discountAmount,
-            Long payableAmount) {}
+            Long payableAmount) {
+        Item withDiscount(long itemDiscount) {
+            return new Item(
+                    itemId,
+                    version,
+                    productId,
+                    productName,
+                    quantity,
+                    unitPrice,
+                    totalAmount,
+                    itemDiscount,
+                    totalAmount - itemDiscount);
+        }
+    }
 
     public record Quote(
             List<Item> items,
@@ -57,39 +70,53 @@ public class PaymentGroupService {
         this.lifecycle = lifecycle;
     }
 
-    public Quote preview(String member, List<Selection> selections) {
-        return preview(member, selections, null);
+    public Quote preview(String memberId, List<Selection> selections) {
+        return preview(memberId, selections, null);
     }
 
-    public Quote preview(String member, List<Selection> selections, String couponId) {
-        return checkout.preview(member, selections, couponId);
+    public Quote preview(String memberId, List<Selection> selections, String couponId) {
+        return checkout.preview(memberId, selections, couponId);
     }
 
     public CouponPreviewService.Preview previewSingle(
-            String member, String couponId, long productId, long totalAmount) {
-        return checkout.previewSingle(member, couponId, productId, totalAmount);
+            String memberId, String couponId, long productId, long totalAmount) {
+        return checkout.previewSingle(memberId, couponId, productId, totalAmount);
     }
 
     public Creation create(
-            String member,
+            String memberId,
             List<Selection> selections,
-            String buyer,
-            String phone,
-            long expected,
-            String rawKey) {
-        return create(member, selections, buyer, phone, expected, null, rawKey);
+            String buyerName,
+            String buyerPhone,
+            long expectedTotalAmount,
+            String idempotencyKey) {
+        return create(
+                memberId,
+                selections,
+                buyerName,
+                buyerPhone,
+                expectedTotalAmount,
+                null,
+                idempotencyKey);
     }
 
     public Creation create(
-            String member,
+            String memberId,
             List<Selection> selections,
-            String buyer,
-            String phone,
-            long expected,
+            String buyerName,
+            String buyerPhone,
+            long expectedTotalAmount,
             String couponId,
-            String rawKey) {
-        validateKey(rawKey);
-        return checkout.create(member, selections, buyer, phone, expected, couponId, rawKey);
+            String idempotencyKey) {
+        validateKey(idempotencyKey);
+        return checkout.create(
+                memberId,
+                selections,
+                buyerName,
+                buyerPhone,
+                expectedTotalAmount,
+                couponId,
+                idempotencyKey);
     }
 
     public PaymentGroup bindSingle(Order order, String requestKey, Long sourceVersion) {
@@ -105,20 +132,20 @@ public class PaymentGroupService {
         return checkout.bindSingle(order, requestKey, sourceVersion, couponId, discountAmount);
     }
 
-    public GroupResponse get(String member, String number) {
-        return checkout.get(member, number);
+    public GroupResponse get(String memberId, String groupNumber) {
+        return checkout.get(memberId, groupNumber);
     }
 
-    public Optional<GroupResponse> active(String member) {
-        return checkout.active(member);
+    public Optional<GroupResponse> active(String memberId) {
+        return checkout.active(memberId);
     }
 
-    public void cancel(String member, String number) {
-        lifecycle.cancel(member, number);
+    public void cancel(String memberId, String groupNumber) {
+        lifecycle.cancel(memberId, groupNumber);
     }
 
-    public boolean expire(Long groupId) {
-        return lifecycle.expire(groupId);
+    public boolean processPaymentDeadlineIfDue(Long groupId) {
+        return lifecycle.processPaymentDeadlineIfDue(groupId);
     }
 
     private static void validateKey(String key) {

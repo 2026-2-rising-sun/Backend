@@ -22,7 +22,7 @@
 
 아래 V102·Product→SKU→Order 순서는 당시 모듈 통합 절차다. 현재 dev는 거래 연결과 #379 CDC를 포함하며 이 문서의 중간 브랜치 설명을 현재 미통합 상태로 읽지 않는다.
 
-기존 `/v1/sales` REST 경로는 SkuSalesService를 통해 SKU·Outbox만 쓴다. Product 본인·미삭제 검증과 잠금 뒤 가격·수량·상태를 변경하며 전체 중지 중에도 준비할 수 있다. 단일 상품 등록은 Product 행 배타 잠금으로 중복 생성을 직렬화한다. 조회·거래 내부 포트는 SKU 원본을 사용한다. 과거 주문의 판매 식별자 조회에는 기존 Sales 테이블을 사용한다. 이 중간 브랜치를 독립 배포하지 않는다. Core API 최종 편집자는 Order이고 SKU 담당이 실제 변경 조각을 제공한다. Catalog API 판매/SKU 구간은 SKU가 맡는다.
+기존 `/v1/sales` REST 경로는 LegacySalesSkuAdapter를 통해 SKU·Outbox만 쓴다. Product 본인·미삭제 검증과 잠금 뒤 가격·수량·상태를 변경하며 전체 중지 중에도 준비할 수 있다. 단일 상품 등록은 Product 행 배타 잠금으로 중복 생성을 직렬화한다. 조회·거래 내부 포트는 SKU 원본을 사용한다. 과거 주문의 판매 식별자 조회에는 기존 Sales 테이블을 사용한다. 이 중간 브랜치를 독립 배포하지 않는다. Core API 최종 편집자는 Order이고 SKU 담당이 실제 변경 조각을 제공한다. Catalog API 판매/SKU 구간은 SKU가 맡는다.
 
 V102는 기존 Sales ID·가격·재고·버전을 SKU로 복사하는 확장 단계다. 소비자 연결 전에 이 중간 상태를 독립 배포하거나 두 원본에 병행 쓰지 않는다. V102/V3 번호와 Product→SKU→Cart→Order 순서는 코디네이터 기술 조정이며 사용자 개별 번호 정책이 아니다. 대표가·최저가·합산 재고·새 가격 정렬·SKU별 방송 노출은 미결정이다.
 
@@ -31,7 +31,7 @@ V102는 기존 Sales ID·가격·재고·버전을 SKU로 복사하는 확장 �
 
 SKU의 일반 `version`은 수정 요청과 비교하지 않는 값이므로 V107에서 제거한다. `SkuView`와 판매 등록·가격 변경·상태 변경 응답에도 이 필드를 반환하지 않는다. Product의 `@Version`과 상품 수정 요청의 버전, Cart·기존 Sales의 버전은 유지한다.
 
-`SkuEventTracker.watch()`가 SKU 행에 비관적 쓰기 잠금을 획득한다. 엔티티가 가격·판매 상태·재고 규칙을 검사하고 값을 변경한다. 커밋 직전에는 JPA 변경을 DB에 반영한 뒤 같은 트랜잭션에서 이벤트 스냅샷을 읽는다. 신규 주문의 Product→SKU 잠금 순서와 활성 쓰기 트랜잭션 요구는 유지한다. 기존 판매 알림의 `snapshotVersion`은 별개로 유지한다. #379의 Catalog 경로는 SKU `metadata_version`과 `inventory_version`을 독립 사용한다. 메타데이터는 같은 업무 TX에 즉시 Outbox를 쓰고, 재고는 dirty revision을 기본 60초 fixedDelay 배치로 합친다. Catalog의 `product_sales.version`은 메타데이터 버전이며 재고 버전은 `catalog_snapshot_state`에서 따로 관리한다. [현재 CDC 흐름](../../../flows/catalog-sync.md)을 따른다.
+`SkuEventTracker.lockAndTrack()`가 SKU 행에 비관적 쓰기 잠금을 획득한다. 엔티티가 가격·판매 상태·재고 규칙을 검사하고 값을 변경한다. 커밋 직전에는 JPA 변경을 DB에 반영한 뒤 같은 트랜잭션에서 이벤트 스냅샷을 읽는다. 신규 주문의 Product→SKU 잠금 순서와 활성 쓰기 트랜잭션 요구는 유지한다. 기존 판매 알림의 `snapshotVersion`은 별개로 유지한다. #379의 Catalog 경로는 SKU `metadata_version`과 `inventory_version`을 독립 사용한다. 메타데이터는 같은 업무 TX에 즉시 Outbox를 쓰고, 재고는 dirty revision을 기본 60초 fixedDelay 배치로 합친다. Catalog의 `product_sales.version`은 메타데이터 버전이며 재고 버전은 `catalog_snapshot_state`에서 따로 관리한다. [현재 CDC 흐름](../../../flows/catalog-sync.md)을 따른다.
 
 판매 응답의 필드 제거는 외부 계약 변경이다. 조사한 Frontend `e2748d7`은 판매 변경 응답을 사용하지 않고 상품을 다시 조회한다. Catalog·Live의 판매 일괄 조회 DTO에도 일반 SKU 버전은 없다. 저장소 밖 소비자와 실제 배포본은 별도 확인 대상이다. 구 애플리케이션은 `sku.version`을 읽고 쓰므로 컬럼 삭제 시 구 인스턴스를 함께 실행하지 않는다. 이번 변경은 배포 실행을 포함하지 않는다.
 
@@ -47,7 +47,7 @@ SKU의 일반 `version`은 수정 요청과 비교하지 않는 값이므로 V10
 
 <!-- visual: relations -->
 
-상태: SkuService/SkuView/SkuEventTracker와 기존 Sales HTTP→SkuSalesService 전환을 반영한다. 기존 외부 enum을 보존하고 SOLD_OUT만 파생한다. 통합 등록은 제공하지만 공개 다중 SKU 조회·구매 옵션 선택은 후속이다.
+상태: SkuService/SkuView/SkuEventTracker와 기존 Sales HTTP→LegacySalesSkuAdapter 전환을 반영한다. 기존 외부 enum을 보존하고 SOLD_OUT만 파생한다. 통합 등록은 제공하지만 공개 다중 SKU 조회·구매 옵션 선택은 후속이다.
 
 [시각 자료](overview.html)
 
@@ -131,7 +131,7 @@ SKU는 판매자의 의도 READY·ON_SALE·PRIVATE를 저장한다. READY는 생
 
 ### 구현과 검증 근거
 
-- [SkuSalesService](../../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sku/service/SkuSalesService.java)
+- [LegacySalesSkuAdapter](../../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sku/service/LegacySalesSkuAdapter.java)
 - [SkuService](../../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sku/service/SkuService.java)
 - [SKU 상태 상세](overview.md)
 - [실행 계획·결과](../../../../worklog/plans/active/334-sku-module/README.md)

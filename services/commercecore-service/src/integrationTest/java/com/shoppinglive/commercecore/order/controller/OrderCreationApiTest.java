@@ -222,7 +222,7 @@ class OrderCreationApiTest
     @DisplayName("판매중이 아닌 상품의 주문은 409로 응답한다")
     @Test
     void returns409WhenSaleIsNotActive() throws Exception {
-        // @Modifying 쿼리는 트랜잭션 안에서만 실행된다.
+        // 주문 요청 전에 SKU 행을 잠그고 비공개 상태를 커밋한다.
         transactionTemplate.executeWithoutResult(
                 status -> {
                     skuCommands.changeSaleStatus(
@@ -269,10 +269,10 @@ class OrderCreationApiTest
         assertThat(orderRepository.findAll()).isEmpty();
     }
 
-    /** 재고를 정확히 소진시키면 공개 목록에서 "판매 중" 으로 남지 않도록 품절로 바뀌어야 한다. */
-    @DisplayName("주문으로 재고를 모두 예약하면 품절로 변경한다")
+    /** 재고를 정확히 소진시키면 공개 목록에서 "판매 중" 으로 남지 않도록 품절로 표시해야 한다. */
+    @DisplayName("주문으로 가용 재고를 모두 예약하면 품절로 표시한다")
     @Test
-    void marksSaleSoldOutWhenStockIsExhausted() throws Exception {
+    void reportsSoldOutWhenAllAvailableStockIsReserved() throws Exception {
         order(body(Map.of("quantity", 5)), null).andExpect(status().isCreated());
 
         assertThat(legacyTrades.findSku(salesId).status()).isEqualTo(SalesStatus.SOLD_OUT);

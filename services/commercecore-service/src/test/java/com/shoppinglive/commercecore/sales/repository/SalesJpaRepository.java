@@ -8,20 +8,9 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-/**
- * 판매정보 JPA 리포지토리.
- *
- * <p>가격 변경(판매 2)은 낙관적 락(`@Version`)과 dirty checking, 상태 전이(판매 4)는 조건부 UPDATE 쿼리로 처리한다. 재고 변경은 별도
- * {@link SalesStockJpaRepository} 담당.
- */
+/** SKU 전환 이전 판매 행의 조회와 조건부 상태 변경을 검증하는 테스트 저장소. */
 public interface SalesJpaRepository extends JpaRepository<Sales, Long> {
 
-    /**
-     * 상품 식별자로 판매정보를 조회한다.
-     *
-     * <p>구매자는 상품 페이지·방송 화면에서 주문 흐름으로 들어오므로 {@code productId} 만 알고 {@code salesId} 는 모른다. 주문서 조회(주문
-     * 1)·주문 생성(주문 2)이 이 메서드로 판매정보를 찾는다.
-     */
     Optional<Sales> findByProductId(Long productId);
 
     /**

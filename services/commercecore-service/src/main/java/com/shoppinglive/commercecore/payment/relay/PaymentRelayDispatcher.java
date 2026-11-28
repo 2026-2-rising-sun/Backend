@@ -4,7 +4,6 @@ import static com.shoppinglive.commercecore.payment.relay.PaymentRelayContract.*
 
 import com.shoppinglive.commercecore.order.entity.OrderStatus;
 import com.shoppinglive.commercecore.order.service.OrderSheetLifecycleService;
-import com.shoppinglive.commercecore.payment.service.PaymentDeliveryStore;
 import java.util.Map;
 import org.slf4j.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,14 +43,14 @@ public class PaymentRelayDispatcher {
             else if ("APPROVAL".equals(delivery.kind())) approval(delivery);
             else throw new IllegalArgumentException("지원하지 않는 중계 요청입니다.");
         } catch (RestClientException unavailable) {
-            service.pending(delivery, Map.of("code", "TRANSPORT_UNKNOWN"), null);
+            service.recordDeliveryForRetry(delivery, Map.of("code", "TRANSPORT_UNKNOWN"), null);
             log.warn("Payment 중계 재확인 예정: requestId={}", delivery.requestId());
         }
     }
 
     private void prepare(PaymentDeliveryStore.Delivery delivery) {
         var group = service.deliveryGroup(delivery);
-        lifecycle.expire(group.getId());
+        lifecycle.processPaymentDeadlineIfDue(group.getId());
         group = service.deliveryGroup(delivery);
         if (group.getStatus() != OrderStatus.PENDING_PAYMENT) {
             service.stopPreparation(delivery, Map.of("code", "ORDER_CLOSED"));
@@ -59,20 +58,20 @@ public class PaymentRelayDispatcher {
         }
         var result = client.create(deliveries.read(delivery.command(), Create.class));
         if ((result.httpStatus() == 200 || result.httpStatus() == 201) && result.success())
-            service.prepared(delivery, result.data());
+            service.recordPreparedPayment(delivery, result.data());
         else if (result.httpStatus() >= 400 && result.httpStatus() < 500)
             service.stopPreparation(delivery, Map.of("code", error(result)));
-        else service.pending(delivery, Map.of("code", error(result)), null);
+        else service.recordDeliveryForRetry(delivery, Map.of("code", error(result)), null);
     }
 
     private void approval(PaymentDeliveryStore.Delivery delivery) {
         var group = service.deliveryGroup(delivery);
-        lifecycle.expire(group.getId());
+        lifecycle.processPaymentDeadlineIfDue(group.getId());
         group = service.deliveryGroup(delivery);
         if (!service.approvalAllowed(delivery)) return;
         var current = client.get(group.getGroupNumber());
         if (current.httpStatus() != 200 || !current.success() || current.data() == null) {
-            service.pending(delivery, Map.of("code", error(current)), null);
+            service.recordDeliveryForRetry(delivery, Map.of("code", error(current)), null);
             return;
         }
         var lookup = current.data();
@@ -81,7 +80,7 @@ public class PaymentRelayDispatcher {
                 || lookup.amount() != group.getPayableAmount())
             throw new IllegalArgumentException("Payment 조회 결과가 저장한 결제와 다릅니다.");
         if ("APPROVED".equals(lookup.status())) {
-            service.approved(
+            service.applyPaymentApproval(
                     new Approved(
                             lookup.paymentId(),
                             group.getGroupNumber(),
@@ -90,20 +89,20 @@ public class PaymentRelayDispatcher {
             return;
         }
         if ("UNKNOWN".equals(lookup.status())) {
-            service.approvalUnknown(delivery, lookup);
+            service.requestCompensationForUnknownApproval(delivery, lookup);
             return;
         }
         if ("CANCELED".equals(lookup.status())) {
-            service.declined(delivery, lookup);
+            service.applyPaymentDecline(delivery, lookup);
             return;
         }
         // 조회 중 기한이 지날 수 있으므로 전송 직전 주문 기한을 다시 판정한다.
-        lifecycle.expire(group.getId());
+        lifecycle.processPaymentDeadlineIfDue(group.getId());
         group = service.deliveryGroup(delivery);
         // 종료 주문은 새 승인을 보내지 않는다. 접수 여부 불명·늦은 승인 여부만 계속 조회한다.
         if (group.getStatus() != OrderStatus.PAYMENT_CONFIRMING
                 || !"CREATED".equals(lookup.status())) {
-            service.pending(delivery, lookup, lookup.status());
+            service.recordDeliveryForRetry(delivery, lookup, lookup.status());
             return;
         }
         var request = deliveries.read(delivery.command(), Approval.class);
@@ -112,7 +111,7 @@ public class PaymentRelayDispatcher {
         try {
             result = client.approve(group.getGroupNumber(), request);
         } catch (RestClientException lost) {
-            service.pending(delivery, Map.of("code", "TRANSPORT_UNKNOWN"), null);
+            service.recordDeliveryForRetry(delivery, Map.of("code", "TRANSPORT_UNKNOWN"), null);
             return;
         }
         if (result.httpStatus() == 200
@@ -127,40 +126,44 @@ public class PaymentRelayDispatcher {
                     && approved.data() != null
                     && "APPROVED".equals(approved.data().status())) {
                 var fact = approved.data();
-                service.approved(
+                service.applyPaymentApproval(
                         new Approved(
                                 fact.paymentId(),
                                 group.getGroupNumber(),
                                 fact.amount(),
                                 fact.approvedAt()));
-            } else service.pending(delivery, Map.of("code", "APPROVAL_AWAITING_FACT"), "APPROVING");
+            } else
+                service.recordDeliveryForRetry(
+                        delivery, Map.of("code", "APPROVAL_AWAITING_FACT"), "APPROVING");
         } else if (result.httpStatus() == 422
                 && "DECLINED".equals(result.errorCode())
                 && result.data() != null
                 && "DECLINED".equals(result.data().status()))
-            service.declined(delivery, result.data());
+            service.applyPaymentDecline(delivery, result.data());
         else if (result.httpStatus() == 202
                 && result.success()
                 && result.data() != null
                 && !"UNKNOWN".equals(result.data().status()))
-            service.pending(delivery, result.data(), "APPROVING");
+            service.recordDeliveryForRetry(delivery, result.data(), "APPROVING");
         else if (result.httpStatus() >= 400 && result.httpStatus() < 500)
-            service.pending(delivery, Map.of("code", error(result)), null);
+            service.recordDeliveryForRetry(delivery, Map.of("code", error(result)), null);
         else if (result.success()
                 && result.data() != null
                 && "UNKNOWN".equals(result.data().status())
                 && java.util.Objects.equals(result.data().paymentId(), binding.paymentId()))
-            service.approvalUnknown(delivery, result.data());
-        else
-            service.pending(
-                    delivery,
-                    result.data() == null ? Map.of("code", error(result)) : result.data(),
-                    null);
+            service.requestCompensationForUnknownApproval(delivery, result.data());
+        else {
+            Object retryDetail = result.data();
+            if (retryDetail == null) {
+                retryDetail = Map.of("code", error(result));
+            }
+            service.recordDeliveryForRetry(delivery, retryDetail, null);
+        }
     }
 
     public PaymentRelayService.PaymentState checkout(String member, String number) {
         var group = service.owned(member, number);
-        lifecycle.expire(group.getId());
+        lifecycle.processPaymentDeadlineIfDue(group.getId());
         group = service.owned(member, number);
         if (service.state(member, number).compensation() != null
                 || group.getStatus() != OrderStatus.PENDING_PAYMENT)
@@ -184,7 +187,7 @@ public class PaymentRelayDispatcher {
             fixedDelayString = "PT1S")
     public void recover() {
         if (!enabled) return;
-        for (var delivery : deliveries.relayDue())
+        for (var delivery : deliveries.findDueDeliveries())
             try {
                 dispatch(delivery);
             } catch (RuntimeException failure) {
@@ -194,6 +197,9 @@ public class PaymentRelayDispatcher {
     }
 
     private String error(Reply<?> reply) {
-        return reply.errorCode() == null ? "HTTP_" + reply.httpStatus() : reply.errorCode();
+        if (reply.errorCode() == null) {
+            return "HTTP_" + reply.httpStatus();
+        }
+        return reply.errorCode();
     }
 }

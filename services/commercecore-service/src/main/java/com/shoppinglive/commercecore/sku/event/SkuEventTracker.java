@@ -31,27 +31,27 @@ public class SkuEventTracker {
         this.outbox = outbox;
     }
 
-    public Sku watch(long skuId) {
-        Pending pending = pending();
+    public Sku lockAndTrack(long skuId) {
+        Pending pending = getOrRegisterChangeTracker();
         Sku sku = entities.find(Sku.class, skuId, LockModeType.PESSIMISTIC_WRITE);
         if (sku == null) {
             throw new SalesNotFoundException("SKU를 찾을 수 없습니다: skuId=" + skuId);
         }
-        if (!pending.before.containsKey(skuId)) {
-            pending.before.put(skuId, snapshot(sku));
+        if (!pending.initialSnapshotBySkuId.containsKey(skuId)) {
+            pending.initialSnapshotBySkuId.put(skuId, snapshot(sku));
         }
         return sku;
     }
 
-    public void metadataChanged(long id) {
-        pending().metadataChanges.merge(id, 1L, Long::sum);
+    public void recordMetadataChange(long skuId) {
+        getOrRegisterChangeTracker().metadataChangeCountBySkuId.merge(skuId, 1L, Long::sum);
     }
 
     public void registered(long skuId) {
-        pending().before.put(skuId, null);
+        getOrRegisterChangeTracker().initialSnapshotBySkuId.put(skuId, null);
     }
 
-    private Pending pending() {
+    private Pending getOrRegisterChangeTracker() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive()
                 || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
@@ -84,8 +84,8 @@ public class SkuEventTracker {
     }
 
     private final class Pending implements TransactionSynchronization {
-        private final Map<Long, SalesInfoSnapshot> before = new LinkedHashMap<>();
-        private final Map<Long, Long> metadataChanges = new LinkedHashMap<>();
+        private final Map<Long, SalesInfoSnapshot> initialSnapshotBySkuId = new LinkedHashMap<>();
+        private final Map<Long, Long> metadataChangeCountBySkuId = new LinkedHashMap<>();
 
         private SkuEventTracker owner() {
             return SkuEventTracker.this;
@@ -95,17 +95,20 @@ public class SkuEventTracker {
         public void beforeCommit(boolean readOnly) {
             // 같은 트랜잭션의 스냅샷 조회가 엔티티의 최종 변경을 읽도록 한다.
             entities.flush();
-            before.forEach(
-                    (id, initial) ->
-                            publishChanges(id, initial, metadataChanges.getOrDefault(id, 0L)));
+            initialSnapshotBySkuId.forEach(
+                    (skuId, initial) ->
+                            publishChanges(
+                                    skuId,
+                                    initial,
+                                    metadataChangeCountBySkuId.getOrDefault(skuId, 0L)));
         }
     }
 
-    private void publishChanges(long id, SalesInfoSnapshot initial, long metadataChanges) {
-        Sku sku = entities.find(Sku.class, id);
+    private void publishChanges(long skuId, SalesInfoSnapshot initial, long metadataChangeCount) {
+        Sku sku = entities.find(Sku.class, skuId);
         SalesInfoSnapshot current = snapshot(sku);
-        if (initial == null || metadataChanges > 0)
-            catalog.publishMetadataChange(id, metadataChanges);
+        if (initial == null || metadataChangeCount > 0)
+            catalog.publishMetadataChange(skuId, metadataChangeCount);
         List<SalesInfoEventType> types = new ArrayList<>();
         if (initial == null) types.add(SalesInfoEventType.SalesRegistered);
         else {

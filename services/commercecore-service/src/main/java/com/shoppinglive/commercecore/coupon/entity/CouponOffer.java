@@ -1,6 +1,7 @@
 package com.shoppinglive.commercecore.coupon.entity;
 
 import com.shoppinglive.commercecore.coupon.dto.CouponDisplaySnapshot;
+import com.shoppinglive.commercecore.coupon.dto.CouponSettings;
 import com.shoppinglive.common.core.*;
 import jakarta.persistence.*;
 import java.time.Instant;
@@ -43,52 +44,30 @@ public class CouponOffer {
         id = coupon.id();
         sellerId = coupon.sellerId();
         createdAt = Instant.now();
-        configure(
-                coupon.name(),
-                coupon.fixedDiscount(),
-                coupon.issuanceLimit(),
-                coupon.startsAt(),
-                coupon.endsAt(),
-                coupon.expiresAt(),
-                coupon.productIds());
+        configure(coupon.settings());
     }
 
-    public void revise(
-            long expected,
-            String name,
-            long discount,
-            int limit,
-            Instant start,
-            Instant end,
-            Instant expiry,
-            List<Long> products) {
+    public void revise(long expectedVersion, CouponSettings settings) {
         if (!Instant.now().isBefore(startsAt))
             throw new BusinessException(ErrorCode.CONFLICT, "발급 시작 이후 설정을 변경할 수 없습니다.");
-        if (version != expected)
+        if (version != expectedVersion)
             throw new BusinessException(ErrorCode.CONFLICT, "쿠폰 설정이 먼저 변경되었습니다.");
-        if (limit < issuedCount)
+        if (settings.issuanceLimit() < issuedCount)
             throw new BusinessException(ErrorCode.CONFLICT, "이미 발급한 수량보다 줄일 수 없습니다.");
-        configure(name, discount, limit, start, end, expiry, products);
+        configure(settings);
         version++;
         snapshotVersion++;
     }
 
-    private void configure(
-            String name,
-            long discount,
-            int limit,
-            Instant start,
-            Instant end,
-            Instant expiry,
-            List<Long> products) {
-        this.name = name;
-        fixedDiscount = discount;
-        issuanceLimit = limit;
-        startsAt = start;
-        endsAt = end;
-        expiresAt = expiry;
-        this.products.clear();
-        this.products.addAll(products);
+    private void configure(CouponSettings settings) {
+        name = settings.name();
+        fixedDiscount = settings.fixedDiscount();
+        issuanceLimit = settings.issuanceLimit();
+        startsAt = settings.startsAt();
+        endsAt = settings.endsAt();
+        expiresAt = settings.expiresAt();
+        products.clear();
+        products.addAll(settings.productIds());
     }
 
     public void requireOwner(String seller) {
@@ -96,7 +75,7 @@ public class CouponOffer {
             throw new BusinessException(ErrorCode.FORBIDDEN, "본인 쿠폰만 관리할 수 있습니다.");
     }
 
-    public boolean issue(Instant now) {
+    public boolean issueAndCheckSoldOut(Instant now) {
         if (now.isBefore(startsAt)
                 || !now.isBefore(endsAt)
                 || !now.isBefore(expiresAt)

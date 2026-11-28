@@ -69,7 +69,7 @@ class CatalogSnapshotPostgresTest
     @Autowired CatalogSnapshotPublisher publisher;
 
     @Autowired
-    com.shoppinglive.commercecore.product.event.ProductInfoEventPublisher productPublisher;
+    com.shoppinglive.commercecore.product.event.ProductSnapshotPublisher productPublisher;
 
     @Autowired PlatformTransactionManager manager;
     @Autowired OutboxMessageRepository messages;
@@ -98,8 +98,8 @@ class CatalogSnapshotPostgresTest
                 .skuId();
     }
 
-    private long skuColumnValue(String field, long id) {
-        return jdbc.queryForObject("SELECT " + field + " FROM sku WHERE id=?", Long.class, id);
+    private long skuColumnValue(String field, long skuId) {
+        return jdbc.queryForObject("SELECT " + field + " FROM sku WHERE id=?", Long.class, skuId);
     }
 
     private long inventoryEventCount() {
@@ -111,17 +111,17 @@ class CatalogSnapshotPostgresTest
     @Test
     @DisplayName("예약·확정·해제·환불은 변경 revision에 합치고 60초 배치가 최신 한 건만 저장한다")
     void coalescesAllStockPorts() {
-        long id = createOnSaleSku();
+        long skuId = createOnSaleSku();
         tx.executeWithoutResult(
                 s -> {
-                    skus.reserve(id, 3);
-                    skus.consume(id, 1);
-                    skus.release(id, 2);
-                    skus.restock(id, 1);
+                    skus.reserve(skuId, 3);
+                    skus.consume(skuId, 1);
+                    skus.release(skuId, 2);
+                    skus.restock(skuId, 1);
                 });
         assertThat(inventoryEventCount()).isZero();
-        assertThat(skuColumnValue("inventory_version", id)).isEqualTo(4);
-        assertThat(skuColumnValue("metadata_version", id)).isZero();
+        assertThat(skuColumnValue("inventory_version", skuId)).isEqualTo(4);
+        assertThat(skuColumnValue("metadata_version", skuId)).isZero();
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM event_outbox WHERE event_type='SkuSnapshotChanged'",
@@ -130,20 +130,20 @@ class CatalogSnapshotPostgresTest
         assertThat(batch.publishChanged()).isEqualTo(1);
         assertThat(batch.publishChanged()).isZero();
         assertThat(inventoryEventCount()).isEqualTo(1);
-        assertThat(skuColumnValue("inventory_published_version", id)).isEqualTo(4);
-        assertThat(skuColumnValue("available", id)).isEqualTo(10);
-        assertThat(skuColumnValue("reserved", id)).isZero();
+        assertThat(skuColumnValue("inventory_published_version", skuId)).isEqualTo(4);
+        assertThat(skuColumnValue("available", skuId)).isEqualTo(10);
+        assertThat(skuColumnValue("reserved", skuId)).isZero();
     }
 
     @Test
     @DisplayName("Outbox 실패는 완료표시와 함께 롤백하고 새 배치 인스턴스가 재시도한다")
     void survivesOutboxFailureAndRestart() {
-        long id = createOnSaleSku();
+        long skuId = createOnSaleSku();
         doThrow(new IllegalStateException("검증용 Outbox 실패"))
                 .when(AopTestUtils.<EventOutbox>getUltimateTargetObject(outbox))
                 .append(eq(CatalogSnapshotPublisher.TOPIC), any());
         assertThatThrownBy(batch::publishChanged).isInstanceOf(IllegalStateException.class);
-        assertThat(skuColumnValue("inventory_published_version", id)).isEqualTo(-1);
+        assertThat(skuColumnValue("inventory_published_version", skuId)).isEqualTo(-1);
         assertThat(inventoryEventCount()).isZero();
         reset(AopTestUtils.<EventOutbox>getUltimateTargetObject(outbox));
         var restarted = new InventorySnapshotBatch(skuRepository, publisher, manager, 500);
@@ -154,7 +154,7 @@ class CatalogSnapshotPostgresTest
     @Test
     @DisplayName("다중 배치는 잠긴 SKU를 건너뛰고 발행 중 새 변경은 다음 배치에 남긴다")
     void concurrentBatchAndMutationNeverLoseRevision() throws Exception {
-        long id = createOnSaleSku();
+        long skuId = createOnSaleSku();
         var entered = new CountDownLatch(1);
         var resume = new CountDownLatch(1);
         doAnswer(
@@ -181,7 +181,7 @@ class CatalogSnapshotPostgresTest
             var mutation =
                     executor.submit(
                             () -> {
-                                tx.executeWithoutResult(s -> skus.reserve(id, 2));
+                                tx.executeWithoutResult(s -> skus.reserve(skuId, 2));
                                 return true;
                             });
             resume.countDown();
@@ -191,8 +191,8 @@ class CatalogSnapshotPostgresTest
             resume.countDown();
         }
         reset(AopTestUtils.<EventOutbox>getUltimateTargetObject(outbox));
-        assertThat(skuColumnValue("inventory_version", id)).isEqualTo(1);
-        assertThat(skuColumnValue("inventory_published_version", id)).isZero();
+        assertThat(skuColumnValue("inventory_version", skuId)).isEqualTo(1);
+        assertThat(skuColumnValue("inventory_published_version", skuId)).isZero();
         assertThat(batch.publishChanged()).isEqualTo(1);
         assertThat(inventoryEventCount()).isEqualTo(2);
     }
@@ -200,9 +200,9 @@ class CatalogSnapshotPostgresTest
     @Test
     @DisplayName("초기 적재와 재시작 재적재는 같은 revision의 영속 시각과 메타데이터 원문을 보존한다")
     void backfillReusesRevisionAndCaptureTime() throws Exception {
-        long id = createOnSaleSku();
+        long skuId = createOnSaleSku();
         batch.publishChanged();
-        long product = skuColumnValue("product_id", id);
+        long product = skuColumnValue("product_id", skuId);
         String first =
                 jdbc.queryForObject(
                         "SELECT payload FROM event_outbox WHERE event_type='InventorySnapshotChanged'",
@@ -210,8 +210,8 @@ class CatalogSnapshotPostgresTest
         tx.executeWithoutResult(
                 s -> {
                     products.findById(product).orElseThrow().changeSaleEnabled(true);
-                    skus.changePrice(id, 4500);
-                    skus.changePrice(id, 5000);
+                    skus.changePrice(skuId, 4500);
+                    skus.changePrice(skuId, 5000);
                 });
         tx.executeWithoutResult(
                 s -> products.findById(product).orElseThrow().changeSaleEnabled(false));
@@ -269,8 +269,8 @@ class CatalogSnapshotPostgresTest
     @Test
     @DisplayName("실제 PostgreSQL 업무 TX와 Outbox TEXT에서 세 CDC 봉투를 추출한다")
     void exportsCommittedPostgresOutboxText() throws Exception {
-        long id = createOnSaleSku();
-        long product = skuColumnValue("product_id", id);
+        long skuId = createOnSaleSku();
+        long product = skuColumnValue("product_id", skuId);
         backfill.publishProduct(product);
         var rows =
                 jdbc.queryForList(

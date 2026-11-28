@@ -93,18 +93,24 @@ public class OrderSheetService {
         validateRequest(key, request);
         boolean fromCart = request.cartItems() != null && !request.cartItems().isEmpty();
         boolean direct = request.items() != null && !request.items().isEmpty();
-        var directItems =
-                direct
-                        ? request.items().stream()
-                                .sorted(Comparator.comparing(CreateOrderSheetRequest.Item::skuId))
-                                .toList()
-                        : List.<CreateOrderSheetRequest.Item>of();
-        var selections =
-                fromCart
-                        ? request.cartItems().stream()
-                                .sorted(Comparator.comparing(CartSelection::itemId))
-                                .toList()
-                        : List.<CartSelection>of();
+        List<CreateOrderSheetRequest.Item> directItems;
+        if (direct) {
+            directItems =
+                    request.items().stream()
+                            .sorted(Comparator.comparing(CreateOrderSheetRequest.Item::skuId))
+                            .toList();
+        } else {
+            directItems = List.of();
+        }
+        List<CartSelection> selections;
+        if (fromCart) {
+            selections =
+                    request.cartItems().stream()
+                            .sorted(Comparator.comparing(CartSelection::itemId))
+                            .toList();
+        } else {
+            selections = List.of();
+        }
         var fingerprintParts =
                 new ArrayList<Object>(
                         List.of(
@@ -118,25 +124,25 @@ public class OrderSheetService {
         String fingerprint = fingerprint(fingerprintParts);
         // 중계의 외부 TX는 guard를 먼저 준비한다. 여기서 새 연결을 요구하지 않는다.
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-            guard.ensure(member);
+            guard.ensureMemberLockRow(member);
         }
         return tx.execute(
                 t -> {
                     guard.lock(member);
-                    var replay = groups.findByMemberIdAndRequestKey(member, key);
-                    if (replay.isPresent()) {
-                        if (!replay.get().isOrderSheet()
-                                || !Objects.equals(replay.get().getFingerprint(), fingerprint)) {
+                    var existingSheet = groups.findByMemberIdAndRequestKey(member, key);
+                    if (existingSheet.isPresent()) {
+                        PaymentGroup group = existingSheet.get();
+                        if (!group.isOrderSheet()
+                                || !Objects.equals(group.getFingerprint(), fingerprint)) {
                             throw conflict("다른 주문 요청에 사용된 생성 키입니다.");
                         }
-                        if (!replay.get().getExpiresAt().isAfter(time.now())) {
-                            lifecycle.expire(replay.get().getId());
+                        if (!group.getExpiresAt().isAfter(time.now())) {
+                            lifecycle.processPaymentDeadlineIfDue(group.getId());
                         }
                         return new Creation(
-                                response(groups.findById(replay.get().getId()).orElseThrow()),
-                                false);
+                                response(groups.findById(group.getId()).orElseThrow()), false);
                     }
-                    guard.requireNoActive(member);
+                    guard.requireNoActivePurchase(member);
                     List<Line> lines = selectedLines(member, fromCart, selections, directItems);
                     Set<Long> skuIds = selectedSkuIds(lines);
                     Map<Long, ProductTradeSnapshot> productSnapshots = lockProducts(skuIds);
@@ -218,16 +224,16 @@ public class OrderSheetService {
     }
 
     private Set<Long> selectedSkuIds(List<Line> lines) {
-        Set<Long> ids = new HashSet<>();
+        Set<Long> skuIds = new HashSet<>();
         for (Line line : lines) {
             if (line.skuId() == null
                     || line.skuId() < 1
                     || line.quantity() < 1
-                    || !ids.add(line.skuId())) {
+                    || !skuIds.add(line.skuId())) {
                 throw invalid("SKU와 수량은 양수이며 같은 SKU를 중복 선택할 수 없습니다.");
             }
         }
-        return ids;
+        return skuIds;
     }
 
     private Map<Long, ProductTradeSnapshot> lockProducts(Set<Long> skuIds) {
@@ -235,9 +241,9 @@ public class OrderSheetService {
         if (selectedSkus.size() != skuIds.size()) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "SKU를 찾을 수 없습니다.");
         }
-        return products
-                .lockForNewOrder(selectedSkus.stream().map(SkuView::productId).toList())
-                .stream()
+        var productIds = selectedSkus.stream().map(SkuView::productId).toList();
+        var lockedProducts = products.lockForNewOrder(productIds);
+        return lockedProducts.stream()
                 .collect(Collectors.toMap(ProductTradeSnapshot::productId, Function.identity()));
     }
 
@@ -289,7 +295,7 @@ public class OrderSheetService {
             List<Line> lines,
             Map<Long, SkuView> lockedSkus,
             Map<Long, ProductTradeSnapshot> productSnapshots) {
-        Set<Long> legacySales =
+        Set<Long> skuIdsWithLegacySales =
                 new HashSet<>(
                         entityManager
                                 .createQuery(
@@ -303,11 +309,17 @@ public class OrderSheetService {
         for (Line line : lines.stream().sorted(Comparator.comparing(Line::skuId)).toList()) {
             SkuView sku = lockedSkus.get(line.skuId());
             ProductTradeSnapshot product = productSnapshots.get(sku.productId());
+            Long salesInfoId;
+            if (skuIdsWithLegacySales.contains(sku.skuId())) {
+                salesInfoId = sku.skuId();
+            } else {
+                salesInfoId = null;
+            }
             Order item =
                     Order.sheetItem(
                             "OI-" + UUID.randomUUID(),
                             sku.skuId(),
-                            legacySales.contains(sku.skuId()) ? sku.skuId() : null,
+                            salesInfoId,
                             sku.productId(),
                             line.quantity(),
                             sku.price(),
@@ -318,8 +330,8 @@ public class OrderSheetService {
                             request.buyerPhone(),
                             member,
                             group,
-                            line.cartId(),
-                            line.cartVersion());
+                            line.cartItemId(),
+                            line.cartItemVersion());
             orders.saveAndFlush(item);
             skus.reserve(sku.skuId(), line.quantity());
         }
@@ -373,16 +385,16 @@ public class OrderSheetService {
         }
     }
 
-    public OrderSheetResponse get(String member, String number) {
+    public OrderSheetResponse loadAfterDeadlineCheck(String member, String number) {
         PaymentGroup group = owned(member, number);
         if (!group.getExpiresAt().isAfter(time.now())) {
-            lifecycle.expire(group.getId());
+            lifecycle.processPaymentDeadlineIfDue(group.getId());
         }
         return response(owned(member, number));
     }
 
-    PaymentGroup owned(String member, String number) {
-        return groups.findByGroupNumberAndMemberId(number, member)
+    PaymentGroup owned(String memberId, String groupNumber) {
+        return groups.findByGroupNumberAndMemberId(groupNumber, memberId)
                 .filter(PaymentGroup::isOrderSheet)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "주문서를 찾을 수 없습니다."));
     }
@@ -411,7 +423,7 @@ public class OrderSheetService {
         return new BusinessException(ErrorCode.CONFLICT, message);
     }
 
-    private record Line(Long skuId, int quantity, Long cartId, Long cartVersion) {}
+    private record Line(Long skuId, int quantity, Long cartItemId, Long cartItemVersion) {}
 
     public record Creation(OrderSheetResponse order, boolean created) {}
 }

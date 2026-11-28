@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.commercecore.coupon.dto.CouponDisplaySnapshot;
+import com.shoppinglive.commercecore.coupon.dto.CouponSettings;
 import com.shoppinglive.commercecore.coupon.entity.CouponDefinition;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import com.shoppinglive.commercecore.product.service.InMemoryProductLookupStub;
@@ -91,7 +92,9 @@ class CouponSyncIntegrationTest extends CommerceCoreSecurityTestSupport {
     private CouponDefinition create(int limit) {
         Instant start = Instant.now().plusSeconds(3600), end = start.plusSeconds(3600);
         var definition =
-                creation.create(SELLER, "표시 쿠폰", 1000, limit, start, end, end, List.of(701L));
+                creation.create(
+                        SELLER,
+                        new CouponSettings("표시 쿠폰", 1000L, limit, start, end, end, List.of(701L)));
         ids.add(definition.id());
         return definition;
     }
@@ -133,13 +136,14 @@ class CouponSyncIntegrationTest extends CommerceCoreSecurityTestSupport {
                 SELLER,
                 coupon.id(),
                 0,
-                "변경 쿠폰",
-                500,
-                2,
-                now.minusSeconds(60),
-                now.plusSeconds(3600),
-                now.plusSeconds(3600),
-                List.of(702L));
+                new CouponSettings(
+                        "변경 쿠폰",
+                        500L,
+                        2,
+                        now.minusSeconds(60),
+                        now.plusSeconds(3600),
+                        now.plusSeconds(3600),
+                        List.of(702L)));
         assertThat(snapshots.get(coupon.id()).productIds()).containsExactly(702L);
         claims.claim(MEMBER_A, coupon.id());
         assertThat(events(coupon.id())).hasSize(3);

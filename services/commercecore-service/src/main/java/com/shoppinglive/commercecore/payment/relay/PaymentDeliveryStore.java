@@ -1,4 +1,4 @@
-package com.shoppinglive.commercecore.payment.service;
+package com.shoppinglive.commercecore.payment.relay;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.commercecore.order.entity.PaymentDeliveryRequest;
@@ -7,20 +7,16 @@ import com.shoppinglive.commercecore.payment.relay.PaymentRelayContract.Approval
 import com.shoppinglive.common.core.*;
 import jakarta.persistence.EntityManager;
 import java.util.*;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.*;
 
 @Repository
+@RequiredArgsConstructor
 public class PaymentDeliveryStore {
     private final EntityManager entities;
     private final ObjectMapper mapper;
     private final OrderTimeSource time;
-
-    public PaymentDeliveryStore(EntityManager entities, ObjectMapper mapper, OrderTimeSource time) {
-        this.entities = entities;
-        this.mapper = mapper;
-        this.time = time;
-    }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Delivery create(
@@ -51,7 +47,7 @@ public class PaymentDeliveryStore {
     }
 
     public Delivery findMatchingApproval(Long groupId, String key, Approval command) {
-        var existing = relay(groupId, "APPROVAL");
+        var existing = findDelivery(groupId, "APPROVAL");
         if (existing != null
                 && (!Objects.equals(key, existing.requestKey())
                         || !Objects.equals(
@@ -61,7 +57,7 @@ public class PaymentDeliveryStore {
         return existing;
     }
 
-    public Delivery relay(Long groupId, String kind) {
+    public Delivery findDelivery(Long groupId, String kind) {
         return deliveries("where d.paymentGroupId=:groupId and d.kind=:kind")
                 .setParameter("groupId", groupId)
                 .setParameter("kind", kind)
@@ -81,7 +77,7 @@ public class PaymentDeliveryStore {
                 Delivery.class);
     }
 
-    public List<Delivery> relayDue() {
+    public List<Delivery> findDueDeliveries() {
         return deliveries(
                         "where d.kind in ('PREPARE','APPROVAL') and d.status in ('PROCESSING','UNKNOWN') and d.nextActionAt<=instant order by d.id")
                 .setMaxResults(100)

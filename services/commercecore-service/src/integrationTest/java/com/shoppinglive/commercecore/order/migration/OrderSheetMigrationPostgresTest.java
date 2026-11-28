@@ -86,8 +86,9 @@ class OrderSheetMigrationPostgresTest {
     }
 
     @Test
-    @DisplayName("이행 전 활성 주문의 예약 수량은 SKU에서 한 번 소진하거나 해제할 수 있다")
-    void migratedReservationSupportsOriginalCompletion() throws Exception {
+    @DisplayName("이행된 SKU의 예약 수량을 해제하면 가용 재고가 복구되고 예약 재고는 음수가 될 수 없다")
+    void releasingMigratedReservationRestoresAvailableStockAndPreventsNegativeReservations()
+            throws Exception {
         migration("104").migrate();
         sql("UPDATE sku SET available=available+2,reserved=reserved-2 WHERE id=41 AND reserved>=2");
         assertThat(number("SELECT available FROM sku WHERE id=41")).isEqualTo(10);

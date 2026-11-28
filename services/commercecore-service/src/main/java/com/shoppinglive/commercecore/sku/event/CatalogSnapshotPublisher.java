@@ -14,16 +14,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 public class CatalogSnapshotPublisher {
     public static final String TOPIC = "commerce.catalog.snapshots.v1";
-    private final SkuRepository skus;
+    private final SkuRepository skuRepository;
     private final EventOutbox outbox;
 
-    public CatalogSnapshotPublisher(SkuRepository skus, EventOutbox outbox) {
-        this.skus = skus;
+    public CatalogSnapshotPublisher(SkuRepository skuRepository, EventOutbox outbox) {
+        this.skuRepository = skuRepository;
         this.outbox = outbox;
     }
 
     public void publishMetadataChange(long skuId, long changes) {
-        skus.captureMetadataRevision(skuId, changes);
+        skuRepository.captureMetadataRevision(skuId, changes);
         publishMetadata(skuId);
     }
 
@@ -31,20 +31,20 @@ public class CatalogSnapshotPublisher {
         append(
                 "SkuSnapshotChanged",
                 skuId,
-                skus.metadataSnapshot(skuId).orElseThrow(NoResultException::new));
+                skuRepository.metadataSnapshot(skuId).orElseThrow(NoResultException::new));
     }
 
     public void publishInventory(long skuId) {
         append(
                 "InventorySnapshotChanged",
                 skuId,
-                skus.inventorySnapshot(skuId).orElseThrow(NoResultException::new));
+                skuRepository.inventorySnapshot(skuId).orElseThrow(NoResultException::new));
     }
 
-    private void append(String type, long id, Object payload) {
+    private void append(String type, long skuId, Object payload) {
         outbox.append(
                 TOPIC,
                 EventEnvelope.create(
-                        type, 1, "commercecore-service", "sku:" + id, Instant.now(), payload));
+                        type, 1, "commercecore-service", "sku:" + skuId, Instant.now(), payload));
     }
 }

@@ -104,9 +104,9 @@ class CouponCreationHttpTest extends CommerceCoreSecurityTestSupport {
                 .isZero();
     }
 
-    @DisplayName("최대 수량 초과와 판매자가 아닌 사용자의 쿠폰 생성을 거절한다")
+    @DisplayName("판매자가 최대 발급 수량을 초과하면 쿠폰 생성을 거절한다")
     @Test
-    void rejectsExcessQuantityAndNonSeller() throws Exception {
+    void rejectsIssuanceLimitOverMaximum() throws Exception {
         var body = request();
         body.put("issuanceLimit", 10001);
         mvc.perform(
@@ -115,12 +115,22 @@ class CouponCreationHttpTest extends CommerceCoreSecurityTestSupport {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(mapper.writeValueAsString(body)))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("판매자 역할이 없는 회원은 쿠폰을 생성할 수 없다")
+    void rejectsCreationWithoutSellerRole() throws Exception {
         mvc.perform(
                         post("/v1/seller/coupons")
                                 .header("Authorization", bearer(MEMBER_A))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(mapper.writeValueAsString(request())))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("로그인하지 않으면 쿠폰을 생성할 수 없다")
+    void rejectsAnonymousCreation() throws Exception {
         mvc.perform(
                         post("/v1/seller/coupons")
                                 .contentType(MediaType.APPLICATION_JSON)

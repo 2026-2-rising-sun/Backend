@@ -1,10 +1,8 @@
 package com.shoppinglive.commercecore.sales.entity;
 
 /**
- * 판매 상태. P1 명세 판매 4 완료 기준 표와 1:1 매핑.
- *
- * <p>상태 전이 규칙은 {@link #canTransitionTo(SalesStatus)} 에 도메인 메서드로 캡슐화된다. 실제 전이는 서비스 계층의 조건부 UPDATE 로
- * 수행되어 동시 요청 안전을 보장한다.
+ * 단일 판매 API의 표시 상태. 판매자는 SKU 행을 잠그고 판매 상태를 변경한다. 판매 중인 SKU의 가용 재고가 0이면 조회 시 {@link #SOLD_OUT}으로
+ * 표시한다.
  */
 public enum SalesStatus {
     /** 필수 정보와 재고를 준비 중. 아직 공개·주문 불가. */
@@ -19,16 +17,14 @@ public enum SalesStatus {
     /**
      * 이 상태에서 신규 주문을 받을 수 있는가.
      *
-     * <p>P1 명세: {@code ON_SALE} 만 신규 주문 허용. 이미 결제 대기 중인 주문은 이 판정과 무관하게 진행된다.
+     * <p>{@code ON_SALE}만 신규 주문을 허용한다. 이미 결제 대기 중인 주문은 이 판정과 무관하게 진행된다.
      */
     public boolean canAcceptNewOrder() {
         return this == ON_SALE;
     }
 
     /**
-     * 이 상태에서 {@code target} 으로 전이할 수 있는가.
-     *
-     * <p>P1 명세 판매 4 전이표:
+     * SKU 전환 이전 판매 행에서 허용하던 상태 전이.
      *
      * <pre>
      *   READY    → ON_SALE, PRIVATE
@@ -49,7 +45,7 @@ public enum SalesStatus {
     /**
      * 판매자 요청으로 직접 지정할 수 있는 상태인가.
      *
-     * <p>{@code SOLD_OUT} 은 재고 0 진입 시 시스템 자동, {@code READY} 는 최초 생성(판매 1) 전용이라 둘 다 제외.
+     * <p>{@code SOLD_OUT} 은 재고 0 인 판매 중 SKU의 표시 상태이고, {@code READY}는 최초 등록 상태다.
      */
     public boolean isSellerChangeable() {
         return this == ON_SALE || this == PRIVATE;

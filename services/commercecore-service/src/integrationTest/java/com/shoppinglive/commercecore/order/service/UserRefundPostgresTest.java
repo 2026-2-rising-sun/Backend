@@ -208,7 +208,7 @@ class UserRefundPostgresTest extends RefundResultPostgresSupport {
     }
 
     @Test
-    @DisplayName("Outbox 저장 실패는 사용자 취소 대기와 환불 원문을 함께 롤백한다")
+    @DisplayName("Outbox 저장에 실패하면 환불 요청이 롤백되고 주문은 결제 완료 상태를 유지한다")
     void outboxFailureRollsBackIntake() {
         String groupNumber = createPaidOrder();
         tx.executeWithoutResult(
@@ -233,40 +233,73 @@ class UserRefundPostgresTest extends RefundResultPostgresSupport {
     }
 
     @Test
-    @DisplayName("선택한 항목만 취소 대기로 바꾸고 소유권·예상금액·잔여수량을 접수 시 재검증한다")
-    void selectedItemValidationAndOwnership() {
+    @DisplayName("다른 회원은 결제한 주문의 환불을 접수할 수 없다")
+    void rejectsRefundForAnotherMembersOrder() {
         String groupNumber = createPaidOrderWithTwoItems();
-        long chosen = orderIdForSku(groupNumber, 501L);
         assertThatThrownBy(
                         () -> refunds.request(MEMBER_B, groupNumber, "owner", selectAllRemaining()))
-                .isInstanceOf(BusinessException.class);
-        var bad =
-                new RefundSelection(
-                        "ITEMS", List.of(new RefundSelection.Item(chosen, 1)), List.of(), 3999L);
-        assertThatThrownBy(() -> refunds.request(MEMBER_A, groupNumber, "bad-amount", bad))
-                .isInstanceOf(BusinessException.class);
-        var selection =
-                new RefundSelection(
-                        "ITEMS", List.of(new RefundSelection.Item(chosen, 1)), List.of(), 4000L);
-        refunds.request(MEMBER_A, groupNumber, "selected", selection);
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("결제 묶음을 찾을 수 없습니다.");
+    }
+
+    @Test
+    @DisplayName("선택한 주문 항목의 예상 환불액이 다르면 접수를 거부한다")
+    void rejectsIncorrectExpectedRefundAmount() {
+        String groupNumber = createPaidOrderWithTwoItems();
+        long selectedOrderItemId = orderIdForSku(groupNumber, 501L);
+        var incorrectAmount = selectOrderItem(selectedOrderItemId, 1, 3999L);
+
+        assertThatThrownBy(
+                        () -> refunds.request(MEMBER_A, groupNumber, "bad-amount", incorrectAmount))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("예상 환불 금액이 서버 계산과 다릅니다.");
+    }
+
+    @Test
+    @DisplayName("부분 환불 접수는 선택한 항목만 기록하고 두 주문 항목의 결제 완료 상태를 유지한다")
+    void recordsOnlySelectedRefundItemAndKeepsBothItemsPaid() {
+        String groupNumber = createPaidOrderWithTwoItems();
+        long selectedOrderItemId = orderIdForSku(groupNumber, 501L);
+        var selection = selectOrderItem(selectedOrderItemId, 1, 4000L);
+
+        var accepted = refunds.request(MEMBER_A, groupNumber, "selected", selection);
+
+        assertThat(accepted.refund().targets())
+                .extracting(RefundTarget::orderId)
+                .containsExactly(selectedOrderItemId);
         assertThat(
-                        jdbc.queryForObject(
-                                "SELECT status FROM orders WHERE payment_group_id=? AND sku_id=502",
+                        jdbc.queryForList(
+                                "SELECT status FROM orders WHERE payment_group_id=? ORDER BY sku_id",
                                 String.class,
                                 paymentGroupId(groupNumber)))
-                .isEqualTo("PAID");
+                .containsExactly("PAID", "PAID");
+    }
+
+    @Test
+    @DisplayName("같은 환불 요청 키에 다른 수량을 보내면 거부한다")
+    void rejectsDifferentQuantityForSameRefundKey() {
+        String groupNumber = createPaidOrderWithTwoItems();
+        long selectedOrderItemId = orderIdForSku(groupNumber, 501L);
+        refunds.request(
+                MEMBER_A, groupNumber, "selected", selectOrderItem(selectedOrderItemId, 1, 4000L));
+
         assertThatThrownBy(
                         () ->
                                 refunds.request(
                                         MEMBER_A,
                                         groupNumber,
                                         "selected",
-                                        new RefundSelection(
-                                                "ITEMS",
-                                                List.of(new RefundSelection.Item(chosen, 2)),
-                                                List.of(),
-                                                4000L)))
-                .isInstanceOf(BusinessException.class);
+                                        selectOrderItem(selectedOrderItemId, 2, 4000L)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("같은 키의 환불 원문이 다릅니다.");
+    }
+
+    private RefundSelection selectOrderItem(long orderItemId, int quantity, long expectedAmount) {
+        return new RefundSelection(
+                "ITEMS",
+                List.of(new RefundSelection.Item(orderItemId, quantity)),
+                List.of(),
+                expectedAmount);
     }
 
     @Test
@@ -794,9 +827,10 @@ class UserRefundPostgresTest extends RefundResultPostgresSupport {
         assertThat(queries.getSeller(SELLER, first.id()).cumulativeRefundAmount()).isEqualTo(4000);
         var page = queries.listSeller(SELLER, 0, 1);
         assertThat(page).hasSize(1);
-        assertThat(page.getFirst().id()).isEqualTo(held.id());
+        assertThat(page.getFirst()).isEqualTo(queries.getSeller(SELLER, held.id()));
         assertThat(page.getFirst().cumulativeRefundAmount()).isEqualTo(4000);
-        assertThat(queries.listSeller(SELLER, 1, 1).getFirst().id()).isEqualTo(first.id());
+        assertThat(queries.listSeller(SELLER, 1, 1))
+                .containsExactly(queries.getSeller(SELLER, first.id()));
         assertThat(queries.listSeller(SELLER, Integer.MAX_VALUE, 100)).isEmpty();
         assertThat(queries.listSeller("other", 0, 10)).isEmpty();
         assertThatThrownBy(() -> queries.getSeller("other", first.id()))
@@ -815,7 +849,7 @@ class UserRefundPostgresTest extends RefundResultPostgresSupport {
     String refundRequestIdByKey(String key) {
         return entities.createQuery(
                         """
-                select i.id from CoreRefundIntent i join RefundRequest r on r.id = i.userId
+                select i.id from CoreRefundIntent i join RefundRequest r on r.id = i.userRefundRequestId
                 where r.idempotencyKey = :key
                 """,
                         String.class)
@@ -840,8 +874,8 @@ class UserRefundPostgresTest extends RefundResultPostgresSupport {
                                         null))
                         .number();
         var paymentState = relay.state(MEMBER_A, groupNumber);
-        relay.prepared(
-                deliveries.relay(paymentGroupId(groupNumber), "PREPARE"),
+        relay.recordPreparedPayment(
+                deliveries.findDelivery(paymentGroupId(groupNumber), "PREPARE"),
                 new Created(
                         PAYMENT_ID,
                         "CREATED",
@@ -849,7 +883,7 @@ class UserRefundPostgresTest extends RefundResultPostgresSupport {
                         11000,
                         paymentState.expiresAt()));
         acceptApproval(groupNumber);
-        relay.approved(new Approved(PAYMENT_ID, groupNumber, 11000, Instant.now()));
+        relay.applyPaymentApproval(new Approved(PAYMENT_ID, groupNumber, 11000, Instant.now()));
         return groupNumber;
     }
 

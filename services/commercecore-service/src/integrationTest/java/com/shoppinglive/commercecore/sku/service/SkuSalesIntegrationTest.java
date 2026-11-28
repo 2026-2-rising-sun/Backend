@@ -30,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
         })
 class SkuSalesIntegrationTest
         extends com.shoppinglive.commercecore.product.support.ProductSecuritySupport {
-    @Autowired SkuSalesService sales;
+    @Autowired LegacySalesSkuAdapter sales;
     @Autowired SkuService skus;
     @Autowired ProductRepository products;
     @Autowired ProductLifecycleService lifecycle;
@@ -75,17 +75,45 @@ class SkuSalesIntegrationTest
     }
 
     @Test
-    @DisplayName("판매 준비·변경은 본인과 미삭제를 검사하며 실패하면 SKU와 이벤트를 보존한다")
-    void rejectsOtherSellerAndDeletedProduct() {
+    @DisplayName("다른 판매자가 상품에 판매를 등록하면 SKU와 이벤트를 생성하지 않는다")
+    void rejectsRegistrationByAnotherSeller() {
+        assertThat(skus.findByProductId(product.getId())).isEmpty();
+        long eventsBeforeRegistration = events.count();
+
         assertThatThrownBy(() -> sales.register(product.getId(), 1000, 1, "other"))
                 .isInstanceOf(BusinessException.class);
+
+        assertThat(skus.findByProductId(product.getId())).isEmpty();
+        assertThat(events.count()).isEqualTo(eventsBeforeRegistration);
+    }
+
+    @Test
+    @DisplayName("다른 판매자가 가격을 변경하면 기존 SKU와 이벤트 수를 유지한다")
+    void rejectsPriceChangeByAnotherSeller() {
         var sku = register(2);
+        assertThat(sku.price()).isEqualTo(1000);
+        long eventsBeforePriceChange = events.count();
+
         assertThatThrownBy(() -> sales.changePrice(sku.skuId(), 2000, "other"))
                 .isInstanceOf(BusinessException.class);
+
+        assertThat(skus.findBySkuIds(List.of(sku.skuId()))).containsExactly(sku);
+        assertThat(events.count()).isEqualTo(eventsBeforePriceChange);
+    }
+
+    @Test
+    @DisplayName("삭제된 상품의 재고를 변경하면 기존 SKU와 이벤트 수를 유지한다")
+    void rejectsStockAdjustmentForDeletedProduct() {
+        var sku = register(2);
         lifecycle.delete(product.getId(), 0L, "seller");
+        var beforeAdjustment = skus.findBySkuIds(List.of(sku.skuId())).getFirst();
+        long eventsBeforeAdjustment = events.count();
+
         assertThatThrownBy(() -> sales.adjustAvailable(sku.skuId(), 1, "seller"))
                 .isInstanceOf(BusinessException.class);
-        assertThat(skus.findBySkuIds(List.of(sku.skuId())).getFirst().price()).isEqualTo(1000);
+
+        assertThat(skus.findBySkuIds(List.of(sku.skuId()))).containsExactly(beforeAdjustment);
+        assertThat(events.count()).isEqualTo(eventsBeforeAdjustment);
     }
 
     @Test

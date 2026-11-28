@@ -1,5 +1,6 @@
 package com.shoppinglive.commercecore.coupon.entity;
 
+import com.shoppinglive.commercecore.coupon.dto.CouponSettings;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 import java.time.Duration;
@@ -25,60 +26,55 @@ public record CouponDefinition(
         productIds = List.copyOf(productIds);
     }
 
-    public static CouponDefinition create(
-            String sellerId,
-            String name,
-            long discount,
-            int limit,
-            Instant start,
-            Instant end,
-            Instant expiration,
-            List<Long> products) {
-        var schedule = validate(name, discount, limit, start, end, expiration, products);
+    public static CouponDefinition create(String sellerId, CouponSettings requested) {
+        CouponSettings settings = validate(requested);
         return new CouponDefinition(
                 UUID.randomUUID().toString(),
                 sellerId,
-                name,
-                discount,
-                limit,
+                settings.name(),
+                settings.fixedDiscount(),
+                settings.issuanceLimit(),
                 0,
-                schedule.startsAt(),
-                schedule.endsAt(),
-                schedule.expiresAt(),
+                settings.startsAt(),
+                settings.endsAt(),
+                settings.expiresAt(),
                 0,
-                products);
+                settings.productIds());
     }
 
-    public record Schedule(Instant startsAt, Instant endsAt, Instant expiresAt) {}
+    CouponSettings settings() {
+        return new CouponSettings(
+                name, fixedDiscount, issuanceLimit, startsAt, endsAt, expiresAt, productIds);
+    }
 
-    public static Schedule validate(
-            String name,
-            long discount,
-            int limit,
-            Instant start,
-            Instant end,
-            Instant expiration,
-            List<Long> products) {
-        requireDetails(name, discount, limit);
-        requireSchedule(start, end, expiration);
-        requireTargets(products);
-        var schedule =
-                new Schedule(
-                        start.truncatedTo(ChronoUnit.MICROS),
-                        end.truncatedTo(ChronoUnit.MICROS),
-                        expiration.truncatedTo(ChronoUnit.MICROS));
+    public static CouponSettings validate(CouponSettings settings) {
+        requireDetails(settings);
+        requireSchedule(settings.startsAt(), settings.endsAt(), settings.expiresAt());
+        requireTargets(settings.productIds());
+        Instant startsAt = settings.startsAt().truncatedTo(ChronoUnit.MICROS);
+        Instant endsAt = settings.endsAt().truncatedTo(ChronoUnit.MICROS);
         // 마이크로초 단위로 저장해도 시작과 종료가 구분되어야 한다.
-        if (!schedule.startsAt().isBefore(schedule.endsAt())) throw invalidDefinition();
-        return schedule;
+        if (!startsAt.isBefore(endsAt)) throw invalidDefinition();
+        return new CouponSettings(
+                settings.name(),
+                settings.fixedDiscount(),
+                settings.issuanceLimit(),
+                startsAt,
+                endsAt,
+                settings.expiresAt().truncatedTo(ChronoUnit.MICROS),
+                List.copyOf(settings.productIds()));
     }
 
-    private static void requireDetails(String name, long discount, int limit) {
-        if (name == null
-                || name.isBlank()
-                || name.length() > 100
-                || discount <= 0
-                || limit < 1
-                || limit > 10000) {
+    private static void requireDetails(CouponSettings settings) {
+        if (settings == null
+                || settings.name() == null
+                || settings.name().isBlank()
+                || settings.name().length() > 100
+                || settings.fixedDiscount() == null
+                || settings.fixedDiscount() <= 0
+                || settings.issuanceLimit() == null
+                || settings.issuanceLimit() < 1
+                || settings.issuanceLimit() > 10000) {
             throw invalidDefinition();
         }
     }

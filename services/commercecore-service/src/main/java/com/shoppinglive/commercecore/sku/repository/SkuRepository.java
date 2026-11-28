@@ -19,13 +19,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 
 public interface SkuRepository extends JpaRepository<Sku, Long> {
-    List<SkuView> findBySkuIdInOrderBySkuIdAsc(Collection<Long> ids);
+    List<SkuView> findBySkuIdInOrderBySkuIdAsc(Collection<Long> skuIds);
 
-    List<SkuView> findByProductIdInOrderByProductIdAscSkuIdAsc(Collection<Long> ids);
+    List<SkuView> findByProductIdInOrderByProductIdAscSkuIdAsc(Collection<Long> productIds);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select s from Sku s where s.skuId in :ids order by s.skuId")
-    List<Sku> lockInIdOrder(Collection<Long> ids);
+    @Query("select s from Sku s where s.skuId in :skuIds order by s.skuId")
+    List<Sku> lockInIdOrder(Collection<Long> skuIds);
 
     @Query(
             """

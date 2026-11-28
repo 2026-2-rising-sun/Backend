@@ -4,6 +4,7 @@ import com.shoppinglive.commercecore.order.service.OrderSheetLifecycleService;
 import com.shoppinglive.common.security.AuthenticatedUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -32,14 +33,20 @@ public class OrderPaymentRelayController {
         var created = service.create(user.memberId(), key, request);
         if ("PENDING".equals(service.state(user.memberId(), created.number()).orderStatus()))
             dispatcher.dispatch(service.prepare(user.memberId(), created.number()));
-        return ResponseEntity.status(created.created() ? 201 : 200)
-                .body(service.view(user.memberId(), created.number()));
+        HttpStatus httpStatus;
+        if (created.created()) {
+            httpStatus = HttpStatus.CREATED;
+        } else {
+            httpStatus = HttpStatus.OK;
+        }
+        return ResponseEntity.status(httpStatus)
+                .body(service.loadViewAfterDeadlineCheck(user.memberId(), created.number()));
     }
 
     @GetMapping("/active")
     public ResponseEntity<PaymentRelayService.View> active(
             @AuthenticationPrincipal AuthenticatedUser user) {
-        return service.active(user.memberId())
+        return service.findActiveAfterDeadlineCheck(user.memberId())
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
@@ -47,7 +54,7 @@ public class OrderPaymentRelayController {
     @GetMapping("/{number}")
     public PaymentRelayService.View get(
             @AuthenticationPrincipal AuthenticatedUser user, @PathVariable String number) {
-        return service.view(user.memberId(), number);
+        return service.loadViewAfterDeadlineCheck(user.memberId(), number);
     }
 
     @PostMapping("/{number}/payment")
@@ -79,11 +86,12 @@ public class OrderPaymentRelayController {
                         user.memberId(), input.paymentKey(), input.pgOrderId(), input.amount());
         dispatcher.dispatch(service.acceptApproval(user.memberId(), number, key, request));
         var state = service.state(user.memberId(), number);
-        return "PROCESSING".equals(state.orderStatus())
-                ? ResponseEntity.accepted()
-                        .location(java.net.URI.create("/v1/order-sheets/" + number))
-                        .body(state)
-                : ResponseEntity.ok(state);
+        if ("PROCESSING".equals(state.orderStatus())) {
+            return ResponseEntity.accepted()
+                    .location(java.net.URI.create("/v1/order-sheets/" + number))
+                    .body(state);
+        }
+        return ResponseEntity.ok(state);
     }
 
     @PostMapping("/{number}/cancel")

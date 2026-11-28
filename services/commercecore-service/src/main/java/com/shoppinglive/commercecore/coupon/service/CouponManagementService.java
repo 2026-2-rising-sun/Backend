@@ -1,5 +1,6 @@
 package com.shoppinglive.commercecore.coupon.service;
 
+import com.shoppinglive.commercecore.coupon.dto.CouponSettings;
 import com.shoppinglive.commercecore.coupon.entity.CouponDefinition;
 import com.shoppinglive.commercecore.coupon.entity.CouponOffer;
 import com.shoppinglive.commercecore.coupon.event.CouponDisplayEventPublisher;
@@ -8,7 +9,6 @@ import com.shoppinglive.commercecore.product.service.ProductLookup;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 import jakarta.persistence.*;
-import java.time.Instant;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -72,31 +72,14 @@ public class CouponManagementService {
     }
 
     public CouponDefinition update(
-            String seller,
-            String id,
-            long expectedVersion,
-            String name,
-            long discount,
-            int limit,
-            Instant start,
-            Instant end,
-            Instant expiration,
-            List<Long> products) {
-        var schedule =
-                CouponDefinition.validate(name, discount, limit, start, end, expiration, products);
-        CouponTargets.requireOwnership(productLookup, seller, products, "본인 상품만 지정할 수 있습니다.");
+            String seller, String id, long expectedVersion, CouponSettings requested) {
+        CouponSettings settings = CouponDefinition.validate(requested);
+        CouponTargets.requireOwnership(
+                productLookup, seller, settings.productIds(), "본인 상품만 지정할 수 있습니다.");
         return transaction.execute(
                 status -> {
                     var offer = owned(seller, id, LockModeType.PESSIMISTIC_WRITE);
-                    offer.revise(
-                            expectedVersion,
-                            name,
-                            discount,
-                            limit,
-                            schedule.startsAt(),
-                            schedule.endsAt(),
-                            schedule.expiresAt(),
-                            products);
+                    offer.revise(expectedVersion, settings);
                     events.publish(Type.CouponUpdated, id);
                     return offer.definition();
                 });

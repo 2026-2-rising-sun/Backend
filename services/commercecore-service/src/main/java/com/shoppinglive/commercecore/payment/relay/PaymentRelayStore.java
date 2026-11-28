@@ -21,22 +21,26 @@ public class PaymentRelayStore {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void snapshot(PaymentGroup group, List<Order> items, BigDecimal rate) {
-        var sellers = new TreeMap<String, List<Order>>();
+    public void initializePaymentRelay(
+            PaymentGroup group, List<Order> items, BigDecimal commissionRate) {
+        var ordersBySellerId = new TreeMap<String, List<Order>>();
         for (Order item : items) {
             UUID.fromString(item.getSellerIdSnapshot());
-            sellers.computeIfAbsent(item.getSellerIdSnapshot(), key -> new ArrayList<>()).add(item);
+            ordersBySellerId
+                    .computeIfAbsent(item.getSellerIdSnapshot(), key -> new ArrayList<>())
+                    .add(item);
         }
         int sequence = 0;
-        long sum = 0;
-        for (var entry : sellers.entrySet()) {
-            long total = 0, discount = 0;
+        long totalSellerPayableAmount = 0;
+        for (var entry : ordersBySellerId.entrySet()) {
+            long sellerTotalAmount = 0, sellerDiscountAmount = 0;
             for (Order item : entry.getValue()) {
-                total = Math.addExact(total, item.getTotalAmount());
-                discount = Math.addExact(discount, item.getDiscountAmount());
+                sellerTotalAmount = Math.addExact(sellerTotalAmount, item.getTotalAmount());
+                sellerDiscountAmount =
+                        Math.addExact(sellerDiscountAmount, item.getDiscountAmount());
             }
-            long payable = total - discount;
-            if (payable <= 0)
+            long sellerPayableAmount = sellerTotalAmount - sellerDiscountAmount;
+            if (sellerPayableAmount <= 0)
                 throw new BusinessException(
                         ErrorCode.INVALID_REQUEST, "새 Payment 계약은 판매자별 실결제액이 양수여야 합니다.");
             entities.persist(
@@ -44,34 +48,33 @@ public class PaymentRelayStore {
                             group.getId(),
                             group.getGroupNumber() + "-S" + (++sequence),
                             entry.getKey(),
-                            total,
-                            discount,
-                            rate));
-            sum = Math.addExact(sum, payable);
+                            sellerTotalAmount,
+                            sellerDiscountAmount,
+                            commissionRate));
+            totalSellerPayableAmount = Math.addExact(totalSellerPayableAmount, sellerPayableAmount);
         }
-        if (sum != group.getPayableAmount())
+        if (totalSellerPayableAmount != group.getPayableAmount())
             throw new IllegalStateException("판매자별 결제 합계가 주문과 다릅니다.");
         entities.persist(new OrderPaymentRelay(group.getId()));
     }
 
-    public Create creation(PaymentGroup group) {
-        var sellers =
+    public List<SellerAmount> loadSellerAmounts(long paymentGroupId) {
+        List<SellerAmount> sellerAmounts =
                 entities.createQuery(
                                 """
-                   select new com.shoppinglive.commercecore.payment.relay.PaymentRelayContract$SellerAmount(
-                       s.sellerOrderNumber, s.sellerId, s.payableAmount, s.commissionRate)
-                   from SellerOrderSnapshot s where s.paymentGroupId=:id order by s.sellerId
-                   """,
+                                select new com.shoppinglive.commercecore.payment.relay.PaymentRelayContract$SellerAmount(
+                                        s.sellerOrderNumber, s.sellerId, s.payableAmount, s.commissionRate)
+                                from SellerOrderSnapshot s
+                                where s.paymentGroupId = :paymentGroupId
+                                order by s.sellerId
+                                """,
                                 SellerAmount.class)
-                        .setParameter("id", group.getId())
+                        .setParameter("paymentGroupId", paymentGroupId)
                         .getResultList();
-        if (sellers.isEmpty()) throw new IllegalStateException("저장된 판매자 주문이 없습니다.");
-        return new Create(
-                group.getGroupNumber(),
-                group.getMemberId(),
-                group.getPayableAmount(),
-                group.getExpiresAt(),
-                sellers);
+        if (sellerAmounts.isEmpty()) {
+            throw new IllegalStateException("저장된 판매자 주문이 없습니다.");
+        }
+        return sellerAmounts;
     }
 
     public Binding binding(long groupId) {
@@ -90,7 +93,7 @@ public class PaymentRelayStore {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void prepared(long groupId, Created result) {
+    public void bindPreparedPayment(long groupId, Created result) {
         var prior = Objects.requireNonNull(binding(groupId));
         if (prior.paymentId() != null) {
             if (!prior.paymentId().equals(result.paymentId())) throw conflict("원결제 ID가 변경되었습니다.");
@@ -110,7 +113,7 @@ public class PaymentRelayStore {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void checkout(long groupId, String pgOrderId) {
+    public void updatePgOrderId(long groupId, String pgOrderId) {
         entities.createQuery(
                         "UPDATE OrderPaymentRelay SET pgOrderId=:pgOrderId WHERE paymentGroupId=:groupId AND approvedAt IS NULL")
                 .setParameter("pgOrderId", pgOrderId)
@@ -119,17 +122,17 @@ public class PaymentRelayStore {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void status(long groupId, String status) {
-        // 늦은 미확정 응답은 거절을 되돌리지 않는다. 진짜 늦은 승인은 approved에서 별도로 반영한다.
+    public void updatePaymentStatus(long groupId, String paymentStatus) {
+        // 늦은 미확정 응답은 거절을 되돌리지 않는다. 이후에 도착한 승인 결과는 별도로 반영한다.
         entities.createQuery(
                         "UPDATE OrderPaymentRelay SET paymentStatus=:status WHERE paymentGroupId=:groupId AND approvedAt IS NULL AND paymentStatus<>'DECLINED'")
-                .setParameter("status", status)
+                .setParameter("status", paymentStatus)
                 .setParameter("groupId", groupId)
                 .executeUpdate();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void approved(long groupId, Instant approvedAt) {
+    public void recordPaymentApproval(long groupId, Instant approvedAt) {
         entities.createQuery(
                         "UPDATE OrderPaymentRelay SET paymentStatus='APPROVED',approvedAt=:approvedAt WHERE paymentGroupId=:groupId AND approvedAt IS NULL")
                 .setParameter("approvedAt", approvedAt)
@@ -137,11 +140,11 @@ public class PaymentRelayStore {
                 .executeUpdate();
     }
 
-    public long deliveryGroup(long id) {
+    public long paymentGroupIdForDelivery(long deliveryId) {
         return entities.createQuery(
                         "SELECT paymentGroupId FROM PaymentDeliveryRequest WHERE id=:id",
                         Long.class)
-                .setParameter("id", id)
+                .setParameter("id", deliveryId)
                 .getSingleResult();
     }
 
@@ -152,31 +155,38 @@ public class PaymentRelayStore {
                                 String.class)
                         .setParameter("groupId", groupId)
                         .getResultList();
-        return rows.isEmpty() ? null : rows.getFirst();
+        if (rows.isEmpty()) {
+            return null;
+        }
+        return rows.getFirst();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean refund(
-            long groupId, String key, String status, Instant completedAt, String failureCode) {
-        var rows =
+    public boolean recordRefundResult(
+            long groupId,
+            String refundRequestId,
+            String resultStatus,
+            Instant completedAt,
+            String failureCode) {
+        var storedStatuses =
                 entities.createQuery(
-                                "SELECT status FROM PaymentRelayRefund WHERE refundRequestId=:key AND paymentGroupId=:groupId",
+                                "SELECT status FROM PaymentRelayRefund WHERE refundRequestId=:refundRequestId AND paymentGroupId=:groupId",
                                 String.class)
-                        .setParameter("key", key)
+                        .setParameter("refundRequestId", refundRequestId)
                         .setParameter("groupId", groupId)
                         .getResultList();
-        if (rows.isEmpty()) throw conflict("저장된 환불 요청이 없습니다.");
-        String previous = rows.getFirst();
-        if (!"REQUESTED".equals(previous)) {
-            if (!status.equals(previous)) throw conflict("이미 확정한 환불 결과와 다릅니다.");
+        if (storedStatuses.isEmpty()) throw conflict("저장된 환불 요청이 없습니다.");
+        String previousStatus = storedStatuses.getFirst();
+        if (!"REQUESTED".equals(previousStatus)) {
+            if (!resultStatus.equals(previousStatus)) throw conflict("이미 확정한 환불 결과와 다릅니다.");
             return false;
         }
         entities.createQuery(
-                        "UPDATE PaymentRelayRefund SET status=:status,completedAt=:completedAt,failureCode=:failureCode WHERE refundRequestId=:key AND status='REQUESTED'")
-                .setParameter("status", status)
+                        "UPDATE PaymentRelayRefund SET status=:status,completedAt=:completedAt,failureCode=:failureCode WHERE refundRequestId=:refundRequestId AND status='REQUESTED'")
+                .setParameter("status", resultStatus)
                 .setParameter("completedAt", completedAt)
                 .setParameter("failureCode", failureCode)
-                .setParameter("key", key)
+                .setParameter("refundRequestId", refundRequestId)
                 .executeUpdate();
         return true;
     }

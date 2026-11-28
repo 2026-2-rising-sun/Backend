@@ -20,6 +20,7 @@ import com.shoppinglive.commercecore.support.LegacyOrderTradeFixture;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -131,6 +132,11 @@ class CartCouponPreviewApiTest extends CommerceCoreSecurityTestSupport {
                                 COUPON_ID))
                 .isEqualTo("AVAILABLE");
         assertThat(items.count()).isEqualTo(3);
+        for (CartItem item : List.of(first, second, ineligible)) {
+            var sku = legacyTrades.findSku(item.getSkuId());
+            assertThat(sku.available()).isEqualTo(10);
+            assertThat(sku.reserved()).isZero();
+        }
         assertThat(stocks.findAll()).extracting(SalesStock::getAvailable).containsOnly(10);
         assertThat(stocks.findAll()).extracting(SalesStock::getReserved).containsOnly(0);
     }

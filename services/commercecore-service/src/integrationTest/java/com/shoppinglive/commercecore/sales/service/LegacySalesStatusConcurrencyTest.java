@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** 과거 판매 행의 조건부 상태 변경을 검증한다. */
 @SpringBootTest
-class SalesStatusConcurrencyTest
+class LegacySalesStatusConcurrencyTest
         extends com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport {
 
     @Autowired private SalesJpaRepository salesRepository;

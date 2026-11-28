@@ -80,9 +80,6 @@ class SellerProductStatusHttpTest extends ProductSecuritySupport {
         return id;
     }
 
-    @Autowired com.shoppinglive.commercecore.sales.repository.SalesJpaRepository sales;
-    @Autowired com.shoppinglive.commercecore.sales.repository.SalesStockJpaRepository stocks;
-
     @Test
     @DisplayName("판매자 상태 필터는 다른 판매자 상품을 제외하고 전체 건수와 페이지를 계산한다")
     void sellerStatusPreservesOwnershipAndTotals() throws Exception {
@@ -121,7 +118,7 @@ class SellerProductStatusHttpTest extends ProductSecuritySupport {
     }
 
     @Test
-    @DisplayName("판매정보 미등록 상태는 사본이 없는 본인 상품만 반환한다")
+    @DisplayName("판매정보 미등록 필터는 SKU가 없는 본인 상품만 반환한다")
     void missingSalesFilterUsesOwnProductsOnly() throws Exception {
         long id = product("미등록", 0, null, JwtTestTokens.SELLER);
         product("다른 판매자", 0, null, UUID.randomUUID().toString());

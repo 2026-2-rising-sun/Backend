@@ -21,5 +21,6 @@ public interface PaymentGroupRepository extends JpaRepository<PaymentGroup, Long
 
     @Query(
             "select g.id from PaymentGroup g where ((g.status=com.shoppinglive.commercecore.order.entity.OrderStatus.PENDING_PAYMENT and g.expiresAt <= :time) or (g.status=com.shoppinglive.commercecore.order.entity.OrderStatus.PAYMENT_CONFIRMING and g.processingExpiresAt <= :time)) order by g.expiresAt,g.id")
-    List<Long> expired(@Param("time") Instant time, org.springframework.data.domain.Pageable page);
+    List<Long> findIdsPastPaymentDeadline(
+            @Param("time") Instant time, org.springframework.data.domain.Pageable page);
 }

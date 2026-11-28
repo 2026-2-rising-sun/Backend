@@ -9,12 +9,15 @@ import com.shoppinglive.commercecore.coupon.event.CouponDisplayEventPublisher;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.IntFunction;
-import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -63,48 +66,43 @@ class CouponClaimPostgresTest extends CouponPostgresTestSupport {
         var ready = new CountDownLatch(20);
         var go = new CountDownLatch(1);
         try (var executor = Executors.newFixedThreadPool(20)) {
-            var futures =
-                    IntStream.range(0, 20)
-                            .mapToObj(
-                                    i ->
-                                            executor.submit(
-                                                    () -> {
-                                                        ready.countDown();
-                                                        go.await();
-                                                        try {
-                                                            return claims.claim(
-                                                                            memberIdForAttempt
-                                                                                    .apply(i),
-                                                                            "coupon")
-                                                                    .coupon()
-                                                                    .id();
-                                                        } catch (BusinessException error) {
-                                                            assertThat(error.errorCode())
-                                                                    .isEqualTo(ErrorCode.CONFLICT);
-                                                            return null;
-                                                        }
-                                                    }))
-                            .toList();
+            var attempts = new ArrayList<Future<String>>();
+            for (int i = 0; i < 20; i++) {
+                int attempt = i;
+                attempts.add(
+                        executor.submit(
+                                () -> {
+                                    ready.countDown();
+                                    go.await();
+                                    return claimOrConflict(memberIdForAttempt.apply(attempt));
+                                }));
+            }
             try {
                 assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
                 go.countDown();
-                return futures.stream()
-                        .map(
-                                f -> {
-                                    try {
-                                        return f.get(20, TimeUnit.SECONDS);
-                                    } catch (Exception error) {
-                                        throw new AssertionError(error);
-                                    }
-                                })
-                        .filter(java.util.Objects::nonNull)
-                        .toList();
+                var issuedCouponIds = new ArrayList<String>();
+                for (var attempt : attempts) {
+                    String id = attempt.get(20, TimeUnit.SECONDS);
+                    if (id != null) issuedCouponIds.add(id);
+                }
+                return List.copyOf(issuedCouponIds);
             } catch (InterruptedException error) {
                 Thread.currentThread().interrupt();
+                throw new AssertionError(error);
+            } catch (ExecutionException | TimeoutException error) {
                 throw new AssertionError(error);
             } finally {
                 go.countDown();
             }
+        }
+    }
+
+    private String claimOrConflict(String memberId) {
+        try {
+            return claims.claim(memberId, "coupon").coupon().id();
+        } catch (BusinessException error) {
+            assertThat(error.errorCode()).isEqualTo(ErrorCode.CONFLICT);
+            return null;
         }
     }
 

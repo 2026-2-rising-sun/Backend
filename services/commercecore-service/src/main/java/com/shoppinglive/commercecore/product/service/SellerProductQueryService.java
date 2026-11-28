@@ -15,7 +15,7 @@ import com.shoppinglive.commercecore.product.repository.ProductRepository;
 import com.shoppinglive.commercecore.sales.dto.SalesLookup;
 import com.shoppinglive.commercecore.sku.dto.SkuView;
 import com.shoppinglive.commercecore.sku.entity.SkuSaleStatus;
-import com.shoppinglive.commercecore.sku.service.SkuSalesService;
+import com.shoppinglive.commercecore.sku.service.LegacySalesSkuAdapter;
 import com.shoppinglive.commercecore.sku.service.SkuService;
 import com.shoppinglive.commercecore.storage.ImageUrlResolver;
 import com.shoppinglive.common.core.BusinessException;
@@ -41,7 +41,7 @@ public class SellerProductQueryService {
             Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 
     private final ProductRepository productRepository;
-    private final SkuSalesService singleSkuSales;
+    private final LegacySalesSkuAdapter singleSkuSales;
     private final SkuService skus;
     private final ImageUrlResolver imageUrlResolver;
 

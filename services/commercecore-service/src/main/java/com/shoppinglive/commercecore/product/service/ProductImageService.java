@@ -79,7 +79,7 @@ public class ProductImageService {
                 image.getContentType(), image.getSizeBytes(), storage.load(image.getStorageKey()));
     }
 
-    /** 브라우저에 따라 전체 경로가 오기도 하므로 파일명만 남기고 컬럼 길이에 맞춘다. */
+    /** 단독 업로드는 경로와 제어 문자를 제거한 이름이 비면 null을 저장하고, 긴 이름은 확장자가 있는 뒤쪽 255자를 보존한다. */
     private static String displayFilename(String originalFilename) {
         if (!StringUtils.hasText(originalFilename)) {
             return null;

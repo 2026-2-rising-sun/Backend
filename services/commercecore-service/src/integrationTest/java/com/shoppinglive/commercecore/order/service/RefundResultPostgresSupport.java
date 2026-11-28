@@ -72,8 +72,8 @@ abstract class RefundResultPostgresSupport extends OrderSheetPostgresSupport {
                                         couponSkuId))
                         .number();
         var state = relay.state(MEMBER_A, groupNumber);
-        relay.prepared(
-                deliveries.relay(paymentGroupId(groupNumber), "PREPARE"),
+        relay.recordPreparedPayment(
+                deliveries.findDelivery(paymentGroupId(groupNumber), "PREPARE"),
                 new Created(
                         paymentId,
                         "CREATED",
@@ -102,7 +102,7 @@ abstract class RefundResultPostgresSupport extends OrderSheetPostgresSupport {
     String createPaidOrder(String couponId) {
         String groupNumber = prepareOrderForPayment(couponId);
         acceptApproval(groupNumber);
-        relay.approved(
+        relay.applyPaymentApproval(
                 new Approved(
                         PAYMENT_ID,
                         groupNumber,
@@ -134,7 +134,7 @@ abstract class RefundResultPostgresSupport extends OrderSheetPostgresSupport {
         return entities.createQuery(
                         """
                 select i.id from CoreRefundIntent i where i.groupId = :groupId
-                order by i.userId desc nulls last
+                order by i.userRefundRequestId desc nulls last
                 """,
                         String.class)
                 .setParameter("groupId", paymentGroupId(groupNumber))
@@ -206,7 +206,7 @@ abstract class RefundResultPostgresSupport extends OrderSheetPostgresSupport {
     }
 
     boolean applyRefundResult(ObjectNode event) {
-        return refunds.result(event.path("aggregateId").asText(), event);
+        return refunds.applyRefundResult(event.path("aggregateId").asText(), event);
     }
 
     String paymentGroupStatus(String groupNumber) {

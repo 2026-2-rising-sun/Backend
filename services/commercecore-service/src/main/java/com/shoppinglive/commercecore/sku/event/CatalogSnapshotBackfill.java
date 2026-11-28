@@ -1,6 +1,6 @@
 package com.shoppinglive.commercecore.sku.event;
 
-import com.shoppinglive.commercecore.product.event.ProductInfoEventPublisher;
+import com.shoppinglive.commercecore.product.event.ProductSnapshotPublisher;
 import com.shoppinglive.commercecore.product.repository.ProductRepository;
 import com.shoppinglive.commercecore.sku.entity.Sku;
 import jakarta.persistence.EntityManager;
@@ -13,13 +13,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class CatalogSnapshotBackfill {
     private final EntityManager entities;
     private final ProductRepository products;
-    private final ProductInfoEventPublisher productEvents;
+    private final ProductSnapshotPublisher productEvents;
     private final CatalogSnapshotPublisher skuEvents;
 
     public CatalogSnapshotBackfill(
             EntityManager entities,
             ProductRepository products,
-            ProductInfoEventPublisher productEvents,
+            ProductSnapshotPublisher productEvents,
             CatalogSnapshotPublisher skuEvents) {
         this.entities = entities;
         this.products = products;

@@ -108,8 +108,10 @@ class OrderLegacySkuPostgresTest extends OrderSheetPostgresSupport {
         jdbc.update(
                 "UPDATE payment_group SET expires_at=clock_timestamp()-INTERVAL '1 second' WHERE id=?",
                 next.getPaymentGroup().getId());
-        assertThat(legacyGroups.expire(next.getPaymentGroup().getId())).isTrue();
-        assertThat(legacyGroups.expire(next.getPaymentGroup().getId())).isFalse();
+        assertThat(legacyGroups.processPaymentDeadlineIfDue(next.getPaymentGroup().getId()))
+                .isTrue();
+        assertThat(legacyGroups.processPaymentDeadlineIfDue(next.getPaymentGroup().getId()))
+                .isFalse();
         assertThat(available(501)).isEqualTo(20);
         assertThat(reserved(501)).isZero();
     }
@@ -194,7 +196,8 @@ class OrderLegacySkuPostgresTest extends OrderSheetPostgresSupport {
         jdbc.update(
                 "UPDATE payment_group SET expires_at=clock_timestamp()-INTERVAL '1 second' WHERE id=?",
                 order.getPaymentGroup().getId());
-        assertThat(legacyGroups.expire(order.getPaymentGroup().getId())).isTrue();
+        assertThat(legacyGroups.processPaymentDeadlineIfDue(order.getPaymentGroup().getId()))
+                .isTrue();
         assertThat(legacyGroups.active(MEMBER_A)).isEmpty();
         assertThat(legacy("after-expiry").getPaymentGroup()).isNotNull();
     }

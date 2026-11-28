@@ -10,6 +10,7 @@ import com.shoppinglive.common.core.ErrorCode;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,51 +33,54 @@ public class CartSelectionService implements CartSelectionPort {
     @Override
     @Transactional(readOnly = true)
     public List<SelectedCartItem> readOwned(String memberId, List<CartSelection> selections) {
-        String owner = owner(memberId);
-        var sorted = validated(selections);
-        var ids = sorted.stream().map(CartSelection::itemId).toList();
-        var byId = new HashMap<Long, CartItem>();
-        for (CartItem item : items.findByMemberIdAndIdIn(owner, ids)) byId.put(item.getId(), item);
-        return sorted.stream()
-                .map(
-                        selection -> {
-                            CartItem item = byId.get(selection.itemId());
-                            if (item == null) throw new CartItemNotFoundException();
-                            return snapshot(item, selection);
-                        })
-                .toList();
+        String normalizedMemberId = normalizeMemberId(memberId);
+        var sortedSelections = validateAndSortSelections(selections);
+        var cartItemIds = sortedSelections.stream().map(CartSelection::itemId).toList();
+        var cartItemsById = new HashMap<Long, CartItem>();
+        for (CartItem item : items.findByMemberIdAndIdIn(normalizedMemberId, cartItemIds))
+            cartItemsById.put(item.getId(), item);
+        var selectedItems = new ArrayList<SelectedCartItem>(sortedSelections.size());
+        for (var selection : sortedSelections) {
+            CartItem item = cartItemsById.get(selection.itemId());
+            if (item == null) throw new CartItemNotFoundException();
+            item.requireSelectable(selection.version());
+            selectedItems.add(snapshot(item));
+        }
+        return List.copyOf(selectedItems);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public List<SelectedCartItem> lockOwned(String memberId, List<CartSelection> selections) {
-        String owner = owner(memberId);
-        return validated(selections).stream()
-                .map(
-                        selection -> {
-                            CartItem item =
-                                    items.lockOwned(selection.itemId(), owner)
-                                            .orElseThrow(CartItemNotFoundException::new);
-                            // 먼저 읽은 관리 객체가 있어도 잠근 DB 행의 최신 수량·버전으로 판정한다.
-                            entityManager.refresh(item, LockModeType.PESSIMISTIC_WRITE);
-                            return snapshot(item, selection);
-                        })
-                .toList();
+        String normalizedMemberId = normalizeMemberId(memberId);
+        var sortedSelections = validateAndSortSelections(selections);
+        var selectedItems = new ArrayList<SelectedCartItem>(sortedSelections.size());
+        for (var selection : sortedSelections) {
+            CartItem item =
+                    items.lockOwned(selection.itemId(), normalizedMemberId)
+                            .orElseThrow(CartItemNotFoundException::new);
+            // 먼저 읽은 관리 객체가 있어도 잠근 DB 행의 최신 수량·버전으로 판정한다.
+            entityManager.refresh(item, LockModeType.PESSIMISTIC_WRITE);
+            item.requireSelectable(selection.version());
+            selectedItems.add(snapshot(item));
+        }
+        return List.copyOf(selectedItems);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void lockForCompletion(String memberId, List<Long> skuIds) {
-        items.lockPurchasedSkus(owner(memberId), completionSkus(skuIds));
+    public void lockCartItemsBySkuIds(String memberId, List<Long> skuIds) {
+        items.lockCartItemsBySkuIds(normalizeMemberId(memberId), sortedDistinctSkuIds(skuIds));
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public int deletePurchased(String memberId, List<Long> skuIds) {
-        return items.deletePurchasedSkus(owner(memberId), completionSkus(skuIds));
+    public int deleteCartItemsBySkuIds(String memberId, List<Long> skuIds) {
+        return items.deleteCartItemsBySkuIds(
+                normalizeMemberId(memberId), sortedDistinctSkuIds(skuIds));
     }
 
-    private List<Long> completionSkus(List<Long> skuIds) {
+    private List<Long> sortedDistinctSkuIds(List<Long> skuIds) {
         if (skuIds == null
                 || skuIds.isEmpty()
                 || skuIds.size() > MAX_SELECTIONS
@@ -86,8 +90,7 @@ public class CartSelectionService implements CartSelectionPort {
         return skuIds.stream().distinct().sorted().toList();
     }
 
-    private SelectedCartItem snapshot(CartItem item, CartSelection selection) {
-        item.requireSelectable(selection.version());
+    private SelectedCartItem snapshot(CartItem item) {
         return new SelectedCartItem(
                 item.getId(),
                 item.getSkuId(),
@@ -96,25 +99,25 @@ public class CartSelectionService implements CartSelectionPort {
                 item.getVersion());
     }
 
-    private List<CartSelection> validated(List<CartSelection> selections) {
+    private List<CartSelection> validateAndSortSelections(List<CartSelection> selections) {
         if (selections == null || selections.isEmpty() || selections.size() > MAX_SELECTIONS) {
             throw invalidSelection();
         }
-        var ids = new HashSet<Long>();
+        var seenCartItemIds = new HashSet<Long>();
         for (CartSelection selection : selections) {
             if (selection == null
                     || selection.itemId() == null
                     || selection.itemId() <= 0
                     || selection.version() == null
                     || selection.version() < 0
-                    || !ids.add(selection.itemId())) {
+                    || !seenCartItemIds.add(selection.itemId())) {
                 throw invalidSelection();
             }
         }
         return selections.stream().sorted(Comparator.comparing(CartSelection::itemId)).toList();
     }
 
-    private String owner(String memberId) {
+    private String normalizeMemberId(String memberId) {
         try {
             return UUID.fromString(memberId).toString();
         } catch (IllegalArgumentException | NullPointerException exception) {

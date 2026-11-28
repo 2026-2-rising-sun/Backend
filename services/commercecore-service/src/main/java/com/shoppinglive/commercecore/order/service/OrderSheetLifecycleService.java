@@ -2,6 +2,7 @@ package com.shoppinglive.commercecore.order.service;
 
 import com.shoppinglive.commercecore.order.entity.*;
 import com.shoppinglive.commercecore.order.repository.*;
+import com.shoppinglive.commercecore.payment.repository.RefundIntentStore;
 import com.shoppinglive.commercecore.payment.service.*;
 import com.shoppinglive.commercecore.sku.service.SkuService;
 import com.shoppinglive.common.core.*;
@@ -14,7 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** 신규 정책은 기존 활성 구매의 상태/기한 처리와 분리한다. */
 @Service
 public class OrderSheetLifecycleService {
-    @org.springframework.beans.factory.annotation.Autowired private RefundIntentStore refundIntents;
+    private final RefundIntentStore refundIntents;
     private final KafkaRefundService kafkaRefunds;
     private final PaymentGroupRepository groups;
     private final OrderJpaRepository orders;
@@ -51,18 +52,18 @@ public class OrderSheetLifecycleService {
         this.kafkaRefunds = kafkaRefunds;
     }
 
-    public boolean expire(long id) {
-        PaymentGroup found = groups.findById(id).orElseThrow();
+    public boolean processPaymentDeadlineIfDue(long groupId) {
+        PaymentGroup found = groups.findById(groupId).orElseThrow();
         // 생성·결제·재요청 트랜잭션은 guard를 먼저 확보한다. 이미 잠근 채 진입할 때
-        // REQUIRES_NEW ensure로 추가 연결을 기다리지 않는다.
+        // 잠금 행 생성을 위한 별도 트랜잭션에서 추가 연결을 기다리지 않는다.
         if (!org.springframework.transaction.support.TransactionSynchronizationManager
-                .isActualTransactionActive()) guard.ensure(found.getMemberId());
+                .isActualTransactionActive()) guard.ensureMemberLockRow(found.getMemberId());
         return Boolean.TRUE.equals(
                 tx.execute(
                         t -> {
                             guard.lock(found.getMemberId());
-                            PaymentGroup group = locked(id);
-                            if (refundIntents.fenced(group.getId())
+                            PaymentGroup group = locked(groupId);
+                            if (refundIntents.hasSystemCompensationIntent(group.getId())
                                     || !awaitingPayment(group)
                                     || !group.paymentDeadlineReached(time.now())) return false;
                             if (group.isOrderSheet()
@@ -75,14 +76,14 @@ public class OrderSheetLifecycleService {
 
     public void cancel(String member, String number) {
         PaymentGroup found = owned(member, number);
-        guard.ensure(member);
+        guard.ensureMemberLockRow(member);
         tx.executeWithoutResult(
                 t -> {
                     guard.lock(member);
                     PaymentGroup group = locked(found.getId());
                     if (group.getStatus() == OrderStatus.CANCELLED) return;
                     // 결제 결과 대기 중 즉시 취소 제한은 사용자 확정 정책이다.
-                    if (refundIntents.fenced(group.getId())
+                    if (refundIntents.hasSystemCompensationIntent(group.getId())
                             || group.getStatus() != OrderStatus.PENDING_PAYMENT)
                         throw conflict("결제 요청 전 주문만 즉시 취소할 수 있습니다.");
                     if (!group.getExpiresAt().isAfter(time.now())) {

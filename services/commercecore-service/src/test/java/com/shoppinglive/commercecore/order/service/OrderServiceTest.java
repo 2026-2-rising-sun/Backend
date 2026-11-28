@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import com.shoppinglive.commercecore.order.entity.Order;
+import com.shoppinglive.commercecore.order.entity.PaymentGroup;
 import com.shoppinglive.commercecore.order.exception.OrderCannotBeCancelledException;
 import com.shoppinglive.commercecore.order.exception.OrderNotFoundException;
 import com.shoppinglive.commercecore.order.repository.OrderJpaRepository;
@@ -24,7 +27,9 @@ class OrderServiceTest {
 
     @Mock private OrderJpaRepository orderRepository;
 
-    @Mock private com.shoppinglive.commercecore.sku.service.SkuService salesService;
+    @Mock private com.shoppinglive.commercecore.sku.service.SkuService skuService;
+
+    @Mock private PaymentGroupService paymentGroups;
 
     @InjectMocks private OrderService orderService;
 
@@ -42,7 +47,7 @@ class OrderServiceTest {
                 Instant.parse("2026-09-20T15:00:00Z"));
     }
 
-    // ----- findByOrderNumberAndMemberId (주문 3) -----
+    // ----- loadOrderAfterDeadlineCheck (주문 3) -----
 
     @Test
     @DisplayName("주문번호가 존재하고 회원이 일치하면 주문을 반환한다")
@@ -54,10 +59,33 @@ class OrderServiceTest {
                 .willReturn(Optional.of(order));
 
         Order result =
-                orderService.findByOrderNumberAndMemberId(
+                orderService.loadOrderAfterDeadlineCheck(
                         "OD-20260920-000001", "11111111-1111-4111-8111-111111111111");
 
         assertThat(result).isSameAs(order);
+    }
+
+    @Test
+    @DisplayName("결제 그룹이 있는 주문은 기한을 처리한 뒤 다시 조회한 주문을 반환한다")
+    void returnsReloadedOrderAfterProcessingPaymentDeadline() {
+        Order original = sampleOrder();
+        Order reloaded = sampleOrder();
+        PaymentGroup group = mock(PaymentGroup.class);
+        given(group.getId()).willReturn(42L);
+        original.attachGroup(group, null);
+
+        String orderNumber = original.getOrderNumber();
+        String memberId = original.getMemberId();
+        given(orderRepository.findByOrderNumberAndMemberId(orderNumber, memberId))
+                .willReturn(Optional.of(original), Optional.of(reloaded));
+
+        Order result = orderService.loadOrderAfterDeadlineCheck(orderNumber, memberId);
+
+        var calls = inOrder(orderRepository, paymentGroups);
+        calls.verify(orderRepository).findByOrderNumberAndMemberId(orderNumber, memberId);
+        calls.verify(paymentGroups).processPaymentDeadlineIfDue(42L);
+        calls.verify(orderRepository).findByOrderNumberAndMemberId(orderNumber, memberId);
+        assertThat(result).isSameAs(reloaded);
     }
 
     @Test
@@ -70,7 +98,7 @@ class OrderServiceTest {
 
         assertThatThrownBy(
                         () ->
-                                orderService.findByOrderNumberAndMemberId(
+                                orderService.loadOrderAfterDeadlineCheck(
                                         "OD-NOT-EXIST", "11111111-1111-4111-8111-111111111111"))
                 .isInstanceOf(OrderNotFoundException.class);
     }
@@ -85,7 +113,7 @@ class OrderServiceTest {
 
         assertThatThrownBy(
                         () ->
-                                orderService.findByOrderNumberAndMemberId(
+                                orderService.loadOrderAfterDeadlineCheck(
                                         "OD-20260920-000001",
                                         "22222222-2222-4222-8222-222222222222"))
                 .isInstanceOf(OrderNotFoundException.class);
@@ -98,7 +126,7 @@ class OrderServiceTest {
                 .willReturn(Optional.empty());
 
         assertThatThrownBy(
-                        () -> orderService.findByOrderNumberAndMemberId("OD-20260920-000001", null))
+                        () -> orderService.loadOrderAfterDeadlineCheck("OD-20260920-000001", null))
                 .isInstanceOf(OrderNotFoundException.class);
     }
 
@@ -118,7 +146,7 @@ class OrderServiceTest {
                 "OD-20260920-000001", "11111111-1111-4111-8111-111111111111");
 
         verify(orderRepository).cancelOrder(order.getId());
-        verify(salesService).release(order.getSalesInfoId(), order.getQuantity());
+        verify(skuService).release(order.getSalesInfoId(), order.getQuantity());
     }
 
     @Test
@@ -165,7 +193,7 @@ class OrderServiceTest {
                 .willReturn(Optional.of(order));
         given(orderRepository.cancelOrder(order.getId())).willReturn(1);
         doThrow(new IllegalStateException("예약 재고 복원에 실패했습니다."))
-                .when(salesService)
+                .when(skuService)
                 .release(order.getSalesInfoId(), order.getQuantity());
 
         assertThatThrownBy(

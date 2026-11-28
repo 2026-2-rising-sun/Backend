@@ -43,23 +43,30 @@ public class CommerceCoreObservation {
                 ids = Map.of("groupNumber", result.group().groupNumber());
                 unit = "group";
             } else return value;
+            String requestResult;
+            if (created) {
+                requestResult = "created";
+            } else {
+                requestResult = "replayed";
+            }
             telemetry.count(
                     "shoppinglive.order.requests",
-                    Tags.of(
-                            "unit",
-                            unit,
-                            "result",
-                            created ? "created" : "replayed",
-                            "reason",
-                            "none"),
+                    Tags.of("unit", unit, "result", requestResult, "reason", "none"),
                     ids);
             return value;
         } catch (Throwable failure) {
-            String reason =
-                    failure instanceof BusinessException business
-                            ? business.errorCode().name()
-                            : "unexpected";
-            String unit = call.getTarget() instanceof PaymentGroupService ? "group" : "order";
+            String reason;
+            if (failure instanceof BusinessException business) {
+                reason = business.errorCode().name();
+            } else {
+                reason = "unexpected";
+            }
+            String unit;
+            if (call.getTarget() instanceof PaymentGroupService) {
+                unit = "group";
+            } else {
+                unit = "order";
+            }
             telemetry.failure(
                     "shoppinglive.order.requests",
                     Tags.of("unit", unit, "result", "rejected", "reason", reason),
@@ -72,13 +79,15 @@ public class CommerceCoreObservation {
             "execution(* com.shoppinglive.commercecore.payment.service.KafkaRefundService.request(..))")
     public Object refundRequested(ProceedingJoinPoint call) throws Throwable {
         var result = (KafkaRefundService.RequestResult) call.proceed();
+        String requestResult;
+        if (result.created()) {
+            requestResult = "accepted";
+        } else {
+            requestResult = "replayed";
+        }
         telemetry.count(
                 "shoppinglive.payment.operations",
-                Tags.of(
-                        "operation",
-                        "refund_intake",
-                        "result",
-                        result.created() ? "accepted" : "replayed"),
+                Tags.of("operation", "refund_intake", "result", requestResult),
                 Map.of(
                         "refundRequestId",
                         result.refund().id(),
@@ -88,15 +97,19 @@ public class CommerceCoreObservation {
     }
 
     @Around(
-            "execution(* com.shoppinglive.commercecore.order.service.PaymentGroupService.cancel(..)) || execution(* com.shoppinglive.commercecore.order.service.PaymentGroupService.expire(..))")
+            "execution(* com.shoppinglive.commercecore.order.service.PaymentGroupService.cancel(..)) || execution(* com.shoppinglive.commercecore.order.service.PaymentGroupService.processPaymentDeadlineIfDue(..))")
     public Object lifecycle(ProceedingJoinPoint call) throws Throwable {
         try {
             return call.proceed();
         } catch (Throwable failure) {
+            String operation;
+            if (call.getSignature().getName().equals("cancel")) {
+                operation = "cancel";
+            } else {
+                operation = "expire";
+            }
             telemetry.failure(
-                    "shoppinglive.lifecycle.failures",
-                    Tags.of("operation", call.getSignature().getName()),
-                    Map.of());
+                    "shoppinglive.lifecycle.failures", Tags.of("operation", operation), Map.of());
             throw failure;
         }
     }

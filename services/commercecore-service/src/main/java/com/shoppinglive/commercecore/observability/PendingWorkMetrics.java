@@ -85,18 +85,22 @@ public class PendingWorkMetrics implements AutoCloseable {
                                     Pending.class)
                             .setHint("jakarta.persistence.query.timeout", 2000)
                             .getSingleResult();
-            String query =
+            String pendingOutboxJpql =
                     """
                     select count(*), min(m.createdAt), instant from OutboxMessage m
                     where m.publishedAt is null
                     """;
             if (!excludedTopics.isEmpty()) {
-                query += "and m.topic not in :excluded";
+                pendingOutboxJpql += "and m.topic not in :excluded";
             }
-            var messages = entities.createQuery(query, Pending.class);
-            if (!excludedTopics.isEmpty()) messages.setParameter("excluded", excludedTopics);
+            var pendingOutboxQuery = entities.createQuery(pendingOutboxJpql, Pending.class);
+            if (!excludedTopics.isEmpty()) {
+                pendingOutboxQuery.setParameter("excluded", excludedTopics);
+            }
             var pendingMessages =
-                    messages.setHint("jakarta.persistence.query.timeout", 2000).getSingleResult();
+                    pendingOutboxQuery
+                            .setHint("jakarta.persistence.query.timeout", 2000)
+                            .getSingleResult();
             refunds.set(pendingRefunds);
             outbox.set(pendingMessages);
             sampledAt = Instant.now().getEpochSecond();

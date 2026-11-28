@@ -79,9 +79,4 @@ public interface OrderJpaRepository extends JpaRepository<Order, Long> {
             @Param("orderId") Long orderId,
             @Param("expectedStatus") OrderStatus expectedStatus,
             @Param("nextStatus") OrderStatus nextStatus);
-
-    @Modifying(flushAutomatically = true)
-    @Query(
-            "update Order o set o.status=EXPIRED,o.cancelledAt=instant,o.updatedAt=instant,o.version=o.version+1 where o.id=:id and o.status=:current")
-    int expireGroupItem(Long id, OrderStatus current);
 }

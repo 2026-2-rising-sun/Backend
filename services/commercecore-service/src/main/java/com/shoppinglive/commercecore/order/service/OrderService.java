@@ -45,18 +45,18 @@ public class OrderService {
     }
 
     /**
-     * 주문번호와 회원 식별자로 주문을 조회한다 (주문 3).
+     * 회원의 주문을 조회한다. 결제 그룹이 있으면 기한을 처리한 뒤 주문을 다시 읽는다.
      *
-     * <p>존재하지 않는 주문번호 · 다른 회원를 동일 404 로 통합 (leak 방지).
+     * <p>주문이 없거나 다른 회원의 주문이면 같은 404를 반환한다.
      */
-    public Order findByOrderNumberAndMemberId(String orderNumber, String memberId) {
+    public Order loadOrderAfterDeadlineCheck(String orderNumber, String memberId) {
         Order order =
                 orderRepository
                         .findByOrderNumberAndMemberId(orderNumber, memberId)
                         .orElseThrow(
                                 () -> new OrderNotFoundException("주문을 찾을 수 없습니다: " + orderNumber));
         if (order.getPaymentGroup() != null) {
-            groups.expire(order.getPaymentGroup().getId());
+            groups.processPaymentDeadlineIfDue(order.getPaymentGroup().getId());
             return orderRepository
                     .findByOrderNumberAndMemberId(orderNumber, memberId)
                     .orElseThrow();
@@ -65,25 +65,10 @@ public class OrderService {
     }
 
     /**
-     * 결제 전 주문을 취소하고 재고를 복구한다 (주문 4).
-     *
-     * <p>흐름:
-     *
-     * <ol>
-     *   <li>본인 주문 확인 (실패 시 404 · leak 방지)
-     *   <li>조건부 UPDATE 로 PENDING_PAYMENT → CANCELLED (실패 시 409)
-     *   <li>재고 조건부 UPDATE 로 reserved → available 복구
-     * </ol>
-     *
-     * <p>1 단계 성공 트랜잭션만 3 단계로 진입하므로 재고는 정확히 한 번 복구된다. 취소·결제 시작 동시 요청 시 한쪽만 성공 (조건부 UPDATE 시맨틱).
-     *
-     * @throws OrderNotFoundException 주문 없음 · 다른 회원 (404)
-     * @throws OrderCannotBeCancelledException 결제 진행/완료 등 이미 다른 상태 (409)
+     * 묶음에 속한 단일 항목은 묶음 단위로 취소한다. 여러 항목 중 하나만 취소할 수는 없다. 묶음이 없는 이전 주문은 상태 전이에 성공한 경우에만 예약 재고를 돌려준다.
      */
     @Transactional
     public void cancelBeforePayment(String orderNumber, String memberId) {
-        // 취소 경로에서는 만료 후 거절 예외가 같은 트랜잭션의 만료를 롤백하지 않게
-        // 원본 조회 뒤 그룹 생명주기에서 만료를 판정한다.
         Order order =
                 orderRepository
                         .findByOrderNumberAndMemberId(orderNumber, memberId)
