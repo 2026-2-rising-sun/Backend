@@ -50,7 +50,8 @@ public class LiveSecurityConfiguration {
                                         .permitAll()
                                         .requestMatchers(
                                                 HttpMethod.POST,
-                                                "/v1/broadcasts/{id}/viewers/heartbeat")
+                                                "/v1/broadcasts/{id}/viewers/heartbeat",
+                                                "/v1/broadcasts/{id}/interactions")
                                         .permitAll()
                                         .requestMatchers(
                                                 HttpMethod.GET, "/v1/broadcasts/{id}/likes/mine")
@@ -68,7 +69,10 @@ public class LiveSecurityConfiguration {
                                                 "/v1/seller/broadcasts",
                                                 "/v1/seller/broadcasts/",
                                                 "/v1/seller/broadcasts/{id}",
-                                                "/v1/seller/broadcasts/{id}/products")
+                                                "/v1/seller/broadcasts/{id}/products",
+                                                "/v1/seller/analytics/broadcasts",
+                                                "/v1/seller/analytics/broadcasts/{id}",
+                                                "/v1/seller/analytics/insights")
                                         .hasRole("SELLER")
                                         .requestMatchers(
                                                 HttpMethod.POST,
