@@ -18,8 +18,29 @@ public interface BroadcastRepository extends JpaRepository<Broadcast, Long> {
 
     long countByStatus(BroadcastStatus status);
 
-    @Query("SELECT b FROM Broadcast b ORDER BY b.createdAt DESC, b.id DESC")
-    Page<Broadcast> findAllOrderByCreatedAtDesc(Pageable pageable);
+    // 판매자 관리 목록: 본인 방송과 소유자 없는 기존 방송. 아래 findAll* 은 공개 목록이 쓰며 소유자를 보지 않는다.
+    @Query(
+            "SELECT b FROM Broadcast b WHERE (b.sellerId = :sellerId OR b.sellerId IS NULL)"
+                    + " ORDER BY b.createdAt DESC, b.id DESC")
+    Page<Broadcast> findManageable(String sellerId, Pageable pageable);
+
+    @Query(
+            "SELECT b FROM Broadcast b WHERE b.status = 'PREPARING'"
+                    + " AND (b.sellerId = :sellerId OR b.sellerId IS NULL)"
+                    + " ORDER BY b.scheduledAt ASC, b.id ASC")
+    Page<Broadcast> findManageablePreparing(String sellerId, Pageable pageable);
+
+    @Query(
+            "SELECT b FROM Broadcast b WHERE b.status = 'LIVE'"
+                    + " AND (b.sellerId = :sellerId OR b.sellerId IS NULL)"
+                    + " ORDER BY b.startedAt DESC, b.id DESC")
+    Page<Broadcast> findManageableLive(String sellerId, Pageable pageable);
+
+    @Query(
+            "SELECT b FROM Broadcast b WHERE b.status = 'ENDED'"
+                    + " AND (b.sellerId = :sellerId OR b.sellerId IS NULL)"
+                    + " ORDER BY b.endedAt DESC, b.id DESC")
+    Page<Broadcast> findManageableEnded(String sellerId, Pageable pageable);
 
     @Query(
             "SELECT b FROM Broadcast b WHERE b.status = 'PREPARING' ORDER BY b.scheduledAt ASC, b.id ASC")

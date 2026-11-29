@@ -21,6 +21,10 @@ public class Broadcast extends BaseEntity {
     @Column(nullable = false, updatable = false, length = 64)
     private String fingerprint;
 
+    /** 등록한 판매자. 소유자 컬럼 이전의 방송은 비어 있고 판매자가 공동 관리한다. 공개·관리 응답에 노출하지 않는다. */
+    @Column(updatable = false, length = 36)
+    private String sellerId;
+
     @Column(nullable = false, length = 100)
     private String title;
 
@@ -81,7 +85,9 @@ public class Broadcast extends BaseEntity {
             final String title,
             final Instant scheduledAt,
             final String channelArn,
-            final String playbackUrl) {
+            final String playbackUrl,
+            final String sellerId) {
+        this.sellerId = sellerId;
         this.requestKey = requestKey;
         this.fingerprint = fingerprint;
         this.title = title;
@@ -141,6 +147,10 @@ public class Broadcast extends BaseEntity {
         this.status = BroadcastStatus.ENDED;
         this.endedAt = now.truncatedTo(ChronoUnit.MICROS);
         return true;
+    }
+
+    public boolean manageableBy(final String sellerId) {
+        return this.sellerId == null || this.sellerId.equals(sellerId);
     }
 
     public String getFingerprint() {

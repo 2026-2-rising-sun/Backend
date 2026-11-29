@@ -46,11 +46,12 @@ public class BroadcastService {
         this.transaction = new TransactionTemplate(manager);
     }
 
-    public Broadcast register(final String key, final BroadcastInput input) {
+    /** 등록한 판매자가 소유자다. 같은 등록 키를 다른 판매자가 쓰면 남의 방송을 돌려주지 않고 409 다. */
+    public Broadcast register(final String sellerId, final String key, final BroadcastInput input) {
         final String fingerprint = fingerprint(input);
         final Broadcast existing = repository.findByRequestKey(key).orElse(null);
         if (existing != null) {
-            return replay(existing, fingerprint);
+            return replay(existing, sellerId, fingerprint);
         }
         thumbnails.assertOwned(input.thumbnailId());
         try {
@@ -66,7 +67,8 @@ public class BroadcastService {
                                                 input.title(),
                                                 input.scheduledAt(),
                                                 input.channelArn(),
-                                                input.playbackUrl()));
+                                                input.playbackUrl(),
+                                                sellerId));
                         saved.metadata(input.hostName(), input.description(), input.thumbnailId());
                         events.scheduled(saved);
                         return saved;
@@ -74,7 +76,7 @@ public class BroadcastService {
         } catch (DataIntegrityViolationException exception) {
             return repository
                     .findByRequestKey(key)
-                    .map(found -> replay(found, fingerprint))
+                    .map(found -> replay(found, sellerId, fingerprint))
                     .orElseThrow(() -> exception);
         }
     }
@@ -99,7 +101,7 @@ public class BroadcastService {
                         "thumbnailId",
                         input.thumbnailId(),
                         broadcast.getThumbnailId() == null ? "" : broadcast.getThumbnailId());
-        // 기존 방송은 판매자가 공동 관리한다. 새로 연결하는 이미지에만 업로더 권한을 검사한다.
+        // 소유자 없는 기존 방송은 공동 관리하므로 이미 연결된 이미지는 업로더를 묻지 않고, 새로 연결하는 이미지만 검사한다.
         if (input.thumbnailId() != null
                 && !java.util.Objects.equals(thumbnailId, broadcast.getThumbnailId())) {
             thumbnails.assertOwned(thumbnailId);
@@ -136,7 +138,7 @@ public class BroadcastService {
      */
     @Transactional(readOnly = true)
     public Page<BroadcastResponse> list(
-            final BroadcastStatus status, final int page, final int size) {
+            final String sellerId, final BroadcastStatus status, final int page, final int size) {
         if (page < 0 || size < 1) {
             throw new BusinessException(
                     ErrorCode.INVALID_REQUEST, "page는 0 이상, size는 1 이상이어야 합니다.");
@@ -144,10 +146,10 @@ public class BroadcastService {
         final Pageable pageable = PageRequest.of(page, Math.min(size, MAX_PAGE_SIZE));
         final Page<Broadcast> found =
                 switch (status) {
-                    case null -> repository.findAllOrderByCreatedAtDesc(pageable);
-                    case PREPARING -> repository.findAllPreparing(pageable);
-                    case LIVE -> repository.findAllLive(pageable);
-                    case ENDED -> repository.findAllEnded(pageable);
+                    case null -> repository.findManageable(sellerId, pageable);
+                    case PREPARING -> repository.findManageablePreparing(sellerId, pageable);
+                    case LIVE -> repository.findManageableLive(sellerId, pageable);
+                    case ENDED -> repository.findManageableEnded(sellerId, pageable);
                 };
         return found.map(BroadcastResponse::from);
     }
@@ -173,6 +175,17 @@ public class BroadcastService {
         return broadcast;
     }
 
+    /**
+     * 판매자 관리 API 는 모두 이 검사를 먼저 거친다. 남의 방송은 존재를 드러내지 않도록 없는 방송과 같은 404 다. 소유자는 바뀌지 않으므로 이후 변경 트랜잭션
+     * 밖에서 확인해도 된다.
+     */
+    public void requireManageable(final long id, final String sellerId) {
+        repository
+                .findById(id)
+                .filter(broadcast -> broadcast.manageableBy(sellerId))
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."));
+    }
+
     @Transactional(readOnly = true)
     public Broadcast get(final long id) {
         return repository
@@ -180,8 +193,9 @@ public class BroadcastService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
-    private Broadcast replay(final Broadcast broadcast, final String fingerprint) {
-        if (!broadcast.getFingerprint().equals(fingerprint)) {
+    private Broadcast replay(
+            final Broadcast broadcast, final String sellerId, final String fingerprint) {
+        if (!broadcast.manageableBy(sellerId) || !broadcast.getFingerprint().equals(fingerprint)) {
             throw new BusinessException(ErrorCode.CONFLICT, "같은 등록 키에 다른 요청을 사용할 수 없습니다.");
         }
         return broadcast;
