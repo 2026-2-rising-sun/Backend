@@ -20,6 +20,7 @@
 | 시작·예약 시점 | Notification 알림함 | 구독·이벤트 중복 조건과 발송 표시를 확인해 알림을 만든다. |
 | Core 판매 이벤트 | 재입고 알림 | 판매 상태 사본의 전이를 판단해 신청 대상의 알림을 만든다. |
 | Live 실시간 이벤트 | Redis·SSE | Live 인스턴스 간 채팅·방송 상태를 중계한다. Notification 알림함과 다른 전달 경로다. |
+| Core PaymentSucceeded | Live 방송 귀속 | Notification과 다른 consumer group이 `commerce.payment-group.v1`을 읽어 마지막 방송 상품 클릭·프로모션 쿠폰 발급에 결제를 귀속하고, 결제 시각에 방송 중이던 연결 상품 주문을 따로 남긴다. [상세](../services/live/overview.md#live-방송-분석-기록) |
 
 ## 상세와 근거
 

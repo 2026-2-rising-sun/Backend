@@ -19,9 +19,29 @@
 <li><a href="#구현과-검증-근거_1">구현과 검증 근거</a></li>
 </ul>
 </li>
+<li><a href="#live-방송-분석-기록">Live 방송 분석 기록</a><ul>
+<li><a href="#범위와-불변조건_2">범위와 불변조건</a></li>
+<li><a href="#전이_2">전이</a></li>
+<li><a href="#소비-실패와-중복">소비 실패와 중복</a></li>
+<li><a href="#구현과-검증-근거_2">구현과 검증 근거</a></li>
+</ul>
+</li>
+<li><a href="#live-방송-소유자와-관리-범위">Live 방송 소유자와 관리 범위</a><ul>
+<li><a href="#범위와-불변조건_3">범위와 불변조건</a></li>
+<li><a href="#전이_3">전이</a></li>
+<li><a href="#구현과-검증-근거_3">구현과 검증 근거</a></li>
+</ul>
+</li>
+<li><a href="#live-판매자-방송-통계">Live 판매자 방송 통계</a><ul>
+<li><a href="#범위와-불변조건_4">범위와 불변조건</a></li>
+<li><a href="#지표-정의">지표 정의</a></li>
+<li><a href="#전이_4">전이</a></li>
+<li><a href="#구현과-검증-근거_4">구현과 검증 근거</a></li>
+</ul>
+</li>
 </ul>
 </div>
-</div></aside><main id="content"><h1>Live</h1><section class="graph"><h2>전체 관계도 1</h2><p class="muted">화살표 번호는 아래 관계·처리 조건표의 행 순서입니다. 배치는 실행 순서가 아닙니다.</p><div class="controls"><button type="button" data-zoom="in">확대</button><button type="button" data-zoom="out">축소</button><button type="button" data-zoom="fit">전체 보기</button></div><div class="diagram" tabindex="0" aria-label="관계도 가로 이동"><svg viewBox="0 0 1140 390" role="img" aria-label="전체 관계도 1"><defs><marker id="arrow-1" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z"/></marker></defs><g class="edge-row" data-source="신규" data-target="PREPARING"><title>신규 → PREPARING: 등록 원문과 멱등 키를 검증해 준비 상태로 저장한다.</title><path class="connector" d="M350,77 L405,77" marker-end="url(#arrow-1)"/><text class="edge-number" x="377.5" y="72.0">1</text></g><g class="edge-row" data-source="PREPARING" data-target="LIVE"><title>PREPARING → LIVE: 외부 준비 확인 이후 버전·동일 채널 LIVE 유일성 조건을 검사하고 시작 시각을 기록한다.</title><path class="connector" d="M725,77 L780,77" marker-end="url(#arrow-1)"/><text class="edge-number" x="752.5" y="72.0">2</text></g><g class="edge-row" data-source="LIVE" data-target="LIVE"><title>LIVE → LIVE: 시작 재요청은 기존 시작 시각을 보존한다. 멱등 판정이 버전 검사보다 먼저다.</title><path class="connector" d="M940,35 C880,-3 1040,-3 990,35" marker-end="url(#arrow-1)"/><text class="edge-number" x="960" y="10">3</text></g><g class="edge-row" data-source="LIVE" data-target="ENDED"><title>LIVE → ENDED: 종료 시각을 기록하고 관련 종료 이벤트·연결 처리를 수행한다.</title><path class="connector" d="M940,120 L190,205" marker-end="url(#arrow-1)"/><text class="edge-number" x="565.0" y="157.5">4</text></g><g class="edge-row" data-source="ENDED" data-target="ENDED"><title>ENDED → ENDED: 반복 종료는 최초 종료 시각을 보존한다.</title><path class="connector" d="M190,205 C130,167 290,167 240,205" marker-end="url(#arrow-1)"/><text class="edge-number" x="210" y="180">5</text></g><g><title>신규</title><rect x="30" y="35" width="320" height="85" rx="5"/><text x="190" y="63" text-anchor="middle"><tspan x="190" dy="0">신규</tspan></text></g><g><title>PREPARING</title><rect x="405" y="35" width="320" height="85" rx="5"/><text x="565" y="63" text-anchor="middle"><tspan x="565" dy="0">PREPARING</tspan></text></g><g><title>LIVE</title><rect x="780" y="35" width="320" height="85" rx="5"/><text x="940" y="63" text-anchor="middle"><tspan x="940" dy="0">LIVE</tspan></text></g><g><title>ENDED</title><rect x="30" y="205" width="320" height="85" rx="5"/><text x="190" y="233" text-anchor="middle"><tspan x="190" dy="0">ENDED</tspan></text></g></svg></div></section><section class="graph"><h2>전체 관계도 2</h2><p class="muted">화살표 번호는 아래 관계·처리 조건표의 행 순서입니다. 배치는 실행 순서가 아닙니다.</p><div class="controls"><button type="button" data-zoom="in">확대</button><button type="button" data-zoom="out">축소</button><button type="button" data-zoom="fit">전체 보기</button></div><div class="diagram" tabindex="0" aria-label="관계도 가로 이동"><svg viewBox="0 0 1140 390" role="img" aria-label="전체 관계도 2"><defs><marker id="arrow-2" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z"/></marker></defs><g class="edge-row" data-source="신규" data-target="READY"><title>신규 → READY: 방송에 속한 프로모션을 등록한다.</title><path class="connector" d="M350,77 L405,77" marker-end="url(#arrow-2)"/><text class="edge-number" x="377.5" y="72.0">1</text></g><g class="edge-row" data-source="READY" data-target="OPEN"><title>READY → OPEN: 방송 행 잠금 안에서 LIVE 상태를 확인한 뒤 opened_at과 선택적인 closes_at을 기록한다.</title><path class="connector" d="M725,77 L780,77" marker-end="url(#arrow-2)"/><text class="edge-number" x="752.5" y="72.0">2</text></g><g class="edge-row" data-source="OPEN" data-target="OPEN"><title>OPEN → OPEN: 재열기는 최초 시각을 유지하는 멱등 처리다.</title><path class="connector" d="M940,35 C880,-3 1040,-3 990,35" marker-end="url(#arrow-2)"/><text class="edge-number" x="960" y="10">3</text></g><g class="edge-row" data-source="READY" data-target="CLOSED"><title>READY → CLOSED: 판매자 close는 CANCELED로 교정한다. 방송 종료 등은 전달된 사유를 유지한다.</title><path class="connector" d="M565,120 L190,205" marker-end="url(#arrow-2)"/><text class="edge-number" x="377.5" y="157.5">4</text></g><g class="edge-row" data-source="OPEN" data-target="CLOSED"><title>OPEN → CLOSED: 판매자 종료·만료·방송 종료 사유와 시각을 저장한다.</title><path class="connector" d="M940,120 L190,205" marker-end="url(#arrow-2)"/><text class="edge-number" x="565.0" y="157.5">5</text></g><g class="edge-row" data-source="CLOSED" data-target="CLOSED"><title>CLOSED → CLOSED: 반복 종료는 기존 상태를 유지한다.</title><path class="connector" d="M190,205 C130,167 290,167 240,205" marker-end="url(#arrow-2)"/><text class="edge-number" x="210" y="180">6</text></g><g><title>신규</title><rect x="30" y="35" width="320" height="85" rx="5"/><text x="190" y="63" text-anchor="middle"><tspan x="190" dy="0">신규</tspan></text></g><g><title>READY</title><rect x="405" y="35" width="320" height="85" rx="5"/><text x="565" y="63" text-anchor="middle"><tspan x="565" dy="0">READY</tspan></text></g><g><title>OPEN</title><rect x="780" y="35" width="320" height="85" rx="5"/><text x="940" y="63" text-anchor="middle"><tspan x="940" dy="0">OPEN</tspan></text></g><g><title>CLOSED</title><rect x="30" y="205" width="320" height="85" rx="5"/><text x="190" y="233" text-anchor="middle"><tspan x="190" dy="0">CLOSED</tspan></text></g></svg></div></section><p>책임: 방송·방송 상품·프로모션·채팅·좋아요·실시간 전달.</p>
+</div></aside><main id="content"><h1>Live</h1><section class="graph"><h2>전체 관계도 1</h2><p class="muted">화살표 번호는 아래 관계·처리 조건표의 행 순서입니다. 배치는 실행 순서가 아닙니다.</p><div class="controls"><button type="button" data-zoom="in">확대</button><button type="button" data-zoom="out">축소</button><button type="button" data-zoom="fit">전체 보기</button></div><div class="diagram" tabindex="0" aria-label="관계도 가로 이동"><svg viewBox="0 0 1140 390" role="img" aria-label="전체 관계도 1"><defs><marker id="arrow-1" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z"/></marker></defs><g class="edge-row" data-source="신규" data-target="PREPARING"><title>신규 → PREPARING: 등록 원문과 멱등 키를 검증해 준비 상태로 저장한다.</title><path class="connector" d="M350,77 L405,77" marker-end="url(#arrow-1)"/><text class="edge-number" x="377.5" y="72.0">1</text></g><g class="edge-row" data-source="PREPARING" data-target="LIVE"><title>PREPARING → LIVE: 외부 준비 확인 이후 버전·동일 채널 LIVE 유일성 조건을 검사하고 시작 시각을 기록한다.</title><path class="connector" d="M725,77 L780,77" marker-end="url(#arrow-1)"/><text class="edge-number" x="752.5" y="72.0">2</text></g><g class="edge-row" data-source="LIVE" data-target="LIVE"><title>LIVE → LIVE: 시작 재요청은 기존 시작 시각을 보존한다. 멱등 판정이 버전 검사보다 먼저다.</title><path class="connector" d="M940,35 C880,-3 1040,-3 990,35" marker-end="url(#arrow-1)"/><text class="edge-number" x="960" y="10">3</text></g><g class="edge-row" data-source="LIVE" data-target="ENDED"><title>LIVE → ENDED: 종료 시각을 기록하고 관련 종료 이벤트·연결 처리를 수행한다.</title><path class="connector" d="M940,120 L190,205" marker-end="url(#arrow-1)"/><text class="edge-number" x="565.0" y="157.5">4</text></g><g class="edge-row" data-source="ENDED" data-target="ENDED"><title>ENDED → ENDED: 반복 종료는 최초 종료 시각을 보존한다.</title><path class="connector" d="M190,205 C130,167 290,167 240,205" marker-end="url(#arrow-1)"/><text class="edge-number" x="210" y="180">5</text></g><g><title>신규</title><rect x="30" y="35" width="320" height="85" rx="5"/><text x="190" y="63" text-anchor="middle"><tspan x="190" dy="0">신규</tspan></text></g><g><title>PREPARING</title><rect x="405" y="35" width="320" height="85" rx="5"/><text x="565" y="63" text-anchor="middle"><tspan x="565" dy="0">PREPARING</tspan></text></g><g><title>LIVE</title><rect x="780" y="35" width="320" height="85" rx="5"/><text x="940" y="63" text-anchor="middle"><tspan x="940" dy="0">LIVE</tspan></text></g><g><title>ENDED</title><rect x="30" y="205" width="320" height="85" rx="5"/><text x="190" y="233" text-anchor="middle"><tspan x="190" dy="0">ENDED</tspan></text></g></svg></div></section><section class="graph"><h2>전체 관계도 2</h2><p class="muted">화살표 번호는 아래 관계·처리 조건표의 행 순서입니다. 배치는 실행 순서가 아닙니다.</p><div class="controls"><button type="button" data-zoom="in">확대</button><button type="button" data-zoom="out">축소</button><button type="button" data-zoom="fit">전체 보기</button></div><div class="diagram" tabindex="0" aria-label="관계도 가로 이동"><svg viewBox="0 0 1140 390" role="img" aria-label="전체 관계도 2"><defs><marker id="arrow-2" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z"/></marker></defs><g class="edge-row" data-source="신규" data-target="READY"><title>신규 → READY: 방송에 속한 프로모션을 등록한다.</title><path class="connector" d="M350,77 L405,77" marker-end="url(#arrow-2)"/><text class="edge-number" x="377.5" y="72.0">1</text></g><g class="edge-row" data-source="READY" data-target="OPEN"><title>READY → OPEN: 방송 행 잠금 안에서 LIVE 상태를 확인한 뒤 opened_at과 선택적인 closes_at을 기록한다.</title><path class="connector" d="M725,77 L780,77" marker-end="url(#arrow-2)"/><text class="edge-number" x="752.5" y="72.0">2</text></g><g class="edge-row" data-source="OPEN" data-target="OPEN"><title>OPEN → OPEN: 재열기는 최초 시각을 유지하는 멱등 처리다.</title><path class="connector" d="M940,35 C880,-3 1040,-3 990,35" marker-end="url(#arrow-2)"/><text class="edge-number" x="960" y="10">3</text></g><g class="edge-row" data-source="READY" data-target="CLOSED"><title>READY → CLOSED: 판매자 close는 CANCELED로 교정한다. 방송 종료 등은 전달된 사유를 유지한다.</title><path class="connector" d="M565,120 L190,205" marker-end="url(#arrow-2)"/><text class="edge-number" x="377.5" y="157.5">4</text></g><g class="edge-row" data-source="OPEN" data-target="CLOSED"><title>OPEN → CLOSED: 판매자 종료·만료·방송 종료 사유와 시각을 저장한다.</title><path class="connector" d="M940,120 L190,205" marker-end="url(#arrow-2)"/><text class="edge-number" x="565.0" y="157.5">5</text></g><g class="edge-row" data-source="CLOSED" data-target="CLOSED"><title>CLOSED → CLOSED: 반복 종료는 기존 상태를 유지한다.</title><path class="connector" d="M190,205 C130,167 290,167 240,205" marker-end="url(#arrow-2)"/><text class="edge-number" x="210" y="180">6</text></g><g><title>신규</title><rect x="30" y="35" width="320" height="85" rx="5"/><text x="190" y="63" text-anchor="middle"><tspan x="190" dy="0">신규</tspan></text></g><g><title>READY</title><rect x="405" y="35" width="320" height="85" rx="5"/><text x="565" y="63" text-anchor="middle"><tspan x="565" dy="0">READY</tspan></text></g><g><title>OPEN</title><rect x="780" y="35" width="320" height="85" rx="5"/><text x="940" y="63" text-anchor="middle"><tspan x="940" dy="0">OPEN</tspan></text></g><g><title>CLOSED</title><rect x="30" y="205" width="320" height="85" rx="5"/><text x="190" y="233" text-anchor="middle"><tspan x="190" dy="0">CLOSED</tspan></text></g></svg></div></section><section class="graph"><h2>전체 관계도 3</h2><p class="muted">화살표 번호는 아래 관계·처리 조건표의 행 순서입니다. 배치는 실행 순서가 아닙니다.</p><div class="controls"><button type="button" data-zoom="in">확대</button><button type="button" data-zoom="out">축소</button><button type="button" data-zoom="fit">전체 보기</button></div><div class="diagram" tabindex="0" aria-label="관계도 가로 이동"><svg viewBox="0 0 1140 730" role="img" aria-label="전체 관계도 3"><defs><marker id="arrow-3" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z"/></marker></defs><g class="edge-row" data-source="heartbeat 집계 성공" data-target="viewer_watch_minute"><title>heartbeat 집계 성공 → viewer_watch_minute: started_at 기준 경과 분(floor)으로 브라우저당 1분 한 행. 유효한 토큰이면 member_id. started_at이 없으면 기록하지 않는다.</title><path class="connector" d="M350,77 L405,77" marker-end="url(#arrow-3)"/><text class="edge-number" x="377.5" y="72.0">1</text></g><g class="edge-row" data-source="시청 화면 노출·클릭·닫기" data-target="broadcast_interaction"><title>시청 화면 노출·클릭·닫기 → broadcast_interaction: POST /v1/broadcasts/{id}/interactions. 상품은 그 방송의 broadcast_product, 프로모션은 그 방송의 프로모션만 받는다. PRODUCT_*는 LIVE에서만 저장한다. PROMOTION_CLAIM은 400. 응답 202.</title><path class="connector" d="M940,120 L190,205" marker-end="url(#arrow-3)"/><text class="edge-number" x="565.0" y="157.5">2</text></g><g class="edge-row" data-source="시청 화면 입장·공유·알림 설정" data-target="broadcast_interaction"><title>시청 화면 입장·공유·알림 설정 → broadcast_interaction: 같은 API의 BROADCAST_ENTER·SHARE·ALERT_SUBSCRIBE·ALERT_UNSUBSCRIBE. productId·promotionId가 있으면 400이고 ALERT_*는 비로그인이면 400.</title><path class="connector" d="M405,247 L350,247" marker-end="url(#arrow-3)"/><text class="edge-number" x="377.5" y="242.0">3</text></g><g class="edge-row" data-source="쿠폰 발급 201" data-target="broadcast_interaction"><title>쿠폰 발급 201 → broadcast_interaction: PROMOTION_CLAIM, viewer_id 없음, 회원 ID. 기존 발급 결과(200)와 실패 응답은 기록하지 않는다.</title><path class="connector" d="M780,247 L350,247" marker-end="url(#arrow-3)"/><text class="edge-number" x="565.0" y="242.0">4</text></g><g class="edge-row" data-source="Core PaymentSucceeded" data-target="broadcast_attributed_order"><title>Core PaymentSucceeded → broadcast_attributed_order: orders[].productId가 있으면 같은 회원·상품의 live.analytics.attribution-window(기본 PT24H) 안 마지막 상세·구매 클릭 방송에 주문을 귀속하고 수량(orders[].quantity, 없으면 1)·결제 묶음 번호를 남긴다.</title><path class="connector" d="M350,417 L405,417" marker-end="url(#arrow-3)"/><text class="edge-number" x="377.5" y="412.0">5</text></g><g class="edge-row" data-source="Core PaymentSucceeded" data-target="broadcast_window_order"><title>Core PaymentSucceeded → broadcast_window_order: 결제 시각(이벤트 occurredAt)에 started_at 이상·ended_at 이하(진행 중이면 상한 없음)이고 그 상품을 연결한 모든 방송에 한 행씩 남긴다. 시청·클릭과 무관하며 처리 시점의 연결 상태를 본다.</title><path class="connector" d="M350,417 L780,417" marker-end="url(#arrow-3)"/><text class="edge-number" x="565.0" y="412.0">6</text></g><g class="edge-row" data-source="Core PaymentSucceeded" data-target="broadcast_promotion_coupon_use"><title>Core PaymentSucceeded → broadcast_promotion_coupon_use: couponId가 있으면 같은 회원의 PROMOTION_CLAIM 중 attributes.couponPolicyId가 같은 가장 최근 프로모션에 연결한다.</title><path class="connector" d="M190,460 L190,545" marker-end="url(#arrow-3)"/><text class="edge-number" x="190.0" y="497.5">7</text></g><g class="edge-row" data-source="다른 결제 묶음 이벤트" data-target="소비 위치 커밋"><title>다른 결제 묶음 이벤트 → 소비 위치 커밋: PaymentSucceeded 외 eventType은 저장 없이 넘긴다.</title><path class="connector" d="M725,587 L780,587" marker-end="url(#arrow-3)"/><text class="edge-number" x="752.5" y="582.0">8</text></g><g><title>heartbeat 집계 성공</title><rect x="30" y="35" width="320" height="85" rx="5"/><text x="190" y="63" text-anchor="middle"><tspan x="190" dy="0">heartbeat 집계 성공</tspan></text></g><g><title>viewer_watch_minute</title><rect x="405" y="35" width="320" height="85" rx="5"/><text x="565" y="63" text-anchor="middle"><tspan x="565" dy="0">viewer_watch_minute</tspan></text></g><g><title>시청 화면 노출·클릭·닫기</title><rect x="780" y="35" width="320" height="85" rx="5"/><text x="940" y="63" text-anchor="middle"><tspan x="940" dy="0">시청 화면 노출·클릭·닫기</tspan></text></g><g><title>broadcast_interaction</title><rect x="30" y="205" width="320" height="85" rx="5"/><text x="190" y="233" text-anchor="middle"><tspan x="190" dy="0">broadcast_interaction</tspan></text></g><g><title>시청 화면 입장·공유·알림 설정</title><rect x="405" y="205" width="320" height="85" rx="5"/><text x="565" y="233" text-anchor="middle"><tspan x="565" dy="0">시청 화면 입장·공유·알림 설정</tspan></text></g><g><title>쿠폰 발급 201</title><rect x="780" y="205" width="320" height="85" rx="5"/><text x="940" y="233" text-anchor="middle"><tspan x="940" dy="0">쿠폰 발급 201</tspan></text></g><g><title>Core PaymentSucceeded</title><rect x="30" y="375" width="320" height="85" rx="5"/><text x="190" y="403" text-anchor="middle"><tspan x="190" dy="0">Core PaymentSucceeded</tspan></text></g><g><title>broadcast_attributed_order</title><rect x="405" y="375" width="320" height="85" rx="5"/><text x="565" y="403" text-anchor="middle"><tspan x="565" dy="0">broadcast_attributed_order</tspan></text></g><g><title>broadcast_window_order</title><rect x="780" y="375" width="320" height="85" rx="5"/><text x="940" y="403" text-anchor="middle"><tspan x="940" dy="0">broadcast_window_order</tspan></text></g><g><title>broadcast_promotion_coupon_use</title><rect x="30" y="545" width="320" height="85" rx="5"/><text x="190" y="573" text-anchor="middle"><tspan x="190" dy="0">broadcast_promotion_coupon_use</tspan></text></g><g><title>다른 결제 묶음 이벤트</title><rect x="405" y="545" width="320" height="85" rx="5"/><text x="565" y="573" text-anchor="middle"><tspan x="565" dy="0">다른 결제 묶음 이벤트</tspan></text></g><g><title>소비 위치 커밋</title><rect x="780" y="545" width="320" height="85" rx="5"/><text x="940" y="573" text-anchor="middle"><tspan x="940" dy="0">소비 위치 커밋</tspan></text></g></svg></div></section><section class="graph"><h2>전체 관계도 4</h2><p class="muted">화살표 번호는 아래 관계·처리 조건표의 행 순서입니다. 배치는 실행 순서가 아닙니다.</p><div class="controls"><button type="button" data-zoom="in">확대</button><button type="button" data-zoom="out">축소</button><button type="button" data-zoom="fit">전체 보기</button></div><div class="diagram" tabindex="0" aria-label="관계도 가로 이동"><svg viewBox="0 0 1140 390" role="img" aria-label="전체 관계도 4"><defs><marker id="arrow-4" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z"/></marker></defs><g class="edge-row" data-source="판매자 관리 요청" data-target="처리"><title>판매자 관리 요청 → 처리: 소유자이거나 소유자 없는 방송. 컨트롤러가 변환된 방송 ID로 먼저 확인한다.</title><path class="connector" d="M350,77 L405,77" marker-end="url(#arrow-4)"/><text class="edge-number" x="377.5" y="72.0">1</text></g><g class="edge-row" data-source="판매자 관리 요청" data-target="404"><title>판매자 관리 요청 → 404: 방송이 없거나 남의 방송. 아무것도 바꾸지 않고 외부 호출도 하지 않는다.</title><path class="connector" d="M350,77 L780,77" marker-end="url(#arrow-4)"/><text class="edge-number" x="565.0" y="72.0">2</text></g><g class="edge-row" data-source="소유자 없는 방송" data-target="공동 관리"><title>소유자 없는 방송 → 공동 관리: 소유자를 새로 정하는 경로는 없다.</title><path class="connector" d="M350,247 L405,247" marker-end="url(#arrow-4)"/><text class="edge-number" x="377.5" y="242.0">3</text></g><g><title>판매자 관리 요청</title><rect x="30" y="35" width="320" height="85" rx="5"/><text x="190" y="63" text-anchor="middle"><tspan x="190" dy="0">판매자 관리 요청</tspan></text></g><g><title>처리</title><rect x="405" y="35" width="320" height="85" rx="5"/><text x="565" y="63" text-anchor="middle"><tspan x="565" dy="0">처리</tspan></text></g><g><title>404</title><rect x="780" y="35" width="320" height="85" rx="5"/><text x="940" y="63" text-anchor="middle"><tspan x="940" dy="0">404</tspan></text></g><g><title>소유자 없는 방송</title><rect x="30" y="205" width="320" height="85" rx="5"/><text x="190" y="233" text-anchor="middle"><tspan x="190" dy="0">소유자 없는 방송</tspan></text></g><g><title>공동 관리</title><rect x="405" y="205" width="320" height="85" rx="5"/><text x="565" y="233" text-anchor="middle"><tspan x="565" dy="0">공동 관리</tspan></text></g></svg></div></section><section class="graph"><h2>전체 관계도 5</h2><p class="muted">화살표 번호는 아래 관계·처리 조건표의 행 순서입니다. 배치는 실행 순서가 아닙니다.</p><div class="controls"><button type="button" data-zoom="in">확대</button><button type="button" data-zoom="out">축소</button><button type="button" data-zoom="fit">전체 보기</button></div><div class="diagram" tabindex="0" aria-label="관계도 가로 이동"><svg viewBox="0 0 1140 390" role="img" aria-label="전체 관계도 5"><defs><marker id="arrow-5" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z"/></marker></defs><g class="edge-row" data-source="판매자 콘솔" data-target="CommerceCore 본인 상품"><title>판매자 콘솔 → CommerceCore 본인 상품: 조회마다 전 페이지를 읽는다. 연결 1초·응답 3초 제한, 재시도·캐시 없음.</title><path class="connector" d="M350,77 L405,77" marker-end="url(#arrow-5)"/><text class="edge-number" x="377.5" y="72.0">1</text></g><g class="edge-row" data-source="CommerceCore 본인 상품" data-target="Live 통계 응답"><title>CommerceCore 본인 상품 → Live 통계 응답: 본인 방송·상품으로 좁혀 SQL로 집계한다. 남의 방송·상품 ID는 404.</title><path class="connector" d="M725,77 L780,77" marker-end="url(#arrow-5)"/><text class="edge-number" x="752.5" y="72.0">2</text></g><g class="edge-row" data-source="CommerceCore 본인 상품" data-target="503"><title>CommerceCore 본인 상품 → 503: 호출 실패·형식 오류.</title><path class="connector" d="M565,120 L190,205" marker-end="url(#arrow-5)"/><text class="edge-number" x="377.5" y="157.5">3</text></g><g><title>판매자 콘솔</title><rect x="30" y="35" width="320" height="85" rx="5"/><text x="190" y="63" text-anchor="middle"><tspan x="190" dy="0">판매자 콘솔</tspan></text></g><g><title>CommerceCore 본인 상품</title><rect x="405" y="35" width="320" height="85" rx="5"/><text x="565" y="63" text-anchor="middle"><tspan x="565" dy="0">CommerceCore 본인 상품</tspan></text></g><g><title>Live 통계 응답</title><rect x="780" y="35" width="320" height="85" rx="5"/><text x="940" y="63" text-anchor="middle"><tspan x="940" dy="0">Live 통계 응답</tspan></text></g><g><title>503</title><rect x="30" y="205" width="320" height="85" rx="5"/><text x="190" y="233" text-anchor="middle"><tspan x="190" dy="0">503</tspan></text></g></svg></div></section><p>책임: 방송·방송 상품·프로모션·채팅·좋아요·실시간 전달.</p>
 <p>상품·판매 원본은 Core, 회원 원본은 Member다. 방송 종료가 주문·재고·송출 종료를 직접 처리하는 것은 아니다.</p>
 <p>기준: <code>e5a1b66bf3b06a971b1242dd02bd623e717c2902</code>의 계약·마이그레이션·주요 상태 변경 코드. 현재 #330 문서 변경은 미커밋이며 업무 코드는 변경하지 않았다. 운영 환경 검증 자료와 구분한다.</p>
 <h2 id="문서">문서</h2>
@@ -30,6 +50,9 @@
 <li><a href="erd.html">DB ERD 설명</a> · <a href="erd.html">관계도</a></li>
 <li><a href="overview.html">방송 상태</a> · <a href="overview.html">시각 자료</a></li>
 <li><a href="overview.html">프로모션 상태</a> · <a href="overview.html">시각 자료</a></li>
+<li><a href="overview.html#live-방송-분석-기록">방송 분석 기록</a> · <a href="overview.html">시각 자료</a></li>
+<li><a href="overview.html#live-판매자-방송-통계">판매자 방송 통계</a> · <a href="overview.html">시각 자료</a></li>
+<li><a href="overview.html#live-방송-소유자와-관리-범위">방송 소유자와 관리 범위</a> · <a href="overview.html">시각 자료</a></li>
 </ul>
 <h2 id="원본갱신">원본·갱신</h2>
 <p><a href="../../../../services/live-service/src/main/java">구현</a> · <a href="../../../../services/live-service/src/main/resources/db">마이그레이션</a> · <a href="../../../../ARCHITECTURE.md">서비스 경계</a></p>
@@ -136,6 +159,283 @@
 <li><a href="../../../../services/live-service/src/main/java/com/shoppinglive/live/promotion/entity/BroadcastPromotion.java">BroadcastPromotion.java</a></li>
 </ul>
 <p>관련 기존 테스트: <a href="../../../../services/live-service/src/integrationTest/java/com/shoppinglive/live/promotion/service/PromotionLifecycleTest.java">PromotionLifecycleTest.java</a> · <a href="../../../../services/live-service/src/integrationTest/java/com/shoppinglive/live/promotion/service/PromotionExpiryTest.java">PromotionExpiryTest.java</a> · <a href="../../../../services/live-service/src/integrationTest/java/com/shoppinglive/live/promotion/service/PromotionBroadcastEndTest.java">PromotionBroadcastEndTest.java</a>.</p>
-<p>테스트 링크는 검증 경로다. 이번 문서 작업에서는 업무 테스트를 재실행하지 않았으며, 실제 실행 여부는 워크로그에서 확인한다.</p><p class="muted fingerprint">MD SHA-256: <code>d77321f60a78bcf58274adc16d1577efc885a02fedb4a713fafceeadfc2239f1</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>테스트 링크는 검증 경로다. 이번 문서 작업에서는 업무 테스트를 재실행하지 않았으며, 실제 실행 여부는 워크로그에서 확인한다.</p>
+<h2 id="live-방송-분석-기록">Live 방송 분석 기록</h2>
+<p>기준: <code>feat/business-metrics</code>(origin/dev <code>003305bb</code> 기준)의 미커밋 구현. 시청 이탈·상품 반응·구매 전환·프로모션 효과를 방송 ID 단위 SQL로 보기 위한 기록이다. Prometheus 라벨에는 회원·상품·방송 ID를 넣지 않는다.</p>
+<p><a href="overview.html">시각 자료</a> · <a href="erd.html">DB ERD</a> · <a href="api.md">API</a></p>
+<h3 id="범위와-불변조건_2">범위와 불변조건</h3>
+<p>분석 기록은 업무 응답을 바꾸지 않는다. heartbeat 시청 분과 쿠폰 발급 기록이 실패하면 응답은 그대로 두고 <code>shoppinglive.live.analytics.write.failures{kind="watch_minute"|"promotion_claim"}</code>만 올린다. 상호작용 수집 API는 기록 자체가 목적이므로 저장 실패를 503으로 돌려준다. 상품 노출·클릭(PRODUCT_*)은 깔때기와 결제 귀속의 근거라 LIVE 방송만 저장하며, PREPARING·ENDED에서는 검증 뒤 저장 없이 202다. 다른 유형은 방송 상태를 제한하지 않는다.</p>
+<h3 id="전이_2">전이</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>출발</th>
+<th>도착</th>
+<th>조건·부수 효과</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>heartbeat 집계 성공</td>
+<td>viewer_watch_minute</td>
+<td>started_at 기준 경과 분(floor)으로 브라우저당 1분 한 행. 유효한 토큰이면 member_id. started_at이 없으면 기록하지 않는다.</td>
+</tr>
+<tr>
+<td>시청 화면 노출·클릭·닫기</td>
+<td>broadcast_interaction</td>
+<td><code>POST /v1/broadcasts/{id}/interactions</code>. 상품은 그 방송의 broadcast_product, 프로모션은 그 방송의 프로모션만 받는다. PRODUCT_*는 LIVE에서만 저장한다. PROMOTION_CLAIM은 400. 응답 202.</td>
+</tr>
+<tr>
+<td>시청 화면 입장·공유·알림 설정</td>
+<td>broadcast_interaction</td>
+<td>같은 API의 BROADCAST_ENTER·SHARE·ALERT_SUBSCRIBE·ALERT_UNSUBSCRIBE. productId·promotionId가 있으면 400이고 ALERT_*는 비로그인이면 400.</td>
+</tr>
+<tr>
+<td>쿠폰 발급 201</td>
+<td>broadcast_interaction</td>
+<td>PROMOTION_CLAIM, viewer_id 없음, 회원 ID. 기존 발급 결과(200)와 실패 응답은 기록하지 않는다.</td>
+</tr>
+<tr>
+<td>Core PaymentSucceeded</td>
+<td>broadcast_attributed_order</td>
+<td><code>orders[].productId</code>가 있으면 같은 회원·상품의 <code>live.analytics.attribution-window</code>(기본 PT24H) 안 마지막 상세·구매 클릭 방송에 주문을 귀속하고 수량(<code>orders[].quantity</code>, 없으면 1)·결제 묶음 번호를 남긴다.</td>
+</tr>
+<tr>
+<td>Core PaymentSucceeded</td>
+<td>broadcast_window_order</td>
+<td>결제 시각(이벤트 occurredAt)에 started_at 이상·ended_at 이하(진행 중이면 상한 없음)이고 그 상품을 연결한 모든 방송에 한 행씩 남긴다. 시청·클릭과 무관하며 처리 시점의 연결 상태를 본다.</td>
+</tr>
+<tr>
+<td>Core PaymentSucceeded</td>
+<td>broadcast_promotion_coupon_use</td>
+<td><code>couponId</code>가 있으면 같은 회원의 PROMOTION_CLAIM 중 attributes.couponPolicyId가 같은 가장 최근 프로모션에 연결한다.</td>
+</tr>
+<tr>
+<td>다른 결제 묶음 이벤트</td>
+<td>소비 위치 커밋</td>
+<td>PaymentSucceeded 외 eventType은 저장 없이 넘긴다.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="소비-실패와-중복">소비 실패와 중복</h3>
+<p>consumer group은 <code>live-payment-attribution-v1</code>로 Notification과 분리한다. 오류 처리는 <a href="../../../../common-module/src/main/java/com/shoppinglive/common/kafka/ConsumerErrorHandlers.java">ConsumerErrorHandlers</a>를 쓴다. DB 연결 장애는 복구까지 재시도하고, 잘못된 JSON·귀속 필수 필드 누락은 재시도 없이 <code>commerce.payment-group.v1.live.dlt</code>로 보낸다. productId·couponId가 없는 이전 형식은 귀속 없이 정상 처리한다. quantity가 1 미만이거나 정수가 아니면 DLT로 보낸다. 재전달은 주문 번호·(방송, 주문 번호)·(프로모션, 회원) 기본 키와 <code>ON CONFLICT DO NOTHING</code>으로 한 번만 반영한다.</p>
+<h3 id="구현과-검증-근거_2">구현과 검증 근거</h3>
+<ul>
+<li><a href="../../../../services/live-service/src/main/java/com/shoppinglive/live/analytics/service/EngagementRecorder.java">EngagementRecorder.java</a></li>
+<li><a href="../../../../services/live-service/src/main/java/com/shoppinglive/live/analytics/service/PaymentAttributionService.java">PaymentAttributionService.java</a></li>
+<li><a href="../../../../services/live-service/src/main/java/com/shoppinglive/live/analytics/event/PaymentAttributionListener.java">PaymentAttributionListener.java</a></li>
+</ul>
+<p>관련 테스트: <a href="../../../../services/live-service/src/integrationTest/java/com/shoppinglive/live/analytics/service/WatchMinuteHttpTest.java">WatchMinuteHttpTest.java</a> · <a href="../../../../services/live-service/src/integrationTest/java/com/shoppinglive/live/analytics/controller/InteractionHttpTest.java">InteractionHttpTest.java</a> · <a href="../../../../services/live-service/src/integrationTest/java/com/shoppinglive/live/analytics/event/PaymentAttributionListenerTest.java">PaymentAttributionListenerTest.java</a> · <a href="../../../../services/live-service/src/integrationTest/java/com/shoppinglive/live/analytics/service/PostgresEngagementTest.java">PostgresEngagementTest.java</a>. 실제 실행 결과는 <a href="../../../worklog/2026-11-27-business-metrics.html">워크로그</a>에서 확인한다.</p>
+<h2 id="live-방송-소유자와-관리-범위">Live 방송 소유자와 관리 범위</h2>
+<p>기준: <code>feat/business-metrics</code>(origin/dev <code>c8e3b01a</code> 기준)의 미커밋 구현.</p>
+<p><a href="overview.html">시각 자료</a> · <a href="erd.html">DB ERD</a> · <a href="api.md">API</a></p>
+<h3 id="범위와-불변조건_3">범위와 불변조건</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>규칙</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>소유자</td>
+<td>등록 요청 JWT의 회원 ID(<code>broadcast.seller_id</code>). 바뀌지 않는다.</td>
+</tr>
+<tr>
+<td>등록 멱등</td>
+<td>다른 판매자가 같은 Idempotency-Key를 쓰면 409. 동시 등록에서 진 쪽의 재조회도 같다.</td>
+</tr>
+<tr>
+<td>관리 API</td>
+<td><code>/v1/seller/broadcasts/{id}</code> 아래 상세·수정·시작·종료·상품·프로모션은 소유자만. 남의 방송은 없는 방송과 같은 404.</td>
+</tr>
+<tr>
+<td>관리 목록</td>
+<td>본인 방송과 소유자 없는 기존 방송.</td>
+</tr>
+<tr>
+<td>소유자 없는 방송</td>
+<td>컬럼 추가 전 행. 추정해 채우지 않고 판매자가 공동 관리한다(못 끄는 LIVE 방송 방지). 통계에는 나오지 않는다.</td>
+</tr>
+<tr>
+<td>노출</td>
+<td>공개·관리 응답과 이벤트에 소유자를 싣지 않는다.</td>
+</tr>
+<tr>
+<td>범위 밖</td>
+<td>상품 연결 때 상품 소유를 검사하지 않는다. 채팅의 SELLER 예외는 소유 여부와 무관하다.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="전이_3">전이</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>출발</th>
+<th>도착</th>
+<th>조건·부수 효과</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>판매자 관리 요청</td>
+<td>처리</td>
+<td>소유자이거나 소유자 없는 방송. 컨트롤러가 변환된 방송 ID로 먼저 확인한다.</td>
+</tr>
+<tr>
+<td>판매자 관리 요청</td>
+<td>404</td>
+<td>방송이 없거나 남의 방송. 아무것도 바꾸지 않고 외부 호출도 하지 않는다.</td>
+</tr>
+<tr>
+<td>소유자 없는 방송</td>
+<td>공동 관리</td>
+<td>소유자를 새로 정하는 경로는 없다.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="구현과-검증-근거_3">구현과 검증 근거</h3>
+<ul>
+<li><a href="../../../../services/live-service/src/main/java/com/shoppinglive/live/broadcast/service/BroadcastService.java">BroadcastService.java</a></li>
+<li><a href="../../../../services/live-service/src/main/resources/db/migration/V12__broadcast_owner.sql">V12__broadcast_owner.sql</a></li>
+</ul>
+<p>관련 테스트: <a href="../../../../services/live-service/src/integrationTest/java/com/shoppinglive/live/broadcast/controller/BroadcastOwnershipHttpTest.java">BroadcastOwnershipHttpTest.java</a> · <a href="../../../../services/live-service/src/test/java/com/shoppinglive/live/broadcast/service/BroadcastRegistrationRaceTest.java">BroadcastRegistrationRaceTest.java</a> · <a href="../../../../services/live-service/src/integrationTest/java/com/shoppinglive/live/analytics/controller/SellerAnalyticsPostgresTest.java">SellerAnalyticsPostgresTest.java</a>. 실행 결과는 <a href="../../../worklog/2026-11-29-seller-analytics.html">워크로그</a>에서 확인한다.</p>
+<h2 id="live-판매자-방송-통계">Live 판매자 방송 통계</h2>
+<p>기준: <code>feat/business-metrics</code>(origin/dev <code>003305bb</code> 기준)의 미커밋 구현. 판매자 콘솔의 방송 통계 조회이며 저장·상태 변경은 없다.</p>
+<p><a href="overview.html">시각 자료</a> · <a href="erd.html">DB ERD</a> · <a href="api.md">API</a></p>
+<h3 id="범위와-불변조건_4">범위와 불변조건</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>규칙</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>인가</td>
+<td>SELLER. 요청 Bearer를 CommerceCore <code>GET /v1/seller/products</code>(size=100, 전 페이지)에 그대로 전달한다.</td>
+</tr>
+<tr>
+<td>본인 방송</td>
+<td>시작한 적 있고(LIVE·ENDED) <code>broadcast.seller_id</code>가 요청 판매자인 방송. 상품 연결과 무관하며 소유자 없는 기존 방송은 제외한다. 상품이 없어도 방송은 나오고 매출은 0이다.</td>
+</tr>
+<tr>
+<td>방송 상품</td>
+<td>현재 연결(broadcast_product)과 귀속·방송 시간 내 주문에 남은 상품. 연결을 해제해도 기록된 매출이 상세 상품 표·상품 묶음·필터에 남는다.</td>
+</tr>
+<tr>
+<td>기본 기간</td>
+<td>본인 방송의 최신 시작일까지 30일(KST).</td>
+</tr>
+<tr>
+<td>날짜 제한</td>
+<td>from·to 연도 2000~2100, 기간 2년 이내. 벗어나면 400.</td>
+</tr>
+<tr>
+<td>시청 지표</td>
+<td>방송 전체 값. 방송 소유자만 본다.</td>
+</tr>
+<tr>
+<td>매출</td>
+<td>본인 상품만. 환불·취소는 빼지 않는다.</td>
+</tr>
+<tr>
+<td>실패</td>
+<td>상품 목록의 어느 페이지든 실패하면 503. 부분 목록으로 계산하지 않는다.</td>
+</tr>
+<tr>
+<td>한계</td>
+<td>삭제한 상품은 Core 목록에서 빠져 그 매출이 보이지 않는다. 남의 상품을 연결한 방송의 그 상품 매출은 방송 주인에게도 상품 주인에게도 보이지 않는다.</td>
+</tr>
+<tr>
+<td>트랜잭션</td>
+<td>열지 않는다. CommerceCore 호출 중 DB 연결을 쥐지 않으며, 진행 중 방송의 지표는 질의 사이에 조금 달라질 수 있다.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="지표-정의">지표 정의</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>지표</th>
+<th>계산</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>누적 시청수</td>
+<td>BROADCAST_ENTER 건수</td>
+</tr>
+<tr>
+<td>누적 시청자 수</td>
+<td>viewer_watch_minute의 회원 ID(없으면 브라우저 ID) 고유 수</td>
+</tr>
+<tr>
+<td>평균 지속 시청 시간(초)</td>
+<td>시청 분 행 수 × 60 / max(입장 수, 고유 브라우저 수), 반올림</td>
+</tr>
+<tr>
+<td>좋아요·채팅·공유</td>
+<td>liked=true 회원 수 · 채팅 행 수 · SHARE 건수</td>
+</tr>
+<tr>
+<td>알림 설정 수</td>
+<td>회원별 마지막 ALERT_* 가 ALERT_SUBSCRIBE인 회원 수</td>
+</tr>
+<tr>
+<td>방송 거래액·건수·수량</td>
+<td>broadcast_attributed_order(24시간 last-click). 건수는 주문 항목 수</td>
+</tr>
+<tr>
+<td>상품 총 거래액·건수·수량</td>
+<td>broadcast_window_order(방송 시간 중 결제)</td>
+</tr>
+<tr>
+<td>시청 유지</td>
+<td>k=0~60분마다 시청 분 행이 k개보다 많은 브라우저 수</td>
+</tr>
+<tr>
+<td>관계 분석의 단위</td>
+<td>(방송, 시청자) 한 건. 시청 시간·참여(채팅 &gt; 좋아요만 &gt; 없음)별 구매 전환, 쿠폰 사용 여부별 객단가</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="전이_4">전이</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>출발</th>
+<th>도착</th>
+<th>조건·부수 효과</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>판매자 콘솔</td>
+<td>CommerceCore 본인 상품</td>
+<td>조회마다 전 페이지를 읽는다. 연결 1초·응답 3초 제한, 재시도·캐시 없음.</td>
+</tr>
+<tr>
+<td>CommerceCore 본인 상품</td>
+<td>Live 통계 응답</td>
+<td>본인 방송·상품으로 좁혀 SQL로 집계한다. 남의 방송·상품 ID는 404.</td>
+</tr>
+<tr>
+<td>CommerceCore 본인 상품</td>
+<td>503</td>
+<td>호출 실패·형식 오류.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="구현과-검증-근거_4">구현과 검증 근거</h3>
+<ul>
+<li><a href="../../../../services/live-service/src/main/java/com/shoppinglive/live/analytics/controller/SellerAnalyticsController.java">SellerAnalyticsController.java</a></li>
+<li><a href="../../../../services/live-service/src/main/java/com/shoppinglive/live/analytics/service/SellerBroadcastStatsService.java">SellerBroadcastStatsService.java</a></li>
+<li><a href="../../../../services/live-service/src/main/java/com/shoppinglive/live/analytics/service/SellerInsightsService.java">SellerInsightsService.java</a></li>
+<li><a href="../../../../services/live-service/src/main/java/com/shoppinglive/live/client/commercecore/SellerProductClient.java">SellerProductClient.java</a></li>
+</ul>
+<p>관련 테스트: <a href="../../../../services/live-service/src/integrationTest/java/com/shoppinglive/live/analytics/controller/SellerAnalyticsPostgresTest.java">SellerAnalyticsPostgresTest.java</a>. 성능 측정 조건과 결과는 <a href="../../../worklog/2026-11-29-seller-analytics.html">워크로그</a>에서 확인한다.</p><p class="muted fingerprint">MD SHA-256: <code>81500b0a6416f23ac908bfc36386fd810484a87db2b72e1826fe71527c7af086</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>
