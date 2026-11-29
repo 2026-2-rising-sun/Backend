@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
+/** 방송 쿠폰 이벤트의 쿠폰 확인·발급. 쿠폰 원본은 CommerceCore에 있어 상품 조회와 같은 주소를 쓴다. */
 @Component
 public class PromotionCouponClient {
     private final RestClient client;
@@ -20,7 +21,7 @@ public class PromotionCouponClient {
     public PromotionCouponClient(
             RestClient.Builder builder,
             ObjectMapper mapper,
-            @Value("${live.products.commerce-url:}") String commerceUrl) {
+            @Value("${live.products.commercecore-url:}") String commerceUrl) {
         this.mapper = mapper;
         var http =
                 HttpClient.newBuilder()
