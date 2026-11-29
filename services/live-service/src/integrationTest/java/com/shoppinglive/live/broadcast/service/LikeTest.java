@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.security.LiveSecuritySupport;
 import java.time.Instant;
@@ -29,6 +30,7 @@ class LikeTest extends LiveSecuritySupport {
         final long id =
                 broadcasts
                         .register(
+                                JwtTestTokens.SELLER,
                                 name,
                                 new BroadcastInput(
                                         name,

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.broadcast.entity.Broadcast;
 import com.shoppinglive.live.broadcast.repository.BroadcastProductRepository;
@@ -46,6 +47,7 @@ class LiveInputHttpTest extends LiveSecuritySupport {
     void ownFixture() {
         broadcast =
                 service.register(
+                        JwtTestTokens.SELLER,
                         "input-http-" + UUID.randomUUID(),
                         new BroadcastInput(
                                 "original",

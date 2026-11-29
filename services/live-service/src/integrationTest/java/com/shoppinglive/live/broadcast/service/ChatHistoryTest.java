@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.security.LiveSecuritySupport;
 import java.sql.Timestamp;
@@ -31,6 +32,7 @@ class ChatHistoryTest extends LiveSecuritySupport {
     private long broadcast(final String name) {
         return broadcasts
                 .register(
+                        JwtTestTokens.SELLER,
                         UUID.randomUUID().toString(),
                         new BroadcastInput(
                                 name,

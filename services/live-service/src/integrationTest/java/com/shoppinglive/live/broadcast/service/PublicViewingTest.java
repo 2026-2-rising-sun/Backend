@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.broadcast.entity.Broadcast;
 import com.shoppinglive.live.client.ivs.IvsConfiguration;
@@ -32,6 +33,7 @@ class PublicViewingTest extends LiveSecuritySupport {
     static Broadcast register(final BroadcastService broadcasts, final String name) {
         final String arn = "arn:aws:ivs:ap-northeast-2:1:channel/" + name;
         return broadcasts.register(
+                JwtTestTokens.SELLER,
                 UUID.randomUUID().toString(),
                 new BroadcastInput(
                         name,

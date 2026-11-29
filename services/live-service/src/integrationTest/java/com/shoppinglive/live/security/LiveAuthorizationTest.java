@@ -44,6 +44,9 @@ class LiveAuthorizationTest extends LiveSecuritySupport {
                         "PATCH /v1/seller/broadcasts/1",
                         "POST /v1/seller/broadcasts/1/start",
                         "POST /v1/seller/broadcasts/1/end",
+                        "GET /v1/seller/analytics/broadcasts",
+                        "GET /v1/seller/analytics/broadcasts/1",
+                        "GET /v1/seller/analytics/insights",
                         "GET /v1/seller/broadcasts/1/products",
                         "POST /v1/seller/broadcasts/1/products",
                         "PUT /v1/seller/broadcasts/1/products/order",
@@ -96,6 +99,7 @@ class LiveAuthorizationTest extends LiveSecuritySupport {
     void anonymousPublicQueriesAndMinimalProbesRemainAvailable() throws Exception {
         var broadcast =
                 broadcasts.register(
+                        JwtTestTokens.SELLER,
                         UUID.randomUUID().toString(),
                         new BroadcastInput(
                                 "Public auth fixture",

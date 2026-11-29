@@ -2,6 +2,7 @@ package com.shoppinglive.live.broadcast.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.broadcast.dto.ChatMessageResponse;
 import com.shoppinglive.live.security.LiveSecuritySupport;
@@ -26,6 +27,7 @@ class ChatReplayTest extends LiveSecuritySupport {
     private long broadcast(final String name) {
         return broadcasts
                 .register(
+                        JwtTestTokens.SELLER,
                         UUID.randomUUID().toString(),
                         new BroadcastInput(
                                 name,

@@ -187,6 +187,153 @@ class PostgresMigrationTest extends LiveSecuritySupport {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    @DisplayName("V10 분석 테이블은 시청 분 중복을 막고 상호작용 유형과 대상·식별자 조합을 강제한다")
+    @Test
+    void engagementTablesEnforceTypeTargetAndIdentity() {
+        insertBroadcast("engagement", "arn:aws:ivs:channel/engagement", "LIVE");
+        final Long broadcastId =
+                jdbc.queryForObject(
+                        "SELECT id FROM broadcast WHERE request_key = 'engagement'", Long.class);
+        final UUID viewer = UUID.randomUUID();
+        final String minute =
+                "INSERT INTO viewer_watch_minute (broadcast_id, viewer_id, minute_offset, recorded_at)"
+                        + " VALUES (?, ?, ?, now())";
+        jdbc.update(minute, broadcastId, viewer, 0);
+        assertThatThrownBy(() -> jdbc.update(minute, broadcastId, viewer, 0))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(minute, broadcastId, viewer, -1))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        final String interaction =
+                "INSERT INTO broadcast_interaction (broadcast_id, viewer_id, member_id, type, product_id,"
+                        + " promotion_id, occurred_at) VALUES (?, ?, ?, ?, ?, ?, now())";
+        jdbc.update(interaction, broadcastId, viewer, null, "PRODUCT_IMPRESSION", 1L, null);
+        // 상품 유형은 상품만, 프로모션 유형은 프로모션만 가리키고 브라우저·회원 중 하나는 있어야 한다.
+        assertThatThrownBy(
+                        () ->
+                                jdbc.update(
+                                        interaction,
+                                        broadcastId,
+                                        viewer,
+                                        null,
+                                        "PRODUCT_DETAIL_CLICK",
+                                        null,
+                                        null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(
+                        () ->
+                                jdbc.update(
+                                        interaction,
+                                        broadcastId,
+                                        viewer,
+                                        null,
+                                        "PROMOTION_CLICK",
+                                        1L,
+                                        null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(
+                        () ->
+                                jdbc.update(
+                                        interaction,
+                                        broadcastId,
+                                        null,
+                                        null,
+                                        "PRODUCT_IMPRESSION",
+                                        1L,
+                                        null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(
+                        () ->
+                                jdbc.update(
+                                        interaction,
+                                        broadcastId,
+                                        viewer,
+                                        null,
+                                        "PAGE_VIEW",
+                                        1L,
+                                        null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(
+                        () ->
+                                jdbc.update(
+                                        "INSERT INTO broadcast_attributed_order (order_number, broadcast_id,"
+                                                + " member_id, product_id, amount, clicked_at, paid_at)"
+                                                + " VALUES ('O-1', ?, 'm', 1, -1, now(), now())",
+                                        broadcastId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @DisplayName("V11 은 방송 행동 유형을 대상 없이만 받고 수량과 방송 시간 내 거래의 중복·음수를 막는다")
+    @Test
+    void sellerAnalyticsSchemaEnforcesNewTypesAndOrders() {
+        insertBroadcast("seller-analytics", "arn:aws:ivs:channel/seller-analytics", "LIVE");
+        final Long broadcastId =
+                jdbc.queryForObject(
+                        "SELECT id FROM broadcast WHERE request_key = 'seller-analytics'",
+                        Long.class);
+        final String interaction =
+                "INSERT INTO broadcast_interaction (broadcast_id, viewer_id, type, product_id, occurred_at)"
+                        + " VALUES (?, ?, ?, ?, now())";
+        for (String type :
+                new String[] {"BROADCAST_ENTER", "SHARE", "ALERT_SUBSCRIBE", "ALERT_UNSUBSCRIBE"}) {
+            jdbc.update(interaction, broadcastId, UUID.randomUUID(), type, null);
+            assertThatThrownBy(
+                            () ->
+                                    jdbc.update(
+                                            interaction, broadcastId, UUID.randomUUID(), type, 1L))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+
+        jdbc.update(
+                "INSERT INTO broadcast_attributed_order (order_number, broadcast_id, member_id,"
+                        + " product_id, amount, clicked_at, paid_at)"
+                        + " VALUES ('V11-A', ?, 'm', 1, 1, now(), now())",
+                broadcastId);
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT quantity FROM broadcast_attributed_order WHERE order_number = 'V11-A'",
+                                Integer.class))
+                .isEqualTo(1);
+        assertThatThrownBy(() -> jdbc.update("UPDATE broadcast_attributed_order SET quantity = 0"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        final String window =
+                "INSERT INTO broadcast_window_order (broadcast_id, order_number, payment_group_number,"
+                        + " member_id, product_id, amount, quantity, paid_at)"
+                        + " VALUES (?, ?, 'g', 'm', 1, ?, ?, now())";
+        jdbc.update(window, broadcastId, "V11-W", 0, 1);
+        assertThatThrownBy(() -> jdbc.update(window, broadcastId, "V11-W", 0, 1))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(window, broadcastId, "V11-N", -1, 1))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(window, broadcastId, "V11-Q", 1, 0))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @DisplayName("V12 는 소유자 없는 기존 방송을 그대로 두고 소유자별 시작 순서 인덱스를 만든다")
+    @Test
+    void ownerColumnIsNullableAndIndexed() {
+        insertBroadcast("ownerless", "arn:aws:ivs:channel/ownerless", "PREPARING");
+        assertThat(
+                        jdbc.queryForMap(
+                                "SELECT seller_id FROM broadcast WHERE request_key = 'ownerless'"))
+                .containsEntry("seller_id", null);
+        assertThat(
+                        jdbc.queryForMap(
+                                "SELECT data_type, character_maximum_length, is_nullable, column_default"
+                                        + " FROM information_schema.columns"
+                                        + " WHERE table_name = 'broadcast' AND column_name = 'seller_id'"))
+                .containsEntry("data_type", "character varying")
+                .containsEntry("character_maximum_length", 36)
+                .containsEntry("is_nullable", "YES")
+                .containsEntry("column_default", null);
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT indexdef FROM pg_indexes WHERE indexname = 'idx_broadcast_seller_started'",
+                                String.class))
+                .contains("(seller_id, started_at DESC, id DESC)");
+    }
+
     void insertChat(final Long broadcastId, final String content, final Instant createdAt) {
         jdbc.update(
                 """

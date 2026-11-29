@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.broadcast.dto.BroadcastProductViewResponse;
 import com.shoppinglive.live.broadcast.entity.Broadcast;
@@ -43,6 +44,7 @@ class BroadcastProductViewTest extends LiveSecuritySupport {
 
     private Broadcast register(final String title) {
         return broadcasts.register(
+                JwtTestTokens.SELLER,
                 UUID.randomUUID().toString(),
                 new BroadcastInput(
                         title,
@@ -175,6 +177,7 @@ class BroadcastProductViewTest extends LiveSecuritySupport {
             when(salesClient.get(List.of(1L))).thenReturn(List.of(sale));
             Broadcast broadcast =
                     broadcasts.register(
+                            JwtTestTokens.SELLER,
                             UUID.randomUUID().toString(),
                             new BroadcastInput(
                                     title,
@@ -254,6 +257,7 @@ class BroadcastProductViewTest extends LiveSecuritySupport {
         void productEndpointIs503ButBasicInfoStillWorks() throws Exception {
             final Broadcast broadcast =
                     broadcasts.register(
+                            JwtTestTokens.SELLER,
                             UUID.randomUUID().toString(),
                             new BroadcastInput(
                                     "down",

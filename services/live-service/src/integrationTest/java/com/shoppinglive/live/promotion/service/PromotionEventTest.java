@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.common.outbox.OutboxMessage;
 import com.shoppinglive.common.outbox.OutboxMessageRepository;
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.broadcast.service.BroadcastService;
 import com.shoppinglive.live.promotion.dto.PromotionInput;
@@ -42,6 +43,7 @@ class PromotionEventTest extends LiveSecuritySupport {
         final long id =
                 broadcasts
                         .register(
+                                JwtTestTokens.SELLER,
                                 name,
                                 new BroadcastInput(
                                         name,

@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.broadcast.dto.BroadcastResponse;
 import com.shoppinglive.live.broadcast.entity.Broadcast;
@@ -31,6 +32,7 @@ class BroadcastSellerQueryTest extends LiveSecuritySupport {
 
     private Broadcast register(final String title) {
         return service.register(
+                JwtTestTokens.SELLER,
                 UUID.randomUUID().toString(),
                 new BroadcastInput(
                         title,
@@ -44,7 +46,7 @@ class BroadcastSellerQueryTest extends LiveSecuritySupport {
     void listReturnsRegisteredBroadcastsNewestFirst() {
         final Broadcast older = register("older");
         final Broadcast newer = register("newer");
-        final Page<BroadcastResponse> page = service.list(null, 0, 20);
+        final Page<BroadcastResponse> page = service.list(JwtTestTokens.SELLER, null, 0, 20);
         assertThat(page.getContent())
                 .extracting(BroadcastResponse::id)
                 .containsSubsequence(newer.getId(), older.getId());
@@ -54,7 +56,8 @@ class BroadcastSellerQueryTest extends LiveSecuritySupport {
     @Test
     void statusFilterReturnsOnlyThatStatus() {
         register("preparing-only");
-        final Page<BroadcastResponse> page = service.list(BroadcastStatus.PREPARING, 0, 20);
+        final Page<BroadcastResponse> page =
+                service.list(JwtTestTokens.SELLER, BroadcastStatus.PREPARING, 0, 20);
         assertThat(page.getContent())
                 .isNotEmpty()
                 .allMatch(b -> b.status() == BroadcastStatus.PREPARING);
@@ -64,21 +67,24 @@ class BroadcastSellerQueryTest extends LiveSecuritySupport {
     @Test
     void liveAndEndedFiltersAreEmptyWhenNothingTransitioned() {
         register("still-preparing");
-        assertThat(service.list(BroadcastStatus.LIVE, 0, 20).getContent()).isEmpty();
-        assertThat(service.list(BroadcastStatus.ENDED, 0, 20).getContent()).isEmpty();
+        assertThat(service.list(JwtTestTokens.SELLER, BroadcastStatus.LIVE, 0, 20).getContent())
+                .isEmpty();
+        assertThat(service.list(JwtTestTokens.SELLER, BroadcastStatus.ENDED, 0, 20).getContent())
+                .isEmpty();
     }
 
     @DisplayName("페이지 크기는 최대 100으로 제한된다")
     @Test
     void pageSizeIsCappedAtHundred() {
-        assertThat(service.list(null, 0, 500).getPageable().getPageSize()).isEqualTo(100);
+        assertThat(service.list(JwtTestTokens.SELLER, null, 0, 500).getPageable().getPageSize())
+                .isEqualTo(100);
     }
 
     @DisplayName("마지막 페이지를 넘어선 조회는 오류 없이 빈 결과를 반환한다")
     @Test
     void emptyPageBeyondTheEndIsNotAnError() {
         register("one-page");
-        assertThat(service.list(null, 999, 20).getContent()).isEmpty();
+        assertThat(service.list(JwtTestTokens.SELLER, null, 999, 20).getContent()).isEmpty();
     }
 
     @DisplayName("HTTP 목록·상세 조회가 방송 정보를 반환한다")

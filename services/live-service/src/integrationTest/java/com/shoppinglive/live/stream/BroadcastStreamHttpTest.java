@@ -2,6 +2,7 @@ package com.shoppinglive.live.stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.broadcast.service.BroadcastService;
 import com.shoppinglive.live.security.LiveSecuritySupport;
@@ -43,6 +44,7 @@ class BroadcastStreamHttpTest extends LiveSecuritySupport {
         final long id =
                 broadcasts
                         .register(
+                                JwtTestTokens.SELLER,
                                 UUID.randomUUID().toString(),
                                 new BroadcastInput(
                                         name,
