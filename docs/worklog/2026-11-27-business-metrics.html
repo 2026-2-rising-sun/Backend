@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>2026-11-27 방송 비즈니스 지표 기록</title><style>
+:root{color-scheme:light dark;--bg:#f7f9fc;--paper:#fff;--ink:#17283d;--muted:#53647a;--line:#cdd7e2;--accent:#245da8;--soft:#eaf1fa}
+@media(prefers-color-scheme:dark){:root{--bg:#111a25;--paper:#182536;--ink:#e8eff8;--muted:#afc0d3;--line:#3e5065;--accent:#94bfff;--soft:#22374f}}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 'Apple SD Gothic Neo','Malgun Gothic',sans-serif}a{color:var(--accent);overflow-wrap:anywhere}a:hover{text-decoration-thickness:2px}:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.skip{position:absolute;top:-100px;left:12px;background:var(--paper);padding:10px;z-index:4}.skip:focus{top:10px}.shell{max-width:1600px;margin:auto;display:grid;grid-template-columns:240px minmax(0,1fr);gap:36px;padding:32px}.sidebar{position:sticky;top:24px;max-height:calc(100vh - 48px);overflow:auto;align-self:start;font-size:14px;border-right:1px solid var(--line);padding-right:18px}.sidebar ul{list-style:none;padding-left:14px}.sidebar>div>ul{padding-left:0}.sidebar a{display:block;padding:4px 0}.sidebar strong{font-size:16px}main{min-width:0;background:var(--paper);padding:28px 36px;border:1px solid var(--line)}h1{font-size:30px;line-height:1.35;margin:12px 0 28px}h2{font-size:23px;margin:40px 0 16px;border-bottom:1px solid var(--line);padding-bottom:8px}h3{font-size:19px;margin-top:28px}p,li{max-width:80ch}p{margin:14px 0}nav,.controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center}nav{font-size:14px;margin-bottom:24px}code,pre{font:13px/1.65 ui-monospace,Menlo,monospace}code{overflow-wrap:anywhere}pre{padding:16px;background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}button,input,select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);padding:8px 12px;border-radius:5px}button,summary{cursor:pointer}button:hover{border-color:var(--accent);background:var(--soft)}input{width:min(100%,550px);min-width:0}select{max-width:100%}.muted,footer,.fingerprint{color:var(--muted);font-size:13px}footer{margin-top:36px;border-top:1px solid var(--line);padding-top:16px}.table-wrap{overflow:auto;max-width:100%;margin:18px 0}table{width:100%;border-collapse:collapse;min-width:500px}th,td{padding:12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th{background:var(--soft)}details{margin:14px 0;border-bottom:1px solid var(--line);padding:10px 0}summary{padding:8px;overflow-wrap:anywhere}summary:hover{background:var(--soft)}dl{margin:12px;border-left:2px solid var(--line);padding-left:16px}dt{font-weight:700}dd{margin:4px 0 14px 12px;overflow-wrap:anywhere}.badge{display:inline-block;background:var(--soft);padding:2px 8px;border-radius:4px;font:12px ui-monospace,monospace;margin-right:6px}.method-get{color:#247447}.method-post{color:#245da8}.method-delete{color:#b13d46}.method-patch,.method-put{color:#93600e}.operation[hidden]{display:none}.diagram{overflow:auto;max-width:100%;margin:16px 0;border:1px solid var(--line);background:var(--bg);overscroll-behavior-x:contain}.diagram svg{display:block;width:100%;min-width:740px;height:auto}.diagram rect{fill:var(--paper);stroke:var(--accent);stroke-width:1.5}.diagram text{fill:var(--ink);font:13px ui-monospace,monospace}.diagram .connector{fill:none;stroke:var(--muted);stroke-width:1.5}.diagram marker path{fill:var(--muted)}.diagram .edge-number{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round;fill:var(--accent);font-weight:700}.endpoint{scroll-margin-top:24px}.endpoint h2{font-size:19px}.api-json{max-height:420px;overflow:auto}.api-section{margin:20px 0}.fingerprint{overflow-wrap:anywhere}@media(max-width:900px){.shell{grid-template-columns:1fr;padding:14px;gap:16px}.sidebar{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:12px}.sidebar .toc{max-height:200px;overflow:auto}main{padding:20px}.sidebar strong{display:block}h1{font-size:25px}}@media(prefers-color-scheme:dark){.method-get{color:#86dba6}.method-post{color:#94bfff}.method-delete{color:#ff9ba6}.method-patch,.method-put{color:#f4cf85}}
+</style></head><body><a class="skip" href="#content">본문으로 이동</a><div class="shell"><aside class="sidebar"><strong>ShoppingLive Backend</strong><nav aria-label="문서 이동"><a href="2026-11-27-business-metrics.md">MD 원본</a><a href="../README.html">문서 지도</a></nav><div class="toc"><div class="toc">
+<ul>
+<li><a href="#live-시청-분상호작용결제-귀속과-core-결제-묶음-이벤트-선택-필드">Live 시청 분·상호작용·결제 귀속과 Core 결제 묶음 이벤트 선택 필드</a></li>
+<li><a href="#실제-서비스-e2e와-방송-쿠폰-주소-설정">실제 서비스 E2E와 방송 쿠폰 주소 설정</a></li>
+</ul>
+</div>
+</div></aside><main id="content"><h1>2026-11-27 방송 비즈니스 지표 기록</h1><h2 id="live-시청-분상호작용결제-귀속과-core-결제-묶음-이벤트-선택-필드">Live 시청 분·상호작용·결제 귀속과 Core 결제 묶음 이벤트 선택 필드</h2>
+<ul>
+<li>변경·판단: Live에 V10 분석 테이블 4개(<code>viewer_watch_minute</code>, <code>broadcast_interaction</code>, <code>broadcast_attributed_order</code>, <code>broadcast_promotion_coupon_use</code>)와 <code>POST /v1/broadcasts/{id}/interactions</code>(인증 선택, 202)를 추가했다. heartbeat 집계 성공 뒤 시청 분을, 쿠폰 새 발급(201) 뒤 PROMOTION_CLAIM을 남기며 이 두 기록의 실패는 응답을 바꾸지 않고 <code>shoppinglive.live.analytics.write.failures{kind}</code>만 올린다. <code>commerce.payment-group.v1</code>의 PaymentSucceeded를 consumer group <code>live-payment-attribution-v1</code>로 읽어 24시간 last-click 주문 귀속과 프로모션 쿠폰 사용을 저장한다. Core <code>PaymentGroupEventPublisher</code>는 모든 결제 묶음 이벤트에 <code>orders[].productId</code>·<code>couponId</code>를 선택 필드로 싣는다(schemaVersion 1 유지). 프로모션 쿠폰 해석은 프론트 <code>promotionCouponId</code>와 같은 <code>attributes.couponPolicyId</code>를 쓴다. 기존 발급 결과(200)는 새 발급이 아니므로 PROMOTION_CLAIM으로 세지 않았다. 이벤트 계약 검사기는 payload의 <code>couponId</code>를 집계 식별자로 오인하지 않도록 <code>groupNumber</code>를 먼저 보게 고쳤다. 설계: <a href="../design-docs/services/live/overview.html#live-방송-분석-기록">Live 방송 분석 기록</a> · <a href="../design-docs/services/live/erd.html">Live ERD</a> · <a href="../design-docs/flows/live-notification.html">방송·알림 흐름</a>.</li>
+<li>검증: Java 21(Temurin), 격리 PostgreSQL 16 컨테이너(임의 포트, 작업 후 삭제).</li>
+</ul>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>명령</th>
+<th>결과</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>./gradlew build --no-daemon --max-workers=2</code></td>
+<td>성공. Live test 39·integrationTest 226, Core test 185·integrationTest 288(외부 Kafka 조건부 2 스킵), Notification integrationTest 106(PostgreSQL 조건부 3 스킵), 그 밖 모듈 실패 0. Live <code>test</code>는 같은 입력의 직전 실행 결과를 재사용(UP-TO-DATE)</td>
+</tr>
+<tr>
+<td><code>LIVE_PG_TEST=1 ./gradlew :services:live-service:migrationTest</code></td>
+<td>10건 성공(V10 제약 검사 포함)</td>
+</tr>
+<tr>
+<td><code>./gradlew :services:{catalog,commercecore,live,payment}-service:postgresTest</code></td>
+<td>19·207·6·203건 성공, 스킵 0</td>
+</tr>
+<tr>
+<td><code>check_events.py --samples</code></td>
+<td>계약 9·예시 31·표본 43 통과</td>
+</tr>
+<tr>
+<td><code>check_structure.py</code>, <code>.github/scripts/{api,ci}</code> 단위 테스트</td>
+<td>통과(21·47건, Python 3.12 컨테이너)</td>
+</tr>
+<tr>
+<td><code>scripts/check-docs.sh</code>, <code>render-api-docs.sh --check</code>, <code>render_design_docs.py --check</code>, <code>git diff --check</code></td>
+<td>통과</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>미실행·한계: Catalog <code>elasticsearchTest</code>(Nori ES 필요)와 Live <code>redisTest</code>는 실행하지 않았다(ES 미준비, Redis 검사는 선택되지 않음). 실제 Kafka 브로커 경로는 아래 E2E 항목에서 확인했다. 로컬 Python이 3.9라 <code>scripts/check.sh</code>(3.10 이상 필요)는 쓰지 못해 같은 선택 결과의 명령을 개별 실행했다. 커밋·푸시·PR은 하지 않았다.</li>
+<li>다음 작업: Infra가 DLT 토픽 자동 생성에 의존하지 않는 환경이면 <code>commerce.payment-group.v1.live.dlt</code>를 만든다. Grafana SQL은 위 테이블·컬럼 이름을 사용한다.</li>
+</ul>
+<h2 id="실제-서비스-e2e와-방송-쿠폰-주소-설정">실제 서비스 E2E와 방송 쿠폰 주소 설정</h2>
+<ul>
+<li>변경·판단: 2026-11-09 서비스 분리(<a href="https://github.com/2026-2-rising-sun/Backend/pull/326">#326</a>)에서 <code>live.products.commerce-url</code>이 <code>commercecore-url</code>로 바뀌었는데 <code>PromotionCouponClient</code>는 옛 키를 읽어 local·dev에서 주소가 비었다. 그래서 COUPON_DROP 생성과 쿠폰 발급이 503이었다. 쿠폰 원본이 CommerceCore에 있으므로 별도 키를 되살리지 않고 클라이언트가 <code>live.products.commercecore-url</code>을 읽게 바꿨다. <code>PromotionHttpTest</code>의 주입 키와 <a href="../../scripts/local/README.md">로컬 연결 안내</a>도 맞췄다.</li>
+<li>검증: 격리 Compose(PostgreSQL·Redis·Kafka 4.0·가짜 토스, 작업 후 볼륨까지 삭제) 위에서 Member·CommerceCore·Payment·Live jar를 local 프로필로 띄워 확인했다.</li>
+</ul>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>확인</th>
+<th>결과</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>방송 상품 상세 클릭 → 주문서 → 가짜 토스 승인</td>
+<td>Core PaymentSucceeded(<code>orders[].productId</code>·<code>couponId</code> 포함)가 Kafka를 거쳐 <code>broadcast_attributed_order</code> 1행(할인 후 금액)</td>
+</tr>
+<tr>
+<td>같은 PaymentSucceeded 재전송</td>
+<td>귀속 행 수 그대로 1</td>
+</tr>
+<tr>
+<td>JSON이 아닌 메시지</td>
+<td><code>commerce.payment-group.v1.live.dlt</code>로 이동, <code>EVENT_SENT_TO_DLT</code> 로그</td>
+</tr>
+<tr>
+<td>쿠폰 이벤트 발급(201·200) → 쿠폰 적용 결제</td>
+<td>PROMOTION_CLAIM 1행(201만), <code>broadcast_promotion_coupon_use</code> 1행</td>
+</tr>
+<tr>
+<td>Frontend 개발 서버로 시청 화면 조작(비로그인 → 로그인)</td>
+<td>노출·닫기·클릭·발급·상세·바로 구매 13행과 시청 분이 같은 브라우저 ID로 기록. 로그인 뒤 시청 분에 회원 ID</td>
+</tr>
+<tr>
+<td>Member 중지 중 토큰 heartbeat</td>
+<td>503 <code>SERVICE_UNAVAILABLE</code>, 토큰 없이 200</td>
+</tr>
+<tr>
+<td><code>./gradlew :services:live-service:spotlessCheck :services:live-service:check</code>, <code>scripts/check-docs.sh</code></td>
+<td>통과(PromotionHttpTest 6건 포함)</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>미실행·한계: local 프로필은 <code>/actuator/prometheus</code>를 열지 않아 실패 카운터 값은 보지 않았다. 실제 토스 결제창과 kind 배포는 하지 않았다.</li>
+</ul><p class="muted fingerprint">MD SHA-256: <code>903f4217b71c06a5835d11dde02d5941c591a405f853d0aec82e669bc19b69f0</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
+</script></body></html>

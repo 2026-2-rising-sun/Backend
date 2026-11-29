@@ -9,7 +9,9 @@
 방송·프로모션·채팅·좋아요 API. 서비스가 JWT를 직접 검증한다.
 JSON 성공·오류 응답은 ApiResponse 봉투이며 DELETE 성공은 204 무본문이다. SSE data는 이벤트별 JSON이다.
 공개 방송 조회·입장은 비회원에게 허용한다. 방송·프로모션·상품 연결 관리에는 SELLER 역할이 필요하다.
-방송별 판매자 소유권은 구분하지 않는다. 공개 응답에는 채널 ARN·등록 키·송출 자격증명을 포함하지 않는다.
+방송의 소유자는 등록 요청 JWT의 회원이며 바뀌지 않는다. /v1/seller/broadcasts 아래 방송별 API(프로모션 포함)는 소유자만 쓸 수 있고
+남의 방송은 없는 방송과 같은 404다. 소유자가 없는 기존 방송은 판매자가 공동 관리한다. 방송 통계(/v1/seller/analytics)는 본인 소유 방송만 다루고
+매출은 본인 상품만 센다. 어떤 응답·이벤트에도 소유자를 노출하지 않으며, 상품 연결 때 상품 소유는 검사하지 않는다. 공개 응답에는 채널 ARN·등록 키·송출 자격증명을 포함하지 않는다.
 Bearer가 있으면 Member 세션을 확인하며 유효하지 않은 토큰은 401, 세션 확인 장애는 SERVICE_UNAVAILABLE 503이다.
 공개 경로의 무토큰 요청은 Member 세션을 확인하지 않는다.
 
@@ -205,7 +207,8 @@ responses:
 
 PREPARING 으로 저장한다. 과거 예정 시각도 허용하며 AWS 송출 여부는 조회하지 않는다.
 `Idempotency-Key` 는 방송 레코드 수명 동안 unique 하다. 같은 키·동일 입력은 같은 id 를
-돌려주고, 같은 키·다른 입력은 409 다.
+돌려주고, 같은 키·다른 입력은 409 다. 등록 요청 회원이 방송 소유자가 되며 다른 판매자가 같은 키를 쓰면(동시 등록 포함)
+입력이 같아도 409 다. 소유자 없는 기존 방송의 키는 같은 입력이면 기존 방송을 돌려준다.
 
 
 **인증:** `[{"BearerAuth": []}]`
@@ -250,7 +253,7 @@ PREPARING 으로 저장한다. 과거 예정 시각도 허용하며 AWS 송출 �
 | 403 | 검증된 사용자 또는 서비스 호출자에게 필요한 권한이 없음 |
 | 201 | 등록됨(같은 키·동일 입력의 재요청도 같은 방송) |
 | 400 | 입력이 올바르지 않다. |
-| 409 | 같은 등록 키에 다른 요청 본문 |
+| 409 | 같은 등록 키에 다른 요청 본문, 또는 다른 판매자가 사용한 등록 키 |
 | 503 | JWT 세션 상태를 확인할 Member 또는 회원 저장소가 일시적으로 불가하여 요청을 허용하지 않음. |
 
 #### 401 · application/json
@@ -370,7 +373,9 @@ description: 'PREPARING 으로 저장한다. 과거 예정 시각도 허용하�
 
   `Idempotency-Key` 는 방송 레코드 수명 동안 unique 하다. 같은 키·동일 입력은 같은 id 를
 
-  돌려주고, 같은 키·다른 입력은 409 다.
+  돌려주고, 같은 키·다른 입력은 409 다. 등록 요청 회원이 방송 소유자가 되며 다른 판매자가 같은 키를 쓰면(동시 등록 포함)
+
+  입력이 같아도 409 다. 소유자 없는 기존 방송의 키는 같은 입력이면 기존 방송을 돌려준다.
 
   '
 operationId: registerBroadcast
@@ -403,7 +408,7 @@ responses:
   '400':
     $ref: '#/components/responses/BadRequest'
   '409':
-    description: 같은 등록 키에 다른 요청 본문
+    description: 같은 등록 키에 다른 요청 본문, 또는 다른 판매자가 사용한 등록 키
     content:
       application/json:
         schema:
@@ -429,7 +434,7 @@ responses:
 
 관리 방송 목록
 
-상품·IVS 호출 없이 기본정보만 읽는다. 기본 정렬은 createdAt DESC, id DESC 이고
+본인 방송과 소유자 없는 기존 방송만 반환한다. 상품·IVS 호출 없이 기본정보만 읽는다. 기본 정렬은 createdAt DESC, id DESC 이고
 상태 필터는 준비 scheduledAt ASC, 진행 startedAt DESC, 종료 endedAt DESC 다.
 
 
@@ -548,7 +553,8 @@ responses:
 x-required-roles:
 - SELLER
 summary: 관리 방송 목록
-description: '상품·IVS 호출 없이 기본정보만 읽는다. 기본 정렬은 createdAt DESC, id DESC 이고
+description: '본인 방송과 소유자 없는 기존 방송만 반환한다. 상품·IVS 호출 없이 기본정보만 읽는다. 기본 정렬은 createdAt
+  DESC, id DESC 이고
 
   상태 필터는 준비 scheduledAt ASC, 진행 startedAt DESC, 종료 endedAt DESC 다.
 
@@ -1456,7 +1462,7 @@ PREPARING/LIVE 에서만 허용하고 방송당 최대 100개, 같은 productId 
 | 403 | 검증된 사용자 또는 서비스 호출자에게 필요한 권한이 없음 |
 | 201 | 연결됨 |
 | 400 | 입력이 올바르지 않다. |
-| 404 | 방송 또는 상품·판매정보 미존재 |
+| 404 | 방송 미존재·다른 판매자의 방송, 또는 상품·판매정보 미존재 |
 | 409 | 종료된 방송·version 충돌·중복 연결·최대 개수 초과·연결 불가 판매 상태 |
 | 503 | 외부 서비스(Shopping/Commerce/IVS) 장애. 업무 조건 불충족(409)과 구분한다. |
 
@@ -1606,7 +1612,7 @@ responses:
   '400':
     $ref: '#/components/responses/BadRequest'
   '404':
-    description: 방송 또는 상품·판매정보 미존재
+    description: 방송 미존재·다른 판매자의 방송, 또는 상품·판매정보 미존재
     content:
       application/json:
         schema:
@@ -2120,7 +2126,7 @@ responses:
 | 403 | 검증된 사용자 또는 서비스 호출자에게 필요한 권한이 없음 |
 | 204 | 해제됨. 본문이 없다. |
 | 400 | 입력이 올바르지 않다. |
-| 404 | 방송 미존재 또는 다른 방송의 linkId |
+| 404 | 방송 미존재·다른 판매자의 방송, 또는 다른 방송의 linkId |
 | 409 | 종료된 방송·version 충돌·LIVE 의 마지막 연결 상품 |
 | 503 | JWT 세션 상태를 확인할 Member 또는 회원 저장소가 일시적으로 불가하여 요청을 허용하지 않음. |
 
@@ -2253,7 +2259,7 @@ responses:
   '400':
     $ref: '#/components/responses/BadRequest'
   '404':
-    description: 방송 미존재 또는 다른 방송의 linkId
+    description: 방송 미존재·다른 판매자의 방송, 또는 다른 방송의 linkId
     content:
       application/json:
         schema:
@@ -3415,6 +3421,8 @@ responses:
 공개 시청 화면에서 15초마다 브라우저에 보존한 UUID를 보낸다. 같은 UUID는 덮어쓰며 개인정보는 받지 않는다.
 마지막 heartbeat 이후 60초가 지나면 집계에서 제외한다. 여러 서버가 같은 Redis 집계를 공유한다.
 방송이 진행 중일 때만 갱신할 수 있으며 집계 장애는 503이다. 종료 요청 없이 TTL로 이탈을 반영한다.
+집계에 성공하면 방송 시작 후 경과 분(floor) 단위로 viewer_watch_minute에 브라우저당 1분 한 행을 남긴다.
+Bearer 토큰은 선택이며 유효하면 회원 ID를 함께 남긴다. 잘못된 토큰은 401이다. 분석 기록 실패는 응답을 바꾸지 않는다.
 
 
 **인증:** `[]`
@@ -3444,6 +3452,7 @@ responses:
 | 400 | 잘못된 ID 또는 UUID |
 | 404 | 방송 없음 |
 | 409 | 진행 중이 아닌 방송 |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
 | 503 | 집계 일시 불가 |
 
 #### 200 · application/json
@@ -3458,6 +3467,18 @@ responses:
 | data.expiresAfterSeconds | integer | 필수 |  | — |
 | error | null | 필수 |  | — |
 
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
 ### 계약 원문
 
 ```yaml
@@ -3470,6 +3491,10 @@ description: '공개 시청 화면에서 15초마다 브라우저에 보존한 U
   마지막 heartbeat 이후 60초가 지나면 집계에서 제외한다. 여러 서버가 같은 Redis 집계를 공유한다.
 
   방송이 진행 중일 때만 갱신할 수 있으며 집계 장애는 503이다. 종료 요청 없이 TTL로 이탈을 반영한다.
+
+  집계에 성공하면 방송 시작 후 경과 분(floor) 단위로 viewer_watch_minute에 브라우저당 1분 한 행을 남긴다.
+
+  Bearer 토큰은 선택이며 유효하면 회원 ID를 함께 남긴다. 잘못된 토큰은 401이다. 분석 기록 실패는 응답을 바꾸지 않는다.
 
   '
 security: []
@@ -3505,8 +3530,912 @@ responses:
     description: 방송 없음
   '409':
     description: 진행 중이 아닌 방송
+  '401':
+    $ref: '#/components/responses/Unauthorized'
   '503':
     description: 집계 일시 불가
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8084
+  description: Live 서비스 로컬 실행 주소 (port 8084)
+- url: http://dev-live-service:8080
+  description: Live 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
+## GET /v1/seller/analytics/broadcasts
+
+판매자 방송 통계 목록
+
+요청 Bearer를 CommerceCore GET /v1/seller/products(size=100, 전 페이지)에 전달해 본인 상품을 확인한다.
+본인 방송은 시작한 적 있고(LIVE·ENDED) 소유자가 요청 판매자인 방송이며 상품 연결과 무관하다. 본인 상품이 없으면 매출은 0이다. 소유자 없는 기존 방송은 나오지 않는다. items는 시작 시각 내림차순이다.
+latest·previous는 검색어·페이지와 무관하게 종료 시각이 가장 늦은 본인 종료 방송 두 건이며 없으면 null이다.
+삭제한 상품은 Core 목록에서 빠지므로 그 상품의 매출은 보이지 않는다.
+
+
+**인증:** `[{"BearerAuth": []}]`
+**태그:** Seller Analytics
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| query | query | 선택 | string | 방송 제목 부분 일치(대소문자 무시) |
+| page | query | 선택 | integer |  |
+| size | query | 선택 | integer | 1~100이 아니면 400 |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | 조회 성공 |
+| 400 | 입력이 올바르지 않다. |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+| 403 | 검증된 사용자 또는 서비스 호출자에게 필요한 권한이 없음 |
+| 503 | CommerceCore 본인 상품 조회 실패 또는 인증 상태 확인 불가. 일부 상품만으로 계산한 결과는 반환하지 않는다. |
+
+#### 200 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | schema | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.latest | oneOf | 필수 |  | — |
+| data.latest&#91;oneOf 1&#93;.broadcastId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.latest&#91;oneOf 1&#93;.title | string | 필수 |  | — |
+| data.latest&#91;oneOf 1&#93;.startedAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
+| data.latest&#91;oneOf 1&#93;.endedAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
+| data.latest&#91;oneOf 1&#93;.metrics | object | 필수 | 환불·취소는 빼지 않는다. attributed*는 상품 클릭 후 24시간 이내 결제(last-click), product*는 방송 시간 중 결제다. *Orders는 주문 항목 수다. | — |
+| data.latest&#91;oneOf 1&#93;.metrics.enterCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.latest&#91;oneOf 1&#93;.metrics.viewerCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.latest&#91;oneOf 1&#93;.metrics.likeCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.latest&#91;oneOf 1&#93;.metrics.chatCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.latest&#91;oneOf 1&#93;.metrics.avgWatchSeconds | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.latest&#91;oneOf 1&#93;.metrics.alertCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.latest&#91;oneOf 1&#93;.metrics.shareCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.latest&#91;oneOf 1&#93;.metrics.attributedAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.latest&#91;oneOf 1&#93;.metrics.attributedOrders | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.latest&#91;oneOf 1&#93;.metrics.attributedQuantity | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.latest&#91;oneOf 1&#93;.metrics.productAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.latest&#91;oneOf 1&#93;.metrics.productOrders | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.latest&#91;oneOf 1&#93;.metrics.productQuantity | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.previous | oneOf | 필수 |  | — |
+| data.previous&#91;oneOf 1&#93;.broadcastId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.previous&#91;oneOf 1&#93;.title | string | 필수 |  | — |
+| data.previous&#91;oneOf 1&#93;.startedAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
+| data.previous&#91;oneOf 1&#93;.endedAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
+| data.previous&#91;oneOf 1&#93;.metrics | object | 필수 | 환불·취소는 빼지 않는다. attributed*는 상품 클릭 후 24시간 이내 결제(last-click), product*는 방송 시간 중 결제다. *Orders는 주문 항목 수다. | — |
+| data.previous&#91;oneOf 1&#93;.metrics.enterCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.previous&#91;oneOf 1&#93;.metrics.viewerCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.previous&#91;oneOf 1&#93;.metrics.likeCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.previous&#91;oneOf 1&#93;.metrics.chatCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.previous&#91;oneOf 1&#93;.metrics.avgWatchSeconds | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.previous&#91;oneOf 1&#93;.metrics.alertCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.previous&#91;oneOf 1&#93;.metrics.shareCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.previous&#91;oneOf 1&#93;.metrics.attributedAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.previous&#91;oneOf 1&#93;.metrics.attributedOrders | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.previous&#91;oneOf 1&#93;.metrics.attributedQuantity | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.previous&#91;oneOf 1&#93;.metrics.productAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.previous&#91;oneOf 1&#93;.metrics.productOrders | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.previous&#91;oneOf 1&#93;.metrics.productQuantity | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.items | array | 필수 |  | — |
+| data.items&#91;&#93;.broadcastId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.items&#91;&#93;.title | string | 필수 |  | — |
+| data.items&#91;&#93;.status | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;PREPARING&quot;, &quot;LIVE&quot;, &quot;ENDED&quot;&#93;} |
+| data.items&#91;&#93;.startedAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
+| data.items&#91;&#93;.endedAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
+| data.items&#91;&#93;.enterCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.items&#91;&#93;.thumbnailId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| data.page | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;} |
+| data.size | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;} |
+| data.totalElements | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.totalPages | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;} |
+| error | null | 필수 |  | — |
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+```json
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "INVALID_REQUEST",
+    "message": "제목은 1~100자여야 합니다.",
+    "requestId": "6f1c1f0e-1d2a-4a3b-9c8d-0e1f2a3b4c5d"
+  }
+}
+```
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+#### 403 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+#### 503 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+### 계약 원문
+
+```yaml
+tags:
+- Seller Analytics
+summary: 판매자 방송 통계 목록
+operationId: listSellerBroadcastAnalytics
+x-required-roles:
+- SELLER
+description: '요청 Bearer를 CommerceCore GET /v1/seller/products(size=100, 전 페이지)에 전달해
+  본인 상품을 확인한다.
+
+  본인 방송은 시작한 적 있고(LIVE·ENDED) 소유자가 요청 판매자인 방송이며 상품 연결과 무관하다. 본인 상품이 없으면 매출은 0이다. 소유자
+  없는 기존 방송은 나오지 않는다. items는 시작 시각 내림차순이다.
+
+  latest·previous는 검색어·페이지와 무관하게 종료 시각이 가장 늦은 본인 종료 방송 두 건이며 없으면 null이다.
+
+  삭제한 상품은 Core 목록에서 빠지므로 그 상품의 매출은 보이지 않는다.
+
+  '
+parameters:
+- name: query
+  in: query
+  required: false
+  description: 방송 제목 부분 일치(대소문자 무시)
+  schema:
+    type: string
+- name: page
+  in: query
+  required: false
+  schema:
+    type: integer
+    format: int32
+    minimum: 0
+    default: 0
+- name: size
+  in: query
+  required: false
+  description: 1~100이 아니면 400
+  schema:
+    type: integer
+    format: int32
+    minimum: 1
+    maximum: 100
+    default: 10
+responses:
+  '200':
+    description: 조회 성공
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SellerBroadcastStatsPageEnvelope'
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '503':
+    description: CommerceCore 본인 상품 조회 실패 또는 인증 상태 확인 불가. 일부 상품만으로 계산한 결과는 반환하지 않는다.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorEnvelope'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8084
+  description: Live 서비스 로컬 실행 주소 (port 8084)
+- url: http://dev-live-service:8080
+  description: Live 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
+## GET /v1/seller/analytics/broadcasts/{id}
+
+판매자 방송 통계 상세
+
+시청 지표는 방송 전체 값이고 매출과 products는 본인 상품만이다. products는 연결된 본인 상품(연결 순서)과, 연결을 해제했지만 주문이 남은 본인 상품(뒤에 상품 ID 순)이다.
+retention은 minute 0~60의 61개 항목이고 viewers는 그 분수보다 오래 시청한 브라우저 수다.
+없는 방송, 시작한 적 없는 방송, 본인 소유가 아닌 방송(소유자 없는 기존 방송 포함)은 구분 없이 404다.
+
+
+**인증:** `[{"BearerAuth": []}]`
+**태그:** Seller Analytics
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| id | path | 필수 | integer |  |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | 조회 성공 |
+| 400 | 입력이 올바르지 않다. |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+| 403 | 검증된 사용자 또는 서비스 호출자에게 필요한 권한이 없음 |
+| 503 | CommerceCore 본인 상품 조회 실패 또는 인증 상태 확인 불가. 일부 상품만으로 계산한 결과는 반환하지 않는다. |
+| 404 | 대상이 없다. |
+
+#### 200 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | schema | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.broadcast | object | 필수 |  | — |
+| data.broadcast.broadcastId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.broadcast.title | string | 필수 |  | — |
+| data.broadcast.status | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;PREPARING&quot;, &quot;LIVE&quot;, &quot;ENDED&quot;&#93;} |
+| data.broadcast.startedAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
+| data.broadcast.endedAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
+| data.metrics | object | 필수 | 환불·취소는 빼지 않는다. attributed*는 상품 클릭 후 24시간 이내 결제(last-click), product*는 방송 시간 중 결제다. *Orders는 주문 항목 수다. | — |
+| data.metrics.enterCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.metrics.viewerCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.metrics.likeCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.metrics.chatCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.metrics.avgWatchSeconds | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.metrics.alertCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.metrics.shareCount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.metrics.attributedAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.metrics.attributedOrders | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.metrics.attributedQuantity | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.metrics.productAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.metrics.productOrders | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.metrics.productQuantity | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.products | array | 필수 |  | — |
+| data.products&#91;&#93;.productId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.products&#91;&#93;.name | string | 필수 |  | — |
+| data.products&#91;&#93;.attributedAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.products&#91;&#93;.attributedOrders | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.products&#91;&#93;.attributedQuantity | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.products&#91;&#93;.productAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.products&#91;&#93;.productOrders | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.products&#91;&#93;.productQuantity | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.products&#91;&#93;.impressions | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.products&#91;&#93;.detailClicks | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.products&#91;&#93;.buyClicks | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.retention | array | 필수 |  | {&quot;minItems&quot;: 61, &quot;maxItems&quot;: 61} |
+| data.retention&#91;&#93;.minute | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 0, &quot;maximum&quot;: 60} |
+| data.retention&#91;&#93;.viewers | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| error | null | 필수 |  | — |
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+```json
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "INVALID_REQUEST",
+    "message": "제목은 1~100자여야 합니다.",
+    "requestId": "6f1c1f0e-1d2a-4a3b-9c8d-0e1f2a3b4c5d"
+  }
+}
+```
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+#### 403 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+#### 503 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+#### 404 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+```json
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "NOT_FOUND",
+    "message": "방송을 찾을 수 없습니다.",
+    "requestId": "6f1c1f0e-1d2a-4a3b-9c8d-0e1f2a3b4c5d"
+  }
+}
+```
+
+### 계약 원문
+
+```yaml
+tags:
+- Seller Analytics
+summary: 판매자 방송 통계 상세
+operationId: getSellerBroadcastAnalytics
+x-required-roles:
+- SELLER
+description: '시청 지표는 방송 전체 값이고 매출과 products는 본인 상품만이다. products는 연결된 본인 상품(연결 순서)과,
+  연결을 해제했지만 주문이 남은 본인 상품(뒤에 상품 ID 순)이다.
+
+  retention은 minute 0~60의 61개 항목이고 viewers는 그 분수보다 오래 시청한 브라우저 수다.
+
+  없는 방송, 시작한 적 없는 방송, 본인 소유가 아닌 방송(소유자 없는 기존 방송 포함)은 구분 없이 404다.
+
+  '
+parameters:
+- $ref: '#/components/parameters/BroadcastId'
+responses:
+  '200':
+    description: 조회 성공
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SellerBroadcastStatsDetailEnvelope'
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '503':
+    description: CommerceCore 본인 상품 조회 실패 또는 인증 상태 확인 불가. 일부 상품만으로 계산한 결과는 반환하지 않는다.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorEnvelope'
+  '404':
+    $ref: '#/components/responses/NotFound'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8084
+  description: Live 서비스 로컬 실행 주소 (port 8084)
+- url: http://dev-live-service:8080
+  description: Live 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
+## GET /v1/seller/analytics/insights
+
+판매자 방송 관계 분석
+
+대상은 KST 방송 시작일이 from~to(양끝 포함)인 본인 방송이다. to를 생략하면 본인 방송의 최신 시작일, from을 생략하면 to의 29일 전이다.
+from만 그 최신일보다 늦게 주면 to는 from이다. from이 to보다 늦거나, 지정한 from·to의 연도가 2000~2100 밖이거나, 기간이 2년을 넘으면 400이다.
+productId를 주면 그 상품을 연결했거나 그 상품 주문이 남은 방송으로 대상을 좁히고 2~5단계·상품 상호작용·매출도 그 상품만 센다.
+broadcastId·productId가 본인 것이 아니면 404이고, 본인 방송이지만 기간 밖이면 빈 결과다.
+funnel은 항상 5단계이며 각 값은 고유 시청자(회원 ID, 없으면 브라우저 ID) 수다. PURCHASE는 귀속 주문의 고유 회원 수다.
+viewer=MEMBER·GUEST는 기록 시점의 로그인 여부로 거르며 GUEST는 구매·매출이 0이다.
+relations의 watchTime·engagement는 (방송, 시청자) 한 건을 viewers 1로 센다. 같은 사람이 방송 두 개를 보면 2다.
+coupon의 used는 귀속 주문의 결제 묶음에 방송 프로모션 쿠폰 사용 기록이 있는지다.
+
+
+**인증:** `[{"BearerAuth": []}]`
+**태그:** Seller Analytics
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| from | query | 선택 | string |  |
+| to | query | 선택 | string |  |
+| broadcastId | query | 선택 | integer |  |
+| productId | query | 선택 | integer |  |
+| viewer | query | 선택 | string |  |
+| groupBy | query | 선택 | string |  |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | 조회 성공 |
+| 400 | 입력이 올바르지 않다. |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+| 403 | 검증된 사용자 또는 서비스 호출자에게 필요한 권한이 없음 |
+| 503 | CommerceCore 본인 상품 조회 실패 또는 인증 상태 확인 불가. 일부 상품만으로 계산한 결과는 반환하지 않는다. |
+| 404 | 대상이 없다. |
+
+#### 200 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | schema | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.from | string | 필수 |  | {&quot;format&quot;: &quot;date&quot;} |
+| data.to | string | 필수 |  | {&quot;format&quot;: &quot;date&quot;} |
+| data.filters | object | 필수 | 조회 기간의 본인 방송(최신순)과 그 방송에 연결됐거나 주문이 남은 본인 상품. broadcastId·productId 필터에 따라 줄지 않는다. | — |
+| data.filters.broadcasts | array | 필수 |  | — |
+| data.filters.broadcasts&#91;&#93;.broadcastId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.filters.broadcasts&#91;&#93;.title | string | 필수 |  | — |
+| data.filters.products | array | 필수 |  | — |
+| data.filters.products&#91;&#93;.productId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.filters.products&#91;&#93;.name | string | 필수 |  | — |
+| data.funnel | array | 필수 |  | — |
+| data.funnel&#91;&#93;.stage | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;ENTER&quot;, &quot;IMPRESSION&quot;, &quot;DETAIL_CLICK&quot;, &quot;BUY_CLICK&quot;, &quot;PURCHASE&quot;&#93;} |
+| data.funnel&#91;&#93;.viewers | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.groups | array | 필수 |  | — |
+| data.groups&#91;&#93;.key | string | 필수 | BROADCAST=방송 ID, PRODUCT=상품 ID, WEEKDAY=1(월)~7(일), HOUR=0~23 (KST 방송 시작 기준) | — |
+| data.groups&#91;&#93;.label | string | 필수 |  | — |
+| data.groups&#91;&#93;.viewers | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.groups&#91;&#93;.impressions | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.groups&#91;&#93;.clicks | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.groups&#91;&#93;.buyers | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.groups&#91;&#93;.orders | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.groups&#91;&#93;.amount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.relations | object | 필수 | 세 표 모두 항상 전체 구간(4·3·2행)을 위 순서로 반환한다. coupon은 used=true가 먼저다. | — |
+| data.relations.watchTime | array | 필수 |  | — |
+| data.relations.watchTime&#91;&#93;.bucket | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;1분 이하&quot;, &quot;2~5분&quot;, &quot;6~15분&quot;, &quot;16분 이상&quot;&#93;} |
+| data.relations.watchTime&#91;&#93;.viewers | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.relations.watchTime&#91;&#93;.buyers | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.relations.watchTime&#91;&#93;.conversionPct | number | 필수 |  | {&quot;minimum&quot;: 0, &quot;maximum&quot;: 100} |
+| data.relations.engagement | array | 필수 |  | — |
+| data.relations.engagement&#91;&#93;.segment | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;CHAT&quot;, &quot;LIKE_ONLY&quot;, &quot;NONE&quot;&#93;} |
+| data.relations.engagement&#91;&#93;.viewers | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.relations.engagement&#91;&#93;.buyers | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.relations.engagement&#91;&#93;.conversionPct | number | 필수 |  | {&quot;minimum&quot;: 0, &quot;maximum&quot;: 100} |
+| data.relations.coupon | array | 필수 |  | — |
+| data.relations.coupon&#91;&#93;.used | boolean | 필수 |  | — |
+| data.relations.coupon&#91;&#93;.orders | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.relations.coupon&#91;&#93;.amount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.relations.coupon&#91;&#93;.avgAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| error | null | 필수 |  | — |
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+```json
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "INVALID_REQUEST",
+    "message": "제목은 1~100자여야 합니다.",
+    "requestId": "6f1c1f0e-1d2a-4a3b-9c8d-0e1f2a3b4c5d"
+  }
+}
+```
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+#### 403 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+#### 503 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+#### 404 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+```json
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "NOT_FOUND",
+    "message": "방송을 찾을 수 없습니다.",
+    "requestId": "6f1c1f0e-1d2a-4a3b-9c8d-0e1f2a3b4c5d"
+  }
+}
+```
+
+### 계약 원문
+
+```yaml
+tags:
+- Seller Analytics
+summary: 판매자 방송 관계 분석
+operationId: getSellerBroadcastInsights
+x-required-roles:
+- SELLER
+description: '대상은 KST 방송 시작일이 from~to(양끝 포함)인 본인 방송이다. to를 생략하면 본인 방송의 최신 시작일, from을
+  생략하면 to의 29일 전이다.
+
+  from만 그 최신일보다 늦게 주면 to는 from이다. from이 to보다 늦거나, 지정한 from·to의 연도가 2000~2100 밖이거나,
+  기간이 2년을 넘으면 400이다.
+
+  productId를 주면 그 상품을 연결했거나 그 상품 주문이 남은 방송으로 대상을 좁히고 2~5단계·상품 상호작용·매출도 그 상품만 센다.
+
+  broadcastId·productId가 본인 것이 아니면 404이고, 본인 방송이지만 기간 밖이면 빈 결과다.
+
+  funnel은 항상 5단계이며 각 값은 고유 시청자(회원 ID, 없으면 브라우저 ID) 수다. PURCHASE는 귀속 주문의 고유 회원 수다.
+
+  viewer=MEMBER·GUEST는 기록 시점의 로그인 여부로 거르며 GUEST는 구매·매출이 0이다.
+
+  relations의 watchTime·engagement는 (방송, 시청자) 한 건을 viewers 1로 센다. 같은 사람이 방송 두 개를 보면
+  2다.
+
+  coupon의 used는 귀속 주문의 결제 묶음에 방송 프로모션 쿠폰 사용 기록이 있는지다.
+
+  '
+parameters:
+- name: from
+  in: query
+  required: false
+  schema:
+    type: string
+    format: date
+- name: to
+  in: query
+  required: false
+  schema:
+    type: string
+    format: date
+- name: broadcastId
+  in: query
+  required: false
+  schema:
+    type: integer
+    format: int64
+- name: productId
+  in: query
+  required: false
+  schema:
+    type: integer
+    format: int64
+- name: viewer
+  in: query
+  required: false
+  schema:
+    type: string
+    enum:
+    - ALL
+    - MEMBER
+    - GUEST
+    default: ALL
+- name: groupBy
+  in: query
+  required: false
+  schema:
+    type: string
+    enum:
+    - BROADCAST
+    - PRODUCT
+    - WEEKDAY
+    - HOUR
+    default: BROADCAST
+responses:
+  '200':
+    description: 조회 성공
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SellerInsightsEnvelope'
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '503':
+    description: CommerceCore 본인 상품 조회 실패 또는 인증 상태 확인 불가. 일부 상품만으로 계산한 결과는 반환하지 않는다.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorEnvelope'
+  '404':
+    $ref: '#/components/responses/NotFound'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8084
+  description: Live 서비스 로컬 실행 주소 (port 8084)
+- url: http://dev-live-service:8080
+  description: Live 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
+## POST /v1/broadcasts/{id}/interactions
+
+방송 화면 상호작용 수집
+
+시청 화면의 상품 노출·상세 클릭·바로 구매 클릭, 프로모션 노출·클릭·닫기, 방송 화면 입장·공유·알림 설정을 broadcast_interaction에 남긴다.
+viewerId는 heartbeat와 같은 브라우저 UUID다. Bearer 토큰은 선택이며 유효하면 회원 ID를 남기고 잘못된 토큰은 401이다.
+PRODUCT_* 는 productId만, PROMOTION_* 는 promotionId만 보낸다. 상품은 그 방송에 연결된 상품, 프로모션은 그 방송의 프로모션이어야 하며 아니면 404다.
+BROADCAST_ENTER·SHARE·ALERT_SUBSCRIBE·ALERT_UNSUBSCRIBE 는 productId·promotionId를 모두 보내지 않으며 보내면 400이다.
+ALERT_* 는 회원별 마지막 상태로 세므로 로그인 회원만 보낼 수 있고 비로그인은 400이다.
+PROMOTION_CLAIM은 서버가 쿠폰 발급 성공(201)을 확인했을 때만 남기므로 클라이언트가 보내면 400이다.
+PRODUCT_* 는 LIVE 방송만 저장한다. PREPARING·ENDED에서는 같은 검증을 거쳐 202로 접수하고 저장하지 않으므로 깔때기와 결제 귀속에 들어가지 않는다.
+다른 유형은 방송 상태(PREPARING·LIVE·ENDED)를 제한하지 않는다. 발생 시각은 서버 시각이다. 중복 제거를 하지 않으며 화면이 마운트당 1회 등 전송 횟수를 조절한다.
+
+
+**인증:** `[]`
+**태그:** Broadcast
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| id | path | 필수 | integer |  |
+
+### 요청 본문
+
+본문: 필수
+
+**application/json**
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| viewerId | string | 필수 |  | {&quot;format&quot;: &quot;uuid&quot;} |
+| type | string | 필수 | PROMOTION_CLAIM은 서버 기록 전용이며 요청으로 보내면 400이다. | {&quot;enum&quot;: &#91;&quot;PRODUCT_IMPRESSION&quot;, &quot;PRODUCT_DETAIL_CLICK&quot;, &quot;PRODUCT_BUY_CLICK&quot;, &quot;PROMOTION_IMPRESSION&quot;, &quot;PROMOTION_CLICK&quot;, &quot;PROMOTION_CLOSE&quot;, &quot;PROMOTION_CLAIM&quot;, &quot;BROADCAST_ENTER&quot;, &quot;SHARE&quot;, &quot;ALERT_SUBSCRIBE&quot;, &quot;ALERT_UNSUBSCRIBE&quot;&#93;} |
+| productId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 선택 | PRODUCT_* 에서 필수. 방송에 연결된 상품 ID. | {&quot;format&quot;: &quot;int64&quot;} |
+| promotionId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 선택 | PROMOTION_* 에서 필수. 같은 방송의 프로모션 ID. | {&quot;format&quot;: &quot;int64&quot;} |
+
+```json
+{
+  "viewerId": "3f0c2d4e-8a1b-4c5d-9e6f-7a8b9c0d1e2f",
+  "type": "PRODUCT_IMPRESSION",
+  "productId": 12,
+  "promotionId": null
+}
+```
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 202 | 접수. data는 null이다. LIVE가 아닌 방송의 PRODUCT_*는 저장하지 않는다. |
+| 400 | 입력이 올바르지 않다. |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+| 404 | 대상이 없다. |
+| 503 | 기록 저장소 일시 불가 또는 인증 상태 확인 불가 |
+
+#### 202 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | schema | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | null | 필수 |  | — |
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+```json
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "INVALID_REQUEST",
+    "message": "제목은 1~100자여야 합니다.",
+    "requestId": "6f1c1f0e-1d2a-4a3b-9c8d-0e1f2a3b4c5d"
+  }
+}
+```
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+#### 404 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+```json
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "NOT_FOUND",
+    "message": "방송을 찾을 수 없습니다.",
+    "requestId": "6f1c1f0e-1d2a-4a3b-9c8d-0e1f2a3b4c5d"
+  }
+}
+```
+
+#### 503 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+### 계약 원문
+
+```yaml
+tags:
+- Broadcast
+summary: 방송 화면 상호작용 수집
+operationId: recordBroadcastInteraction
+description: '시청 화면의 상품 노출·상세 클릭·바로 구매 클릭, 프로모션 노출·클릭·닫기, 방송 화면 입장·공유·알림 설정을 broadcast_interaction에
+  남긴다.
+
+  viewerId는 heartbeat와 같은 브라우저 UUID다. Bearer 토큰은 선택이며 유효하면 회원 ID를 남기고 잘못된 토큰은 401이다.
+
+  PRODUCT_* 는 productId만, PROMOTION_* 는 promotionId만 보낸다. 상품은 그 방송에 연결된 상품, 프로모션은
+  그 방송의 프로모션이어야 하며 아니면 404다.
+
+  BROADCAST_ENTER·SHARE·ALERT_SUBSCRIBE·ALERT_UNSUBSCRIBE 는 productId·promotionId를
+  모두 보내지 않으며 보내면 400이다.
+
+  ALERT_* 는 회원별 마지막 상태로 세므로 로그인 회원만 보낼 수 있고 비로그인은 400이다.
+
+  PROMOTION_CLAIM은 서버가 쿠폰 발급 성공(201)을 확인했을 때만 남기므로 클라이언트가 보내면 400이다.
+
+  PRODUCT_* 는 LIVE 방송만 저장한다. PREPARING·ENDED에서는 같은 검증을 거쳐 202로 접수하고 저장하지 않으므로 깔때기와
+  결제 귀속에 들어가지 않는다.
+
+  다른 유형은 방송 상태(PREPARING·LIVE·ENDED)를 제한하지 않는다. 발생 시각은 서버 시각이다. 중복 제거를 하지 않으며 화면이
+  마운트당 1회 등 전송 횟수를 조절한다.
+
+  '
+security: []
+parameters:
+- $ref: '#/components/parameters/BroadcastId'
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/InteractionInput'
+      example:
+        viewerId: 3f0c2d4e-8a1b-4c5d-9e6f-7a8b9c0d1e2f
+        type: PRODUCT_IMPRESSION
+        productId: 12
+        promotionId: null
+responses:
+  '202':
+    description: 접수. data는 null이다. LIVE가 아닌 방송의 PRODUCT_*는 저장하지 않는다.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/AcceptedEnvelope'
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '503':
+    description: 기록 저장소 일시 불가 또는 인증 상태 확인 불가
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorEnvelope'
 경로 공통 선언: {}
 적용 서버:
 - url: http://localhost:8084
@@ -4993,7 +5922,7 @@ responses:
 
 방송의 프로모션 전체 목록
 
-상태와 관계없이 해당 방송의 프로모션을 id 오름차순으로 반환한다. 방송이 없거나 프로모션이 없으면 빈 목록이다.
+상태와 관계없이 해당 방송의 프로모션을 id 오름차순으로 반환한다. 프로모션이 없으면 빈 목록이고, 방송이 없거나 남의 방송이면 404다.
 
 **인증:** `[{"BearerAuth": []}]`
 **태그:** Seller Promotion
@@ -5008,11 +5937,36 @@ responses:
 
 | 상태 코드 | 설명 |
 |---|---|
+| 404 | 대상이 없다. |
 | 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
 | 403 | 검증된 사용자 또는 서비스 호출자에게 필요한 권한이 없음 |
 | 200 | 목록 |
 | 400 | 입력이 올바르지 않다. |
 | 503 | JWT 세션 상태를 확인할 Member 또는 회원 저장소가 일시적으로 불가하여 요청을 허용하지 않음. |
+
+#### 404 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | allOf | 필수 |  | — |
+| error&#91;allOf 1&#93;.code | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.message | string | 필수 |  | — |
+| error&#91;allOf 1&#93;.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| error&#91;allOf 2&#93;.code | string | 선택 |  | {&quot;enum&quot;: &#91;&quot;INVALID_REQUEST&quot;, &quot;UNAUTHORIZED&quot;, &quot;FORBIDDEN&quot;, &quot;NOT_FOUND&quot;, &quot;CONFLICT&quot;, &quot;SERVICE_UNAVAILABLE&quot;, &quot;INTERNAL_ERROR&quot;&#93;} |
+
+```json
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "NOT_FOUND",
+    "message": "방송을 찾을 수 없습니다.",
+    "requestId": "6f1c1f0e-1d2a-4a3b-9c8d-0e1f2a3b4c5d"
+  }
+}
+```
 
 #### 401 · application/json
 
@@ -5100,11 +6054,14 @@ responses:
 x-required-roles:
 - SELLER
 summary: 방송의 프로모션 전체 목록
-description: 상태와 관계없이 해당 방송의 프로모션을 id 오름차순으로 반환한다. 방송이 없거나 프로모션이 없으면 빈 목록이다.
+description: 상태와 관계없이 해당 방송의 프로모션을 id 오름차순으로 반환한다. 프로모션이 없으면 빈 목록이고, 방송이 없거나 남의 방송이면
+  404다.
 operationId: listPromotions
 tags:
 - Seller Promotion
 responses:
+  '404':
+    $ref: '#/components/responses/NotFound'
   '401':
     $ref: '#/components/responses/Unauthorized'
   '403':
@@ -5503,7 +6460,7 @@ responses:
 
 방송 쿠폰 이벤트의 쿠폰 발급
 
-접수 시 방송 LIVE, 이벤트 OPEN, 이벤트 자동 종료 시각 이전, COUPON_DROP 유형과 쿠폰 UUID를 확인한다. 이후 동일 사용자 Bearer로 Commerce 쿠폰 발급을 호출한다. 쿠폰 기간·중복 발급·전체 발급 한도는 Commerce에서 원자적으로 처리한다. 라이브 상태 확인과 Commerce 발급은 분산 트랜잭션이 아니므로 확인 직후 방송·이벤트가 종료되어도 이미 접수된 발급이 완료될 수 있다. 동일 회원의 재발급 결과는 기존 쿠폰을 반환하되, 종료된 이벤트 경로에서는 다시 발급할 수 없다. 이미 받은 쿠폰은 내 쿠폰에서 조회한다.
+접수 시 방송 LIVE, 이벤트 OPEN, 이벤트 자동 종료 시각 이전, COUPON_DROP 유형과 쿠폰 UUID를 확인한다. 이후 동일 사용자 Bearer로 Commerce 쿠폰 발급을 호출한다. 쿠폰 기간·중복 발급·전체 발급 한도는 Commerce에서 원자적으로 처리한다. 라이브 상태 확인과 Commerce 발급은 분산 트랜잭션이 아니므로 확인 직후 방송·이벤트가 종료되어도 이미 접수된 발급이 완료될 수 있다. 동일 회원의 재발급 결과는 기존 쿠폰을 반환하되, 종료된 이벤트 경로에서는 다시 발급할 수 없다. 이미 받은 쿠폰은 내 쿠폰에서 조회한다. 새 발급(201)일 때만 broadcast_interaction에 PROMOTION_CLAIM(회원 ID, 브라우저 식별자 없음)을 남긴다. 이 기록 실패는 발급 응답을 바꾸지 않는다.
 
 **인증:** `[{"BearerAuth": []}]`
 **태그:** Public Promotion
@@ -5655,7 +6612,9 @@ summary: 방송 쿠폰 이벤트의 쿠폰 발급
 description: 접수 시 방송 LIVE, 이벤트 OPEN, 이벤트 자동 종료 시각 이전, COUPON_DROP 유형과 쿠폰 UUID를 확인한다.
   이후 동일 사용자 Bearer로 Commerce 쿠폰 발급을 호출한다. 쿠폰 기간·중복 발급·전체 발급 한도는 Commerce에서 원자적으로 처리한다.
   라이브 상태 확인과 Commerce 발급은 분산 트랜잭션이 아니므로 확인 직후 방송·이벤트가 종료되어도 이미 접수된 발급이 완료될 수 있다. 동일
-  회원의 재발급 결과는 기존 쿠폰을 반환하되, 종료된 이벤트 경로에서는 다시 발급할 수 없다. 이미 받은 쿠폰은 내 쿠폰에서 조회한다.
+  회원의 재발급 결과는 기존 쿠폰을 반환하되, 종료된 이벤트 경로에서는 다시 발급할 수 없다. 이미 받은 쿠폰은 내 쿠폰에서 조회한다. 새 발급(201)일
+  때만 broadcast_interaction에 PROMOTION_CLAIM(회원 ID, 브라우저 식별자 없음)을 남긴다. 이 기록 실패는 발급
+  응답을 바꾸지 않는다.
 responses:
   '201':
     description: 새 쿠폰 발급
@@ -6569,6 +7528,601 @@ components:
         expiresAfterSeconds:
           type: integer
           const: 60
+    SellerBroadcastStatsPageEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          const: true
+        data:
+          $ref: '#/components/schemas/SellerBroadcastStatsPage'
+        error:
+          type: 'null'
+    SellerBroadcastStatsPage:
+      type: object
+      required:
+      - latest
+      - previous
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
+      properties:
+        latest:
+          oneOf:
+          - $ref: '#/components/schemas/SellerBroadcastHighlight'
+          - type: 'null'
+        previous:
+          oneOf:
+          - $ref: '#/components/schemas/SellerBroadcastHighlight'
+          - type: 'null'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SellerBroadcastItem'
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          format: int32
+    SellerBroadcastHighlight:
+      type: object
+      required:
+      - broadcastId
+      - title
+      - startedAt
+      - endedAt
+      - metrics
+      properties:
+        broadcastId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        metrics:
+          $ref: '#/components/schemas/SellerMetrics'
+    SellerMetrics:
+      type: object
+      description: 환불·취소는 빼지 않는다. attributed*는 상품 클릭 후 24시간 이내 결제(last-click), product*는
+        방송 시간 중 결제다. *Orders는 주문 항목 수다.
+      required:
+      - enterCount
+      - viewerCount
+      - likeCount
+      - chatCount
+      - avgWatchSeconds
+      - alertCount
+      - shareCount
+      - attributedAmount
+      - attributedOrders
+      - attributedQuantity
+      - productAmount
+      - productOrders
+      - productQuantity
+      properties:
+        enterCount:
+          type: integer
+          format: int64
+          minimum: 0
+        viewerCount:
+          type: integer
+          format: int64
+          minimum: 0
+        likeCount:
+          type: integer
+          format: int64
+          minimum: 0
+        chatCount:
+          type: integer
+          format: int64
+          minimum: 0
+        avgWatchSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+        alertCount:
+          type: integer
+          format: int64
+          minimum: 0
+        shareCount:
+          type: integer
+          format: int64
+          minimum: 0
+        attributedAmount:
+          type: integer
+          format: int64
+          minimum: 0
+        attributedOrders:
+          type: integer
+          format: int64
+          minimum: 0
+        attributedQuantity:
+          type: integer
+          format: int64
+          minimum: 0
+        productAmount:
+          type: integer
+          format: int64
+          minimum: 0
+        productOrders:
+          type: integer
+          format: int64
+          minimum: 0
+        productQuantity:
+          type: integer
+          format: int64
+          minimum: 0
+    SellerBroadcastItem:
+      type: object
+      required:
+      - broadcastId
+      - title
+      - status
+      - startedAt
+      - endedAt
+      - enterCount
+      - thumbnailId
+      properties:
+        broadcastId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/BroadcastStatus'
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        enterCount:
+          type: integer
+          format: int64
+          minimum: 0
+        thumbnailId:
+          type:
+          - string
+          - 'null'
+    SellerBroadcastStatsDetailEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          const: true
+        data:
+          $ref: '#/components/schemas/SellerBroadcastStatsDetail'
+        error:
+          type: 'null'
+    SellerBroadcastStatsDetail:
+      type: object
+      required:
+      - broadcast
+      - metrics
+      - products
+      - retention
+      properties:
+        broadcast:
+          $ref: '#/components/schemas/SellerBroadcastHeader'
+        metrics:
+          $ref: '#/components/schemas/SellerMetrics'
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/SellerProductStats'
+        retention:
+          type: array
+          minItems: 61
+          maxItems: 61
+          items:
+            $ref: '#/components/schemas/SellerRetentionPoint'
+    SellerBroadcastHeader:
+      type: object
+      required:
+      - broadcastId
+      - title
+      - status
+      - startedAt
+      - endedAt
+      properties:
+        broadcastId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/BroadcastStatus'
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    SellerProductStats:
+      type: object
+      required:
+      - productId
+      - name
+      - attributedAmount
+      - attributedOrders
+      - attributedQuantity
+      - productAmount
+      - productOrders
+      - productQuantity
+      - impressions
+      - detailClicks
+      - buyClicks
+      properties:
+        productId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        attributedAmount:
+          type: integer
+          format: int64
+          minimum: 0
+        attributedOrders:
+          type: integer
+          format: int64
+          minimum: 0
+        attributedQuantity:
+          type: integer
+          format: int64
+          minimum: 0
+        productAmount:
+          type: integer
+          format: int64
+          minimum: 0
+        productOrders:
+          type: integer
+          format: int64
+          minimum: 0
+        productQuantity:
+          type: integer
+          format: int64
+          minimum: 0
+        impressions:
+          type: integer
+          format: int64
+          minimum: 0
+        detailClicks:
+          type: integer
+          format: int64
+          minimum: 0
+        buyClicks:
+          type: integer
+          format: int64
+          minimum: 0
+    SellerRetentionPoint:
+      type: object
+      required:
+      - minute
+      - viewers
+      properties:
+        minute:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 60
+        viewers:
+          type: integer
+          format: int64
+          minimum: 0
+    SellerInsightsEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          const: true
+        data:
+          $ref: '#/components/schemas/SellerInsights'
+        error:
+          type: 'null'
+    SellerInsights:
+      type: object
+      required:
+      - from
+      - to
+      - filters
+      - funnel
+      - groups
+      - relations
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        filters:
+          $ref: '#/components/schemas/SellerInsightFilters'
+        funnel:
+          type: array
+          items:
+            $ref: '#/components/schemas/SellerFunnelStage'
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/SellerInsightGroup'
+        relations:
+          $ref: '#/components/schemas/SellerInsightRelations'
+    SellerInsightFilters:
+      type: object
+      description: 조회 기간의 본인 방송(최신순)과 그 방송에 연결됐거나 주문이 남은 본인 상품. broadcastId·productId
+        필터에 따라 줄지 않는다.
+      required:
+      - broadcasts
+      - products
+      properties:
+        broadcasts:
+          type: array
+          items:
+            $ref: '#/components/schemas/SellerInsightBroadcastOption'
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/SellerInsightProductOption'
+    SellerInsightBroadcastOption:
+      type: object
+      required:
+      - broadcastId
+      - title
+      properties:
+        broadcastId:
+          type: integer
+          format: int64
+        title:
+          type: string
+    SellerInsightProductOption:
+      type: object
+      required:
+      - productId
+      - name
+      properties:
+        productId:
+          type: integer
+          format: int64
+        name:
+          type: string
+    SellerFunnelStage:
+      type: object
+      required:
+      - stage
+      - viewers
+      properties:
+        stage:
+          type: string
+          enum:
+          - ENTER
+          - IMPRESSION
+          - DETAIL_CLICK
+          - BUY_CLICK
+          - PURCHASE
+        viewers:
+          type: integer
+          format: int64
+          minimum: 0
+    SellerInsightGroup:
+      type: object
+      description: BROADCAST는 시작 최신순, PRODUCT는 매출 내림차순, WEEKDAY·HOUR는 키 오름차순. clicks는
+        상세·바로 구매 클릭 건수다. PRODUCT의 viewers는 그 상품을 노출·클릭한 고유 시청자다.
+      required:
+      - key
+      - label
+      - viewers
+      - impressions
+      - clicks
+      - buyers
+      - orders
+      - amount
+      properties:
+        key:
+          type: string
+          description: BROADCAST=방송 ID, PRODUCT=상품 ID, WEEKDAY=1(월)~7(일), HOUR=0~23
+            (KST 방송 시작 기준)
+        label:
+          type: string
+        viewers:
+          type: integer
+          format: int64
+          minimum: 0
+        impressions:
+          type: integer
+          format: int64
+          minimum: 0
+        clicks:
+          type: integer
+          format: int64
+          minimum: 0
+        buyers:
+          type: integer
+          format: int64
+          minimum: 0
+        orders:
+          type: integer
+          format: int64
+          minimum: 0
+        amount:
+          type: integer
+          format: int64
+          minimum: 0
+    SellerInsightRelations:
+      type: object
+      description: 세 표 모두 항상 전체 구간(4·3·2행)을 위 순서로 반환한다. coupon은 used=true가 먼저다.
+      required:
+      - watchTime
+      - engagement
+      - coupon
+      properties:
+        watchTime:
+          type: array
+          items:
+            $ref: '#/components/schemas/SellerWatchTimeRelation'
+        engagement:
+          type: array
+          items:
+            $ref: '#/components/schemas/SellerEngagementRelation'
+        coupon:
+          type: array
+          items:
+            $ref: '#/components/schemas/SellerCouponRelation'
+    SellerWatchTimeRelation:
+      type: object
+      required:
+      - bucket
+      - viewers
+      - buyers
+      - conversionPct
+      properties:
+        bucket:
+          type: string
+          enum:
+          - 1분 이하
+          - 2~5분
+          - 6~15분
+          - 16분 이상
+        viewers:
+          type: integer
+          format: int64
+          minimum: 0
+        buyers:
+          type: integer
+          format: int64
+          minimum: 0
+        conversionPct:
+          type: number
+          minimum: 0
+          maximum: 100
+    SellerEngagementRelation:
+      type: object
+      required:
+      - segment
+      - viewers
+      - buyers
+      - conversionPct
+      properties:
+        segment:
+          type: string
+          enum:
+          - CHAT
+          - LIKE_ONLY
+          - NONE
+        viewers:
+          type: integer
+          format: int64
+          minimum: 0
+        buyers:
+          type: integer
+          format: int64
+          minimum: 0
+        conversionPct:
+          type: number
+          minimum: 0
+          maximum: 100
+    SellerCouponRelation:
+      type: object
+      required:
+      - used
+      - orders
+      - amount
+      - avgAmount
+      properties:
+        used:
+          type: boolean
+        orders:
+          type: integer
+          format: int64
+          minimum: 0
+        amount:
+          type: integer
+          format: int64
+          minimum: 0
+        avgAmount:
+          type: integer
+          format: int64
+          minimum: 0
+    InteractionInput:
+      type: object
+      required:
+      - viewerId
+      - type
+      properties:
+        viewerId:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/InteractionType'
+        productId:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: PRODUCT_* 에서 필수. 방송에 연결된 상품 ID.
+        promotionId:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: PROMOTION_* 에서 필수. 같은 방송의 프로모션 ID.
+    InteractionType:
+      type: string
+      description: PROMOTION_CLAIM은 서버 기록 전용이며 요청으로 보내면 400이다.
+      enum:
+      - PRODUCT_IMPRESSION
+      - PRODUCT_DETAIL_CLICK
+      - PRODUCT_BUY_CLICK
+      - PROMOTION_IMPRESSION
+      - PROMOTION_CLICK
+      - PROMOTION_CLOSE
+      - PROMOTION_CLAIM
+      - BROADCAST_ENTER
+      - SHARE
+      - ALERT_SUBSCRIBE
+      - ALERT_UNSUBSCRIBE
+    AcceptedEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          const: true
+        data:
+          type: 'null'
+        error:
+          type: 'null'
     LikeTotalEnvelope:
       type: object
       required:
@@ -6962,4 +8516,4 @@ components:
       $ref: ./common.yaml#/components/securitySchemes/BearerAuth
 ```
 
-입력 SHA-256: `1d5536e00fd289dde351b883e2f8326377430521d5af11005266bcaaa2ecd682`
+입력 SHA-256: `f6fa9ea9cfc633ab7268fd2f960e721460bfbdbc3cc685340c788ec1417e96a9`
