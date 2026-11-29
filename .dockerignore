@@ -13,4 +13,4 @@ docs
 **/*.iml
 **/.DS_Store
 **/*.log
-.env
+**/.env
