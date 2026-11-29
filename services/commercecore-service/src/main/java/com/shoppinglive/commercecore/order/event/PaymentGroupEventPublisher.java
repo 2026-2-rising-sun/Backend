@@ -28,17 +28,19 @@ public class PaymentGroupEventPublisher {
         var orders =
                 jdbc.query(
                         """
-            SELECT order_number,product_name_snapshot,payable_amount FROM orders
-             WHERE payment_group_id=? ORDER BY id
+            SELECT order_number,product_name_snapshot,payable_amount,product_id_snapshot,quantity
+              FROM orders WHERE payment_group_id=? ORDER BY id
             """,
-                        (rs, row) ->
-                                Map.<String, Object>of(
-                                        "orderNumber",
-                                        rs.getString(1),
-                                        "productName",
-                                        rs.getString(2),
-                                        "amount",
-                                        rs.getLong(3)),
+                        (rs, row) -> {
+                            // 상품 ID·수량은 방송 분석용 선택 필드다. 상품 ID는 이전 주문에서 비어 있을 수 있다.
+                            Map<String, Object> order = new LinkedHashMap<>();
+                            order.put("orderNumber", rs.getString(1));
+                            order.put("productName", rs.getString(2));
+                            order.put("amount", rs.getLong(3));
+                            order.put("productId", rs.getObject(4, Long.class));
+                            order.put("quantity", rs.getInt(5));
+                            return order;
+                        },
                         groupId);
         String number = (String) group.get("group_number");
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -49,6 +51,7 @@ public class PaymentGroupEventPublisher {
         payload.put("orderCount", orders.size());
         payload.put("orders", orders);
         payload.put("expiresAt", instant(group.get("expires_at")));
+        payload.put("couponId", group.get("coupon_id"));
         payload.putAll(details);
         outbox.append(
                 TOPIC,
