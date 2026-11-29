@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.broadcast.entity.Broadcast;
 import com.shoppinglive.live.broadcast.entity.BroadcastStatus;
@@ -44,6 +45,7 @@ class BroadcastEndTest extends LiveSecuritySupport {
 
     private Broadcast register(final String title) {
         return service.register(
+                JwtTestTokens.SELLER,
                 UUID.randomUUID().toString(),
                 new BroadcastInput(
                         title,

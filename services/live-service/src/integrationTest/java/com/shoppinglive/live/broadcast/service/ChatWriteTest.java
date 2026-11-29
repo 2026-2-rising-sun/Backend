@@ -56,6 +56,7 @@ class ChatWriteTest extends LiveSecuritySupport {
         final long id =
                 broadcasts
                         .register(
+                                JwtTestTokens.SELLER,
                                 UUID.randomUUID().toString(),
                                 new BroadcastInput(
                                         name,

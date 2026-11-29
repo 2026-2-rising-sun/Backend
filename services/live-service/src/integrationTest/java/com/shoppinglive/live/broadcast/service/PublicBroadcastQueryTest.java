@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.broadcast.dto.PublicBroadcastResponse;
 import com.shoppinglive.live.broadcast.entity.Broadcast;
@@ -34,6 +35,7 @@ class PublicBroadcastQueryTest extends LiveSecuritySupport {
 
     private Broadcast register(final String title) {
         return broadcasts.register(
+                JwtTestTokens.SELLER,
                 UUID.randomUUID().toString(),
                 new BroadcastInput(
                         title,
@@ -123,7 +125,8 @@ class PublicBroadcastQueryTest extends LiveSecuritySupport {
                             String.format("bulk-%04d", i),
                             Instant.parse("2030-01-01T00:00:00Z").plusSeconds(i),
                             "arn:aws:ivs:channel/bulk",
-                            "https://example.live-video.net/bulk"));
+                            "https://example.live-video.net/bulk",
+                            JwtTestTokens.SELLER));
         }
         repository.saveAll(bulk);
 

@@ -38,6 +38,9 @@ live:
     expiry:
       # 테스트는 메서드를 직접 호출해 결정론으로 검증하므로 스케줄러는 끈다.
       enabled: false
+  analytics:
+    # 기본 테스트에는 Kafka 가 없다. 귀속 소비자는 listener 메서드를 직접 호출해 검증한다.
+    attribution-consumer-enabled: false
 
 management:
   endpoints:

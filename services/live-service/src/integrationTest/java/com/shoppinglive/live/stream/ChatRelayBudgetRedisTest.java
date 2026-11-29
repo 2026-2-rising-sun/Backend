@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.willReturn;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.broadcast.service.BroadcastService;
 import com.shoppinglive.live.client.member.MemberProfileClient;
@@ -157,6 +158,7 @@ class ChatRelayBudgetRedisTest extends LiveSecuritySupport {
         final long id =
                 broadcasts
                         .register(
+                                JwtTestTokens.SELLER,
                                 UUID.randomUUID().toString(),
                                 new BroadcastInput(
                                         name,

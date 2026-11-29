@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.broadcast.dto.BroadcastPatchInput;
 import com.shoppinglive.live.broadcast.entity.Broadcast;
@@ -44,7 +45,7 @@ class BroadcastRegistrationTest extends LiveSecuritySupport {
     @Test
     void registrationWithValidInputCreatesBroadcast() {
         final BroadcastInput input = new BroadcastInput("title", past, channelArn, playbackUrl);
-        final Broadcast broadcast = service.register("reg-1", input);
+        final Broadcast broadcast = service.register(JwtTestTokens.SELLER, "reg-1", input);
         assertThat(broadcast.getId()).isNotNull();
         assertThat(broadcast.getTitle()).isEqualTo("title");
         assertThat(broadcast.getStatus().name()).isEqualTo("PREPARING");
@@ -55,7 +56,7 @@ class BroadcastRegistrationTest extends LiveSecuritySupport {
     void pastScheduledAtIsAllowed() {
         final BroadcastInput input =
                 new BroadcastInput("past-scheduled", past, channelArn, playbackUrl);
-        final Broadcast broadcast = service.register("past-sched", input);
+        final Broadcast broadcast = service.register(JwtTestTokens.SELLER, "past-sched", input);
         assertThat(broadcast.getScheduledAt()).isEqualTo(past);
     }
 
@@ -63,8 +64,8 @@ class BroadcastRegistrationTest extends LiveSecuritySupport {
     @Test
     void idempotencyKeyReturnsIdenticalBroadcastOnRepeatedRequest() {
         final BroadcastInput input = new BroadcastInput("title", past, channelArn, playbackUrl);
-        final Broadcast first = service.register("idem", input);
-        final Broadcast second = service.register("idem", input);
+        final Broadcast first = service.register(JwtTestTokens.SELLER, "idem", input);
+        final Broadcast second = service.register(JwtTestTokens.SELLER, "idem", input);
         assertThat(first.getId()).isEqualTo(second.getId());
     }
 
@@ -72,9 +73,9 @@ class BroadcastRegistrationTest extends LiveSecuritySupport {
     @Test
     void differentPayloadWithSameKeyThrows409() {
         final BroadcastInput input1 = new BroadcastInput("title1", past, channelArn, playbackUrl);
-        service.register("conflict", input1);
+        service.register(JwtTestTokens.SELLER, "conflict", input1);
         final BroadcastInput input2 = new BroadcastInput("title2", past, channelArn, playbackUrl);
-        assertThatThrownBy(() -> service.register("conflict", input2))
+        assertThatThrownBy(() -> service.register(JwtTestTokens.SELLER, "conflict", input2))
                 .hasMessageContaining("다른 요청");
     }
 
@@ -87,7 +88,7 @@ class BroadcastRegistrationTest extends LiveSecuritySupport {
             final Callable<Long> register =
                     () -> {
                         start.await();
-                        return service.register("concurrent", input).getId();
+                        return service.register(JwtTestTokens.SELLER, "concurrent", input).getId();
                     };
             final Future<Long> first = pool.submit(register);
             final Future<Long> second = pool.submit(register);
@@ -100,7 +101,7 @@ class BroadcastRegistrationTest extends LiveSecuritySupport {
     @Test
     void editingUpdatesFieldsAndIncreasesVersion() {
         final BroadcastInput input = new BroadcastInput("original", past, channelArn, playbackUrl);
-        final Broadcast registered = service.register("edit-1", input);
+        final Broadcast registered = service.register(JwtTestTokens.SELLER, "edit-1", input);
         final long originalVersion = registered.getVersion();
 
         final BroadcastPatchInput patch =
@@ -119,7 +120,7 @@ class BroadcastRegistrationTest extends LiveSecuritySupport {
     @Test
     void editingWithWrongVersionThrows409() {
         final BroadcastInput input = new BroadcastInput("title", past, channelArn, playbackUrl);
-        final Broadcast registered = service.register("edit-2", input);
+        final Broadcast registered = service.register(JwtTestTokens.SELLER, "edit-2", input);
         final BroadcastPatchInput patch =
                 new BroadcastPatchInput(
                         Optional.of("title2"),
@@ -251,7 +252,9 @@ class BroadcastRegistrationTest extends LiveSecuritySupport {
     void omittedPatchFieldsKeepCurrentValues() {
         final Broadcast registered =
                 service.register(
-                        "patch-keep", new BroadcastInput("keep", past, channelArn, playbackUrl));
+                        JwtTestTokens.SELLER,
+                        "patch-keep",
+                        new BroadcastInput("keep", past, channelArn, playbackUrl));
         final Broadcast edited =
                 service.edit(
                         registered.getId(),
@@ -268,6 +271,7 @@ class BroadcastRegistrationTest extends LiveSecuritySupport {
     void explicitNullPatchFieldIsRejected() {
         final Broadcast registered =
                 service.register(
+                        JwtTestTokens.SELLER,
                         "patch-null",
                         new BroadcastInput("null-test", past, channelArn, playbackUrl));
         assertThatThrownBy(
@@ -285,7 +289,9 @@ class BroadcastRegistrationTest extends LiveSecuritySupport {
     void ivsFieldsMustBePatchedAsAPair() {
         final Broadcast registered =
                 service.register(
-                        "patch-pair", new BroadcastInput("pair", past, channelArn, playbackUrl));
+                        JwtTestTokens.SELLER,
+                        "patch-pair",
+                        new BroadcastInput("pair", past, channelArn, playbackUrl));
         assertThatThrownBy(
                         () ->
                                 service.edit(
@@ -301,7 +307,7 @@ class BroadcastRegistrationTest extends LiveSecuritySupport {
     void httpPatchWithValidInputUpdatesFields() throws Exception {
         final BroadcastInput input =
                 new BroadcastInput("patch-test", past, channelArn, playbackUrl);
-        final Broadcast broadcast = service.register("patch-1", input);
+        final Broadcast broadcast = service.register(JwtTestTokens.SELLER, "patch-1", input);
         final long version = broadcast.getVersion();
 
         final Instant newTime = Instant.parse("2021-01-01T00:00:00Z");
@@ -327,7 +333,7 @@ class BroadcastRegistrationTest extends LiveSecuritySupport {
     void httpPatchWithoutVersionParamReturnsBadRequest() throws Exception {
         final BroadcastInput input =
                 new BroadcastInput("no-version", past, channelArn, playbackUrl);
-        final Broadcast broadcast = service.register("patch-2", input);
+        final Broadcast broadcast = service.register(JwtTestTokens.SELLER, "patch-2", input);
 
         final String patchBody =
                 String.format(

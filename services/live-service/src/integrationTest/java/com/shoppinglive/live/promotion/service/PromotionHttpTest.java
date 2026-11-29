@@ -3,6 +3,7 @@ package com.shoppinglive.live.promotion.service;
 import static com.github.tomakehurst.wiremock.client.WireMock.matching;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -10,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.broadcast.service.BroadcastService;
 import com.shoppinglive.live.security.LiveSecuritySupport;
@@ -50,7 +52,7 @@ class PromotionHttpTest extends LiveSecuritySupport {
 
     @DynamicPropertySource
     static void configureCommerce(DynamicPropertyRegistry properties) {
-        properties.add("live.products.commerce-url", commerce::baseUrl);
+        properties.add("live.products.commercecore-url", commerce::baseUrl);
     }
 
     @AfterAll
@@ -86,6 +88,7 @@ class PromotionHttpTest extends LiveSecuritySupport {
         final long id =
                 broadcasts
                         .register(
+                                JwtTestTokens.SELLER,
                                 name,
                                 new BroadcastInput(
                                         name,
@@ -293,7 +296,7 @@ class PromotionHttpTest extends LiveSecuritySupport {
     }
 
     @Test
-    @DisplayName("열린 방송 이벤트에서만 쿠폰을 발급하고 기존 발급 결과·기간·소진 오류를 유지한다")
+    @DisplayName("열린 방송 이벤트에서만 쿠폰을 발급하고 기존 발급 결과·기간·소진 오류를 유지하며 새 발급만 기록한다")
     void claimsOnlyOpenEventsAndPreservesCommercePolicy() throws Exception {
         long broadcast = liveBroadcast();
         long event = couponEvent(broadcast);
@@ -319,6 +322,15 @@ class PromotionHttpTest extends LiveSecuritySupport {
         mvc.perform(post(path).header("Authorization", userBearer()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.couponId").value(COUPON));
+        // 새 발급만 서버 확인 쿠폰 발급으로 기록한다. 브라우저 식별자는 없고 회원 ID만 남는다.
+        assertThat(
+                        jdbc.queryForMap(
+                                "SELECT viewer_id, member_id, broadcast_id FROM broadcast_interaction"
+                                        + " WHERE promotion_id = ? AND type = 'PROMOTION_CLAIM'",
+                                event))
+                .containsEntry("viewer_id", null)
+                .containsEntry("member_id", JwtTestTokens.MEMBER_A)
+                .containsEntry("broadcast_id", broadcast);
         commerce.stubFor(
                 com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo(upstreamPath))
                         .willReturn(
@@ -364,5 +376,12 @@ class PromotionHttpTest extends LiveSecuritySupport {
         mvc.perform(post(path).header("Authorization", userBearer()))
                 .andExpect(status().isConflict());
         mvc.perform(post(path)).andExpect(status().isUnauthorized());
+        // 기존 발급 결과(200)와 실패 응답은 발급 기록을 늘리지 않는다.
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT COUNT(*) FROM broadcast_interaction WHERE promotion_id = ?",
+                                Integer.class,
+                                event))
+                .isEqualTo(1);
     }
 }

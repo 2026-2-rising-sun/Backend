@@ -2,6 +2,7 @@ package com.shoppinglive.live.promotion.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.broadcast.service.BroadcastService;
 import com.shoppinglive.live.promotion.dto.PromotionInput;
@@ -44,6 +45,7 @@ class PromotionExpiryTest extends LiveSecuritySupport {
         final long id =
                 broadcasts
                         .register(
+                                JwtTestTokens.SELLER,
                                 name,
                                 new BroadcastInput(
                                         name,

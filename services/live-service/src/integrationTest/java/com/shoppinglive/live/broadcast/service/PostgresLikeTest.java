@@ -3,6 +3,7 @@ package com.shoppinglive.live.broadcast.service;
 import static org.assertj.core.api.Assertions.*;
 
 import com.shoppinglive.common.core.BusinessException;
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.security.LiveSecuritySupport;
 import java.time.Instant;
@@ -31,6 +32,7 @@ class PostgresLikeTest extends LiveSecuritySupport {
         final long id =
                 broadcasts
                         .register(
+                                JwtTestTokens.SELLER,
                                 name,
                                 new BroadcastInput(
                                         name,

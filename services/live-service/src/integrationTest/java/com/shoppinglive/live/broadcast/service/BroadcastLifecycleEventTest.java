@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.common.outbox.OutboxMessage;
 import com.shoppinglive.common.outbox.OutboxMessageRepository;
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.broadcast.dto.BroadcastPatchInput;
 import com.shoppinglive.live.broadcast.entity.Broadcast;
@@ -33,6 +34,7 @@ class BroadcastLifecycleEventTest extends LiveSecuritySupport {
     private Broadcast register(final String name) {
         final String arn = "arn:aws:ivs:ap-northeast-2:1:channel/" + name;
         return broadcasts.register(
+                JwtTestTokens.SELLER,
                 UUID.randomUUID().toString(),
                 new BroadcastInput(
                         name,
@@ -122,8 +124,8 @@ class BroadcastLifecycleEventTest extends LiveSecuritySupport {
                         arn,
                         IvsConfiguration.stubPlaybackUrl(arn));
 
-        final Broadcast registered = broadcasts.register(key, input);
-        broadcasts.register(key, input);
+        final Broadcast registered = broadcasts.register(JwtTestTokens.SELLER, key, input);
+        broadcasts.register(JwtTestTokens.SELLER, key, input);
 
         final List<OutboxMessage> events = eventsOf(registered.getId());
         assertThat(events)

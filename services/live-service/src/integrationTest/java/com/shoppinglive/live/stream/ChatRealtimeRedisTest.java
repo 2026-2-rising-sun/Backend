@@ -7,6 +7,7 @@ import static org.mockito.BDDMockito.willThrow;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.broadcast.service.BroadcastService;
 import com.shoppinglive.live.broadcast.service.LikeBroadcaster;
@@ -81,6 +82,7 @@ class ChatRealtimeRedisTest extends LiveSecuritySupport {
         final long id =
                 broadcasts
                         .register(
+                                JwtTestTokens.SELLER,
                                 UUID.randomUUID().toString(),
                                 new BroadcastInput(
                                         name,

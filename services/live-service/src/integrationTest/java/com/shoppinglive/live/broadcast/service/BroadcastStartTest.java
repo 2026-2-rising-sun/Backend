@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.broadcast.dto.BroadcastInput;
 import com.shoppinglive.live.broadcast.entity.Broadcast;
 import com.shoppinglive.live.broadcast.entity.BroadcastStatus;
@@ -41,6 +42,7 @@ class BroadcastStartTest extends LiveSecuritySupport {
     private Broadcast register(final String name) {
         final String arn = "arn:aws:ivs:ap-northeast-2:1:channel/" + name;
         return broadcasts.register(
+                JwtTestTokens.SELLER,
                 UUID.randomUUID().toString(),
                 new BroadcastInput(
                         name,
@@ -130,6 +132,7 @@ class BroadcastStartTest extends LiveSecuritySupport {
     void mismatchedPlaybackUrlBlocksStart() {
         final Broadcast broadcast =
                 broadcasts.register(
+                        JwtTestTokens.SELLER,
                         UUID.randomUUID().toString(),
                         new BroadcastInput(
                                 "start-mismatch",
@@ -209,6 +212,7 @@ class BroadcastStartTest extends LiveSecuritySupport {
             final String arn = "arn:aws:ivs:ap-northeast-2:1:channel/notready";
             final Broadcast broadcast =
                     broadcasts.register(
+                            JwtTestTokens.SELLER,
                             UUID.randomUUID().toString(),
                             new BroadcastInput(
                                     "notready",
@@ -246,6 +250,7 @@ class BroadcastStartTest extends LiveSecuritySupport {
             final String arn = "arn:aws:ivs:ap-northeast-2:1:channel/down";
             final Broadcast broadcast =
                     broadcasts.register(
+                            JwtTestTokens.SELLER,
                             UUID.randomUUID().toString(),
                             new BroadcastInput(
                                     "down",

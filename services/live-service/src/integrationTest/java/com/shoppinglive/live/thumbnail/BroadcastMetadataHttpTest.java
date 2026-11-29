@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.shoppinglive.live.security.LiveSecuritySupport;
 import java.time.Instant;
 import java.util.Map;
@@ -22,6 +23,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest
 @AutoConfigureMockMvc
 class BroadcastMetadataHttpTest extends LiveSecuritySupport {
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
 
@@ -99,6 +101,16 @@ class BroadcastMetadataHttpTest extends LiveSecuritySupport {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(mapper.writeValueAsString(input)))
                 .andExpect(status().isForbidden());
+        // 소유자가 있는 방송은 다른 판매자에게 없는 방송이다.
+        mvc.perform(
+                        patch("/v1/seller/broadcasts/" + id)
+                                .param("version", Long.toString(version))
+                                .header("Authorization", other)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"title\":\"남의 수정\"}"))
+                .andExpect(status().isNotFound());
+        // 소유자 없는 기존 방송은 공동 관리하며, 이미 연결된 이미지는 업로더가 아니어도 유지한다.
+        jdbc.update("UPDATE broadcast SET seller_id = NULL WHERE id = ?", id);
         var retained =
                 mvc.perform(
                                 patch("/v1/seller/broadcasts/" + id)
@@ -123,6 +135,7 @@ class BroadcastMetadataHttpTest extends LiveSecuritySupport {
                         .path("data")
                         .path("version")
                         .asLong();
+        jdbc.update("UPDATE broadcast SET seller_id = ? WHERE id = ?", JwtTestTokens.SELLER, id);
         var otherUpload =
                 mvc.perform(
                                 multipart("/v1/seller/broadcast-thumbnails")
