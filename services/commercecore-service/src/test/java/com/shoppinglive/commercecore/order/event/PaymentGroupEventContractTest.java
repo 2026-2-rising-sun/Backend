@@ -25,7 +25,7 @@ import org.springframework.jdbc.core.RowMapper;
 
 class PaymentGroupEventContractTest {
     @Test
-    @DisplayName("발행자가 생성한 7종의 실제 JSON을 계약 검증 표본으로 저장한다")
+    @DisplayName("발행자가 생성한 7종의 실제 JSON을 상품·쿠폰 ID와 수량을 함께 계약 검증 표본으로 저장한다")
     void exportsPublisherEnvelopesForEveryNotificationEvent() throws Exception {
         var mapper =
                 new ObjectMapper()
@@ -44,11 +44,29 @@ class PaymentGroupEventContractTest {
                                 "member_id",
                                 member,
                                 "expires_at",
-                                Timestamp.from(now.plusSeconds(900))));
+                                Timestamp.from(now.plusSeconds(900)),
+                                "coupon_id",
+                                "33333333-3333-4333-8333-333333333333"));
+        // 이전 주문처럼 상품 ID가 비어 있는 항목도 계약에 맞는지 함께 확인한다.
+        Map<String, Object> legacyOrder = new java.util.HashMap<>();
+        legacyOrder.put("orderNumber", "ORDER-B");
+        legacyOrder.put("productName", "상품 B");
+        legacyOrder.put("amount", 5000L);
+        legacyOrder.put("productId", null);
         List<Map<String, Object>> orders =
                 List.of(
-                        Map.of("orderNumber", "ORDER-A", "productName", "상품 A", "amount", 19000L),
-                        Map.of("orderNumber", "ORDER-B", "productName", "상품 B", "amount", 5000L));
+                        Map.of(
+                                "orderNumber",
+                                "ORDER-A",
+                                "productName",
+                                "상품 A",
+                                "amount",
+                                19000L,
+                                "productId",
+                                501L,
+                                "quantity",
+                                3),
+                        legacyOrder);
         when(jdbc.query(
                         anyString(),
                         org.mockito.ArgumentMatchers.<RowMapper<Map<String, Object>>>any(),
@@ -74,6 +92,14 @@ class PaymentGroupEventContractTest {
                                             "payload",
                                             event));
                             assertThat(event.aggregateId()).isNotBlank();
+                            if (contract.equals("commerce-payment-group.yaml")) {
+                                @SuppressWarnings("unchecked")
+                                var payload = (Map<String, Object>) event.payload();
+                                assertThat(payload)
+                                        .containsEntry(
+                                                "couponId", "33333333-3333-4333-8333-333333333333");
+                                assertThat(payload.get("orders")).isEqualTo(orders);
+                            }
                             return null;
                         })
                 .when(outbox)

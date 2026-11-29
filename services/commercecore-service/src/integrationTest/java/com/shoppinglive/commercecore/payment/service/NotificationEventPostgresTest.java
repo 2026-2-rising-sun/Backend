@@ -184,7 +184,7 @@ class NotificationEventPostgresTest extends RefundTestSupport {
     }
 
     @Test
-    @DisplayName("단건과 장바구니 생성·재요청은 실제 생성마다 이벤트 한 건만 기록한다")
+    @DisplayName("단건과 장바구니 생성·재요청은 실제 생성마다 상품 ID·수량을 포함한 이벤트 한 건만 기록한다")
     void recordsCreationOnceForSingleAndCartOrders() {
         var group = create("created");
         create("created");
@@ -197,6 +197,22 @@ class NotificationEventPostgresTest extends RefundTestSupport {
                             assertThat(event.at("/payload/orderCount").asInt()).isEqualTo(2);
                             assertThat(event.at("/payload/orders/0/productName").asText())
                                     .isEqualTo("A");
+                            // 방송 귀속 분석용 선택 필드는 주문 사본과 결제 묶음 쿠폰을 그대로 싣는다.
+                            String orderNumber = event.at("/payload/orders/0/orderNumber").asText();
+                            assertThat(event.at("/payload/orders/0/productId").asLong())
+                                    .isEqualTo(
+                                            jdbc.queryForObject(
+                                                    "SELECT product_id_snapshot FROM orders WHERE order_number=?",
+                                                    Long.class,
+                                                    orderNumber));
+                            assertThat(event.at("/payload/orders/0/quantity").asInt())
+                                    .isEqualTo(
+                                            jdbc.queryForObject(
+                                                    "SELECT quantity FROM orders WHERE order_number=?",
+                                                    Integer.class,
+                                                    orderNumber));
+                            assertThat(event.at("/payload").has("couponId")).isTrue();
+                            assertThat(event.at("/payload/couponId").isNull()).isTrue();
                         });
         paymentGroups.cancel(MEMBER_A, group.groupNumber());
         var command = new CreateOrderCommand(81001L, 1, "구매자", "01012345678", MEMBER_A, 10000L);

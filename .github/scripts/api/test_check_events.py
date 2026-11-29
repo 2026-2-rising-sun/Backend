@@ -39,6 +39,28 @@ class EventContractTest(unittest.TestCase):
                 load_contract(path)
 
 
+class PaymentGroupContractTest(unittest.TestCase):
+    def setUp(self):
+        self.path = Path(__file__).resolve().parents[3] / "contracts/events/commerce-payment-group.yaml"
+        self.document = load_contract(self.path)
+        self.payload = copy.deepcopy(self.document["components"]["messages"]["PaymentSucceeded"]["examples"][0]["payload"])
+
+    def test_optional_attribution_fields_may_be_missing_or_null(self):
+        validate_payload(self.path, self.document, "PaymentSucceeded", self.payload)
+        data = self.payload["payload"]
+        data["couponId"] = None
+        data["orders"][0]["productId"] = None
+        validate_payload(self.path, self.document, "PaymentSucceeded", self.payload)
+        del data["couponId"]
+        del data["orders"][0]["productId"]
+        validate_payload(self.path, self.document, "PaymentSucceeded", self.payload)
+
+    def test_aggregate_follows_group_number_not_coupon(self):
+        self.payload["aggregateId"] = self.payload["payload"]["couponId"]
+        with self.assertRaises(Exception):
+            validate_payload(self.path, self.document, "PaymentSucceeded", self.payload)
+
+
 class RefundContractDecisionTest(unittest.TestCase):
     """#384 결정: paymentId는 항상 필수, 사유는 3개만, UNKNOWN 결과 없음."""
 
