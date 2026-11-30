@@ -147,15 +147,19 @@ public class PaymentRelayService {
                     guard.lock(member);
                     var group = locked(found.getId());
                     var binding = store.binding(group.getId());
+                    require(
+                            !refundIntents.hasSystemCompensationIntent(group.getId()),
+                            "시스템 보상으로 승인 재개가 차단되었습니다.");
+                    // 거절되어 결제창이 닫힌 뒤에도 같은 키와 원문이면 해당 시도를 돌려준다.
+                    var sameAttempt = deliveries.findMatchingApproval(group.getId(), key, request);
+                    if (sameAttempt != null) return sameAttempt;
                     if (binding.paymentId() == null
                             || !Objects.equals(request.pgOrderId(), binding.pgOrderId())
                             || request.amount() != group.getPayableAmount())
                         throw conflict("준비된 결제창 정보와 승인 요청이 다릅니다.");
-                    require(
-                            !refundIntents.hasSystemCompensationIntent(group.getId()),
-                            "시스템 보상으로 승인 재개가 차단되었습니다.");
-                    var existing = deliveries.findMatchingApproval(group.getId(), key, request);
-                    if (existing != null) return existing;
+                    if (deliveries.hasApprovalBlockingNewAttempt(group.getId())) {
+                        throw conflict("기존 중계 요청과 입력이 다릅니다.");
+                    }
                     var processingStartedAt = time.now();
                     if (group.getStatus() != OrderStatus.PENDING_PAYMENT
                             || group.paymentDeadlineReached(processingStartedAt))
@@ -238,6 +242,7 @@ public class PaymentRelayService {
         long paymentGroupId = store.paymentGroupIdForDelivery(delivery.id());
         tx.executeWithoutResult(
                 t -> {
+                    if (deliveries.get(delivery.requestId()).terminal()) return;
                     if (remoteStatus != null)
                         store.updatePaymentStatus(paymentGroupId, remoteStatus);
                     deliveries.record(delivery, reply, "UNKNOWN");
@@ -251,8 +256,11 @@ public class PaymentRelayService {
                 t -> {
                     guard.lock(found.getMemberId());
                     var group = locked(found.getId());
-                    return !refundIntents.hasSystemCompensationIntent(group.getId())
-                            && group.getStatus() == OrderStatus.PAYMENT_CONFIRMING;
+                    if (!refundIntents.hasSystemCompensationIntent(group.getId())
+                            && group.getStatus() == OrderStatus.PAYMENT_CONFIRMING) return true;
+                    // 종료한 주문의 시도는 복구 대열에서 제외하고, 늦은 승인은 이벤트로 반영한다.
+                    deliveries.record(delivery, Map.of("code", "ORDER_CLOSED"), "TIMEOUT");
+                    return false;
                 });
     }
 
@@ -276,20 +284,6 @@ public class PaymentRelayService {
                                     .setParameter("id", group.getId())
                                     .executeUpdate()
                             == 1;
-                });
-    }
-
-    public void requestCompensationForUnknownApproval(
-            PaymentDeliveryStore.Delivery delivery, Object reply) {
-        var found = deliveryGroup(delivery);
-        guard.ensureMemberLockRow(found.getMemberId());
-        tx.executeWithoutResult(
-                t -> {
-                    guard.lock(found.getMemberId());
-                    var group = locked(found.getId());
-                    if (store.binding(group.getId()).approvedAt() == null)
-                        kafkaRefunds.compensateLocked(group, "APPROVAL_UNKNOWN");
-                    deliveries.record(delivery, reply, "UNKNOWN");
                 });
     }
 
@@ -340,7 +334,48 @@ public class PaymentRelayService {
                 });
     }
 
+    /** 확정 거절은 이번 시도만 끝낸다. 원래 주문 기한까지는 예약을 유지하며 새 결제창에서 다시 승인할 수 있다. */
     public void applyPaymentDecline(PaymentDeliveryStore.Delivery delivery, Object result) {
+        long paymentGroupId = store.paymentGroupIdForDelivery(delivery.id());
+        var found = groups.findById(paymentGroupId).orElseThrow();
+        guard.ensureMemberLockRow(found.getMemberId());
+        tx.executeWithoutResult(
+                t -> {
+                    guard.lock(found.getMemberId());
+                    var group = locked(paymentGroupId);
+                    if (store.binding(paymentGroupId).approvedAt() != null) return;
+                    var latest = deliveries.findDelivery(paymentGroupId, "APPROVAL");
+                    boolean latestAttempt =
+                            latest != null && Objects.equals(latest.id(), delivery.id());
+                    if (!refundIntents.hasSystemCompensationIntent(paymentGroupId)
+                            && group.getStatus() == OrderStatus.PAYMENT_CONFIRMING
+                            && latestAttempt) {
+                        for (var item : orders.findByPaymentGroupIdOrderByIdAsc(paymentGroupId)) {
+                            int updatedRows =
+                                    orders.transitionStatus(
+                                            item.getId(),
+                                            OrderStatus.PAYMENT_CONFIRMING,
+                                            OrderStatus.PENDING_PAYMENT);
+                            if (updatedRows != 1)
+                                throw new IllegalStateException("거절 반영 항목 상태가 다릅니다.");
+                        }
+                        group.reopenForPayment();
+                        groups.saveAndFlush(group);
+                        store.closeDeclinedCheckout(paymentGroupId);
+                        deliveries.record(delivery, result, "FAILED");
+                        lifecycle.processPaymentDeadlineIfDue(paymentGroupId);
+                        return;
+                    }
+                    // 이전 시도의 늦은 거절 응답은 새 결제창이나 다음 시도의 결제 상태를 덮지 않는다.
+                    if (deliveries.get(delivery.requestId()).terminal()) return;
+                    if (latest == null || latestAttempt)
+                        store.updatePaymentStatus(paymentGroupId, "DECLINED");
+                    deliveries.record(delivery, result, "FAILED");
+                });
+    }
+
+    /** Payment가 원결제를 전액 취소한 경우에는 주문을 실패로 종료한다. */
+    public void applyPaymentCancellation(PaymentDeliveryStore.Delivery delivery, Object result) {
         long paymentGroupId = store.paymentGroupIdForDelivery(delivery.id());
         var found = groups.findById(paymentGroupId).orElseThrow();
         guard.ensureMemberLockRow(found.getMemberId());
@@ -356,8 +391,8 @@ public class PaymentRelayService {
                     }
                     if (!refundIntents.hasSystemCompensationIntent(group.getId())
                             && group.getStatus() == OrderStatus.PAYMENT_CONFIRMING)
-                        orderOutcomes.completeDeclinedPayment(group);
-                    store.updatePaymentStatus(paymentGroupId, "DECLINED");
+                        orderOutcomes.failOrderAfterPaymentCancellation(group);
+                    store.updatePaymentStatus(paymentGroupId, "CANCELED");
                     deliveries.record(delivery, result, "FAILED");
                 });
     }

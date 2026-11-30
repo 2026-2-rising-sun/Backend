@@ -112,6 +112,12 @@ public class SkuService {
         lockSkuForChange(skuId).release(quantity);
     }
 
+    /** 호출 트랜잭션이 예약을 해제할 때까지 SKU 행을 잠근다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockAndCheckReleaseQuantity(Long skuId, long quantity) {
+        return lockSkuForChange(skuId).canRelease(quantity);
+    }
+
     /** Order가 판매된 항목에 환불 성공을 처음 적용할 때 호출한다. 만료 후 보상 환불은 제외한다. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void restock(Long skuId, int quantity) {

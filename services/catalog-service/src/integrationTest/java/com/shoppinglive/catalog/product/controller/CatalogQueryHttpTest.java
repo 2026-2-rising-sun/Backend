@@ -15,6 +15,8 @@ import com.shoppinglive.catalog.client.commercecore.SalesInfo;
 import com.shoppinglive.catalog.client.commercecore.SalesStatus;
 import com.shoppinglive.catalog.product.entity.ProductCategory;
 import com.shoppinglive.catalog.product.repository.ProductRepository;
+import com.shoppinglive.catalog.ranking.ProductViewCounter;
+import com.shoppinglive.catalog.ranking.ViewRanking;
 import com.shoppinglive.catalog.sales.repository.ProductSalesRepository;
 import com.shoppinglive.catalog.search.FullIndexer;
 import com.shoppinglive.catalog.security.CatalogSecuritySupport;
@@ -58,6 +60,8 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
     @Autowired JdbcTemplate jdbc;
     @Autowired FullIndexer fullIndexer;
     @Autowired ElasticsearchClient client;
+    @Autowired ProductViewCounter views;
+    @Autowired ViewRanking ranking;
     @MockitoBean HttpSalesInfoClient commerce;
     private long imageId;
 
@@ -76,6 +80,9 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
     void clean() throws IOException {
         verifyNoInteractions(commerce);
         jdbc.update("DELETE FROM product_sales");
+        jdbc.update("DELETE FROM product_view_hourly");
+        jdbc.update("DELETE FROM product_view_score");
+        jdbc.update("DELETE FROM index_task");
         products.deleteAll();
         deleteProductIndices();
     }
@@ -133,16 +140,52 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
     }
 
     @Test
-    @DisplayName("상품명은 형태소로 찾아 조사가 붙은 검색어로도 찾고 검색어 단어가 없는 상품은 뺀다")
+    @DisplayName("검색어 단어가 모두 들어간 상품만 찾고, 조사와 띄어쓰기가 달라도 찾으며 비슷한 다른 단어는 찾지 않는다")
     void searchesProductNamesByMorphemes() throws Exception {
         long shoes = product("남성 러닝 운동화", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        long sportswear = product("남성 운동복 세트", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        long earphones = product("무선 이어폰 화이트", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        long serum = product("수분 세럼 50ml", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        product("럼 레이즌 초콜릿", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
         product("겨울 코트", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
         indexed();
 
         assertThat(ids(listing("운동화를", "ON_SALE", "LATEST", "").path("items")))
                 .containsExactly(shoes);
-        assertThat(ids(listing("러닝화 남성", "ON_SALE", "LATEST", "").path("items")))
+        assertThat(ids(listing("남성 운동화", "ON_SALE", "LATEST", "").path("items")))
                 .containsExactly(shoes);
+        assertThat(ids(listing("운동", "ON_SALE", "LATEST", "").path("items")))
+                .containsExactlyInAnyOrder(shoes, sportswear);
+        assertThat(ids(listing("무선이어폰", "ON_SALE", "LATEST", "").path("items")))
+                .containsExactly(earphones);
+        assertThat(ids(listing("세럼", "ON_SALE", "LATEST", "").path("items")))
+                .containsExactly(serum);
+        assertThat(ids(listing("남성 코트", "ON_SALE", "LATEST", "").path("items"))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("동의어 사전의 한글, 영어, 다른 표기로 검색해도 같은 상품을 찾고, 사전 단어의 일부로는 찾지 않는다")
+    void searchesSynonyms() throws Exception {
+        long shirt = product("남성 옥스포드 셔츠", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        long sneakers = product("캔버스 스니커즈", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        long jeans = product("와이드 데님 팬츠", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        long sunscreen = product("썬크림 SPF50", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        long mug = product("흰색 머그컵", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        product("두루마리 화장지 30롤", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        product("겨울 코트", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        indexed();
+
+        assertThat(ids(listing("shirts", "ON_SALE", "LATEST", "").path("items")))
+                .containsExactly(shirt);
+        assertThat(ids(listing("운동화", "ON_SALE", "LATEST", "").path("items")))
+                .containsExactly(sneakers);
+        assertThat(ids(listing("청바지", "ON_SALE", "LATEST", "").path("items")))
+                .containsExactly(jeans);
+        assertThat(ids(listing("선크림", "ON_SALE", "LATEST", "").path("items")))
+                .containsExactly(sunscreen);
+        assertThat(ids(listing("white 머그", "ON_SALE", "LATEST", "").path("items")))
+                .containsExactly(mug);
+        assertThat(ids(listing("화장", "ON_SALE", "LATEST", "").path("items"))).isEmpty();
     }
 
     @Test
@@ -252,6 +295,87 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
         mvc.perform(get("/v1/products").param("cursor", legacy))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    @DisplayName("가격 범위는 대표 가격이 양 끝 값을 포함해 범위 안인 상품만 찾고 검색어, 정렬, 커서와 함께 쓴다")
+    void filtersByPriceRange() throws Exception {
+        long cheap = product("니트 A", 1000, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        long low = product("니트 B", 2000, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        long mid = product("니트 C", 2500, SalesStatus.SOLD_OUT, JwtTestTokens.SELLER);
+        long high = product("니트 D", 3000, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        long expensive = product("니트 E", 4000, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        product("코트", 2500, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        indexed();
+
+        JsonNode first = priced("니트", "2000", "3000", "PRICE_ASC", null);
+        assertThat(ids(first.path("items"))).containsExactly(low, mid);
+        JsonNode second =
+                priced("니트", "2000", "3000", "PRICE_ASC", first.path("nextCursor").asText());
+        assertThat(ids(second.path("items"))).containsExactly(high);
+        assertThat(second.path("hasNext").asBoolean()).isFalse();
+
+        assertThat(ids(priced("니트", "3000", null, "PRICE_ASC", null).path("items")))
+                .containsExactly(high, expensive);
+        assertThat(ids(priced("니트", null, "1000", "PRICE_ASC", null).path("items")))
+                .containsExactly(cheap);
+        assertThat(ids(priced("니트", "2500", "2500", "PRICE_ASC", null).path("items")))
+                .containsExactly(mid);
+
+        // 다른 가격 범위나 가격 범위가 없는 조건에 커서를 쓰면 입력 오류다.
+        String cursor = first.path("nextCursor").asText();
+        for (String[] range : new String[][] {{"2000", "4000"}, {null, null}}) {
+            var request =
+                    get("/v1/products")
+                            .param("q", "니트")
+                            .param("sort", "PRICE_ASC")
+                            .param("cursor", cursor)
+                            .param("size", "2");
+            if (range[0] != null) request.param("minPrice", range[0]).param("maxPrice", range[1]);
+            mvc.perform(request)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+        }
+    }
+
+    @Test
+    @DisplayName("상세 조회는 랭킹 조회수로 쌓이고, 랭킹순은 최근 7일 조회수가 많은 순이며 같으면 최신 상품이 먼저다")
+    void ranksByRecentDetailViews() throws Exception {
+        long knit = product("니트", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        long coat = product("코트", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        long scarf = product("목도리", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        long gloves = product("장갑", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+
+        // 정상 응답만 센다. 없는 상품의 404 는 세지 않는다.
+        for (int i = 0; i < 2; i++)
+            mvc.perform(get("/v1/products/{id}", knit)).andExpect(status().isOk());
+        mvc.perform(get("/v1/products/{id}", 999_999L)).andExpect(status().isNotFound());
+        views.flush();
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT COALESCE(SUM(views), 0) FROM product_view_hourly WHERE product_id = ?",
+                                Long.class,
+                                knit))
+                .isEqualTo(2);
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM product_view_hourly WHERE product_id = 999999",
+                                Long.class))
+                .isZero();
+
+        jdbc.update(
+                "INSERT INTO product_view_hourly (product_id, hour_start, views) VALUES (?, ?, 5)",
+                coat,
+                java.sql.Timestamp.from(
+                        java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.HOURS)));
+        ranking.recalculate();
+        indexed();
+
+        JsonNode first = listing("", null, "RANKING", "");
+        assertThat(ids(first.path("items"))).containsExactly(coat, knit);
+        JsonNode second = listing("", null, "RANKING", first.path("nextCursor").asText());
+        assertThat(ids(second.path("items"))).containsExactly(gloves, scarf);
+        assertThat(second.path("hasNext").asBoolean()).isFalse();
     }
 
     @Test
@@ -373,6 +497,25 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
+    }
+
+    private JsonNode priced(String q, String min, String max, String sort, String cursor)
+            throws Exception {
+        var request =
+                get("/v1/products")
+                        .param("q", q)
+                        .param("sort", sort)
+                        .param("cursor", cursor == null ? "" : cursor)
+                        .param("size", "2");
+        if (min != null) request.param("minPrice", min);
+        if (max != null) request.param("maxPrice", max);
+        return mapper.readTree(
+                        mvc.perform(request)
+                                .andExpect(status().isOk())
+                                .andReturn()
+                                .getResponse()
+                                .getContentAsString())
+                .path("data");
     }
 
     private JsonNode listing(String q, String state, String sort, String cursor) throws Exception {

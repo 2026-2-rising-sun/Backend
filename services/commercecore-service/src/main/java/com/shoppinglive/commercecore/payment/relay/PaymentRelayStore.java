@@ -115,8 +115,20 @@ public class PaymentRelayStore {
     @Transactional(propagation = Propagation.MANDATORY)
     public void updatePgOrderId(long groupId, String pgOrderId) {
         entities.createQuery(
-                        "UPDATE OrderPaymentRelay SET pgOrderId=:pgOrderId WHERE paymentGroupId=:groupId AND approvedAt IS NULL")
+                        "UPDATE OrderPaymentRelay SET pgOrderId=:pgOrderId,paymentStatus='CREATED' WHERE paymentGroupId=:groupId AND approvedAt IS NULL")
                 .setParameter("pgOrderId", pgOrderId)
+                .setParameter("groupId", groupId)
+                .executeUpdate();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void closeDeclinedCheckout(long groupId) {
+        entities.createQuery(
+                        """
+                        update OrderPaymentRelay
+                        set paymentStatus = 'DECLINED', pgOrderId = null, approvalSendStartedAt = null
+                        where paymentGroupId = :groupId and approvedAt is null
+                        """)
                 .setParameter("groupId", groupId)
                 .executeUpdate();
     }

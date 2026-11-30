@@ -66,6 +66,14 @@ git diff --check
 
 `spotlessApply`는 파일을 수정한다. 작업 대상에만 적용하고 diff에 무관한 수정이 섞였는지 확인한다. `build`에는 `check`와 일반 통합 검사가 연결되어 있다.
 
+## 서비스 Docker 이미지
+
+- 서비스 Dockerfile은 build context를 레포 루트로 두고 빌드한다: `docker build -f services/<서비스>/Dockerfile .`
+- 의존성 캐시 레이어를 만들 때 모든 서비스의 `build.gradle.kts`를 COPY한다. Gradle 9는 `settings.gradle.kts`에 include된 프로젝트의 디렉터리가 없으면 빌드를 거부한다. 그래서 한 Dockerfile이라도 빠뜨리면 그 서비스 이미지도 실패한다(#440).
+- 서비스를 추가할 때는 세 곳을 함께 고친다: `settings.gradle.kts`, 모든 `services/*/Dockerfile`의 COPY 목록, [Docker Build 워크플로](../../.github/workflows/docker-build.yml)의 매트릭스.
+- Docker Build 워크플로는 `main` push 때만 돈다. COPY 목록이 어긋나도 dev CI에서는 드러나지 않는다. Dockerfile이나 서비스 구성을 바꿨다면 로컬에서 직접 빌드해 확인한다.
+- `.dockerignore`는 `**/.env`로 모든 경로의 `.env`를 빌드 컨텍스트에서 뺀다. 그래서 서비스 폴더의 로컬 비밀값이 build 스테이지와 로컬 빌드 캐시에 남지 않는다. `.env.example`은 그대로 들어간다.
+
 ## 현재 테스트 선택 방식
 
 | 작업 | 대상 | 주의점 |

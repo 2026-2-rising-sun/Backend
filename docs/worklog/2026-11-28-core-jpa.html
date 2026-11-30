@@ -7,6 +7,7 @@
 <ul>
 <li><a href="#검증">검증</a></li>
 <li><a href="#도메인별-재검토">도메인별 재검토</a></li>
+<li><a href="#11월-30일-결제-정책-통합">11월 30일 결제 정책 통합</a></li>
 </ul>
 </div>
 </div></aside><main id="content"><h1>CommerceCore의 직접 JDBC 사용 제거</h1><p>11월 27일 도메인별 정리 뒤에도 환불 저장소 등 운영 코드 25개 파일에 직접 DB 접근 또는 JDBC 의존성이 남아 있었다. CommerceCore의 운영 Java 소스를 다시 검사해 JPA로 전환했다.</p>
@@ -94,6 +95,10 @@
 <li>SKU 발행기는 저장소에서 받은 스냅샷을 Outbox에 저장한다. 재고 배치는 ID 순서로 잠근 SKU만 발행하고 같은 트랜잭션에서 발행 위치를 갱신한다.</li>
 <li>운영 지표는 미처리 환불과 Outbox의 건수·최초 생성 시각·DB 현재 시각을 타입 지정 조회로 읽는다. 조회가 실패하면 두 지표 모두 NaN을 노출한다.</li>
 </ul>
-<p>주문 상태 전이의 조건부 갱신을 HQL로 바꾼 첫 전체 검사에서 다중 주문 취소·만료와 환불 성공 시 일부 SKU 재고 변경이 사라지는 사례를 재현했다. 같은 거래에서 다른 SKU를 변경한 후 영속성 컨텍스트를 비우기 전에 flush하도록 수정했다. H2와 PostgreSQL의 취소·만료·환불 회귀 검사를 다시 실행했다.</p><p class="muted fingerprint">MD SHA-256: <code>403368647394ac43753489e73f381e7456b00463b712996526a98f9515408ce0</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>주문 상태 전이의 조건부 갱신을 HQL로 바꾼 첫 전체 검사에서 다중 주문 취소·만료와 환불 성공 시 일부 SKU 재고 변경이 사라지는 사례를 재현했다. 같은 거래에서 다른 SKU를 변경한 후 영속성 컨텍스트를 비우기 전에 flush하도록 수정했다. H2와 PostgreSQL의 취소·만료·환불 회귀 검사를 다시 실행했다.</p>
+<h2 id="11월-30일-결제-정책-통합">11월 30일 결제 정책 통합</h2>
+<p>PR #449에 <code>dev</code>의 #435·#436·#437을 반영했다. 승인 결과가 <code>UNKNOWN</code>이면 원래의 600초 처리 기한까지 조회한다. 확정 거절이면 예약을 유지한 채 같은 주문의 새 결제창에서 다시 시도할 수 있다. 기한이 되어 시스템 보상을 요청할 때는 SKU를 ID순으로 잠그고 예약 수량과 쿠폰 상태를 확인한 뒤 한 트랜잭션에서 예약을 해제한다.</p>
+<p>두 SKU 중 뒤쪽의 예약이 부족하거나 쿠폰을 해제할 수 없는 경우, 다른 SKU의 재고·버전·판매 상태 이벤트가 그대로 남는지 PostgreSQL에서 확인했다. DB 트리거로 해제를 실패시키면 보상 요청까지 롤백되고 다음 기한 판정에서 재시도된다. Kafka에서 중복 승인이 와도 보상 요청은 한 건이며, 결과를 받기 전에 반환한 재고는 중복 결과에도 그대로다.</p>
+<p>JDK 21과 격리 PostgreSQL·Kafka에서 단위 169건, 통합 309건, PostgreSQL 254건, 마이그레이션 30건이 통과했다. 총 762건에서 실패·오류·스킵은 0건이었다. CommerceCore 빌드와 Spotless, 이벤트 계약 9개·예시 31개·직렬화 표본 28개 검사를 통과했다. Payment HTTP 호출은 CommerceCore 테스트 대역으로 검증했다.</p><p class="muted fingerprint">MD SHA-256: <code>7a12f48ee27a1c636a255e81f2088e2c13b8fb2a0c50ad09f9dbcbd40350a3ce</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

@@ -31,7 +31,7 @@ import org.springframework.kafka.test.context.EmbeddedKafka;
         })
 class PaymentRelayKafkaPostgresTest extends PaymentResultKafkaPostgresSupport {
     @Test
-    @DisplayName("기한에 도착한 승인을 두 번 수신해도 보상 환불은 한 건이고 환불 결과를 두 번 받아도 재고는 한 번 복원된다")
+    @DisplayName("승인이 기한에 두 번 도착해도 보상 요청은 한 건이고, 결과를 받기 전에 해제한 재고는 중복 결과에도 그대로다")
     void approvedAndRefundEventsUseRealKafkaAndPostgres() throws Exception {
         String number = createOrderAtApprovalDeadline("kafka-relay");
         try (var consumer =
@@ -47,6 +47,8 @@ class PaymentRelayKafkaPostgresTest extends PaymentResultKafkaPostgresSupport {
                                 assertThat(countRefundIntents()).isEqualTo(1);
                                 assertThat(countPublishedRefundRequested()).isEqualTo(1);
                             });
+            assertThat(available(501)).isEqualTo(20);
+            assertThat(reserved(501)).isZero();
             var request = awaitRefundRequest(consumer, number);
             assertThat(request.path("eventType").asText()).isEqualTo("RefundRequested");
             assertThat(request.path("payload").path("refundRequestId").asText())

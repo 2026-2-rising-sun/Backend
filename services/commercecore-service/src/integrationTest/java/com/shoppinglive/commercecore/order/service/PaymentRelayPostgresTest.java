@@ -243,25 +243,21 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         } else {
             dispatchPaymentPreparation(number);
             var delivery = acceptApproval(number);
-            if (outcome.equals("declined"))
+            if (outcome.equals("declined")) {
                 relay.applyPaymentDecline(delivery, Map.of("status", "DECLINED"));
-            else {
+                lifecycle.cancel(MEMBER_A, number);
+            } else {
                 advanceClockToProcessingDeadline(number);
                 assertThat(relay.applyPaymentApproval(approvedPayment(number))).isTrue();
             }
         }
         assertThat(cartExists(cart)).isTrue();
-        if (outcome.equals("late")) {
+        if (outcome.equals("late"))
             assertThat(relay.state(MEMBER_A, number).orderStatus())
                     .isEqualTo("COMPENSATION_PENDING");
-            assertThat(reserved(501)).isEqualTo(2);
-            assertThat(available(501)).isEqualTo(18);
-            assertThat(couponStatus()).isEqualTo("RESERVED");
-        } else {
-            assertThat(reserved(501)).isZero();
-            assertThat(available(501)).isEqualTo(20);
-            assertThat(couponStatus()).isEqualTo("AVAILABLE");
-        }
+        assertThat(reserved(501)).isZero();
+        assertThat(available(501)).isEqualTo(20);
+        assertThat(couponStatus()).isEqualTo("AVAILABLE");
     }
 
     @Test
@@ -376,20 +372,24 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
     }
 
     @Test
-    @DisplayName("승인202와 UNKNOWN 조회는 실패로 처리하지 않고 같은 원문을 보존한다")
-    void pendingAndUnknownNeverReleaseInventory() {
+    @DisplayName("승인202와 UNKNOWN 조회는 처리 기한 전 주문·예약을 유지하고 보상을 만들지 않는다")
+    void keepsReservationsForUnknownApprovalUntilDeadline() {
         String number = createRelay("unknown", true).number();
         dispatchPaymentPreparation(number);
         var delivery = acceptApproval(number);
         relayDispatcher.dispatch(delivery);
         remoteStatus = "UNKNOWN";
-        relayDispatcher.dispatch(deliveries.findDelivery(paymentGroupId(number), "APPROVAL"));
-        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("COMPENSATION_PENDING");
+        relayDispatcher.dispatch(deliveries.get(delivery.requestId()));
+        relayDispatcher.dispatch(deliveries.get(delivery.requestId()));
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PROCESSING");
+        assertThat(relay.state(MEMBER_A, number).paymentStatus()).isEqualTo("UNKNOWN");
+        assertThat(relay.state(MEMBER_A, number).compensation()).isNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM core_refund_intent", Long.class))
+                .isZero();
         assertThat(reserved(501)).isEqualTo(2);
         assertThat(couponStatus()).isEqualTo("RESERVED");
         verify(remote, times(1)).approve(anyString(), any());
-        assertThat(deliveries.findDelivery(paymentGroupId(number), "APPROVAL").status())
-                .isEqualTo("UNKNOWN");
+        assertThat(deliveries.get(delivery.requestId()).status()).isEqualTo("UNKNOWN");
     }
 
     @Test
@@ -456,8 +456,8 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         relayDispatcher.dispatch(delivery);
         verify(remote, never()).approve(anyString(), any());
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("COMPENSATION_PENDING");
-        assertThat(available(501)).isEqualTo(18);
-        assertThat(couponStatus()).isEqualTo("RESERVED");
+        assertThat(available(501)).isEqualTo(20);
+        assertThat(couponStatus()).isEqualTo("AVAILABLE");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_relay_refund", Long.class))
                 .isZero();
     }
@@ -483,8 +483,8 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                                 "SELECT COUNT(*) FROM event_outbox WHERE event_type='RefundRequested' AND topic='commerce.refund.requests.v1'",
                                 Long.class))
                 .isEqualTo(1);
-        assertThat(available(501)).isEqualTo(18);
-        assertThat(couponStatus()).isEqualTo("RESERVED");
+        assertThat(available(501)).isEqualTo(20);
+        assertThat(couponStatus()).isEqualTo("AVAILABLE");
     }
 
     @Test
@@ -510,7 +510,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
     }
 
     @Test
-    @DisplayName("승인과 처리기한이 경합하면 보상 요청 한 건과 예약보존에 수렴한다")
+    @DisplayName("승인과 처리기한이 경합하면 보상 요청 한 건과 예약 단일 해제에 수렴한다")
     void expiryAndApprovalSerializeAtBoundary() throws Exception {
         String number = createRelay("race", true).number();
         dispatchPaymentPreparation(number);
@@ -538,8 +538,8 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM core_refund_intent", Long.class))
                 .isEqualTo(1);
-        assertThat(available(501)).isEqualTo(18);
-        assertThat(couponStatus()).isEqualTo("RESERVED");
+        assertThat(available(501)).isEqualTo(20);
+        assertThat(couponStatus()).isEqualTo("AVAILABLE");
     }
 
     @Test
@@ -556,25 +556,540 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
     }
 
     @Test
-    @DisplayName("확정 거절만 FAILED로 선점을 풀고 만료 뒤 실패는 추가 해제하지 않는다")
-    void declineReleasesOnlyOnce() {
-        String number = createRelay("declined", true).number();
+    @DisplayName("승인 응답이 UNKNOWN이어도 기한 전 조회에서 승인되면 보상 없이 PAID가 된다")
+    void unknownApprovalResolvesToPaidBeforeDeadline() {
+        String number = createRelay("unknown-paid", true).number();
         dispatchPaymentPreparation(number);
-        doReturn(
-                        new Reply<>(
-                                422,
-                                false,
-                                new ApprovalResult(null, "DECLINED", "REJECT_CARD_PAYMENT", "거절"),
-                                "DECLINED",
-                                null))
+        doAnswer(
+                        i -> {
+                            remoteStatus = "UNKNOWN";
+                            return new Reply<>(
+                                    200,
+                                    true,
+                                    new ApprovalResult(paymentId, "UNKNOWN", null, null),
+                                    null,
+                                    null);
+                        })
                 .when(remote)
                 .approve(anyString(), any());
         var delivery = acceptApproval(number);
         relayDispatcher.dispatch(delivery);
-        relayDispatcher.dispatch(deliveries.findDelivery(paymentGroupId(number), "APPROVAL"));
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PROCESSING");
+        assertThat(relay.state(MEMBER_A, number).compensation()).isNull();
+        remoteStatus = "APPROVED";
+        approvedAt = Instant.now();
+        relayDispatcher.dispatch(deliveries.get(delivery.requestId()));
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PAID");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM core_refund_intent", Long.class))
+                .isZero();
+        assertThat(couponStatus()).isEqualTo("USED");
+        verify(remote, times(1)).approve(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("UNKNOWN이 처리 기한까지 이어지면 보상 대기로 바꾸고 보상 요청을 한 번만 만든다")
+    void unknownPastDeadlineCompensatesOnce() {
+        String number = createRelay("unknown-deadline", true).number();
+        dispatchPaymentPreparation(number);
+        var delivery = acceptApproval(number);
+        relayDispatcher.dispatch(delivery);
+        remoteStatus = "UNKNOWN";
+        relayDispatcher.dispatch(deliveries.get(delivery.requestId()));
+        advanceClockToProcessingDeadline(number);
+        relayDispatcher.dispatch(deliveries.get(delivery.requestId()));
+        relayDispatcher.dispatch(deliveries.get(delivery.requestId()));
+        assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(number))).isFalse();
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("COMPENSATION_PENDING");
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT COUNT(*) FROM core_refund_intent WHERE purpose='SYSTEM_COMPENSATION'",
+                                Long.class))
+                .isEqualTo(1);
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT COUNT(*) FROM event_outbox WHERE event_type='RefundRequested'",
+                                Long.class))
+                .isEqualTo(1);
+        verify(remote, times(1)).approve(anyString(), any());
+    }
+
+    void declineNextApproval() {
+        doAnswer(
+                        i -> {
+                            // Payment는 거절을 확정하면 결제를 CREATED로 되돌리고 결제창을 비운다.
+                            remoteStatus = "CREATED";
+                            remotePgOrderId = null;
+                            return new Reply<>(
+                                    422,
+                                    false,
+                                    new ApprovalResult(
+                                            paymentId, "DECLINED", "REJECT_CARD_PAYMENT", "거절"),
+                                    "DECLINED",
+                                    null);
+                        })
+                .when(remote)
+                .approve(anyString(), any());
+    }
+
+    void unknownNextApproval() {
+        doAnswer(
+                        i -> {
+                            remoteStatus = "UNKNOWN";
+                            return new Reply<>(
+                                    200,
+                                    true,
+                                    new ApprovalResult(paymentId, "UNKNOWN", null, null),
+                                    null,
+                                    null);
+                        })
+                .when(remote)
+                .approve(anyString(), any());
+    }
+
+    long approvalDeliveries(String number) {
+        return jdbc.queryForObject(
+                "SELECT COUNT(*) FROM payment_delivery_request WHERE payment_group_id=? AND kind='APPROVAL'",
+                Long.class,
+                paymentGroupId(number));
+    }
+
+    int lookups(String number) {
+        return (int)
+                mockingDetails(remote).getInvocations().stream()
+                        .filter(
+                                i ->
+                                        i.getMethod().getName().equals("get")
+                                                && number.equals(i.getArgument(0)))
+                        .count();
+    }
+
+    String groupStatus(String number) {
+        return groups.findById(paymentGroupId(number)).orElseThrow().getStatus().name();
+    }
+
+    void approveNext() {
+        doAnswer(
+                        i -> {
+                            remoteStatus = "APPROVED";
+                            approvedAt = Instant.now();
+                            return new Reply<>(
+                                    200,
+                                    true,
+                                    new ApprovalResult(paymentId, "APPROVED", null, null),
+                                    null,
+                                    null);
+                        })
+                .when(remote)
+                .approve(anyString(), any());
+    }
+
+    void reopenCheckout(String number, String pgOrderId) {
+        doAnswer(
+                        i -> {
+                            remotePgOrderId = pgOrderId;
+                            return new Reply<>(
+                                    201,
+                                    true,
+                                    new Checkout(
+                                            pgOrderId,
+                                            remoteCreate.amount(),
+                                            remoteCreate.expiresAt()),
+                                    null,
+                                    null);
+                        })
+                .when(remote)
+                .checkout(number);
+        relayDispatcher.checkout(MEMBER_A, number);
+    }
+
+    long outboxCount(String type) {
+        return jdbc.queryForObject(
+                "SELECT COUNT(*) FROM event_outbox WHERE event_type=?", Long.class, type);
+    }
+
+    @Test
+    @DisplayName("거절은 주문을 결제 대기로 되돌리고 예약을 유지하며 같은 주문의 새 결제창으로 재결제해 PAID가 된다")
+    void declineReopensAndRetriesOnSameOrder() {
+        String number = createRelay("retry", true).number();
+        dispatchPaymentPreparation(number);
+        declineNextApproval();
+        var first = acceptApproval(number);
+        relayDispatcher.dispatch(first);
+        relayDispatcher.dispatch(deliveries.get(first.requestId()));
+        var state = relay.state(MEMBER_A, number);
+        assertThat(state.orderStatus()).isEqualTo("PENDING");
+        assertThat(state.paymentStatus()).isEqualTo("DECLINED");
+        assertThat(state.pgOrderId()).isNull();
+        assertThat(state.processingExpiresAt()).isNull();
+        assertThat(
+                        jdbc.queryForList(
+                                "SELECT status FROM orders WHERE payment_group_id=?",
+                                String.class,
+                                paymentGroupId(number)))
+                .containsOnly("PENDING_PAYMENT");
+        assertThat(reserved(501)).isEqualTo(2);
+        assertThat(couponStatus()).isEqualTo("RESERVED");
+        assertThat(outboxCount("PaymentFailed")).isZero();
+        assertThat(deliveries.get(first.requestId()).status()).isEqualTo("FAILED");
+        reopenCheckout(number, number + "-2");
+        assertThat(relay.state(MEMBER_A, number).paymentStatus()).isEqualTo("CREATED");
+        approveNext();
+        var second = relay.acceptApproval(MEMBER_A, number, "approval-2", approvalRequest());
+        assertThat(second.requestId()).isNotEqualTo(first.requestId());
+        relayDispatcher.dispatch(second);
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PAID");
+        assertThat(available(501)).isEqualTo(18);
+        assertThat(reserved(501)).isZero();
+        assertThat(couponStatus()).isEqualTo("USED");
+        assertThat(outboxCount("PaymentSucceeded")).isEqualTo(1);
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT COUNT(*) FROM payment_delivery_request WHERE payment_group_id=? AND kind='APPROVAL'",
+                                Long.class,
+                                paymentGroupId(number)))
+                .isEqualTo(2);
+        verify(remote, times(2)).approve(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("거절된 시도의 인증 결과는 같은 키면 그 시도를 돌려주고 새 키나 새 결제창 뒤에는 승인으로 받지 않는다")
+    void declinedAuthorizationCannotBeReused() {
+        String number = createRelay("reuse", true).number();
+        dispatchPaymentPreparation(number);
+        var old = approvalRequest();
+        declineNextApproval();
+        var first = acceptApproval(number);
+        relayDispatcher.dispatch(first);
+        assertThat(relay.acceptApproval(MEMBER_A, number, "approval", old).requestId())
+                .isEqualTo(first.requestId());
+        assertThatThrownBy(() -> relay.acceptApproval(MEMBER_A, number, "reuse", old))
+                .isInstanceOf(com.shoppinglive.common.core.BusinessException.class);
+        reopenCheckout(number, number + "-2");
+        assertThatThrownBy(() -> relay.acceptApproval(MEMBER_A, number, "reuse-2", old))
+                .isInstanceOf(com.shoppinglive.common.core.BusinessException.class);
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PENDING");
+        verify(remote, times(1)).approve(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("거절 뒤 원래 만료 시각이 지나면 EXPIRED가 되고 예약을 한 번만 해제한다")
+    void declineThenExpiryReleasesOnce() {
+        String number = createRelay("decline-expiry", true).number();
+        dispatchPaymentPreparation(number);
+        declineNextApproval();
+        relayDispatcher.dispatch(acceptApproval(number));
+        assertThat(reserved(501)).isEqualTo(2);
+        doReturn(relay.state(MEMBER_A, number).expiresAt()).when(time).now();
+        assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(number))).isTrue();
+        assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(number))).isFalse();
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("EXPIRED");
+        assertThat(available(501)).isEqualTo(20);
+        assertThat(reserved(501)).isZero();
+        assertThat(couponStatus()).isEqualTo("AVAILABLE");
+        assertThat(outboxCount("OrderExpired")).isEqualTo(1);
+        assertThat(outboxCount("PaymentFailed")).isZero();
+        assertThatThrownBy(() -> relayDispatcher.checkout(MEMBER_A, number))
+                .isInstanceOf(com.shoppinglive.common.core.BusinessException.class);
+        assertThatThrownBy(
+                        () ->
+                                relay.acceptApproval(
+                                        MEMBER_A,
+                                        number,
+                                        "after-expiry",
+                                        new Approval(
+                                                MEMBER_A,
+                                                "toss-key",
+                                                remoteCreate.orderRef() + "-1",
+                                                remoteCreate.amount())))
+                .isInstanceOf(com.shoppinglive.common.core.BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("원래 만료 시각이 지난 뒤 거절이 확정되면 같은 트랜잭션에서 EXPIRED로 끝내고 예약을 한 번 해제한다")
+    void declineAfterOrderExpiryExpiresImmediately() {
+        String number = createRelay("decline-late", true).number();
+        dispatchPaymentPreparation(number);
+        var delivery = acceptApproval(number);
+        doReturn(relay.state(MEMBER_A, number).expiresAt()).when(time).now();
+        relay.applyPaymentDecline(delivery, Map.of("status", "DECLINED"));
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("EXPIRED");
+        assertThat(available(501)).isEqualTo(20);
+        assertThat(couponStatus()).isEqualTo("AVAILABLE");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM core_refund_intent", Long.class))
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("202 응답 뒤 Payment가 거절을 확정해 결제창을 비우면 같은 승인을 다시 보내지 않고 결제 대기로 되돌린다")
+    void declineAfterAcceptedIsDetectedByLookup() {
+        String number = createRelay("decline-202", true).number();
+        dispatchPaymentPreparation(number);
+        var delivery = acceptApproval(number);
+        relayDispatcher.dispatch(delivery);
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PROCESSING");
+        remoteStatus = "CREATED";
+        remotePgOrderId = null;
+        relayDispatcher.dispatch(deliveries.get(delivery.requestId()));
+        relayDispatcher.dispatch(deliveries.get(delivery.requestId()));
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PENDING");
+        assertThat(relay.state(MEMBER_A, number).paymentStatus()).isEqualTo("DECLINED");
+        assertThat(deliveries.get(delivery.requestId()).status()).isEqualTo("FAILED");
+        assertThat(reserved(501)).isEqualTo(2);
+        verify(remote, times(1)).approve(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("Payment가 결제를 전액 취소(CANCELED)했으면 재결제하지 않고 주문을 실패로 끝내 예약을 한 번 해제한다")
+    void canceledPaymentClosesOrder() {
+        String number = createRelay("canceled", true).number();
+        dispatchPaymentPreparation(number);
+        var delivery = acceptApproval(number);
+        relayDispatcher.dispatch(delivery);
+        remoteStatus = "CANCELED";
+        relayDispatcher.dispatch(deliveries.get(delivery.requestId()));
+        relayDispatcher.dispatch(deliveries.get(delivery.requestId()));
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("FAILED");
         assertThat(available(501)).isEqualTo(20);
         assertThat(couponStatus()).isEqualTo("AVAILABLE");
+        assertThat(outboxCount("PaymentFailed")).isEqualTo(1);
+        assertThatThrownBy(() -> relayDispatcher.checkout(MEMBER_A, number))
+                .isInstanceOf(com.shoppinglive.common.core.BusinessException.class);
+        relay.applyPaymentApproval(approvedPayment(number));
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("FAILED");
+        assertThat(
+                        jdbc.queryForList(
+                                "SELECT status FROM core_refund_intent WHERE payment_group_id=? AND purpose='SYSTEM_COMPENSATION'",
+                                String.class,
+                                paymentGroupId(number)))
+                .containsExactly("REQUESTED");
+        assertThat(available(501)).isEqualTo(20);
+        assertThat(reserved(501)).isZero();
+    }
+
+    @Test
+    @DisplayName("앞 시도의 오래된 전달 객체로 다시 돌려도 진행 중인 다음 시도의 결제 상태를 거절로 덮지 않는다")
+    void staleDeclinedDeliveryKeepsNextAttempt() {
+        String number = createRelay("stale-attempt", true).number();
+        dispatchPaymentPreparation(number);
+        declineNextApproval();
+        var first = acceptApproval(number);
+        relayDispatcher.dispatch(first);
+        reopenCheckout(number, number + "-2");
+        var second = relay.acceptApproval(MEMBER_A, number, "approval-2", approvalRequest());
+        String paymentStatus = relay.state(MEMBER_A, number).paymentStatus();
+        String secondStatus = deliveries.get(second.requestId()).status();
+        // first는 거절 전 스냅샷이라 terminal()이 false다. 재조회하면 Payment 조회 없이 멈춘다.
+        int lookups = lookups(number);
+        relayDispatcher.dispatch(first);
+        verify(remote, times(lookups)).get(number);
+        relay.applyPaymentDecline(first, Map.of("status", "DECLINED"));
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PROCESSING");
+        assertThat(relay.state(MEMBER_A, number).paymentStatus())
+                .isEqualTo(paymentStatus)
+                .isNotEqualTo("DECLINED");
+        assertThat(deliveries.get(second.requestId()).status()).isEqualTo(secondStatus);
+        verify(remote, times(1)).approve(anyString(), any());
+        approveNext();
+        relayDispatcher.dispatch(second);
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PAID");
+        verify(remote, times(2)).approve(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("전액 취소로 끝난 시도의 늦은 처리중 응답은 CANCELED 결제 상태를 APPROVING으로 덮지 않는다")
+    void latePendingAfterCanceledKeepsCanceled() {
+        String number = createRelay("late-pending-canceled", true).number();
+        dispatchPaymentPreparation(number);
+        var delivery = acceptApproval(number);
+        relay.applyPaymentCancellation(delivery, Map.of("status", "CANCELED"));
+        relay.recordDeliveryForRetry(delivery, Map.of("status", "PENDING"), "APPROVING");
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("FAILED");
+        assertThat(relay.state(MEMBER_A, number).paymentStatus()).isEqualTo("CANCELED");
+    }
+
+    @Test
+    @DisplayName("거절 뒤 새 결제창을 열면 앞 시도의 늦은 미확정 응답이 CREATED 결제 상태를 덮지 않는다")
+    void latePendingAfterNewCheckoutKeepsCreated() {
+        String number = createRelay("late-pending-checkout", true).number();
+        dispatchPaymentPreparation(number);
+        var delivery = acceptApproval(number);
+        relay.applyPaymentDecline(delivery, Map.of("status", "DECLINED"));
+        reopenCheckout(number, number + "-2");
+        relay.recordDeliveryForRetry(delivery, Map.of("code", "UNKNOWN"), "UNKNOWN");
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PENDING");
+        assertThat(relay.state(MEMBER_A, number).paymentStatus()).isEqualTo("CREATED");
+    }
+
+    @Test
+    @DisplayName("같은 시도의 늦은 거절 처리는 이미 끝난 시도면 그 뒤 연 새 결제창 상태를 DECLINED로 덮지 않는다")
+    void lateDuplicateDeclineKeepsNewCheckout() {
+        String number = createRelay("late-decline", true).number();
+        dispatchPaymentPreparation(number);
+        var delivery = acceptApproval(number);
+        relay.applyPaymentDecline(delivery, Map.of("status", "DECLINED"));
+        reopenCheckout(number, number + "-2");
+        assertThat(relay.state(MEMBER_A, number).paymentStatus()).isEqualTo("CREATED");
+        relay.applyPaymentDecline(delivery, Map.of("status", "DECLINED"));
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PENDING");
+        assertThat(relay.state(MEMBER_A, number).paymentStatus()).isEqualTo("CREATED");
+        assertThat(relay.state(MEMBER_A, number).pgOrderId()).isEqualTo(number + "-2");
+        assertThat(reserved(501)).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("승인 결과 UNKNOWN 뒤 처리 기한 전 PaymentApproved가 오면 보상 없이 PAID가 되고 쿠폰을 사용 처리한다")
+    void unknownThenApprovedEventBeforeDeadline() {
+        String number = createRelay("unknown-event", true).number();
+        dispatchPaymentPreparation(number);
+        unknownNextApproval();
+        relayDispatcher.dispatch(acceptApproval(number));
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PROCESSING");
+        assertThat(relay.applyPaymentApproval(approvedPayment(number))).isTrue();
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PAID");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM core_refund_intent", Long.class))
+                .isZero();
+        assertThat(couponStatus()).isEqualTo("USED");
+        assertThat(reserved(501)).isZero();
+        assertThat(reserved(502)).isZero();
+    }
+
+    @Test
+    @DisplayName("승인 결과 UNKNOWN 뒤 Payment가 결제를 CREATED로 되돌리고 결제창을 비우면 결제 대기로 되돌리고 예약을 유지한다")
+    void unknownThenRevertedToCreatedReopens() {
+        String number = createRelay("unknown-reverted", true).number();
+        dispatchPaymentPreparation(number);
+        unknownNextApproval();
+        var delivery = acceptApproval(number);
+        relayDispatcher.dispatch(delivery);
+        // Payment가 결과 불명 시도를 ABORTED·EXPIRED로 종결하면 결제를 CREATED로 되돌린다.
+        remoteStatus = "CREATED";
+        remotePgOrderId = null;
+        relayDispatcher.dispatch(delivery);
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PENDING");
+        assertThat(reserved(501)).isEqualTo(2);
+        assertThat(couponStatus()).isEqualTo("RESERVED");
+        assertThat(outboxCount("PaymentFailed")).isZero();
+        verify(remote, times(1)).approve(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("승인 미전송 503 뒤 결제창이 비워진 CREATED가 조회되면 결제 대기로 되돌려 재결제할 수 있다")
+    void unsentApprovalReopensForRetry() {
+        String number = createRelay("unsent", true).number();
+        dispatchPaymentPreparation(number);
+        doAnswer(
+                        i -> {
+                            // PG에 보내지 못한 시도도 Payment는 결제를 CREATED로 되돌리고 결제창을 비운다.
+                            remoteStatus = "CREATED";
+                            remotePgOrderId = null;
+                            return new Reply<>(503, false, null, "PG_UNAVAILABLE", null);
+                        })
+                .when(remote)
+                .approve(anyString(), any());
+        var delivery = acceptApproval(number);
+        relayDispatcher.dispatch(delivery);
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PROCESSING");
+        relayDispatcher.dispatch(delivery);
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PENDING");
+        assertThat(reserved(501)).isEqualTo(2);
+        verify(remote, times(1)).approve(anyString(), any());
+        reopenCheckout(number, number + "-2");
+        approveNext();
+        relayDispatcher.dispatch(
+                relay.acceptApproval(MEMBER_A, number, "approval-2", approvalRequest()));
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PAID");
+    }
+
+    @Test
+    @DisplayName("거절로 결제 대기가 된 주문을 구매자가 취소하면 CANCELLED가 되고 예약·쿠폰을 한 번 해제한다")
+    void declinedOrderCanBeCancelledByBuyer() {
+        String number = createRelay("decline-cancel", true).number();
+        dispatchPaymentPreparation(number);
+        declineNextApproval();
+        relayDispatcher.dispatch(acceptApproval(number));
+        lifecycle.cancel(MEMBER_A, number);
+        assertThat(groupStatus(number)).isEqualTo("CANCELLED");
+        assertThat(available(501)).isEqualTo(20);
+        assertThat(reserved(501)).isZero();
+        assertThat(reserved(502)).isZero();
+        assertThat(couponStatus()).isEqualTo("AVAILABLE");
+        assertThat(outboxCount("OrderCancelled")).isEqualTo(1);
+        assertThat(outboxCount("PaymentFailed")).isZero();
+    }
+
+    @Test
+    @DisplayName("거절 뒤 재결제가 다시 거절돼도 같은 주문으로 또 재결제해 PAID가 된다")
+    void repeatedDeclinesThenPaid() {
+        String number = createRelay("decline-twice", true).number();
+        dispatchPaymentPreparation(number);
+        declineNextApproval();
+        relayDispatcher.dispatch(acceptApproval(number));
+        reopenCheckout(number, number + "-2");
+        relayDispatcher.dispatch(
+                relay.acceptApproval(MEMBER_A, number, "approval-2", approvalRequest()));
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PENDING");
+        assertThat(reserved(501)).isEqualTo(2);
+        reopenCheckout(number, number + "-3");
+        approveNext();
+        relayDispatcher.dispatch(
+                relay.acceptApproval(MEMBER_A, number, "approval-3", approvalRequest()));
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PAID");
+        assertThat(reserved(501)).isZero();
+        assertThat(couponStatus()).isEqualTo("USED");
+        assertThat(approvalDeliveries(number)).isEqualTo(3);
+        assertThat(outboxCount("PaymentFailed")).isZero();
+        verify(remote, times(3)).approve(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("같은 승인 요청 키에 다른 본문을 보내면 CONFLICT로 거절하고 새 전달을 만들지 않는다")
+    void sameApprovalKeyWithDifferentBodyConflicts() {
+        String number = createRelay("same-key", true).number();
+        dispatchPaymentPreparation(number);
+        var first = acceptApproval(number);
+        assertThatThrownBy(
+                        () ->
+                                relay.acceptApproval(
+                                        MEMBER_A,
+                                        number,
+                                        "approval",
+                                        new Approval(
+                                                MEMBER_A,
+                                                "other-key",
+                                                remotePgOrderId,
+                                                remoteCreate.amount())))
+                .isInstanceOf(com.shoppinglive.common.core.BusinessException.class)
+                .hasMessage("기존 중계 요청과 입력이 다릅니다.")
+                .extracting(e -> ((com.shoppinglive.common.core.BusinessException) e).errorCode())
+                .isEqualTo(com.shoppinglive.common.core.ErrorCode.CONFLICT);
+        assertThat(approvalDeliveries(number)).isEqualTo(1);
+        // 거절된 시도의 키로 새 결제창 본문을 보내면 새 키가 필요하다고 구분해 알린다.
+        relay.applyPaymentDecline(first, Map.of("status", "DECLINED"));
+        reopenCheckout(number, number + "-2");
+        assertThatThrownBy(
+                        () -> relay.acceptApproval(MEMBER_A, number, "approval", approvalRequest()))
+                .isInstanceOf(com.shoppinglive.common.core.BusinessException.class)
+                .hasMessage("거절된 승인 시도의 키입니다. 재결제는 새 X-Idempotency-Key로 요청해 주세요.")
+                .extracting(e -> ((com.shoppinglive.common.core.BusinessException) e).errorCode())
+                .isEqualTo(com.shoppinglive.common.core.ErrorCode.CONFLICT);
+    }
+
+    @Test
+    @DisplayName("거절로 결제 대기가 된 주문에 PaymentApproved가 오면 정상 흐름에선 도달할 수 없으므로 충돌 예외로 소비 재시도·DLT에 맡긴다")
+    void approvedFactOnReopenedOrderConflicts() {
+        String number = createRelay("reopened-approved", true).number();
+        dispatchPaymentPreparation(number);
+        declineNextApproval();
+        relayDispatcher.dispatch(acceptApproval(number));
+        // Payment는 거절을 확정한 시도를 승인하지 않는다. 이 사실이 오면 계약 위반이라 조용히 반영하지 않는다.
+        assertThatThrownBy(() -> relay.applyPaymentApproval(approvedPayment(number)))
+                .isInstanceOf(com.shoppinglive.common.core.BusinessException.class)
+                .extracting(e -> ((com.shoppinglive.common.core.BusinessException) e).errorCode())
+                .isEqualTo(com.shoppinglive.common.core.ErrorCode.CONFLICT);
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PENDING");
+        assertThat(reserved(501)).isEqualTo(2);
+        assertThat(couponStatus()).isEqualTo("RESERVED");
+        assertThat(outboxCount("PaymentSucceeded")).isZero();
     }
 
     @Test
@@ -826,7 +1341,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         relayDispatcher.dispatch(delivery);
         verify(remote, never()).approve(anyString(), any());
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("COMPENSATION_PENDING");
-        assertThat(available(501)).isEqualTo(18);
+        assertThat(available(501)).isEqualTo(20);
     }
 
     @Test
@@ -942,24 +1457,18 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
     }
 
     @Test
-    @DisplayName("늦은202는 확정 실패 표시를 되돌리지 않고 이후 진짜 늦은 승인만 환불 요청으로 기록한다")
+    @DisplayName("늦은202는 확정 거절 표시를 되돌리지 않고 결제 대기와 예약을 유지한다")
     void delayedPendingDoesNotRegressConfirmedDecline() {
         String number = createRelay("late-pending", false).number();
         dispatchPaymentPreparation(number);
         var delivery = acceptApproval(number);
         relay.applyPaymentDecline(delivery, java.util.Map.of("status", "DECLINED"));
         relay.recordDeliveryForRetry(delivery, java.util.Map.of("status", "PENDING"), "PENDING");
-        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("FAILED");
+        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PENDING");
         assertThat(relay.state(MEMBER_A, number).paymentStatus()).isEqualTo("DECLINED");
         assertThat(deliveries.findDelivery(paymentGroupId(number), "APPROVAL").status())
                 .isEqualTo("FAILED");
-        assertThat(available(501)).isEqualTo(20);
-        relay.applyPaymentApproval(approvedPayment(number));
-        relay.recordDeliveryForRetry(delivery, java.util.Map.of("status", "PENDING"), "PENDING");
-        assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("FAILED");
-        assertThat(relay.state(MEMBER_A, number).paymentStatus()).isEqualTo("APPROVED");
-        assertThat(relay.state(MEMBER_A, number).refundStatus()).isEqualTo("REQUESTED");
-        assertThat(available(501)).isEqualTo(20);
+        assertThat(reserved(501)).isEqualTo(2);
     }
 
     @Test
@@ -986,8 +1495,8 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
     }
 
     @Test
-    @DisplayName("활성 조회의 처리기한 경계는 보상대기 주문과 예약을 유지한다")
-    void activeLookupKeepsReservationsWhenApprovalDeadlineTriggersCompensation() throws Exception {
+    @DisplayName("활성 조회의 처리기한 경계는 보상대기로 바꾸고 예약을 한 번 해제한다")
+    void activeLookupReleasesReservationsOnceAtApprovalDeadline() throws Exception {
         String number = createRelay("active-expiry", true).number();
         dispatchPaymentPreparation(number);
         acceptApproval(number);
@@ -997,9 +1506,9 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
         mvc.perform(get("/v1/order-sheets/active").header("Authorization", bearer(MEMBER_A)))
                 .andExpect(status().isNoContent());
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("COMPENSATION_PENDING");
-        assertThat(available(501)).isEqualTo(18);
-        assertThat(reserved(501)).isEqualTo(2);
-        assertThat(couponStatus()).isEqualTo("RESERVED");
+        assertThat(available(501)).isEqualTo(20);
+        assertThat(reserved(501)).isZero();
+        assertThat(couponStatus()).isEqualTo("AVAILABLE");
     }
 
     @ParameterizedTest(name = "정책 {0}")

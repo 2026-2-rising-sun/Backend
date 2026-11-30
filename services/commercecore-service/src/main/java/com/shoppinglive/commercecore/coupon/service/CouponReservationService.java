@@ -83,8 +83,14 @@ public class CouponReservationService {
     }
 
     public void release(String memberId, String couponId) {
+        if (!tryRelease(memberId, couponId)) {
+            throw new IllegalStateException("예약된 쿠폰의 상태가 일치하지 않습니다.");
+        }
+    }
+
+    public boolean tryRelease(String memberId, String couponId) {
         if (couponId == null) {
-            return;
+            return true;
         }
         int changed =
                 entities.createQuery(
@@ -95,8 +101,6 @@ public class CouponReservationService {
                         .setParameter("memberId", memberId)
                         .setParameter("couponId", couponId)
                         .executeUpdate();
-        if (changed != 1) {
-            throw new IllegalStateException("예약된 쿠폰의 상태가 일치하지 않습니다.");
-        }
+        return changed == 1;
     }
 }

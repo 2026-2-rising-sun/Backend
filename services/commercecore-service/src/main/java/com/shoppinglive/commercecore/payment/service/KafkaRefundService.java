@@ -264,7 +264,8 @@ public class KafkaRefundService {
                                 == 1,
                         "보상 대기 항목 상태가 다릅니다.");
             group.transition(OrderStatus.COMPENSATION_PENDING);
-            groups.saveAndFlush(group);
+            group = groups.saveAndFlush(group);
+            outcomes.releaseForCompensation(group);
         }
         var targets =
                 orders.findByPaymentGroupIdOrderByIdAsc(group.getId()).stream()
