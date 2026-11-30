@@ -4,6 +4,7 @@ import com.shoppinglive.common.persistence.BaseEntity;
 import jakarta.persistence.*;
 import java.time.Instant;
 
+/** 함께 결제하는 주문 항목({@link Order})의 합계, 결제 상태와 기한을 관리한다. */
 @Entity
 @Table(
         name = "payment_group",
@@ -43,6 +44,9 @@ public class PaymentGroup extends BaseEntity {
     @Column(name = "processing_expires_at")
     private Instant processingExpiresAt;
 
+    @Column(name = "compensation_released_at")
+    private Instant compensationReleasedAt;
+
     @Column(name = "payment_id")
     private Long paymentId;
 
@@ -61,17 +65,17 @@ public class PaymentGroup extends BaseEntity {
         return couponOrderItemId;
     }
 
-    public void selectCoupon(String couponId, Long itemId, long discount) {
+    public void selectCoupon(String couponId, Long orderItemId, long discountAmount) {
         if (!isOrderSheet()
                 || status != OrderStatus.PENDING_PAYMENT
                 || paymentId != null
-                || discount < 0
-                || discount > totalAmount)
+                || discountAmount < 0
+                || discountAmount > totalAmount)
             throw new IllegalStateException("결제 요청 전 주문서에서만 쿠폰을 선택할 수 있습니다.");
         this.couponId = couponId;
-        this.couponOrderItemId = itemId;
-        this.discountAmount = discount;
-        this.payableAmount = totalAmount - discount;
+        this.couponOrderItemId = orderItemId;
+        this.discountAmount = discountAmount;
+        this.payableAmount = totalAmount - discountAmount;
     }
 
     public boolean usesLegacyExecution() {
@@ -155,10 +159,6 @@ public class PaymentGroup extends BaseEntity {
         return memberId;
     }
 
-    public String getRequestKey() {
-        return requestKey;
-    }
-
     public String getFingerprint() {
         return fingerprint;
     }
@@ -191,8 +191,19 @@ public class PaymentGroup extends BaseEntity {
         return processingExpiresAt;
     }
 
+    public boolean compensationReservationsReleased() {
+        return compensationReleasedAt != null;
+    }
+
+    public void recordCompensationReservationRelease() {
+        compensationReleasedAt = Instant.now();
+    }
+
     public Instant paymentDeadline() {
-        return status == OrderStatus.PAYMENT_CONFIRMING ? processingExpiresAt : expiresAt;
+        if (status == OrderStatus.PAYMENT_CONFIRMING) {
+            return processingExpiresAt;
+        }
+        return expiresAt;
     }
 
     public boolean paymentDeadlineReached(Instant now) {

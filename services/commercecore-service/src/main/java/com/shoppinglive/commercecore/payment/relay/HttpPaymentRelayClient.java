@@ -51,10 +51,12 @@ public class HttpPaymentRelayClient implements PaymentRelayClient {
                     var body = mapper.readTree(res.getBody());
                     if (body == null || !body.has("success"))
                         throw new IllegalArgumentException("Payment 응답 봉투가 올바르지 않습니다.");
-                    T data =
-                            body.path("data").isNull() || body.path("data").isMissingNode()
-                                    ? null
-                                    : mapper.treeToValue(body.path("data"), type);
+                    T data;
+                    if (body.path("data").isNull() || body.path("data").isMissingNode()) {
+                        data = null;
+                    } else {
+                        data = mapper.treeToValue(body.path("data"), type);
+                    }
                     return new Reply<>(
                             res.getStatusCode().value(),
                             body.path("success").asBoolean(),

@@ -37,8 +37,8 @@ class HttpPaymentRelayClientTest {
     }
 
     @Test
-    @DisplayName("생성은 팀원 요청 필드·서비스 토큰을 보내고 ApiResponse data와 오프셋 시각을 읽는다")
-    void serializesCreationAndReadsWrappedData() {
+    @DisplayName("결제 생성 요청에 판매자별 금액과 서비스 토큰을 담고 응답의 결제 ID와 만료 시각을 읽는다")
+    void sendsSellerAmountsAndReadsCreatedPayment() {
         server.expect(requestTo("http://payment-contract/v1/internal/payments"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("X-Service-Token", "relay-test"))
@@ -117,6 +117,12 @@ class HttpPaymentRelayClientTest {
     @ValueSource(strings = {"APPROVING", "UNKNOWN", "APPROVED", "CANCELED"})
     @DisplayName("조회는 숫자 결제ID 대신 주문 참조를 사용하고 Payment 상태·64비트 금액·시각을 보존한다")
     void lookupPreservesProviderFacts(String status) {
+        String approvedAtJson;
+        if ("APPROVED".equals(status)) {
+            approvedAtJson = "\"2026-11-16T10:01:00+09:00\"";
+        } else {
+            approvedAtJson = "null";
+        }
         server.expect(requestTo("http://payment-contract/v1/internal/payments/ORDER-123"))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(header("X-Service-Token", "relay-test"))
@@ -125,17 +131,19 @@ class HttpPaymentRelayClientTest {
                                 """
                                 {"success":true,"data":{"paymentId":4000000005,"status":"%s","amount":3000000000,"refundedAmount":0,"pgOrderId":"ORDER-123-2","approvedAt":%s},"error":null}
                                 """
-                                        .formatted(
-                                                status,
-                                                "APPROVED".equals(status)
-                                                        ? "\"2026-11-16T10:01:00+09:00\""
-                                                        : "null"),
+                                        .formatted(status, approvedAtJson),
                                 MediaType.APPLICATION_JSON));
 
         var result = client.get("ORDER-123");
 
         assertThat(result.httpStatus()).isEqualTo(200);
         assertThat(result.success()).isTrue();
+        Instant expectedApprovedAt;
+        if ("APPROVED".equals(status)) {
+            expectedApprovedAt = Instant.parse("2026-11-16T01:01:00Z");
+        } else {
+            expectedApprovedAt = null;
+        }
         assertThat(result.data())
                 .isEqualTo(
                         new Lookup(
@@ -144,14 +152,12 @@ class HttpPaymentRelayClientTest {
                                 3_000_000_000L,
                                 0,
                                 "ORDER-123-2",
-                                "APPROVED".equals(status)
-                                        ? Instant.parse("2026-11-16T01:01:00Z")
-                                        : null));
+                                expectedApprovedAt));
         server.verify();
     }
 
     @Test
-    @DisplayName("승인은 인증 결과와 구매자만 보내고200 APPROVED를 읽으며 승인 시각을 추정하지 않는다")
+    @DisplayName("승인 요청에 구매자와 결제 인증 정보를 보내고 HTTP 200 응답에서 결제 ID와 APPROVED 상태를 읽는다")
     void approvedResponsePreservesPaymentIdentity() {
         server.expect(requestTo("http://payment-contract/v1/internal/payments/ORDER-123/approval"))
                 .andExpect(method(HttpMethod.POST))
@@ -203,7 +209,7 @@ class HttpPaymentRelayClientTest {
     }
 
     @Test
-    @DisplayName("승인202는 PENDING과 Location을 보존하고 확정 실패로 바꾸지 않는다")
+    @DisplayName("승인 요청이 HTTP 202를 반환하면 PENDING 상태와 조회 경로를 유지한다")
     void pendingApprovalRetainsLocationAndState() {
         server.expect(requestTo("http://payment-contract/v1/internal/payments/ORDER-123/approval"))
                 .andExpect(method(HttpMethod.POST))
@@ -229,7 +235,7 @@ class HttpPaymentRelayClientTest {
     }
 
     @Test
-    @DisplayName("승인422는 예외로 잃지 않고 DECLINED 업무 응답과 PG 사유를 읽는다")
+    @DisplayName("승인 요청이 HTTP 422를 반환하면 DECLINED 상태와 PG 거절 코드를 읽는다")
     void declinedApprovalReadsErrorAndProviderCode() {
         server.expect(requestTo("http://payment-contract/v1/internal/payments/ORDER-123/approval"))
                 .andRespond(

@@ -127,7 +127,7 @@ class CartServiceTest {
         when(products.findProduct(501L)).thenReturn(java.util.Optional.of(product(501L, false)));
         when(items.saveAndFlush(any(CartItem.class))).thenAnswer(call -> call.getArgument(0));
 
-        CartItem added = cart.addSku(MEMBER, 101L, 2);
+        CartItem added = cart.addBySkuId(MEMBER, 101L, 2);
 
         assertThat(added.getSkuId()).isEqualTo(101L);
         assertThat(added.getProductId()).isEqualTo(501L);
@@ -143,7 +143,7 @@ class CartServiceTest {
         when(products.findProduct(501L)).thenReturn(java.util.Optional.of(product(501L, true)));
         when(items.existsByMemberIdAndSkuId(MEMBER, 101L)).thenReturn(true);
 
-        assertThatThrownBy(() -> cart.addSku(MEMBER, 101L, 2))
+        assertThatThrownBy(() -> cart.addBySkuId(MEMBER, 101L, 2))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("이미");
         verify(items, never()).saveAndFlush(any());
@@ -156,7 +156,7 @@ class CartServiceTest {
         when(skus.findByProductId(501L))
                 .thenReturn(List.of(sku(101L, 501L, 1000, 10), sku(102L, 501L, 2000, 10)));
 
-        assertThatThrownBy(() -> cart.add(MEMBER, 501L, 2))
+        assertThatThrownBy(() -> cart.addByProductId(MEMBER, 501L, 2))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("SKU");
         verify(items, never()).saveAndFlush(any());

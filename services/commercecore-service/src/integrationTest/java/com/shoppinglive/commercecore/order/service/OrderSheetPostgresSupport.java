@@ -2,12 +2,13 @@ package com.shoppinglive.commercecore.order.service;
 
 import static org.assertj.core.api.Assertions.*;
 
-import com.shoppinglive.commercecore.cart.dto.CartSelection;
 import com.shoppinglive.commercecore.order.dto.*;
 import com.shoppinglive.commercecore.order.repository.PaymentGroupRepository;
 import com.shoppinglive.commercecore.payment.dto.*;
+import com.shoppinglive.commercecore.payment.relay.PaymentDeliveryStore;
 import com.shoppinglive.commercecore.payment.service.*;
 import com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport;
+import com.shoppinglive.commercecore.support.PostgresTestUrl;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -24,19 +25,19 @@ abstract class OrderSheetPostgresSupport extends CommerceCoreSecurityTestSupport
     static final String COUPON = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 
     @DynamicPropertySource
-    static void database(DynamicPropertyRegistry p) {
+    static void database(DynamicPropertyRegistry properties) {
         String url = System.getenv("COMMERCECORE_TEST_POSTGRES_URL");
-        p.add(
-                "spring.datasource.url",
-                () -> url + (url.contains("?") ? "&" : "?") + "currentSchema=" + SCHEMA);
-        p.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
-        p.add("spring.datasource.username", () -> System.getenv("COMMERCECORE_TEST_POSTGRES_USER"));
-        p.add(
+        properties.add("spring.datasource.url", () -> PostgresTestUrl.withSchema(url, SCHEMA));
+        properties.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
+        properties.add(
+                "spring.datasource.username",
+                () -> System.getenv("COMMERCECORE_TEST_POSTGRES_USER"));
+        properties.add(
                 "spring.datasource.password",
                 () -> System.getenv("COMMERCECORE_TEST_POSTGRES_PASSWORD"));
-        p.add("spring.flyway.enabled", () -> true);
-        p.add("spring.flyway.schemas", () -> SCHEMA);
-        p.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        properties.add("spring.flyway.enabled", () -> true);
+        properties.add("spring.flyway.schemas", () -> SCHEMA);
+        properties.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
     }
 
     @Autowired JdbcTemplate jdbc;
@@ -70,11 +71,11 @@ abstract class OrderSheetPostgresSupport extends CommerceCoreSecurityTestSupport
                         "product",
                         "product_image",
                         "event_outbox")) jdbc.update("DELETE FROM " + table);
-        for (long product : List.of(101L, 102L))
+        for (long productId : List.of(101L, 102L))
             jdbc.update(
                     "INSERT INTO product(id,name,description,main_image_id,seller_id,category,sale_enabled,version,created_at,updated_at) VALUES (?,?,'설명',1,?,'FASHION',TRUE,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
-                    product,
-                    "상품" + product,
+                    productId,
+                    "상품" + productId,
                     SELLER);
         seedSku(501, 101, 4000, 20);
         seedSku(502, 102, 3000, 20);
@@ -92,72 +93,47 @@ abstract class OrderSheetPostgresSupport extends CommerceCoreSecurityTestSupport
                 MEMBER_A);
     }
 
-    void seedSku(long id, long product, long price, int available) {
+    void seedSku(long id, long productId, long price, int available) {
         jdbc.update(
                 "INSERT INTO sku(id,product_id,price,available,reserved,sale_status,snapshot_version,product_name_snapshot,created_at,updated_at) VALUES (?,?,?,?,0,'ON_SALE',1,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
                 id,
-                product,
+                productId,
                 price,
                 available,
-                "상품" + product);
+                "상품" + productId);
     }
 
-    OrderSheetResponse create(int quantity) {
-        return create(
+    OrderSheetResponse createOrderSheet(int quantity) {
+        return createOrderSheet(
                 UUID.randomUUID().toString(),
                 List.of(new CreateOrderSheetRequest.Item(501L, quantity)));
     }
 
-    OrderSheetResponse create(String key, List<CreateOrderSheetRequest.Item> items) {
+    OrderSheetResponse createOrderSheet(
+            String idempotencyKey, List<CreateOrderSheetRequest.Item> items) {
         return sheets.create(
                         MEMBER_A,
-                        key,
+                        idempotencyKey,
                         new CreateOrderSheetRequest(items, null, "구매자", "01012345678"))
                 .order();
     }
 
-    OrderSheetResponse createCart(long sku, int quantity) {
-        long product =
-                jdbc.queryForObject("SELECT product_id FROM sku WHERE id=?", Long.class, sku);
-        jdbc.update(
-                "INSERT INTO cart_item(member_id,product_id,sku_id,quantity,version,created_at,updated_at) VALUES (?,?,?,?,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
-                MEMBER_A,
-                product,
-                sku,
-                quantity);
-        long id =
-                jdbc.queryForObject(
-                        "SELECT id FROM cart_item WHERE member_id=? AND sku_id=?",
-                        Long.class,
-                        MEMBER_A,
-                        sku);
-        return sheets.create(
-                        MEMBER_A,
-                        UUID.randomUUID().toString(),
-                        new CreateOrderSheetRequest(
-                                null, List.of(new CartSelection(id, 0L)), "구매자", "01012345678"))
-                .order();
+    long paymentGroupId(String groupNumber) {
+        return groups.findByGroupNumberAndMemberId(groupNumber, MEMBER_A).orElseThrow().getId();
     }
 
-    long groupId(OrderSheetResponse order) {
-        return jdbc.queryForObject(
-                "SELECT id FROM payment_group WHERE group_number=?",
-                Long.class,
-                order.orderNumber());
-    }
-
-    void makeExpired(OrderSheetResponse order) {
+    void movePaymentDeadlineToPast(OrderSheetResponse order) {
         jdbc.update(
                 "UPDATE payment_group SET expires_at=clock_timestamp()-INTERVAL '1 second' WHERE group_number=?",
                 order.orderNumber());
     }
 
-    int available(long sku) {
-        return jdbc.queryForObject("SELECT available FROM sku WHERE id=?", Integer.class, sku);
+    int available(long skuId) {
+        return jdbc.queryForObject("SELECT available FROM sku WHERE id=?", Integer.class, skuId);
     }
 
-    int reserved(long sku) {
-        return jdbc.queryForObject("SELECT reserved FROM sku WHERE id=?", Integer.class, sku);
+    int reserved(long skuId) {
+        return jdbc.queryForObject("SELECT reserved FROM sku WHERE id=?", Integer.class, skuId);
     }
 
     String couponStatus() {

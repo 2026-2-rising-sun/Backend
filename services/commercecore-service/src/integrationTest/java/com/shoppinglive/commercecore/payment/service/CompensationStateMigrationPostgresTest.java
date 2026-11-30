@@ -52,7 +52,12 @@ class CompensationStateMigrationPostgresTest {
             jdbc.update(
                     "INSERT INTO sku(id,product_id,price,available,reserved,sale_status,snapshot_version,product_name_snapshot,created_at,updated_at) VALUES(902,901,4000,17,3,'ON_SALE',1,'상품',now(),now())");
             for (int i = 1; i <= 3; i++) {
-                String status = i == 2 ? "EXPIRED" : "PAYMENT_CONFIRMING";
+                String status;
+                if (i == 2) {
+                    status = "EXPIRED";
+                } else {
+                    status = "PAYMENT_CONFIRMING";
+                }
                 jdbc.update(
                         "INSERT INTO payment_group(id,group_number,member_id,request_key,fingerprint,total_amount,discount_amount,payable_amount,status,expires_at,processing_expires_at,policy_version,version,created_at,updated_at) VALUES(?,?,?,?,?,12000,0,12000,?,now(),now(),1,7,now(),now())",
                         i,

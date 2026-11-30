@@ -15,7 +15,6 @@ import jakarta.persistence.PersistenceContext;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -27,7 +26,6 @@ class PaymentGroupLifecycleService {
     private final SkuService skus;
     private final PurchaseGuard guard;
     private final TransactionTemplate tx;
-    private final JdbcTemplate jdbc;
     private final CouponReservationService couponReservations;
     private final PaymentGroupEventPublisher notificationEvents;
     @PersistenceContext private EntityManager entityManager;
@@ -39,7 +37,6 @@ class PaymentGroupLifecycleService {
             SkuService skus,
             PurchaseGuard guard,
             TransactionTemplate tx,
-            JdbcTemplate jdbc,
             CouponReservationService couponReservations,
             PaymentGroupEventPublisher notificationEvents) {
         this.groups = groups;
@@ -48,30 +45,29 @@ class PaymentGroupLifecycleService {
         this.skus = skus;
         this.guard = guard;
         this.tx = tx;
-        this.jdbc = jdbc;
         this.couponReservations = couponReservations;
         this.notificationEvents = notificationEvents;
     }
 
     void cancel(String member, String number) {
         PaymentGroup found = owned(member, number);
-        guard.ensure(member);
+        guard.ensureMemberLockRow(member);
         tx.executeWithoutResult(
                 t -> {
                     guard.lock(member);
-                    PaymentGroup g = lockedGroup(found.getId());
-                    if (g.getStatus() == OrderStatus.CANCELLED) {
+                    PaymentGroup group = lockedGroup(found.getId());
+                    if (group.getStatus() == OrderStatus.CANCELLED) {
                         return;
                     }
-                    if (g.getStatus() != OrderStatus.PENDING_PAYMENT) {
+                    if (group.getStatus() != OrderStatus.PENDING_PAYMENT) {
                         throw conflict("결제 전 주문만 취소할 수 있습니다.");
                     }
-                    close(g, OrderStatus.CANCELLED);
+                    cancelLockedGroup(group);
                 });
     }
 
-    boolean expire(Long groupId) {
-        return localOrders.expire(groupId);
+    boolean processPaymentDeadlineIfDue(Long groupId) {
+        return localOrders.processPaymentDeadlineIfDue(groupId);
     }
 
     private PaymentGroup lockedGroup(Long id) {
@@ -80,37 +76,24 @@ class PaymentGroupLifecycleService {
         return g;
     }
 
-    private void close(PaymentGroup g, OrderStatus terminal) {
-        List<Order> children =
-                orders.findByPaymentGroupIdOrderByIdAsc(g.getId()).stream()
+    private void cancelLockedGroup(PaymentGroup group) {
+        List<Order> items =
+                orders.findByPaymentGroupIdOrderByIdAsc(group.getId()).stream()
                         .sorted(Comparator.comparing(Order::getTradeSkuId))
                         .toList();
-        for (Order child : children) {
-            int changed =
-                    terminal == OrderStatus.CANCELLED
-                            ? orders.cancelOrder(child.getId())
-                            : jdbc.update(
-                                    "UPDATE orders SET status='EXPIRED',cancelled_at=CURRENT_TIMESTAMP,version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status=?",
-                                    child.getId(),
-                                    g.getStatus().name());
-            if (changed != 1) {
+        for (Order item : items) {
+            if (orders.cancelOrder(item.getId()) != 1) {
                 throw new IllegalStateException("결제 묶음 종료 상태가 일치하지 않습니다.");
             }
-            restore(child);
+            skus.release(item.getTradeSkuId(), item.getQuantity());
         }
-        couponReservations.release(g.getMemberId(), g.getCouponId());
-        g.transition(terminal);
-        groups.saveAndFlush(g);
+        couponReservations.release(group.getMemberId(), group.getCouponId());
+        group.transition(OrderStatus.CANCELLED);
+        groups.saveAndFlush(group);
         notificationEvents.publish(
-                terminal == OrderStatus.CANCELLED ? "OrderCancelled" : "OrderExpired",
-                g.getId(),
-                Map.of(
-                        terminal == OrderStatus.CANCELLED ? "cancelledAmount" : "expiredAmount",
-                        g.getPayableAmount()));
-    }
-
-    private void restore(Order child) {
-        skus.release(child.getTradeSkuId(), child.getQuantity());
+                "OrderCancelled",
+                group.getId(),
+                Map.of("cancelledAmount", group.getPayableAmount()));
     }
 
     private PaymentGroup owned(String member, String number) {

@@ -1,5 +1,5 @@
 # context-load 테스트는 Docker 없이 CI에서도 돌아야 하므로 in-memory H2를 쓴다.
-# 실제 Postgres 연동 확인은 local 프로필로 기동해서 한다.
+# PostgreSQL 전용 테스트는 격리된 DB 접속 정보로 이 기본 설정을 대체한다.
 spring:
   profiles:
     active: test
@@ -15,11 +15,12 @@ spring:
     password:
   jpa:
     open-in-view: false
+    properties:
+      hibernate.hbm2ddl.import_files: sku-cdc-schema.sql
     hibernate:
       ddl-auto: create-drop
 
-# 기존 도메인 테스트만 명시적으로 인메모리 fixture를 사용한다.
-# HTTP 어댑터 검증은 mode=http와 실제 테스트 서버 URL로 덮어쓴다.
+# 상품 조회는 기본적으로 테스트 대역을 사용한다. 로컬 상품 저장소를 검증하는 테스트는 mode=local로 덮어쓴다.
 commercecore:
   product:
     lookup:

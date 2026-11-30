@@ -50,14 +50,14 @@ public class OrderQueryController {
     @GetMapping("/{orderNumber}")
     public OrderResponse getOrder(
             @PathVariable String orderNumber, @AuthenticationPrincipal AuthenticatedUser member) {
-        Order order = orderService.findByOrderNumberAndMemberId(orderNumber, member.memberId());
+        Order order = orderService.loadOrderAfterDeadlineCheck(orderNumber, member.memberId());
         return OrderResponse.from(order);
     }
 
     /**
-     * 결제 전 주문을 취소한다 (주문 4). 재고 자동 복구.
+     * 결제 대기 중인 주문을 취소하고 예약 재고를 복구한다.
      *
-     * <p>이미 결제 진행 중이거나 확정·취소·만료된 주문은 409.
+     * <p>단일 항목으로 만든 기존 결제 묶음은 취소를 재요청해도 204를 반환한다. 묶음이 없는 이전 주문은 이미 취소됐으면 409를 반환한다.
      */
     @PostMapping("/{orderNumber}/cancel")
     public ResponseEntity<Void> cancelOrder(

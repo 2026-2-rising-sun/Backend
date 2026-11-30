@@ -8,12 +8,15 @@ import java.time.Instant;
 public class PaymentDeliveryRequest {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @lombok.Getter
     private Long id;
 
     @Column(name = "request_id", nullable = false, unique = true, length = 36)
+    @lombok.Getter
     private String requestId;
 
     @Column(nullable = false, length = 16)
+    @lombok.Getter
     private String kind;
 
     @Column(name = "order_id", nullable = false)
@@ -44,6 +47,7 @@ public class PaymentDeliveryRequest {
     private String result;
 
     @Column(nullable = false, length = 32)
+    @lombok.Getter
     private String status;
 
     @Column(name = "requested_at", nullable = false)
@@ -53,4 +57,36 @@ public class PaymentDeliveryRequest {
     private Instant nextActionAt;
 
     protected PaymentDeliveryRequest() {}
+
+    public PaymentDeliveryRequest(
+            String requestId,
+            String kind,
+            Long orderId,
+            Long groupId,
+            String number,
+            long amount,
+            String key,
+            Long paymentId,
+            String command,
+            Instant now) {
+        this.requestId = requestId;
+        this.kind = kind;
+        this.orderId = orderId;
+        paymentGroupId = groupId;
+        referenceNumber = number;
+        this.amount = amount;
+        requestKey = key;
+        this.paymentId = paymentId;
+        this.command = command;
+        status = "PROCESSING";
+        requestedAt = nextActionAt = now;
+    }
+
+    public String getRequestKey() {
+        return requestKey;
+    }
+
+    public String getCommand() {
+        return command;
+    }
 }

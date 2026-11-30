@@ -37,7 +37,7 @@ class DevApiAuthorizationTest extends ProductSecuritySupport {
         mvc.perform(delete("/v1/dev/product-images").header("Authorization", userBearer()))
                 .andExpect(status().isForbidden());
         assertThat(images.count()).isEqualTo(1);
-        mvc.perform(delete("/v1/dev/product-images").header("Authorization", sellerBearer()))
+        mvc.perform(delete("/v1/dev/product-images").header("Authorization", sellerOnlyBearer()))
                 .andExpect(status().isOk());
         assertThat(images.count()).isZero();
     }

@@ -16,20 +16,18 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/v1/cart/items")
+@RequiredArgsConstructor
 public class CartController {
     private final CartService cart;
     private final OrderCreationService orders;
-
-    public CartController(CartService cart, OrderCreationService orders) {
-        this.cart = cart;
-        this.orders = orders;
-    }
 
     @GetMapping
     public List<CartProductGroup> list(@AuthenticationPrincipal AuthenticatedUser member) {
@@ -44,18 +42,14 @@ public class CartController {
             throw new BusinessException(
                     ErrorCode.INVALID_REQUEST, "skuId와 productId 중 하나를 지정해 주세요.");
         }
-        return ResponseEntity.status(201)
-                .body(
-                        ItemResponse.from(
-                                request.skuId() != null
-                                        ? cart.addSku(
-                                                member.memberId(),
-                                                request.skuId(),
-                                                request.quantity())
-                                        : cart.add(
-                                                member.memberId(),
-                                                request.productId(),
-                                                request.quantity())));
+        String memberId = member.memberId();
+        CartItem item;
+        if (request.skuId() != null) {
+            item = cart.addBySkuId(memberId, request.skuId(), request.quantity());
+        } else {
+            item = cart.addByProductId(memberId, request.productId(), request.quantity());
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(ItemResponse.from(item));
     }
 
     @PatchMapping("/{itemId}")
@@ -89,8 +83,13 @@ public class CartController {
                                 request.buyerPhone(),
                                 request.expectedTotalAmount()),
                         key);
-        return ResponseEntity.status(result.created() ? 201 : 200)
-                .body(OrderResponse.from(result.order()));
+        HttpStatus httpStatus;
+        if (result.created()) {
+            httpStatus = HttpStatus.CREATED;
+        } else {
+            httpStatus = HttpStatus.OK;
+        }
+        return ResponseEntity.status(httpStatus).body(OrderResponse.from(result.order()));
     }
 
     public record AddItemRequest(

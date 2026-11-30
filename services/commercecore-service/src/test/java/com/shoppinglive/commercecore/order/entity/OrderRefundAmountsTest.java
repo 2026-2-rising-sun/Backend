@@ -10,13 +10,14 @@ class OrderRefundAmountsTest {
     @Test
     @DisplayName("4천원 세 개에서 쿠폰 2천원을 쓰면 순차 환불은 4천·4천·2천원이다")
     void refundsGrossPriceFirstWithinRemainingPaidAmount() {
-        long remaining = 10000;
-        long first = OrderRefundAmounts.refund(4000, 1, remaining);
-        remaining -= first;
-        long second = OrderRefundAmounts.refund(4000, 1, remaining);
-        remaining -= second;
-        long third = OrderRefundAmounts.refund(4000, 1, remaining);
-        assertThat(new long[] {first, second, third}).containsExactly(4000, 4000, 2000);
+        long remainingPaidAmount = 10000;
+        long firstRefundAmount = OrderRefundAmounts.refund(4000, 1, remainingPaidAmount);
+        remainingPaidAmount -= firstRefundAmount;
+        long secondRefundAmount = OrderRefundAmounts.refund(4000, 1, remainingPaidAmount);
+        remainingPaidAmount -= secondRefundAmount;
+        long thirdRefundAmount = OrderRefundAmounts.refund(4000, 1, remainingPaidAmount);
+        assertThat(new long[] {firstRefundAmount, secondRefundAmount, thirdRefundAmount})
+                .containsExactly(4000, 4000, 2000);
     }
 
     @Test

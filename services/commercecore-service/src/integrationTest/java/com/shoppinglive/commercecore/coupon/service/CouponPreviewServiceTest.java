@@ -19,6 +19,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 class CouponPreviewServiceTest {
+    @org.junit.jupiter.api.AutoClose private com.shoppinglive.commercecore.support.JpaFixture jpa;
     private static final Instant NOW = Instant.parse("2026-10-09T12:00:00Z");
     private static final String COUPON = "33333333-3333-4333-8333-333333333334";
     private static final String MEMBER = "11111111-1111-4111-8111-111111111111";
@@ -39,7 +40,10 @@ class CouponPreviewServiceTest {
                         new ClassPathResource("db/migration/V6__member_coupons.sql"))
                 .execute(dataSource);
         jdbc = new JdbcTemplate(dataSource);
-        service = new CouponPreviewService(jdbc, Clock.fixed(NOW, ZoneOffset.UTC));
+        jpa =
+                new com.shoppinglive.commercecore.support.JpaFixture(
+                        dataSource, "com.shoppinglive.commercecore.coupon.entity");
+        service = new CouponPreviewService(jpa.entities, Clock.fixed(NOW, ZoneOffset.UTC));
         jdbc.update(
                 """
             INSERT INTO coupon_definition(id,seller_id,name,fixed_discount,issuance_limit,issued_count,

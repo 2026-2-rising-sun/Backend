@@ -1,5 +1,6 @@
 package com.shoppinglive.commercecore.sales.event;
 
+import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import java.util.Objects;
 
 /**
@@ -26,6 +27,25 @@ public record SalesInfoSnapshot(
             int available,
             String currency) {
         this(salesId, productId, snapshotVersion, price, status, available, currency, "");
+    }
+
+    SalesInfoSnapshot(
+            Long salesId,
+            Long productId,
+            Long snapshotVersion,
+            Long price,
+            SalesStatus status,
+            Integer available,
+            String productName) {
+        this(
+                salesId,
+                productId,
+                snapshotVersion,
+                price,
+                SalesInfoStatus.valueOf(status.name()),
+                available,
+                "KRW",
+                productName);
     }
 
     public SalesInfoSnapshot {

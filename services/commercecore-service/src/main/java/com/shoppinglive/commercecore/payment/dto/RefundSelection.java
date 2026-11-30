@@ -11,59 +11,70 @@ public record RefundSelection(
 
     public static RefundSelection parse(JsonNode body) {
         if (body == null) return new RefundSelection("ALL", List.of(), List.of(), null);
-        if (!body.isObject()) throw invalid();
-        body.fieldNames()
-                .forEachRemaining(
-                        k -> {
-                            if (!Set.of("items", "cartItemIds", "expectedAmount").contains(k))
-                                throw invalid();
-                        });
-        boolean itemMode = body.has("items"), cartMode = body.has("cartItemIds");
-        if (itemMode == cartMode) throw invalid();
-        Long expected = null;
+        requireObjectWithAllowedFields(body, Set.of("items", "cartItemIds", "expectedAmount"));
+        boolean hasItems = body.has("items");
+        boolean hasCartItemIds = body.has("cartItemIds");
+        if (hasItems == hasCartItemIds) throw invalid();
+
+        Long expectedAmount = null;
         if (body.has("expectedAmount")) {
-            expected = integer(body.get("expectedAmount"), false);
+            expectedAmount = integer(body.get("expectedAmount"), 0);
         }
-        JsonNode values = body.get(itemMode ? "items" : "cartItemIds");
-        if (!values.isArray() || values.isEmpty() || values.size() > 100) throw invalid();
-        List<Item> items = new ArrayList<>();
-        List<Long> carts = new ArrayList<>();
-        Set<Long> ids = new HashSet<>();
-        for (JsonNode value : values) {
-            long id;
-            if (itemMode) {
-                if (!value.isObject()) throw invalid();
-                value.fieldNames()
-                        .forEachRemaining(
-                                k -> {
-                                    if (!Set.of("orderId", "quantity").contains(k)) throw invalid();
-                                });
-                id = integer(value.get("orderId"), true);
-                Integer quantity = null;
-                if (value.has("quantity")) {
-                    long q = integer(value.get("quantity"), true);
-                    if (q > Integer.MAX_VALUE) throw invalid();
-                    quantity = (int) q;
-                }
-                items.add(new Item(id, quantity));
-            } else {
-                id = integer(value, true);
-                carts.add(id);
-            }
-            if (!ids.add(id)) throw invalid();
+        if (hasItems) {
+            return new RefundSelection(
+                    "ITEMS", parseItems(body.get("items")), List.of(), expectedAmount);
         }
         return new RefundSelection(
-                itemMode ? "ITEMS" : "CART",
-                items.stream().sorted(Comparator.comparingLong(Item::orderId)).toList(),
-                carts.stream().sorted().toList(),
-                expected);
+                "CART", List.of(), parseCartItemIds(body.get("cartItemIds")), expectedAmount);
     }
 
-    private static long integer(JsonNode node, boolean positive) {
+    private static List<Item> parseItems(JsonNode values) {
+        requireSelectionArray(values);
+        var itemsByOrderId = new TreeMap<Long, Item>();
+        for (JsonNode value : values) {
+            requireObjectWithAllowedFields(value, Set.of("orderId", "quantity"));
+            long orderId = integer(value.get("orderId"), 1);
+            Integer quantity = null;
+            if (value.has("quantity")) {
+                long requestedQuantity = integer(value.get("quantity"), 1);
+                if (requestedQuantity > Integer.MAX_VALUE) throw invalid();
+                quantity = (int) requestedQuantity;
+            }
+            if (itemsByOrderId.containsKey(orderId)) {
+                throw invalid();
+            }
+            itemsByOrderId.put(orderId, new Item(orderId, quantity));
+        }
+        return List.copyOf(itemsByOrderId.values());
+    }
+
+    private static List<Long> parseCartItemIds(JsonNode values) {
+        requireSelectionArray(values);
+        var cartItemIds = new TreeSet<Long>();
+        for (JsonNode value : values) {
+            long cartItemId = integer(value, 1);
+            if (!cartItemIds.add(cartItemId)) throw invalid();
+        }
+        return List.copyOf(cartItemIds);
+    }
+
+    private static void requireObjectWithAllowedFields(JsonNode value, Set<String> allowedFields) {
+        if (!value.isObject()) throw invalid();
+        var fieldNames = value.fieldNames();
+        while (fieldNames.hasNext()) {
+            if (!allowedFields.contains(fieldNames.next())) throw invalid();
+        }
+    }
+
+    private static void requireSelectionArray(JsonNode values) {
+        if (!values.isArray() || values.isEmpty() || values.size() > 100) throw invalid();
+    }
+
+    private static long integer(JsonNode node, long minimum) {
         if (node == null
                 || !node.isIntegralNumber()
                 || !node.canConvertToLong()
-                || node.longValue() < (positive ? 1 : 0)) throw invalid();
+                || node.longValue() < minimum) throw invalid();
         return node.longValue();
     }
 

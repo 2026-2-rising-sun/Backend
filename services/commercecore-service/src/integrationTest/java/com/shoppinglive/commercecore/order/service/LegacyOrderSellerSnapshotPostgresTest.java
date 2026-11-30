@@ -65,7 +65,13 @@ class LegacyOrderSellerSnapshotPostgresTest extends OrderSheetPostgresSupport {
         var after =
                 jdbc.queryForMap(
                         "SELECT order_number,product_name_snapshot,total_amount,expires_at,source_cart_item_id,seller_id_snapshot FROM orders");
-        assertThat(after.get("seller_id_snapshot")).isEqualTo(historical ? null : SELLER);
+        String expectedSellerId;
+        if (historical) {
+            expectedSellerId = null;
+        } else {
+            expectedSellerId = SELLER;
+        }
+        assertThat(after.get("seller_id_snapshot")).isEqualTo(expectedSellerId);
         before.remove("seller_id_snapshot");
         after.remove("seller_id_snapshot");
         assertThat(after).isEqualTo(before);

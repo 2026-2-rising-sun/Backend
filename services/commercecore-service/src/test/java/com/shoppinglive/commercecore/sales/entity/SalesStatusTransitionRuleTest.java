@@ -6,11 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/**
- * {@link SalesStatus#canTransitionTo} 도메인 전이 규칙 테스트.
- *
- * <p>P1 명세 판매 4 완료 기준 표에 정의된 전이만 허용해야 한다.
- */
+/** 기존 판매 행의 전이표와 판매 API에서 직접 지정할 수 있는 상태를 검증한다. */
 class SalesStatusTransitionRuleTest {
 
     @DisplayName("판매 상태는 전이표에 정의된 전이만 허용한다")

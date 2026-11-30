@@ -1,66 +1,54 @@
 package com.shoppinglive.commercecore.order.service;
 
-import com.shoppinglive.commercecore.sales.event.SalesInfoEventTracker;
+import com.shoppinglive.commercecore.order.entity.MemberPurchaseGuard;
 import com.shoppinglive.common.core.*;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.jdbc.core.JdbcTemplate;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.*;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class PurchaseGuard {
-    private final SalesInfoEventTracker events;
-    private final JdbcTemplate jdbc;
-    private final TransactionTemplate independent;
+    private final EntityManager entities;
+    private final TransactionTemplate lockRowTransaction;
 
-    public PurchaseGuard(
-            JdbcTemplate jdbc, PlatformTransactionManager manager, SalesInfoEventTracker events) {
-        this.events = events;
-        this.jdbc = jdbc;
-        independent = new TransactionTemplate(manager);
-        independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    public PurchaseGuard(EntityManager entities, PlatformTransactionManager manager) {
+        this.entities = entities;
+        lockRowTransaction = new TransactionTemplate(manager);
+        lockRowTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    public void ensure(String member) {
+    public void ensureMemberLockRow(String memberId) {
         try {
-            independent.executeWithoutResult(
+            lockRowTransaction.executeWithoutResult(
                     s ->
-                            jdbc.update(
-                                    "INSERT INTO member_purchase_guard(member_id) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM member_purchase_guard WHERE member_id=?)",
-                                    member,
-                                    member));
-        } catch (DataIntegrityViolationException concurrentInsert) {
-            if (jdbc.queryForObject(
-                            "SELECT COUNT(*) FROM member_purchase_guard WHERE member_id=?",
-                            Integer.class,
-                            member)
-                    != 1) {
+                            entities.createQuery(
+                                            "insert into MemberPurchaseGuard (memberId) values (:memberId) on conflict (memberId) do nothing")
+                                    .setParameter("memberId", memberId)
+                                    .executeUpdate());
+        } catch (org.hibernate.exception.ConstraintViolationException concurrentInsert) {
+            if (entities.find(MemberPurchaseGuard.class, memberId) == null) {
                 throw concurrentInsert;
             }
         }
     }
 
-    public void lock(String member) {
-        jdbc.queryForObject(
-                "SELECT member_id FROM member_purchase_guard WHERE member_id=? FOR UPDATE",
-                String.class,
-                member);
+    public void lock(String memberId) {
+        if (entities.find(MemberPurchaseGuard.class, memberId, LockModeType.PESSIMISTIC_WRITE)
+                == null) throw new IllegalStateException("회원 구매 잠금 행이 없습니다.");
     }
 
-    public void requireNoActive(String member) {
-        Integer active =
-                jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM orders WHERE member_id=? AND status IN ('PENDING_PAYMENT','PAYMENT_CONFIRMING')",
-                        Integer.class,
-                        member);
-        if (active != null && active > 0) {
+    public void requireNoActivePurchase(String memberId) {
+        boolean hasActivePurchase =
+                entities.createQuery(
+                                "select count(o)>0 from Order o where o.memberId=:memberId and o.status in (PENDING_PAYMENT,PAYMENT_CONFIRMING)",
+                                Boolean.class)
+                        .setParameter("memberId", memberId)
+                        .getSingleResult();
+        if (hasActivePurchase) {
             throw new BusinessException(
                     ErrorCode.CONFLICT, "진행 중인 주문이 있습니다. 기존 주문을 결제하거나 취소해 주세요.");
         }
-    }
-
-    public void lockSales(long id) {
-        events.watch(id);
     }
 }

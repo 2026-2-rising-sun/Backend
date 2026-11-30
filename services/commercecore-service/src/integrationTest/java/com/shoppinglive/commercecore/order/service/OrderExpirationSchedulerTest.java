@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.entity.OrderStatus;
 import com.shoppinglive.commercecore.order.repository.OrderJpaRepository;
+import com.shoppinglive.commercecore.order.repository.PaymentGroupRepository;
 import com.shoppinglive.commercecore.sales.entity.Sales;
 import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.commercecore.sales.entity.SalesStock;
 import com.shoppinglive.commercecore.sales.repository.SalesJpaRepository;
 import com.shoppinglive.commercecore.sales.repository.SalesStockJpaRepository;
+import com.shoppinglive.commercecore.support.LegacyOrderTradeFixture;
 import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +30,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 class OrderExpirationSchedulerTest
         extends com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport {
 
+    @Autowired private PaymentGroupRepository paymentGroupRepository;
+    @Autowired private LegacyOrderTradeFixture legacyTrades;
     @Autowired private OrderExpirationScheduler scheduler;
 
     @Autowired private OrderJpaRepository orderRepository;
@@ -48,12 +52,13 @@ class OrderExpirationSchedulerTest
         salesInfoId = sales.getId();
         // available=3, reserved=2 (아래 2 개의 주문에 배정된 것으로 가정)
         salesStockRepository.save(new SalesStock(salesInfoId, 3, 2));
-        prepareLegacyTradeFixtures();
+        legacyTrades.rebuildSkusFromSales();
     }
 
     @AfterEach
     void tearDown() {
         orderRepository.deleteAll();
+        paymentGroupRepository.deleteAll();
         salesStockRepository.deleteAll();
         salesRepository.deleteAll();
     }
@@ -94,9 +99,9 @@ class OrderExpirationSchedulerTest
         assertThat(refreshedPending.getCancelledAt()).isNull();
 
         // 재고: reserved 2 → 1 (한 개만 복구), available 3 → 4
-        SalesStock stock = legacyStock(salesInfoId);
-        assertThat(stock.getAvailable()).isEqualTo(4);
-        assertThat(stock.getReserved()).isEqualTo(1);
+        var stock = legacyTrades.findSku(salesInfoId);
+        assertThat(stock.available()).isEqualTo(4);
+        assertThat(stock.reserved()).isEqualTo(1);
     }
 
     @DisplayName("스케줄러를 두 번 실행해도 재고를 중복 복구하지 않는다")
@@ -109,9 +114,9 @@ class OrderExpirationSchedulerTest
 
         assertThat(secondRun).isZero();
 
-        SalesStock stock = legacyStock(salesInfoId);
+        var stock = legacyTrades.findSku(salesInfoId);
         // 첫 번째 실행에서만 available += 1, reserved -= 1. 두 번째는 no-op
-        assertThat(stock.getAvailable()).isEqualTo(4);
-        assertThat(stock.getReserved()).isEqualTo(1);
+        assertThat(stock.available()).isEqualTo(4);
+        assertThat(stock.reserved()).isEqualTo(1);
     }
 }

@@ -1,11 +1,11 @@
 package com.shoppinglive.commercecore.order.event;
 
+import com.shoppinglive.commercecore.order.repository.*;
 import com.shoppinglive.common.events.EventEnvelope;
 import com.shoppinglive.common.outbox.EventOutbox;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,41 +14,41 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class PaymentGroupEventPublisher {
     public static final String TOPIC = "commerce.payment-group.v1";
-    private final JdbcTemplate jdbc;
+    private final PaymentGroupRepository groups;
+    private final OrderJpaRepository orders;
     private final EventOutbox outbox;
 
-    public PaymentGroupEventPublisher(JdbcTemplate jdbc, EventOutbox outbox) {
-        this.jdbc = jdbc;
+    public PaymentGroupEventPublisher(
+            PaymentGroupRepository groups, OrderJpaRepository orders, EventOutbox outbox) {
+        this.groups = groups;
+        this.orders = orders;
         this.outbox = outbox;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void publish(String type, long groupId, Map<String, Object> details) {
-        var group = jdbc.queryForMap("SELECT * FROM payment_group WHERE id=?", groupId);
-        var orders =
-                jdbc.query(
-                        """
-            SELECT order_number,product_name_snapshot,payable_amount FROM orders
-             WHERE payment_group_id=? ORDER BY id
-            """,
-                        (rs, row) ->
-                                Map.<String, Object>of(
-                                        "orderNumber",
-                                        rs.getString(1),
-                                        "productName",
-                                        rs.getString(2),
-                                        "amount",
-                                        rs.getLong(3)),
-                        groupId);
-        String number = (String) group.get("group_number");
+        var group = groups.findById(groupId).orElseThrow();
+        var items =
+                orders.findByPaymentGroupIdOrderByIdAsc(groupId).stream()
+                        .map(
+                                order ->
+                                        Map.<String, Object>of(
+                                                "orderNumber",
+                                                order.getOrderNumber(),
+                                                "productName",
+                                                order.getProductNameSnapshot(),
+                                                "amount",
+                                                order.getPayableAmount()))
+                        .toList();
+        String number = group.getGroupNumber();
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("paymentGroupId", groupId);
         payload.put("groupNumber", number);
-        payload.put("memberId", group.get("member_id"));
+        payload.put("memberId", group.getMemberId());
         payload.put("currency", "KRW");
-        payload.put("orderCount", orders.size());
-        payload.put("orders", orders);
-        payload.put("expiresAt", instant(group.get("expires_at")));
+        payload.put("orderCount", items.size());
+        payload.put("orders", items);
+        payload.put("expiresAt", group.getExpiresAt());
         payload.putAll(details);
         outbox.append(
                 TOPIC,
@@ -56,21 +56,8 @@ public class PaymentGroupEventPublisher {
                         type, 1, "commercecore-service", number, Instant.now(), payload));
     }
 
-    private static Instant instant(Object value) {
-        if (value instanceof java.time.OffsetDateTime time) return time.toInstant();
-        return ((java.sql.Timestamp) value).toInstant();
-    }
-
     @Transactional(propagation = Propagation.MANDATORY)
-    public void refunded(long groupId, long requestId, long amount) {
-        Long cumulative =
-                jdbc.queryForObject(
-                        """
-            SELECT COALESCE(SUM(refund_amount),0) FROM refund_request
-             WHERE payment_group_id=? AND status='SUCCESS'
-            """,
-                        Long.class,
-                        groupId);
+    public void refunded(long groupId, long requestId, long amount, long cumulative) {
         publish(
                 "RefundCompleted",
                 groupId,

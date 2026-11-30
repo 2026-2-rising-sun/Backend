@@ -16,7 +16,7 @@
 | Core product_registration | PK (seller_id,request_key); fingerprint; UQ storage_key; response_json; updated_at | 파일 저장 전 복구 기록을 커밋하고 최초 응답은 업무 데이터와 함께 커밋한다. [V108](../../../../../services/commercecore-service/src/main/resources/db/migration/V108__product_registration.sql) |
 | Core product_image | id BIGINT PK; storage_key UNIQUE; content_type; size_bytes; width/height | 상품에 파일을 복사하지 않고 이미지 ID로 참조한다. V101에서 이미지 FK만 제거한다. 상품 삭제/대표 이미지 변경으로 공유 파일을 삭제하지 않는다. |
 | Catalog product | Core id PK; 공통 표현·이미지 URL·seller/category; sale_enabled; deleted_at; version; 원본 감사시각 | 사본이며 원본 쓰기 API가 아니다. 더 큰 version만 반영하고 삭제 사실은 보존한다. 구형 이벤트의 생략된 제어 필드는 true/null. [V2](../../../../../services/catalog-service/src/main/resources/db/migration/V2__product_sale_control.sql) |
-| Core event_outbox | event_id UNIQUE; message_key; payload; 전달·재시도 필드 | 실제 Product 변경과 같은 트랜잭션. 전체 snapshot에 saleEnabled/deletedAt 포함. [생산자](../../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/product/event/ProductInfoEventPublisher.java) |
+| Core event_outbox | event_id UNIQUE; message_key; payload; 전달·재시도 필드 | 실제 Product 변경과 같은 트랜잭션. 전체 snapshot에 saleEnabled/deletedAt 포함. [생산자](../../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/product/event/ProductSnapshotPublisher.java) |
 | SKU | id BIGINT PK; product_id BIGINT; 현재 price; available/reserved; 개별 sale_status; snapshot_version; option_label | Product 한 개에 0..N개. 옵션 없는 실제 판매 단위도 기본 SKU 사용. FK 없음. 이 테이블 SQL/가격·수량 갱신은 SKU 담당 소유다. |
 
 ## 관계

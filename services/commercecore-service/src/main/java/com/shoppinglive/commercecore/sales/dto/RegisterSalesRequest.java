@@ -5,14 +5,11 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 
 /**
- * 판매정보 최초 설정 요청 body (판매 1).
+ * 판매를 준비할 상품의 가격과 초기 가용 재고를 등록한다.
  *
- * <p>P1 명세 "기본 입력 제약": 가격은 양의 정수 원 단위, 재고는 0 이상 정수. 검증 실패는 Spring 이 {@code
- * MethodArgumentNotValidException} → 400 으로 매핑한다.
- *
- * @param productId Shopping 서비스의 상품 식별자. 존재 여부는 서비스 계층이 Shopping 에 확인한다
- * @param price 판매가 (원)
- * @param initialStock 초기 판매 가능 재고. 0 으로 등록한 뒤 판매 3 으로 채워도 된다
+ * @param productId CommerceCore에 등록된 상품 ID. 등록 시 상품 소유자를 확인한다.
+ * @param price 원 단위 판매가
+ * @param initialStock 초기 가용 재고. 0으로 시작할 수 있다.
  */
 public record RegisterSalesRequest(
         @NotNull(message = "필수 값입니다.") Long productId,

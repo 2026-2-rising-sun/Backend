@@ -7,14 +7,14 @@ import com.shoppinglive.commercecore.order.dto.OrderSheetResponse;
 import com.shoppinglive.commercecore.order.entity.*;
 import com.shoppinglive.commercecore.order.repository.*;
 import com.shoppinglive.commercecore.order.service.*;
-import com.shoppinglive.commercecore.payment.service.PaymentDeliveryStore;
+import com.shoppinglive.commercecore.payment.repository.RefundIntentStore;
 import com.shoppinglive.common.core.*;
 import jakarta.persistence.*;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -28,12 +28,12 @@ public class PaymentRelayService {
     private final OrderTimeSource time;
 
     private final com.shoppinglive.commercecore.payment.service.KafkaRefundService kafkaRefunds;
-    private final com.shoppinglive.commercecore.payment.service.RefundIntentStore refundIntents;
+
+    private final RefundIntentStore refundIntents;
 
     private final PaymentRelayStore store;
     private final PaymentDeliveryStore deliveries;
     private final OrderPaymentResultApplier orderOutcomes;
-    private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final String commissionRate;
     @PersistenceContext private EntityManager em;
@@ -48,10 +48,9 @@ public class PaymentRelayService {
             PaymentRelayStore store,
             PaymentDeliveryStore deliveries,
             OrderPaymentResultApplier orderOutcomes,
-            JdbcTemplate jdbc,
             TransactionTemplate tx,
             com.shoppinglive.commercecore.payment.service.KafkaRefundService kafkaRefunds,
-            com.shoppinglive.commercecore.payment.service.RefundIntentStore refundIntents,
+            RefundIntentStore refundIntents,
             @Value("${commerce.commission-rate:}") String commissionRate) {
         this.sheets = sheets;
         this.lifecycle = lifecycle;
@@ -62,7 +61,6 @@ public class PaymentRelayService {
         this.store = store;
         this.deliveries = deliveries;
         this.orderOutcomes = orderOutcomes;
-        this.jdbc = jdbc;
         this.tx = tx;
         this.kafkaRefunds = kafkaRefunds;
         this.refundIntents = refundIntents;
@@ -73,7 +71,8 @@ public class PaymentRelayService {
         uuid(member);
         if (input == null || input.expectedAmount() == null || input.expectedAmount() <= 0)
             throw invalid("예상 실결제액은 양수여야 합니다.");
-        guard.ensure(member);
+        long expectedPayableAmount = input.expectedAmount();
+        guard.ensureMemberLockRow(member);
         return tx.execute(
                 t -> {
                     var created =
@@ -84,7 +83,7 @@ public class PaymentRelayService {
                                     new OrderSheetService.PaymentTerms(
                                             input.couponId(),
                                             input.couponSkuId(),
-                                            input.expectedAmount()));
+                                            expectedPayableAmount));
                     var group =
                             groups.findByGroupNumberAndMemberId(
                                             created.order().orderNumber(), member)
@@ -92,16 +91,23 @@ public class PaymentRelayService {
                     if (!created.created()) {
                         if (store.binding(group.getId()) == null
                                 || !Objects.equals(group.getCouponId(), input.couponId())
-                                || !Objects.equals(
-                                        group.getPayableAmount(), input.expectedAmount()))
+                                || !Objects.equals(group.getPayableAmount(), expectedPayableAmount))
                             throw conflict("기존 주문 요청과 입력이 다릅니다.");
                         return new Creation(group.getGroupNumber(), false);
                     }
-                    if (!Objects.equals(group.getPayableAmount(), input.expectedAmount()))
+                    if (!Objects.equals(group.getPayableAmount(), expectedPayableAmount))
                         throw conflict("주문 실결제액이 변경되었습니다.");
                     var items = orders.findByPaymentGroupIdOrderByIdAsc(group.getId());
-                    store.snapshot(group, items, rate());
-                    deliveries.relay(
+                    store.initializePaymentRelay(group, items, rate());
+                    var sellerAmounts = store.loadSellerAmounts(group.getId());
+                    var paymentRequest =
+                            new Create(
+                                    group.getGroupNumber(),
+                                    group.getMemberId(),
+                                    group.getPayableAmount(),
+                                    group.getExpiresAt(),
+                                    sellerAmounts);
+                    deliveries.create(
                             "PREPARE",
                             items.getFirst().getId(),
                             group.getId(),
@@ -109,17 +115,17 @@ public class PaymentRelayService {
                             group.getPayableAmount(),
                             "prepare-" + group.getId(),
                             null,
-                            store.creation(group));
+                            paymentRequest);
                     return new Creation(group.getGroupNumber(), true);
                 });
     }
 
     public PaymentDeliveryStore.Delivery prepare(String member, String number) {
         var group = owned(member, number);
-        lifecycle.expire(group.getId());
+        lifecycle.processPaymentDeadlineIfDue(group.getId());
         group = owned(member, number);
         if (group.getStatus() != OrderStatus.PENDING_PAYMENT) throw conflict("결제를 준비할 수 없는 주문입니다.");
-        return deliveries.relay(group.getId(), "PREPARE");
+        return deliveries.findDelivery(group.getId(), "PREPARE");
     }
 
     public PaymentDeliveryStore.Delivery acceptApproval(
@@ -135,58 +141,45 @@ public class PaymentRelayService {
                 || request.pgOrderId().isBlank()
                 || request.pgOrderId().length() > 64) throw invalid("승인 인증 정보가 올바르지 않습니다.");
         var found = owned(member, number);
-        guard.ensure(member);
+        guard.ensureMemberLockRow(member);
         return tx.execute(
                 t -> {
                     guard.lock(member);
                     var group = locked(found.getId());
                     var binding = store.binding(group.getId());
-                    require(!refundIntents.fenced(group.getId()), "시스템 보상으로 승인 재개가 차단되었습니다.");
-                    // 같은 키 재전송은 그 시도의 원문을 돌려준다. 거절로 결제창이 닫힌 뒤에도 새 승인이 되지 않는다.
-                    if (deliveries.approvalKeyUsed(group.getId(), key))
-                        return deliveries.relay(
-                                "APPROVAL",
-                                orders.findByPaymentGroupIdOrderByIdAsc(group.getId())
-                                        .getFirst()
-                                        .getId(),
-                                group.getId(),
-                                number,
-                                group.getPayableAmount(),
-                                key,
-                                binding.paymentId(),
-                                request);
+                    require(
+                            !refundIntents.hasSystemCompensationIntent(group.getId()),
+                            "시스템 보상으로 승인 재개가 차단되었습니다.");
+                    // 거절되어 결제창이 닫힌 뒤에도 같은 키와 원문이면 해당 시도를 돌려준다.
+                    var sameAttempt = deliveries.findMatchingApproval(group.getId(), key, request);
+                    if (sameAttempt != null) return sameAttempt;
                     if (binding.paymentId() == null
                             || !Objects.equals(request.pgOrderId(), binding.pgOrderId())
                             || request.amount() != group.getPayableAmount())
                         throw conflict("준비된 결제창 정보와 승인 요청이 다릅니다.");
-                    var existing = deliveries.relay(group.getId(), "APPROVAL");
-                    if (existing != null && !"FAILED".equals(existing.status()))
-                        return deliveries.relay(
-                                "APPROVAL",
-                                orders.findByPaymentGroupIdOrderByIdAsc(group.getId())
-                                        .getFirst()
-                                        .getId(),
-                                group.getId(),
-                                number,
-                                group.getPayableAmount(),
-                                key,
-                                binding.paymentId(),
-                                request);
+                    if (deliveries.hasApprovalBlockingNewAttempt(group.getId())) {
+                        throw conflict("기존 중계 요청과 입력이 다릅니다.");
+                    }
                     var processingStartedAt = time.now();
                     if (group.getStatus() != OrderStatus.PENDING_PAYMENT
                             || group.paymentDeadlineReached(processingStartedAt))
                         throw conflict("승인을 시작할 수 없는 주문입니다.");
                     group.beginProcessing(processingStartedAt);
                     groups.saveAndFlush(group);
-                    for (var item : orders.findByPaymentGroupIdOrderByIdAsc(group.getId()))
-                        if (orders.transitionStatus(
-                                        item.getId(), "PENDING_PAYMENT", "PAYMENT_CONFIRMING")
-                                != 1) throw new IllegalStateException("승인 접수 항목 상태가 다릅니다.");
-                    return deliveries.relay(
+                    var items = orders.findByPaymentGroupIdOrderByIdAsc(group.getId());
+                    for (var item : items) {
+                        int updatedRows =
+                                orders.transitionStatus(
+                                        item.getId(),
+                                        OrderStatus.PENDING_PAYMENT,
+                                        OrderStatus.PAYMENT_CONFIRMING);
+                        if (updatedRows != 1) {
+                            throw new IllegalStateException("승인 접수 항목 상태가 다릅니다.");
+                        }
+                    }
+                    return deliveries.create(
                             "APPROVAL",
-                            orders.findByPaymentGroupIdOrderByIdAsc(group.getId())
-                                    .getFirst()
-                                    .getId(),
+                            items.getFirst().getId(),
                             group.getId(),
                             number,
                             group.getPayableAmount(),
@@ -196,14 +189,14 @@ public class PaymentRelayService {
                 });
     }
 
-    public void prepared(PaymentDeliveryStore.Delivery delivery, Created result) {
-        long id = store.deliveryGroup(delivery.id());
-        var found = groups.findById(id).orElseThrow();
-        guard.ensure(found.getMemberId());
+    public void recordPreparedPayment(PaymentDeliveryStore.Delivery delivery, Created result) {
+        long paymentGroupId = store.paymentGroupIdForDelivery(delivery.id());
+        var found = groups.findById(paymentGroupId).orElseThrow();
+        guard.ensureMemberLockRow(found.getMemberId());
         tx.executeWithoutResult(
                 t -> {
                     guard.lock(found.getMemberId());
-                    var group = locked(id);
+                    var group = locked(paymentGroupId);
                     require(
                             result != null
                                     && result.paymentId() != null
@@ -216,7 +209,7 @@ public class PaymentRelayService {
                             Set.of("CREATED", "APPROVING", "UNKNOWN", "APPROVED")
                                     .contains(result.status()),
                             "지원하지 않는 결제 준비 상태입니다.");
-                    store.prepared(id, result);
+                    store.bindPreparedPayment(paymentGroupId, result);
                     group.setPaymentId(result.paymentId());
                     groups.saveAndFlush(group);
                     deliveries.record(delivery, result, "SUCCESS");
@@ -225,12 +218,12 @@ public class PaymentRelayService {
 
     public void checkout(String member, String number, Checkout result) {
         var found = owned(member, number);
-        guard.ensure(member);
+        guard.ensureMemberLockRow(member);
         tx.executeWithoutResult(
                 t -> {
                     guard.lock(member);
                     var group = locked(found.getId());
-                    if (refundIntents.fenced(group.getId())
+                    if (refundIntents.hasSystemCompensationIntent(group.getId())
                             || group.getStatus() != OrderStatus.PENDING_PAYMENT
                             || group.paymentDeadlineReached(time.now()))
                         throw conflict("결제창을 열 수 없는 주문입니다.");
@@ -240,34 +233,32 @@ public class PaymentRelayService {
                                     && result.amount() == group.getPayableAmount()
                                     && result.expiresAt().equals(group.getExpiresAt()),
                             "Payment 결제창 결과가 주문과 다릅니다.");
-                    store.checkout(group.getId(), result.pgOrderId());
+                    store.updatePgOrderId(group.getId(), result.pgOrderId());
                 });
     }
 
-    public void pending(PaymentDeliveryStore.Delivery delivery, Object reply, String remoteStatus) {
-        long id = store.deliveryGroup(delivery.id());
+    public void recordDeliveryForRetry(
+            PaymentDeliveryStore.Delivery delivery, Object reply, String remoteStatus) {
+        long paymentGroupId = store.paymentGroupIdForDelivery(delivery.id());
         tx.executeWithoutResult(
                 t -> {
-                    // 이미 끝난 시도의 늦은 응답은 그 뒤 바뀐 결제 상태(취소·새 결제창)를 덮지 않는다.
                     if (deliveries.get(delivery.requestId()).terminal()) return;
-                    if (remoteStatus != null) store.status(id, remoteStatus);
+                    if (remoteStatus != null)
+                        store.updatePaymentStatus(paymentGroupId, remoteStatus);
                     deliveries.record(delivery, reply, "UNKNOWN");
                 });
     }
 
-    /**
-     * 보상 펜스가 있거나 결제 확인 중이 아닌 주문의 시도는 다시 승인 대상이 되지 않으므로 같은 잠금 안에서 전달을 종료한다. 열린 채 두면 복구 루프가 매초 다시 집어
-     * 다른 주문의 전달을 밀어낸다. 늦은 승인은 PaymentApproved가 처리한다.
-     */
     public boolean approvalAllowed(PaymentDeliveryStore.Delivery delivery) {
         var found = deliveryGroup(delivery);
-        guard.ensure(found.getMemberId());
+        guard.ensureMemberLockRow(found.getMemberId());
         return tx.execute(
                 t -> {
                     guard.lock(found.getMemberId());
                     var group = locked(found.getId());
-                    if (!refundIntents.fenced(group.getId())
+                    if (!refundIntents.hasSystemCompensationIntent(group.getId())
                             && group.getStatus() == OrderStatus.PAYMENT_CONFIRMING) return true;
+                    // 종료한 주문의 시도는 복구 대열에서 제외하고, 늦은 승인은 이벤트로 반영한다.
                     deliveries.record(delivery, Map.of("code", "ORDER_CLOSED"), "TIMEOUT");
                     return false;
                 });
@@ -275,32 +266,32 @@ public class PaymentRelayService {
 
     public boolean claimApprovalSend(PaymentDeliveryStore.Delivery delivery) {
         var found = deliveryGroup(delivery);
-        guard.ensure(found.getMemberId());
+        guard.ensureMemberLockRow(found.getMemberId());
         return tx.execute(
                 t -> {
                     guard.lock(found.getMemberId());
                     var group = locked(found.getId());
-                    if (refundIntents.fenced(group.getId())
+                    if (refundIntents.hasSystemCompensationIntent(group.getId())
                             || group.getStatus() != OrderStatus.PAYMENT_CONFIRMING) return false;
                     // 이 커밋이 송신 시작의 직렬화 지점이다. 이후 보상은 이 호출을 이미 진행 중인 호출로 취급한다.
-                    return jdbc.update(
-                                    "UPDATE order_payment_relay SET approval_send_started_at=CURRENT_TIMESTAMP WHERE payment_group_id=? AND NOT EXISTS(SELECT 1 FROM core_refund_intent WHERE payment_group_id=? AND purpose='SYSTEM_COMPENSATION')",
-                                    group.getId(),
-                                    group.getId())
+                    return em.createQuery(
+                                            """
+                                            update OrderPaymentRelay set approvalSendStartedAt = instant
+                                            where paymentGroupId = :id and not exists (
+                                                select 1 from CoreRefundIntent i
+                                                where i.groupId = :id and i.purpose = 'SYSTEM_COMPENSATION')
+                                            """)
+                                    .setParameter("id", group.getId())
+                                    .executeUpdate()
                             == 1;
                 });
-    }
-
-    /** 결과 불명은 처리 기한까지 조회를 이어 간다. 기한 도달 시 보상은 lifecycle.expire가 주문당 한 번 만든다. */
-    public void approvalUnknown(PaymentDeliveryStore.Delivery delivery, Object reply) {
-        pending(delivery, reply, "UNKNOWN");
     }
 
     public void stopPreparation(PaymentDeliveryStore.Delivery delivery, Object result) {
         tx.executeWithoutResult(t -> deliveries.record(delivery, result, "FAILED"));
     }
 
-    public boolean approved(Approved result) {
+    public boolean applyPaymentApproval(Approved result) {
         require(
                 result != null
                         && result.approvedAt() != null
@@ -310,7 +301,7 @@ public class PaymentRelayService {
         var found =
                 groups.findByGroupNumberAndMemberId(result.orderRef(), memberFor(result.orderRef()))
                         .orElseThrow();
-        guard.ensure(found.getMemberId());
+        guard.ensureMemberLockRow(found.getMemberId());
         return tx.execute(
                 t -> {
                     guard.lock(found.getMemberId());
@@ -324,81 +315,84 @@ public class PaymentRelayService {
                     if (binding.approvedAt() != null) return false;
                     if (group.getStatus() == OrderStatus.PAYMENT_CONFIRMING
                             && group.paymentDeadlineReached(time.now())) {
-                        lifecycle.expire(group.getId());
+                        lifecycle.processPaymentDeadlineIfDue(group.getId());
                         group = locked(group.getId());
                     }
-                    if (refundIntents.fenced(group.getId())) {
-                        // 늦은 승인은 사실만 보존하고 이미 접수한 보상 ID로 수렴한다.
-                    } else if (group.getStatus() == OrderStatus.PAYMENT_CONFIRMING)
-                        orderOutcomes.finish(group, true);
-                    else if (Set.of(OrderStatus.EXPIRED, OrderStatus.CANCELLED, OrderStatus.FAILED)
-                            .contains(group.getStatus()))
-                        kafkaRefunds.compensateLocked(group, "LATE_APPROVAL");
-                    else throw conflict("승인 결과를 적용할 주문 상태가 아닙니다.");
-                    store.approved(group.getId(), result.approvedAt());
-                    var delivery = deliveries.relay(group.getId(), "APPROVAL");
+                    // 보상 접수 뒤에 온 승인은 주문에 반영하지 않고 결제 사실과 전달 결과만 기록한다.
+                    if (!refundIntents.hasSystemCompensationIntent(group.getId())) {
+                        switch (group.getStatus()) {
+                            case PAYMENT_CONFIRMING -> orderOutcomes.completeApprovedPayment(group);
+                            case EXPIRED, CANCELLED, FAILED ->
+                                    kafkaRefunds.compensateLocked(group, "LATE_APPROVAL");
+                            default -> throw conflict("승인 결과를 적용할 주문 상태가 아닙니다.");
+                        }
+                    }
+                    store.recordPaymentApproval(group.getId(), result.approvedAt());
+                    var delivery = deliveries.findDelivery(group.getId(), "APPROVAL");
                     if (delivery != null) deliveries.record(delivery, result, "SUCCESS");
                     return true;
                 });
     }
 
-    /**
-     * 승인 거절이 확정된 시도를 닫는다. 주문은 결제 대기로 되돌리고 예약을 유지해 원래 만료 시각 전까지 새 결제창으로 다시 결제하게 한다. 거절마다 결제 실패 알림을
-     * 보내지 않는다. 만료 시각이 이미 지났으면 같은 트랜잭션에서 만료한다.
-     */
-    public void declined(PaymentDeliveryStore.Delivery delivery, Object result) {
-        long id = store.deliveryGroup(delivery.id());
-        var found = groups.findById(id).orElseThrow();
-        guard.ensure(found.getMemberId());
+    /** 확정 거절은 이번 시도만 끝낸다. 원래 주문 기한까지는 예약을 유지하며 새 결제창에서 다시 승인할 수 있다. */
+    public void applyPaymentDecline(PaymentDeliveryStore.Delivery delivery, Object result) {
+        long paymentGroupId = store.paymentGroupIdForDelivery(delivery.id());
+        var found = groups.findById(paymentGroupId).orElseThrow();
+        guard.ensureMemberLockRow(found.getMemberId());
         tx.executeWithoutResult(
                 t -> {
                     guard.lock(found.getMemberId());
-                    var group = locked(id);
-                    if (store.binding(id).approvedAt() != null) return;
-                    var current = deliveries.relay(id, "APPROVAL");
-                    if (!refundIntents.fenced(id)
+                    var group = locked(paymentGroupId);
+                    if (store.binding(paymentGroupId).approvedAt() != null) return;
+                    var latest = deliveries.findDelivery(paymentGroupId, "APPROVAL");
+                    boolean latestAttempt =
+                            latest != null && Objects.equals(latest.id(), delivery.id());
+                    if (!refundIntents.hasSystemCompensationIntent(paymentGroupId)
                             && group.getStatus() == OrderStatus.PAYMENT_CONFIRMING
-                            && current != null
-                            && current.id() == delivery.id()) {
-                        for (var item : orders.findByPaymentGroupIdOrderByIdAsc(id))
-                            if (orders.transitionStatus(
-                                            item.getId(), "PAYMENT_CONFIRMING", "PENDING_PAYMENT")
-                                    != 1) throw new IllegalStateException("거절 반영 항목 상태가 다릅니다.");
+                            && latestAttempt) {
+                        for (var item : orders.findByPaymentGroupIdOrderByIdAsc(paymentGroupId)) {
+                            int updatedRows =
+                                    orders.transitionStatus(
+                                            item.getId(),
+                                            OrderStatus.PAYMENT_CONFIRMING,
+                                            OrderStatus.PENDING_PAYMENT);
+                            if (updatedRows != 1)
+                                throw new IllegalStateException("거절 반영 항목 상태가 다릅니다.");
+                        }
                         group.reopenForPayment();
                         groups.saveAndFlush(group);
-                        store.declined(id);
+                        store.closeDeclinedCheckout(paymentGroupId);
                         deliveries.record(delivery, result, "FAILED");
-                        lifecycle.expire(id);
+                        lifecycle.processPaymentDeadlineIfDue(paymentGroupId);
                         return;
                     }
-                    // 다른 처리기가 이미 끝낸 시도면 그 뒤 연 결제창 상태를 덮지 않는다.
+                    // 이전 시도의 늦은 거절 응답은 새 결제창이나 다음 시도의 결제 상태를 덮지 않는다.
                     if (deliveries.get(delivery.requestId()).terminal()) return;
-                    // 뒤 시도가 진행 중이면 앞 시도의 거절로 그 시도의 결제 상태를 덮지 않는다.
-                    if (current == null || current.id() == delivery.id())
-                        store.status(id, "DECLINED");
+                    if (latest == null || latestAttempt)
+                        store.updatePaymentStatus(paymentGroupId, "DECLINED");
                     deliveries.record(delivery, result, "FAILED");
                 });
     }
 
-    /** 응답 값 불일치 등으로 Payment가 결제를 전액 취소(CANCELED)한 경우다. 재결제 대상이 아니므로 주문을 실패로 끝낸다. */
-    public void canceled(PaymentDeliveryStore.Delivery delivery, Object result) {
-        long id = store.deliveryGroup(delivery.id());
-        var found = groups.findById(id).orElseThrow();
-        guard.ensure(found.getMemberId());
+    /** Payment가 원결제를 전액 취소한 경우에는 주문을 실패로 종료한다. */
+    public void applyPaymentCancellation(PaymentDeliveryStore.Delivery delivery, Object result) {
+        long paymentGroupId = store.paymentGroupIdForDelivery(delivery.id());
+        var found = groups.findById(paymentGroupId).orElseThrow();
+        guard.ensureMemberLockRow(found.getMemberId());
         tx.executeWithoutResult(
                 t -> {
                     guard.lock(found.getMemberId());
-                    var group = locked(id);
-                    if (store.binding(id).approvedAt() != null) return;
+                    var group = locked(paymentGroupId);
+                    if (store.binding(paymentGroupId).approvedAt() != null) return;
                     if (group.getStatus() == OrderStatus.PAYMENT_CONFIRMING
                             && group.paymentDeadlineReached(time.now())) {
-                        lifecycle.expire(id);
-                        group = locked(id);
+                        lifecycle.processPaymentDeadlineIfDue(paymentGroupId);
+                        group = locked(paymentGroupId);
                     }
-                    if (!refundIntents.fenced(group.getId())
+                    if (!refundIntents.hasSystemCompensationIntent(group.getId())
                             && group.getStatus() == OrderStatus.PAYMENT_CONFIRMING)
-                        orderOutcomes.finish(group, false);
-                    store.status(id, "CANCELED");
+                        orderOutcomes.failOrderAfterPaymentCancellation(group);
+                    store.updatePaymentStatus(paymentGroupId, "CANCELED");
                     deliveries.record(delivery, result, "FAILED");
                 });
     }
@@ -412,24 +406,25 @@ public class PaymentRelayService {
                 "환불 성공 결과가 올바르지 않습니다.");
         var group = groupForRefund(orderRef, result.refundRequestId());
         require(result.amount() == group.getPayableAmount(), "환불 금액이 원문과 다릅니다.");
-        var expected =
-                store.creation(group).sellerAmounts().stream()
-                        .map(s -> new RefundItem(s.sellerOrderNumber(), s.amount()))
+        var originalSellerAmounts = store.loadSellerAmounts(group.getId());
+        var expectedRefundItems =
+                originalSellerAmounts.stream()
+                        .map(seller -> new RefundItem(seller.sellerOrderNumber(), seller.amount()))
                         .sorted(Comparator.comparing(RefundItem::sellerOrderNumber))
                         .toList();
         require(
                 result.items() != null
-                        && expected.equals(
+                        && expectedRefundItems.equals(
                                 result.items().stream()
                                         .sorted(Comparator.comparing(RefundItem::sellerOrderNumber))
                                         .toList()),
                 "환불 판매자 항목이 원문과 다릅니다.");
-        guard.ensure(group.getMemberId());
+        guard.ensureMemberLockRow(group.getMemberId());
         return tx.execute(
                 t -> {
                     guard.lock(group.getMemberId());
                     locked(group.getId());
-                    return store.refund(
+                    return store.recordRefundResult(
                             group.getId(),
                             result.refundRequestId(),
                             "SUCCEEDED",
@@ -447,12 +442,12 @@ public class PaymentRelayService {
                         && !result.failureCode().isBlank(),
                 "환불 실패 결과가 올바르지 않습니다.");
         var group = groupForRefund(orderRef, result.refundRequestId());
-        guard.ensure(group.getMemberId());
+        guard.ensureMemberLockRow(group.getMemberId());
         return tx.execute(
                 t -> {
                     guard.lock(group.getMemberId());
                     locked(group.getId());
-                    return store.refund(
+                    return store.recordRefundResult(
                             group.getId(),
                             result.refundRequestId(),
                             "FAILED",
@@ -471,30 +466,32 @@ public class PaymentRelayService {
     }
 
     public PaymentGroup owned(String member, String number) {
-        return groups.findByGroupNumberAndMemberId(number, member)
-                .filter(g -> g.isOrderSheet() && store.binding(g.getId()) != null)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "연동 주문을 찾을 수 없습니다."));
+        var group = groups.findByGroupNumberAndMemberId(number, member).orElse(null);
+        if (group == null || !group.isOrderSheet() || store.binding(group.getId()) == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "연동 주문을 찾을 수 없습니다.");
+        }
+        return group;
     }
 
     public PaymentState state(String member, String number) {
-        return view(member, number).payment();
+        return loadViewAfterDeadlineCheck(member, number).payment();
     }
 
-    public View view(String member, String number) {
+    public View loadViewAfterDeadlineCheck(String member, String number) {
         var found = owned(member, number);
-        guard.ensure(member);
+        guard.ensureMemberLockRow(member);
         return tx.execute(
                 t -> {
                     guard.lock(member);
                     var group = locked(found.getId());
-                    lifecycle.expire(group.getId());
+                    lifecycle.processPaymentDeadlineIfDue(group.getId());
                     group = locked(group.getId());
                     return viewLocked(group);
                 });
     }
 
-    public Optional<View> active(String member) {
-        guard.ensure(member);
+    public Optional<View> findActiveAfterDeadlineCheck(String member) {
+        guard.ensureMemberLockRow(member);
         return tx.execute(
                 t -> {
                     guard.lock(member);
@@ -509,7 +506,7 @@ public class PaymentRelayService {
                         var group = locked(found.getId());
                         if (!group.isOrderSheet() || store.binding(group.getId()) == null)
                             throw conflict("이전 주문의 결제 연동 상태를 먼저 확인해야 합니다.");
-                        lifecycle.expire(group.getId());
+                        lifecycle.processPaymentDeadlineIfDue(group.getId());
                         group = locked(group.getId());
                         if (group.getStatus() != OrderStatus.PENDING_PAYMENT
                                 && group.getStatus() != OrderStatus.PAYMENT_CONFIRMING) continue;
@@ -522,29 +519,41 @@ public class PaymentRelayService {
 
     private View viewLocked(PaymentGroup group) {
         var binding = store.binding(group.getId());
-        var prepare = deliveries.relay(group.getId(), "PREPARE");
-        String status =
-                binding.paymentId() == null && prepare != null && prepare.terminal()
-                        ? "PREPARATION_FAILED"
-                        : binding.status();
+        var preparationDelivery = deliveries.findDelivery(group.getId(), "PREPARE");
+        String paymentStatus;
+        if (binding.paymentId() == null
+                && preparationDelivery != null
+                && preparationDelivery.terminal()) {
+            paymentStatus = "PREPARATION_FAILED";
+        } else {
+            paymentStatus = binding.status();
+        }
+        var compensation = refundIntents.compensation(group.getId());
+        String refundStatus;
+        if (compensation != null) {
+            refundStatus = compensation.status();
+        } else {
+            refundStatus = store.refundStatus(group.getId());
+        }
+        var groupStatus = group.getStatus();
+        String orderStatus =
+                switch (groupStatus) {
+                    case PENDING_PAYMENT -> "PENDING";
+                    case PAYMENT_CONFIRMING -> "PROCESSING";
+                    default -> groupStatus.name();
+                };
         var payment =
                 new PaymentState(
                         group.getGroupNumber(),
-                        group.getStatus() == OrderStatus.PENDING_PAYMENT
-                                ? "PENDING"
-                                : group.getStatus() == OrderStatus.PAYMENT_CONFIRMING
-                                        ? "PROCESSING"
-                                        : group.getStatus().name(),
+                        orderStatus,
                         binding.paymentId(),
-                        status,
+                        paymentStatus,
                         binding.pgOrderId(),
                         group.getPayableAmount(),
                         group.getExpiresAt(),
                         group.getProcessingExpiresAt(),
-                        refundIntents.fenced(group.getId())
-                                ? refundIntents.compensation(group.getId()).status()
-                                : store.refundStatus(group.getId()),
-                        refundIntents.compensation(group.getId()));
+                        refundStatus,
+                        compensation);
         return new View(
                 OrderSheetResponse.from(
                         group, orders.findByPaymentGroupIdOrderByIdAsc(group.getId())),
@@ -552,23 +561,26 @@ public class PaymentRelayService {
     }
 
     public PaymentGroup deliveryGroup(PaymentDeliveryStore.Delivery delivery) {
-        return groups.findById(store.deliveryGroup(delivery.id())).orElseThrow();
+        long paymentGroupId = store.paymentGroupIdForDelivery(delivery.id());
+        return groups.findById(paymentGroupId).orElseThrow();
     }
 
-    private PaymentGroup locked(long id) {
-        var group = groups.lockById(id).orElseThrow();
+    private PaymentGroup locked(long paymentGroupId) {
+        var group = groups.lockById(paymentGroupId).orElseThrow();
         em.refresh(group);
         return group;
     }
 
     private String memberFor(String ref) {
-        var rows =
-                jdbc.queryForList(
-                        "SELECT member_id FROM payment_group WHERE group_number=?",
-                        String.class,
-                        ref);
-        if (rows.isEmpty()) throw conflict("결과의 주문 참조가 없습니다.");
-        return rows.getFirst();
+        return em
+                .createQuery(
+                        "select g.memberId from PaymentGroup g where g.groupNumber=:ref",
+                        String.class)
+                .setParameter("ref", ref)
+                .getResultList()
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> conflict("결과의 주문 참조가 없습니다."));
     }
 
     private BigDecimal rate() {
@@ -614,6 +626,5 @@ public class PaymentRelayService {
             Instant expiresAt,
             Instant processingExpiresAt,
             String refundStatus,
-            com.shoppinglive.commercecore.payment.service.RefundIntentStore.Compensation
-                    compensation) {}
+            RefundIntentStore.Compensation compensation) {}
 }

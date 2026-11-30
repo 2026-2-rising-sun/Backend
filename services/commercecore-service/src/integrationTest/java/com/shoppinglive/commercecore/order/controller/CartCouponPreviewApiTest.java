@@ -16,9 +16,11 @@ import com.shoppinglive.commercecore.sales.entity.SalesStock;
 import com.shoppinglive.commercecore.sales.repository.SalesJpaRepository;
 import com.shoppinglive.commercecore.sales.repository.SalesStockJpaRepository;
 import com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport;
+import com.shoppinglive.commercecore.support.LegacyOrderTradeFixture;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -28,23 +30,16 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(
         properties =
                 "spring.datasource.url=jdbc:h2:mem:cart_coupon_preview_http;MODE=PostgreSQL;DB_CLOSE_DELAY=-1")
 @AutoConfigureMockMvc
-@Sql(
-        scripts = {
-            "/db/migration/V5__coupon_definitions.sql",
-            "/db/migration/V17__coupon_display_snapshot_version.sql",
-            "/db/migration/V6__member_coupons.sql"
-        },
-        executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
 class CartCouponPreviewApiTest extends CommerceCoreSecurityTestSupport {
     private static final String COUPON_ID = "66666666-6666-4666-8666-666666666666";
 
+    @Autowired private LegacyOrderTradeFixture legacyTrades;
     @Autowired MockMvc mvc;
     @Autowired CartService cart;
     @Autowired CartItemRepository items;
@@ -68,10 +63,10 @@ class CartCouponPreviewApiTest extends CommerceCoreSecurityTestSupport {
         stocks.saveAndFlush(new SalesStock(firstSales.getId(), 10, 0));
         stocks.saveAndFlush(new SalesStock(secondSales.getId(), 10, 0));
         stocks.saveAndFlush(new SalesStock(thirdSales.getId(), 10, 0));
-        prepareLegacyTradeFixtures();
-        first = cart.add(MEMBER_A, 1L, 2);
-        second = cart.add(MEMBER_A, 2L, 1);
-        ineligible = cart.add(MEMBER_A, 3L, 1);
+        legacyTrades.rebuildSkusFromSales();
+        first = cart.addByProductId(MEMBER_A, 1L, 2);
+        second = cart.addByProductId(MEMBER_A, 2L, 1);
+        ineligible = cart.addByProductId(MEMBER_A, 3L, 1);
     }
 
     @AfterEach
@@ -137,6 +132,11 @@ class CartCouponPreviewApiTest extends CommerceCoreSecurityTestSupport {
                                 COUPON_ID))
                 .isEqualTo("AVAILABLE");
         assertThat(items.count()).isEqualTo(3);
+        for (CartItem item : List.of(first, second, ineligible)) {
+            var sku = legacyTrades.findSku(item.getSkuId());
+            assertThat(sku.available()).isEqualTo(10);
+            assertThat(sku.reserved()).isZero();
+        }
         assertThat(stocks.findAll()).extracting(SalesStock::getAvailable).containsOnly(10);
         assertThat(stocks.findAll()).extracting(SalesStock::getReserved).containsOnly(0);
     }

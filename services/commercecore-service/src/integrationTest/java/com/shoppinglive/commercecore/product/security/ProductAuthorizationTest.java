@@ -78,7 +78,7 @@ class ProductAuthorizationTest extends ProductSecuritySupport {
     @Test
     void sessionRevocationAndAuthorityOutageFailClosedWithoutBlockingPublicOrInternalReads()
             throws Exception {
-        String token = sellerBearer();
+        String token = sellerOnlyBearer();
         mvc.perform(get("/v1/seller/products").header("Authorization", token))
                 .andExpect(status().isOk());
         accessSessions.revoke();
@@ -91,7 +91,7 @@ class ProductAuthorizationTest extends ProductSecuritySupport {
                 .andExpect(header().doesNotExist("WWW-Authenticate"));
 
         mvc.perform(get("/actuator/health/liveness")).andExpect(status().isOk());
-        mvc.perform(get("/v1/internal/products/" + productId).header("X-Service-Token", LIVE_KEY))
+        mvc.perform(get("/v1/internal/products/" + productId).header("X-Service-Token", LIVE_TOKEN))
                 .andExpect(status().isOk());
     }
 
@@ -117,7 +117,9 @@ class ProductAuthorizationTest extends ProductSecuritySupport {
         }
         assertThat(products.count()).isEqualTo(1);
         assertThat(images.count()).isEqualTo(1);
-        mvc.perform(get("/v1/seller/products/" + productId).header("Authorization", sellerBearer()))
+        mvc.perform(
+                        get("/v1/seller/products/" + productId)
+                                .header("Authorization", sellerOnlyBearer()))
                 .andExpect(status().isOk());
     }
 
@@ -153,31 +155,29 @@ class ProductAuthorizationTest extends ProductSecuritySupport {
     @DisplayName("서비스와 사용자 인증 정보는 서로 대신 사용할 수 없다")
     @Test
     void serviceIdentityAndUserIdentityCannotSubstituteForOneAnother() throws Exception {
-        for (String key : List.of(LIVE_KEY)) {
-            mvc.perform(
-                            get("/v1/internal/products")
-                                    .param("ids", "" + productId)
-                                    .header("X-Service-Token", key))
-                    .andExpect(status().isOk());
-            mvc.perform(get("/v1/internal/products/" + productId).header("X-Service-Token", key))
-                    .andExpect(status().isOk());
-            mvc.perform(get("/v1/seller/products").header("X-Service-Token", key))
-                    .andExpect(status().isUnauthorized());
-            mvc.perform(post("/v1/internal/products").header("X-Service-Token", key))
-                    .andExpect(status().isForbidden());
-        }
-        mvc.perform(get("/v1/internal/products").header("Authorization", sellerBearer()))
+        mvc.perform(
+                        get("/v1/internal/products")
+                                .param("ids", "" + productId)
+                                .header("X-Service-Token", LIVE_TOKEN))
+                .andExpect(status().isOk());
+        mvc.perform(get("/v1/internal/products/" + productId).header("X-Service-Token", LIVE_TOKEN))
+                .andExpect(status().isOk());
+        mvc.perform(get("/v1/seller/products").header("X-Service-Token", LIVE_TOKEN))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/v1/internal/products").header("X-Service-Token", LIVE_TOKEN))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/v1/internal/products").header("Authorization", sellerOnlyBearer()))
                 .andExpect(status().isUnauthorized());
         mvc.perform(get("/v1/internal/products").header("X-Service-Token", "wrong"))
                 .andExpect(status().isUnauthorized());
         mvc.perform(
                         get("/v1/internal/products")
-                                .header("X-Service-Token", OTHER_KEY)
+                                .header("X-Service-Token", MEMBER_SERVICE_TOKEN)
                                 .header("X-Service-Caller", "live"))
                 .andExpect(status().isForbidden());
-        mvc.perform(delete("/v1/dev/product-images").header("Authorization", sellerBearer()))
+        mvc.perform(delete("/v1/dev/product-images").header("Authorization", sellerOnlyBearer()))
                 .andExpect(status().isForbidden());
-        mvc.perform(post("/v1/products").header("Authorization", sellerBearer()))
+        mvc.perform(post("/v1/products").header("Authorization", sellerOnlyBearer()))
                 .andExpect(status().isForbidden());
     }
 }

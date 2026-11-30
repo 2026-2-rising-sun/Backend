@@ -2,7 +2,7 @@ package com.shoppinglive.commercecore.product.service;
 
 import com.shoppinglive.commercecore.product.dto.RegisterProductCommand;
 import com.shoppinglive.commercecore.product.entity.Product;
-import com.shoppinglive.commercecore.product.event.ProductInfoEventPublisher;
+import com.shoppinglive.commercecore.product.event.ProductSnapshotPublisher;
 import com.shoppinglive.commercecore.product.repository.ProductImageRepository;
 import com.shoppinglive.commercecore.product.repository.ProductRepository;
 import com.shoppinglive.common.core.BusinessException;
@@ -28,13 +28,13 @@ public class ProductRegistrationService {
     private final ProductImageRepository productImageRepository;
 
     private final TransactionTemplate transactions;
-    private final ProductInfoEventPublisher events;
+    private final ProductSnapshotPublisher events;
 
     public ProductRegistrationService(
             ProductRepository productRepository,
             ProductImageRepository productImageRepository,
             TransactionTemplate transactions,
-            ProductInfoEventPublisher events) {
+            ProductSnapshotPublisher events) {
         this.transactions = transactions;
         this.events = events;
         this.productRepository = productRepository;
@@ -77,14 +77,10 @@ public class ProductRegistrationService {
                     });
         } catch (DataIntegrityViolationException e) {
             // 같은 키의 동시 요청이 먼저 커밋한 경우만 기존 결과를 반환한다.
-            return productRepository
-                    .findByIdempotencyKey(idempotencyKey)
-                    .map(
-                            winner -> {
-                                log.info("동시 상품 등록 요청의 기존 결과 반환: 멱등성 키={}", idempotencyKey);
-                                return requireSameSeller(winner, sellerId);
-                            })
-                    .orElseThrow(() -> e);
+            var existingProduct =
+                    productRepository.findByIdempotencyKey(idempotencyKey).orElseThrow(() -> e);
+            log.info("동시 상품 등록 요청의 기존 결과 반환: 멱등성 키={}", idempotencyKey);
+            return requireSameSeller(existingProduct, sellerId);
         }
     }
 
@@ -106,7 +102,12 @@ public class ProductRegistrationService {
 
     /** 앞뒤 공백을 제거한 뒤 1~max 자인지 확인한다. */
     private static String requireText(String value, String field, int maxLength) {
-        String stripped = value == null ? "" : value.strip();
+        String stripped;
+        if (value == null) {
+            stripped = "";
+        } else {
+            stripped = value.strip();
+        }
         if (stripped.isEmpty() || stripped.length() > maxLength) {
             throw new BusinessException(
                     ErrorCode.INVALID_REQUEST, field + "은(는) 1~" + maxLength + "자로 입력해 주세요.");

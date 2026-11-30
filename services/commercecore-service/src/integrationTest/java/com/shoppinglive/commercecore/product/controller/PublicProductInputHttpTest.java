@@ -34,33 +34,42 @@ class PublicProductInputHttpTest extends ProductSecuritySupport {
     @ParameterizedTest
     @ValueSource(strings = {"/", "/null", "/abc", "/%7BimageId%7D"})
     void missingOrMalformedImageIdIsAnAnonymousInputError(String suffix) throws Exception {
-        expect(request("GET", "/v1/product-images" + suffix, null), 400, "INVALID_REQUEST");
+        assertErrorResponse(
+                request("GET", "/v1/product-images" + suffix, null), 400, "INVALID_REQUEST");
     }
 
     @DisplayName("판매자 상품 경로는 ID 누락 검증 전에 인증을 확인한다")
     @ParameterizedTest
     @ValueSource(strings = {"GET", "PATCH"})
     void sellerMustAuthenticateBeforeMissingIdValidation(String method) throws Exception {
-        expect(request(method, "/v1/seller/products/", sellerBearer()), 400, "INVALID_REQUEST");
-        expect(request(method, "/v1/seller/products/", null), 401, "UNAUTHORIZED");
-        expect(request(method, "/v1/seller/products/", userBearer()), 403, "FORBIDDEN");
+        assertErrorResponse(
+                request(method, "/v1/seller/products/", sellerOnlyBearer()),
+                400,
+                "INVALID_REQUEST");
+        assertErrorResponse(request(method, "/v1/seller/products/", null), 401, "UNAUTHORIZED");
+        assertErrorResponse(
+                request(method, "/v1/seller/products/", userBearer()), 403, "FORBIDDEN");
     }
 
     @DisplayName("내부 상품 경로의 ID가 없어도 올바른 서비스 인증을 요구한다")
     @Test
     void internalMissingIdStillRequiresTheCorrectServiceIdentity() throws Exception {
-        expect(request("GET", "/v1/internal/products/", null, LIVE_KEY), 400, "INVALID_REQUEST");
-        expect(request("GET", "/v1/internal/products/", null, LIVE_KEY), 400, "INVALID_REQUEST");
-        expect(request("GET", "/v1/internal/products/", null), 401, "UNAUTHORIZED");
-        expect(request("GET", "/v1/internal/products/", sellerBearer()), 401, "UNAUTHORIZED");
-        expect(request("GET", "/v1/internal/products/", null, OTHER_KEY), 403, "FORBIDDEN");
+        assertErrorResponse(
+                request("GET", "/v1/internal/products/", null, LIVE_TOKEN), 400, "INVALID_REQUEST");
+        assertErrorResponse(request("GET", "/v1/internal/products/", null), 401, "UNAUTHORIZED");
+        assertErrorResponse(
+                request("GET", "/v1/internal/products/", sellerOnlyBearer()), 401, "UNAUTHORIZED");
+        assertErrorResponse(
+                request("GET", "/v1/internal/products/", null, MEMBER_SERVICE_TOKEN),
+                403,
+                "FORBIDDEN");
     }
 
     @DisplayName("잘못된 업로드 미디어 타입은 기존 415 응답을 유지한다")
     @Test
     void invalidUploadMediaTypeKeepsItsDistinct415Response() throws Exception {
-        expect(
-                request("POST", "/v1/seller/product-images", sellerBearer()),
+        assertErrorResponse(
+                request("POST", "/v1/seller/product-images", sellerOnlyBearer()),
                 415,
                 "UNSUPPORTED_MEDIA_TYPE");
     }
@@ -88,13 +97,12 @@ class PublicProductInputHttpTest extends ProductSecuritySupport {
         }
     }
 
-    private JsonNode expect(HttpResponse<String> response, int status, String code)
+    private void assertErrorResponse(HttpResponse<String> response, int status, String code)
             throws Exception {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
         JsonNode body = mapper.readTree(response.body());
         assertThat(body.path("success").asBoolean()).isFalse();
         assertThat(body.path("data").isNull()).isTrue();
         assertThat(body.path("error").path("code").asText()).isEqualTo(code);
-        return body;
     }
 }

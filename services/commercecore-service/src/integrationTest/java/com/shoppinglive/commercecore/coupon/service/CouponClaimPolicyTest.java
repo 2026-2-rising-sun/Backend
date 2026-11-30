@@ -11,13 +11,12 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 class CouponClaimPolicyTest {
+    @org.junit.jupiter.api.AutoClose private com.shoppinglive.commercecore.support.JpaFixture jpa;
     private final Instant start = Instant.parse("2026-10-09T00:00:00Z"),
             end = start.plusSeconds(3600);
 
@@ -42,6 +41,9 @@ class CouponClaimPolicyTest {
                         Timestamp.from(end),
                         Timestamp.from(end),
                         Timestamp.from(start));
+        jpa =
+                new com.shoppinglive.commercecore.support.JpaFixture(
+                        ds, "com.shoppinglive.commercecore.coupon.entity");
         return ds;
     }
 
@@ -50,10 +52,10 @@ class CouponClaimPolicyTest {
     void startIsInclusiveEndIsExclusiveAndLifetimeReplayDoesNotReissue() {
         var ds = database();
         var jdbc = new JdbcTemplate(ds);
-        var manager = new DataSourceTransactionManager(ds);
+        var manager = jpa.manager;
         var atStart =
                 new CouponClaimService(
-                        jdbc,
+                        jpa.entities,
                         manager,
                         Clock.fixed(start, ZoneOffset.UTC),
                         org.mockito.Mockito.mock(
@@ -63,7 +65,7 @@ class CouponClaimPolicyTest {
         assertThat(receipt.created()).isTrue();
         var atEnd =
                 new CouponClaimService(
-                        jdbc,
+                        jpa.entities,
                         manager,
                         Clock.fixed(end, ZoneOffset.UTC),
                         org.mockito.Mockito.mock(
@@ -86,26 +88,18 @@ class CouponClaimPolicyTest {
     void failedClaimInsertRollsBackIssuanceCounter() {
         var ds = database();
         var jdbc = new JdbcTemplate(ds);
-        var failing =
-                new JdbcTemplate(ds) {
-                    @Override
-                    public int update(String sql, Object... args) {
-                        if (sql.startsWith("INSERT INTO member_coupon")) {
-                            throw new DataIntegrityViolationException("테스트에서 의도적으로 발생시킨 오류");
-                        }
-                        return super.update(sql, args);
-                    }
-                };
+        jpa.execute(
+                "ALTER TABLE member_coupon ADD CONSTRAINT reject_member CHECK (member_id <> 'member')");
         var service =
                 new CouponClaimService(
-                        failing,
-                        new DataSourceTransactionManager(ds),
+                        jpa.entities,
+                        jpa.manager,
                         Clock.fixed(start, ZoneOffset.UTC),
                         org.mockito.Mockito.mock(
                                 com.shoppinglive.commercecore.coupon.event
                                         .CouponDisplayEventPublisher.class));
         assertThatThrownBy(() -> service.claim("member", "coupon"))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                .isInstanceOf(jakarta.persistence.PersistenceException.class);
         assertThat(jdbc.queryForObject("SELECT issued_count FROM coupon_definition", Integer.class))
                 .isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member_coupon", Integer.class))

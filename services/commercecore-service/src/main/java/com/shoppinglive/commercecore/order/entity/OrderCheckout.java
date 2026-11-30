@@ -3,13 +3,9 @@ package com.shoppinglive.commercecore.order.entity;
 import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 
 /**
- * 주문서에 표시할 조회 시점 스냅샷 (주문 1).
+ * 조회 시점의 가격과 재고로 계산한 단일 상품 주문 미리보기. 재고는 실제 주문을 생성할 때 다시 확인하고 예약한다.
  *
- * <p><b>재고를 잡아두지 않는다.</b> 여기서 {@code orderable = true} 였더라도 주문 생성(주문 2) 시점에 다시 검증한다. 그 사이 다른 사람이
- * 마지막 재고를 가져갔거나 판매자가 가격을 바꿨을 수 있다. 주문 1 완료 기준의 "주문서 확인 중에는 재고가 줄지 않고, 실제 주문 생성 때만 재고를 확보한다" 가 이
- * 구분이다.
- *
- * @param productId Shopping 상품 식별자
+ * @param productId CommerceCore 상품 식별자
  * @param salesId 기존 호환 이름. 현재 단일 SKU 조회가 확인한 SKU 식별자
  * @param productName 조회 시점 상품명. 주문이 만들어지면 그 시점 값이 주문에 스냅샷으로 남는다
  * @param unitPrice 조회 시점 단가 (원)
@@ -37,10 +33,7 @@ public record OrderCheckout(
         return salesId;
     }
 
-    /**
-     * 주문 불가 사유. Shopping 의 {@code purchase-check} 와 같은 이름을 쓰는 값은 같은 뜻이다 (화면이 두 API 를 오가며 같은 문구를 쓸 수
-     * 있게).
-     */
+    /** 미리보기 시점에 이 수량을 주문할 수 없는 이유. */
     public enum Reason {
         /** 판매 준비·비공개 등 신규 주문을 받지 않는 상태. */
         NOT_ON_SALE,

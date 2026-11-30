@@ -61,8 +61,13 @@ public final class ProductBundleOutboxAssertions {
                             .isEqualTo(((Number) sku.get("price")).longValue());
                     int available = ((Number) sku.get("available")).intValue();
                     assertThat(payload.path("available").asInt()).isEqualTo(available);
-                    assertThat(payload.path("status").asText())
-                            .isEqualTo(available == 0 ? "SOLD_OUT" : "ON_SALE");
+                    String expectedSaleStatus;
+                    if (available == 0) {
+                        expectedSaleStatus = "SOLD_OUT";
+                    } else {
+                        expectedSaleStatus = "ON_SALE";
+                    }
+                    assertThat(payload.path("status").asText()).isEqualTo(expectedSaleStatus);
                 }
                 default -> fail("등록 직후 허용하지 않은 이벤트입니다: " + row.get("event_type"));
             }

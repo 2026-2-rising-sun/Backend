@@ -24,7 +24,6 @@ import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -39,7 +38,6 @@ public class OrderSheetService {
     private final ProductTradingService products;
     private final SkuService skus;
     private final TransactionTemplate tx;
-    private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final OrderSheetLifecycleService lifecycle;
     private final OrderTimeSource time;
@@ -55,7 +53,6 @@ public class OrderSheetService {
             ProductTradingService products,
             SkuService skus,
             TransactionTemplate tx,
-            JdbcTemplate jdbc,
             ObjectMapper mapper,
             OrderSheetLifecycleService lifecycle,
             OrderTimeSource time,
@@ -69,7 +66,6 @@ public class OrderSheetService {
         this.products = products;
         this.skus = skus;
         this.tx = tx;
-        this.jdbc = jdbc;
         this.mapper = mapper;
         this.lifecycle = lifecycle;
         this.time = time;
@@ -97,18 +93,24 @@ public class OrderSheetService {
         validateRequest(key, request);
         boolean fromCart = request.cartItems() != null && !request.cartItems().isEmpty();
         boolean direct = request.items() != null && !request.items().isEmpty();
-        var directItems =
-                direct
-                        ? request.items().stream()
-                                .sorted(Comparator.comparing(CreateOrderSheetRequest.Item::skuId))
-                                .toList()
-                        : List.<CreateOrderSheetRequest.Item>of();
-        var selections =
-                fromCart
-                        ? request.cartItems().stream()
-                                .sorted(Comparator.comparing(CartSelection::itemId))
-                                .toList()
-                        : List.<CartSelection>of();
+        List<CreateOrderSheetRequest.Item> directItems;
+        if (direct) {
+            directItems =
+                    request.items().stream()
+                            .sorted(Comparator.comparing(CreateOrderSheetRequest.Item::skuId))
+                            .toList();
+        } else {
+            directItems = List.of();
+        }
+        List<CartSelection> selections;
+        if (fromCart) {
+            selections =
+                    request.cartItems().stream()
+                            .sorted(Comparator.comparing(CartSelection::itemId))
+                            .toList();
+        } else {
+            selections = List.of();
+        }
         var fingerprintParts =
                 new ArrayList<Object>(
                         List.of(
@@ -122,25 +124,25 @@ public class OrderSheetService {
         String fingerprint = fingerprint(fingerprintParts);
         // 중계의 외부 TX는 guard를 먼저 준비한다. 여기서 새 연결을 요구하지 않는다.
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-            guard.ensure(member);
+            guard.ensureMemberLockRow(member);
         }
         return tx.execute(
                 t -> {
                     guard.lock(member);
-                    var replay = groups.findByMemberIdAndRequestKey(member, key);
-                    if (replay.isPresent()) {
-                        if (!replay.get().isOrderSheet()
-                                || !Objects.equals(replay.get().getFingerprint(), fingerprint)) {
+                    var existingSheet = groups.findByMemberIdAndRequestKey(member, key);
+                    if (existingSheet.isPresent()) {
+                        PaymentGroup group = existingSheet.get();
+                        if (!group.isOrderSheet()
+                                || !Objects.equals(group.getFingerprint(), fingerprint)) {
                             throw conflict("다른 주문 요청에 사용된 생성 키입니다.");
                         }
-                        if (!replay.get().getExpiresAt().isAfter(time.now())) {
-                            lifecycle.expire(replay.get().getId());
+                        if (!group.getExpiresAt().isAfter(time.now())) {
+                            lifecycle.processPaymentDeadlineIfDue(group.getId());
                         }
                         return new Creation(
-                                response(groups.findById(replay.get().getId()).orElseThrow()),
-                                false);
+                                response(groups.findById(group.getId()).orElseThrow()), false);
                     }
-                    guard.requireNoActive(member);
+                    guard.requireNoActivePurchase(member);
                     List<Line> lines = selectedLines(member, fromCart, selections, directItems);
                     Set<Long> skuIds = selectedSkuIds(lines);
                     Map<Long, ProductTradeSnapshot> productSnapshots = lockProducts(skuIds);
@@ -222,16 +224,16 @@ public class OrderSheetService {
     }
 
     private Set<Long> selectedSkuIds(List<Line> lines) {
-        Set<Long> ids = new HashSet<>();
+        Set<Long> skuIds = new HashSet<>();
         for (Line line : lines) {
             if (line.skuId() == null
                     || line.skuId() < 1
                     || line.quantity() < 1
-                    || !ids.add(line.skuId())) {
+                    || !skuIds.add(line.skuId())) {
                 throw invalid("SKU와 수량은 양수이며 같은 SKU를 중복 선택할 수 없습니다.");
             }
         }
-        return ids;
+        return skuIds;
     }
 
     private Map<Long, ProductTradeSnapshot> lockProducts(Set<Long> skuIds) {
@@ -239,9 +241,9 @@ public class OrderSheetService {
         if (selectedSkus.size() != skuIds.size()) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "SKU를 찾을 수 없습니다.");
         }
-        return products
-                .lockForNewOrder(selectedSkus.stream().map(SkuView::productId).toList())
-                .stream()
+        var productIds = selectedSkus.stream().map(SkuView::productId).toList();
+        var lockedProducts = products.lockForNewOrder(productIds);
+        return lockedProducts.stream()
                 .collect(Collectors.toMap(ProductTradeSnapshot::productId, Function.identity()));
     }
 
@@ -276,11 +278,12 @@ public class OrderSheetService {
                         created.plusSeconds(600));
         group.useOrderSheetPolicy();
         groups.saveAndFlush(group);
-        jdbc.update(
-                "UPDATE payment_group SET created_at=?,updated_at=? WHERE id=?",
-                java.sql.Timestamp.from(created),
-                java.sql.Timestamp.from(created),
-                group.getId());
+        entityManager
+                .createQuery(
+                        "update PaymentGroup set createdAt = :created, updatedAt = :created where id = :id")
+                .setParameter("created", created)
+                .setParameter("id", group.getId())
+                .executeUpdate();
         entityManager.refresh(group);
         return group;
     }
@@ -292,20 +295,31 @@ public class OrderSheetService {
             List<Line> lines,
             Map<Long, SkuView> lockedSkus,
             Map<Long, ProductTradeSnapshot> productSnapshots) {
+        Set<Long> skuIdsWithLegacySales =
+                new HashSet<>(
+                        entityManager
+                                .createQuery(
+                                        """
+                        select s.id from Sales s join Sku k on k.skuId = s.id and k.productId = s.productId
+                        where k.skuId in :ids
+                        """,
+                                        Long.class)
+                                .setParameter("ids", lockedSkus.keySet())
+                                .getResultList());
         for (Line line : lines.stream().sorted(Comparator.comparing(Line::skuId)).toList()) {
             SkuView sku = lockedSkus.get(line.skuId());
             ProductTradeSnapshot product = productSnapshots.get(sku.productId());
-            List<Long> legacy =
-                    jdbc.queryForList(
-                            "SELECT id FROM sales_info WHERE id=? AND product_id=?",
-                            Long.class,
-                            sku.skuId(),
-                            sku.productId());
+            Long salesInfoId;
+            if (skuIdsWithLegacySales.contains(sku.skuId())) {
+                salesInfoId = sku.skuId();
+            } else {
+                salesInfoId = null;
+            }
             Order item =
                     Order.sheetItem(
                             "OI-" + UUID.randomUUID(),
                             sku.skuId(),
-                            legacy.isEmpty() ? null : legacy.getFirst(),
+                            salesInfoId,
                             sku.productId(),
                             line.quantity(),
                             sku.price(),
@@ -316,8 +330,8 @@ public class OrderSheetService {
                             request.buyerPhone(),
                             member,
                             group,
-                            line.cartId(),
-                            line.cartVersion());
+                            line.cartItemId(),
+                            line.cartItemVersion());
             orders.saveAndFlush(item);
             skus.reserve(sku.skuId(), line.quantity());
         }
@@ -337,12 +351,15 @@ public class OrderSheetService {
                             .filter(o -> Objects.equals(o.getSkuId(), terms.couponSkuId()))
                             .findFirst()
                             .orElseThrow(() -> invalid("쿠폰 대상 SKU가 주문에 없습니다."));
-            if (jdbc.queryForObject(
-                            "SELECT COUNT(*) FROM coupon_definition WHERE id=? AND seller_id=?",
-                            Integer.class,
-                            terms.couponId(),
-                            item.getSellerIdSnapshot())
-                    != 1) {
+            boolean sameSeller =
+                    entityManager
+                            .createQuery(
+                                    "select count(c)>0 from CouponOffer c where c.id=:coupon and c.sellerId=:seller",
+                                    Boolean.class)
+                            .setParameter("coupon", terms.couponId())
+                            .setParameter("seller", item.getSellerIdSnapshot())
+                            .getSingleResult();
+            if (!sameSeller) {
                 throw conflict("쿠폰과 상품의 판매자가 다릅니다.");
             }
             var quote =
@@ -356,14 +373,9 @@ public class OrderSheetService {
                                             item.getTotalAmount())),
                             time.now());
             coupons.reserveAt(group.getMemberId(), terms.couponId(), time.now());
-            jdbc.update(
-                    "UPDATE orders SET discount_amount=?,payable_amount=total_amount-? WHERE id=?",
-                    quote.discountAmount(),
-                    quote.discountAmount(),
-                    item.getId());
+            item.applyDiscount(quote.discountAmount());
             group.selectCoupon(terms.couponId(), item.getId(), quote.discountAmount());
             groups.saveAndFlush(group);
-            entityManager.refresh(item);
         }
         if (group.getPayableAmount() <= 0) {
             throw invalid("새 Payment 계약은 실결제액이 양수여야 합니다.");
@@ -373,16 +385,16 @@ public class OrderSheetService {
         }
     }
 
-    public OrderSheetResponse get(String member, String number) {
+    public OrderSheetResponse loadAfterDeadlineCheck(String member, String number) {
         PaymentGroup group = owned(member, number);
         if (!group.getExpiresAt().isAfter(time.now())) {
-            lifecycle.expire(group.getId());
+            lifecycle.processPaymentDeadlineIfDue(group.getId());
         }
         return response(owned(member, number));
     }
 
-    PaymentGroup owned(String member, String number) {
-        return groups.findByGroupNumberAndMemberId(number, member)
+    PaymentGroup owned(String memberId, String groupNumber) {
+        return groups.findByGroupNumberAndMemberId(groupNumber, memberId)
                 .filter(PaymentGroup::isOrderSheet)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "주문서를 찾을 수 없습니다."));
     }
@@ -411,7 +423,7 @@ public class OrderSheetService {
         return new BusinessException(ErrorCode.CONFLICT, message);
     }
 
-    private record Line(Long skuId, int quantity, Long cartId, Long cartVersion) {}
+    private record Line(Long skuId, int quantity, Long cartItemId, Long cartItemVersion) {}
 
     public record Creation(OrderSheetResponse order, boolean created) {}
 }

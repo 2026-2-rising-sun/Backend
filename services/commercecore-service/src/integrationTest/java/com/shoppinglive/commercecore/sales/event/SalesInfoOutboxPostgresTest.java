@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 
+import com.shoppinglive.commercecore.support.PostgresTestUrl;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
@@ -27,7 +28,7 @@ class SalesInfoOutboxPostgresTest extends SalesInfoEventIntegrationTest {
 
     private static String databaseUrl() {
         String url = System.getenv("COMMERCECORE_TEST_POSTGRES_URL");
-        return url + (url.contains("?") ? "&" : "?") + "currentSchema=" + SCHEMA;
+        return PostgresTestUrl.withSchema(url, SCHEMA);
     }
 
     @DynamicPropertySource

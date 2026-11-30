@@ -11,7 +11,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.shoppinglive.commercecore.cart.entity.CartItem;
 import com.shoppinglive.commercecore.cart.repository.CartItemRepository;
+import com.shoppinglive.commercecore.order.dto.CartOrderCommand;
 import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
 import com.shoppinglive.commercecore.order.dto.OrderCreationResult;
 import com.shoppinglive.commercecore.order.entity.Order;
@@ -22,16 +24,17 @@ import com.shoppinglive.commercecore.order.repository.OrderJpaRepository;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import com.shoppinglive.commercecore.product.exception.ProductNotFoundException;
 import com.shoppinglive.commercecore.product.service.ProductLookup;
-import com.shoppinglive.commercecore.sales.entity.Sales;
-import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.commercecore.sales.exception.InsufficientStockException;
 import com.shoppinglive.commercecore.sales.exception.SalesNotFoundException;
-import com.shoppinglive.commercecore.sales.repository.SalesJpaRepository;
+import com.shoppinglive.commercecore.sku.dto.SkuView;
+import com.shoppinglive.commercecore.sku.entity.SkuSaleStatus;
+import com.shoppinglive.commercecore.sku.service.SkuService;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,15 +57,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 class OrderCreationServiceTest {
 
     private static final Long PRODUCT_ID = 100L;
-    private static final Long SALES_ID = 10L;
+    private static final Long SKU_ID = 10L;
     private static final long PRICE = 15_000L;
 
     @Mock private OrderJpaRepository orderRepository;
 
-    @Mock private SalesJpaRepository salesRepository;
-
-    @Mock private LegacyOrderSkuService trading;
-    @Mock private com.shoppinglive.commercecore.sku.service.SkuService skus;
+    @Mock private LegacyOrderSkuService legacyOrderSkus;
+    @Mock private SkuService skus;
 
     @Mock private ProductLookup productLookup;
 
@@ -74,18 +75,18 @@ class OrderCreationServiceTest {
 
     private OrderCreationService orderCreationService;
 
-    @Mock private com.shoppinglive.commercecore.order.service.PurchaseGuard purchaseGuard;
-    @Mock private com.shoppinglive.commercecore.order.service.PaymentGroupService paymentGroups;
+    @Mock private PurchaseGuard purchaseGuard;
+    @Mock private PaymentGroupService paymentGroups;
 
     @Mock private OrderTimeSource time;
 
     @BeforeEach
     void setUp() {
-        org.mockito.Mockito.lenient().when(time.now()).thenAnswer(i -> java.time.Instant.now());
+        org.mockito.Mockito.lenient().when(time.now()).thenAnswer(i -> Instant.now());
         orderCreationService =
                 new OrderCreationService(
                         orderRepository,
-                        trading,
+                        legacyOrderSkus,
                         skus,
                         productLookup,
                         orderNumberGenerator,
@@ -94,7 +95,7 @@ class OrderCreationServiceTest {
                         purchaseGuard,
                         paymentGroups,
                         time,
-                        java.time.Duration.ofMinutes(15));
+                        Duration.ofMinutes(15));
     }
 
     private CreateOrderCommand command(int quantity, Long expectedTotalAmount) {
@@ -121,27 +122,12 @@ class OrderCreationServiceTest {
                 .willReturn(Optional.of(new ProductSnapshot(PRODUCT_ID, "테스트 상품", null)));
     }
 
-    private void salesExists(SalesStatus status) {
-        Sales sales = new Sales(PRODUCT_ID, PRICE, status);
-        ReflectionTestUtils.setField(sales, "id", SALES_ID);
-        given(trading.lockForNewOrder(any()))
-                .willReturn(
-                        java.util.List.of(
-                                new com.shoppinglive.commercecore.sku.dto.SkuView(
-                                        SALES_ID,
-                                        PRODUCT_ID,
-                                        PRICE,
-                                        10,
-                                        0,
-                                        com.shoppinglive.commercecore.sku.entity.SkuSaleStatus
-                                                .valueOf(
-                                                        status == SalesStatus.SOLD_OUT
-                                                                ? "ON_SALE"
-                                                                : status.name()))));
+    private void givenLockedSku(SkuSaleStatus status, int available) {
+        given(legacyOrderSkus.lockForNewOrder(any()))
+                .willReturn(List.of(new SkuView(SKU_ID, PRODUCT_ID, PRICE, available, 0, status)));
     }
 
-    /** 배정 성공 + 저장까지 이어지는 기본 경로를 구성한다. */
-    private void reservationSucceeds(int remainingAvailable) {
+    private void givenOrderNumberAndSave() {
         given(orderNumberGenerator.generate()).willReturn("OD-20260922-000001");
         given(orderRepository.saveAndFlush(any(Order.class)))
                 .willAnswer(invocation -> invocation.getArgument(0));
@@ -154,13 +140,13 @@ class OrderCreationServiceTest {
     void createsOrderAndReservesStock() {
         productExists();
         executeTransactionInline();
-        salesExists(SalesStatus.ON_SALE);
-        reservationSucceeds(3);
+        givenLockedSku(SkuSaleStatus.ON_SALE, 10);
+        givenOrderNumberAndSave();
 
         OrderCreationResult result = orderCreationService.create(command(2, null), null);
 
         assertThat(result.created()).isTrue();
-        verify(skus).reserve(SALES_ID, 2);
+        verify(skus).reserve(SKU_ID, 2);
 
         Order order = result.order();
         assertThat(order.getOrderNumber()).isEqualTo("OD-20260922-000001");
@@ -175,8 +161,8 @@ class OrderCreationServiceTest {
     void snapshotsProductNameAndUnitPriceAtCreation() {
         productExists();
         executeTransactionInline();
-        salesExists(SalesStatus.ON_SALE);
-        reservationSucceeds(3);
+        givenLockedSku(SkuSaleStatus.ON_SALE, 10);
+        givenOrderNumberAndSave();
 
         Order order = orderCreationService.create(command(2, null), null).order();
 
@@ -190,22 +176,21 @@ class OrderCreationServiceTest {
     void storesAuthenticatedMemberOwnership() {
         productExists();
         executeTransactionInline();
-        salesExists(SalesStatus.ON_SALE);
-        reservationSucceeds(3);
+        givenLockedSku(SkuSaleStatus.ON_SALE, 10);
+        givenOrderNumberAndSave();
 
         Order order = orderCreationService.create(command(1, null), null).order();
 
         assertThat(order.getMemberId()).isEqualTo("11111111-1111-4111-8111-111111111111");
     }
 
-    /** 결제 기한이 없으면 이정 님의 만료 스케줄러가 대상을 찾지 못해, 결제 없이 이탈한 주문의 재고가 영원히 묶인다. */
     @Test
     @DisplayName("공개 legacy 주문은 기존 dev의 설정된15분 기한을 보존한다")
     void setsPaymentDeadline() {
         productExists();
         executeTransactionInline();
-        salesExists(SalesStatus.ON_SALE);
-        reservationSucceeds(3);
+        givenLockedSku(SkuSaleStatus.ON_SALE, 10);
+        givenOrderNumberAndSave();
 
         Instant before = Instant.now();
         org.mockito.Mockito.when(time.now()).thenReturn(before);
@@ -214,33 +199,30 @@ class OrderCreationServiceTest {
         assertThat(order.getExpiresAt()).isEqualTo(before.plusSeconds(900));
     }
 
-    // ----- 품절 자동 전이 -----
-
     @Test
-    @DisplayName("마지막 재고도 SKU 예약으로 처리하고 구 Sales 상태를 변경하지 않는다")
-    void reservesLastQuantityWithoutWritingLegacySaleState() {
+    @DisplayName("남은 SKU 재고가 한 개일 때 마지막 한 개를 예약한다")
+    void reservesLastAvailableSku() {
         productExists();
         executeTransactionInline();
-        salesExists(SalesStatus.ON_SALE);
-        reservationSucceeds(0);
+        givenLockedSku(SkuSaleStatus.ON_SALE, 1);
+        givenOrderNumberAndSave();
 
         orderCreationService.create(command(1, null), null);
 
-        verify(skus).reserve(SALES_ID, 1);
-        verify(salesRepository, never()).transitionStatus(any(), anyString(), anyString());
+        verify(skus).reserve(SKU_ID, 1);
     }
 
     @Test
-    @DisplayName("주문 예약 후 재고가 남으면 품절로 전이하지 않는다")
-    void keepsSaleActiveWhenStockRemains() {
+    @DisplayName("재고가 주문 수량보다 많으면 요청한 수량만 예약한다")
+    void reservesOnlyRequestedQuantity() {
         productExists();
         executeTransactionInline();
-        salesExists(SalesStatus.ON_SALE);
-        reservationSucceeds(3);
+        givenLockedSku(SkuSaleStatus.ON_SALE, 10);
+        givenOrderNumberAndSave();
 
-        orderCreationService.create(command(1, null), null);
+        orderCreationService.create(command(3, null), null);
 
-        verify(salesRepository, never()).transitionStatus(any(), anyString(), anyString());
+        verify(skus).reserve(SKU_ID, 3);
     }
 
     // ----- 판매 상태 -----
@@ -250,7 +232,7 @@ class OrderCreationServiceTest {
     void rejectsInactiveSaleWithoutChangingStock() {
         productExists();
         executeTransactionInline();
-        salesExists(SalesStatus.PRIVATE);
+        givenLockedSku(SkuSaleStatus.PRIVATE, 10);
 
         assertThatThrownBy(() -> orderCreationService.create(command(1, null), null))
                 .isInstanceOf(OrderNotAcceptableException.class)
@@ -261,11 +243,12 @@ class OrderCreationServiceTest {
     }
 
     @Test
-    @DisplayName("판매정보가 없으면 주문 생성은 404로 응답한다")
-    void returns404ForMissingSale() {
+    @DisplayName("주문 생성 중 SKU 잠금에서 발생한 판매정보 조회 실패를 전파한다")
+    void propagatesSalesNotFoundWhenSkuLockFails() {
         productExists();
         executeTransactionInline();
-        given(trading.lockForNewOrder(any())).willThrow(new SalesNotFoundException("판매 정보 없음"));
+        given(legacyOrderSkus.lockForNewOrder(any()))
+                .willThrow(new SalesNotFoundException("판매 정보 없음"));
 
         assertThatThrownBy(() -> orderCreationService.create(command(1, null), null))
                 .isInstanceOf(SalesNotFoundException.class);
@@ -294,10 +277,10 @@ class OrderCreationServiceTest {
     void returns409WhenStockReservationFails() {
         productExists();
         executeTransactionInline();
-        salesExists(SalesStatus.ON_SALE);
+        givenLockedSku(SkuSaleStatus.ON_SALE, 10);
         org.mockito.Mockito.doThrow(new InsufficientStockException("재고 부족"))
                 .when(skus)
-                .reserve(SALES_ID, 5);
+                .reserve(SKU_ID, 5);
         given(orderNumberGenerator.generate()).willReturn("OD-20260922-000001");
         given(orderRepository.saveAndFlush(any(Order.class)))
                 .willAnswer(invocation -> invocation.getArgument(0));
@@ -315,8 +298,8 @@ class OrderCreationServiceTest {
     void acceptsExpectedAmountMatchingCurrentPrice() {
         productExists();
         executeTransactionInline();
-        salesExists(SalesStatus.ON_SALE);
-        reservationSucceeds(3);
+        givenLockedSku(SkuSaleStatus.ON_SALE, 10);
+        givenOrderNumberAndSave();
 
         OrderCreationResult result = orderCreationService.create(command(2, 30_000L), null);
 
@@ -329,7 +312,7 @@ class OrderCreationServiceTest {
     void rejectsExpectedAmountMismatchWithoutChangingStock() {
         productExists();
         executeTransactionInline();
-        salesExists(SalesStatus.ON_SALE);
+        givenLockedSku(SkuSaleStatus.ON_SALE, 10);
 
         assertThatThrownBy(() -> orderCreationService.create(command(2, 25_000L), null))
                 .isInstanceOf(OrderAmountMismatchException.class)
@@ -344,8 +327,8 @@ class OrderCreationServiceTest {
     void skipsExpectedAmountCheckWhenOmitted() {
         productExists();
         executeTransactionInline();
-        salesExists(SalesStatus.ON_SALE);
-        reservationSucceeds(3);
+        givenLockedSku(SkuSaleStatus.ON_SALE, 10);
+        givenOrderNumberAndSave();
 
         assertThat(orderCreationService.create(command(2, null), null).created()).isTrue();
     }
@@ -356,17 +339,11 @@ class OrderCreationServiceTest {
     @DisplayName("같은 멱등 키의 재요청은 새 주문 없이 기존 주문을 반환한다")
     void returnsExistingOrderForIdempotentReplayWithoutCreatingAnother() {
         Order existing = existingOrder();
-        given(skus.findBySkuIds(java.util.List.of(SALES_ID)))
+        given(skus.findBySkuIds(List.of(SKU_ID)))
                 .willReturn(
-                        java.util.List.of(
-                                new com.shoppinglive.commercecore.sku.dto.SkuView(
-                                        SALES_ID,
-                                        PRODUCT_ID,
-                                        PRICE,
-                                        10,
-                                        0,
-                                        com.shoppinglive.commercecore.sku.entity.SkuSaleStatus
-                                                .ON_SALE)));
+                        List.of(
+                                new SkuView(
+                                        SKU_ID, PRODUCT_ID, PRICE, 10, 0, SkuSaleStatus.ON_SALE)));
         given(
                         orderRepository.findByMemberIdAndIdempotencyKey(
                                 "11111111-1111-4111-8111-111111111111", "key-1"))
@@ -386,17 +363,11 @@ class OrderCreationServiceTest {
     void loadsExistingOrderAfterIdempotencyUniqueConflict() {
         productExists();
         Order existing = existingOrder();
-        given(skus.findBySkuIds(java.util.List.of(SALES_ID)))
+        given(skus.findBySkuIds(List.of(SKU_ID)))
                 .willReturn(
-                        java.util.List.of(
-                                new com.shoppinglive.commercecore.sku.dto.SkuView(
-                                        SALES_ID,
-                                        PRODUCT_ID,
-                                        PRICE,
-                                        10,
-                                        0,
-                                        com.shoppinglive.commercecore.sku.entity.SkuSaleStatus
-                                                .ON_SALE)));
+                        List.of(
+                                new SkuView(
+                                        SKU_ID, PRODUCT_ID, PRICE, 10, 0, SkuSaleStatus.ON_SALE)));
         given(
                         orderRepository.findByMemberIdAndIdempotencyKey(
                                 "11111111-1111-4111-8111-111111111111", "key-1"))
@@ -417,8 +388,8 @@ class OrderCreationServiceTest {
     void skipsIdempotencyLookupWhenKeyIsMissing() {
         productExists();
         executeTransactionInline();
-        salesExists(SalesStatus.ON_SALE);
-        reservationSucceeds(3);
+        givenLockedSku(SkuSaleStatus.ON_SALE, 10);
+        givenOrderNumberAndSave();
 
         orderCreationService.create(command(1, null), null);
 
@@ -517,17 +488,11 @@ class OrderCreationServiceTest {
         productExists();
         given(orderRepository.findByMemberIdAndIdempotencyKey(anyString(), eq("key-1")))
                 .willReturn(Optional.empty(), Optional.of(existingOrder()));
-        given(skus.findBySkuIds(java.util.List.of(SALES_ID)))
+        given(skus.findBySkuIds(List.of(SKU_ID)))
                 .willReturn(
-                        java.util.List.of(
-                                new com.shoppinglive.commercecore.sku.dto.SkuView(
-                                        SALES_ID,
-                                        PRODUCT_ID,
-                                        PRICE,
-                                        10,
-                                        0,
-                                        com.shoppinglive.commercecore.sku.entity.SkuSaleStatus
-                                                .ON_SALE)));
+                        List.of(
+                                new SkuView(
+                                        SKU_ID, PRODUCT_ID, PRICE, 10, 0, SkuSaleStatus.ON_SALE)));
         given(transactionTemplate.execute(any()))
                 .willThrow(integrityViolation("23505", "uk_orders_member_idempotency"));
 
@@ -590,7 +555,7 @@ class OrderCreationServiceTest {
     private Order existingOrder() {
         return new Order(
                 "OD-20260922-000001",
-                SALES_ID,
+                SKU_ID,
                 2,
                 PRICE,
                 "홍길동",
@@ -607,8 +572,8 @@ class OrderCreationServiceTest {
     void preservesBuyerInformation() {
         productExists();
         executeTransactionInline();
-        salesExists(SalesStatus.ON_SALE);
-        reservationSucceeds(3);
+        givenLockedSku(SkuSaleStatus.ON_SALE, 10);
+        givenOrderNumberAndSave();
 
         orderCreationService.create(command(1, null), "key-1");
 
@@ -623,9 +588,8 @@ class OrderCreationServiceTest {
     @DisplayName("상품 조회 중 장바구니가 변경되면 주문을 생성하거나 재고를 예약하지 않는다")
     void cartChangedDuringProductLookupDoesNotCreateOrReserveOrder() {
         String member = "11111111-1111-4111-8111-111111111111";
-        var snapshot =
-                new com.shoppinglive.commercecore.cart.entity.CartItem(member, PRODUCT_ID, 1);
-        var changed = new com.shoppinglive.commercecore.cart.entity.CartItem(member, PRODUCT_ID, 2);
+        var snapshot = new CartItem(member, PRODUCT_ID, 1);
+        var changed = new CartItem(member, PRODUCT_ID, 2);
         ReflectionTestUtils.setField(snapshot, "version", 0L);
         ReflectionTestUtils.setField(changed, "version", 1L);
         given(cartItems.findByIdAndMemberId(1L, member)).willReturn(Optional.of(snapshot));
@@ -638,8 +602,7 @@ class OrderCreationServiceTest {
                                 orderCreationService.createFromCart(
                                         member,
                                         1L,
-                                        new com.shoppinglive.commercecore.order.dto
-                                                .CartOrderCommand("회원", "01012345678", PRICE),
+                                        new CartOrderCommand("회원", "01012345678", PRICE),
                                         "cart-key"))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).errorCode())

@@ -3,6 +3,7 @@ package com.shoppinglive.commercecore.sales.event;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.shoppinglive.commercecore.support.PostgresTestUrl;
 import com.shoppinglive.common.outbox.OutboxLeaseStore;
 import com.shoppinglive.common.outbox.OutboxMessageRepository;
 import com.shoppinglive.common.outbox.OutboxProperties;
@@ -53,7 +54,7 @@ class OutboxRecoveryPostgresTest {
         String url = System.getenv("COMMERCECORE_TEST_POSTGRES_URL");
         source =
                 new DriverManagerDataSource(
-                        url + (url.contains("?") ? "&" : "?") + "currentSchema=" + schema,
+                        PostgresTestUrl.withSchema(url, schema),
                         System.getenv("COMMERCECORE_TEST_POSTGRES_USER"),
                         System.getenv("COMMERCECORE_TEST_POSTGRES_PASSWORD"));
         Flyway.configure()
@@ -125,20 +126,23 @@ class OutboxRecoveryPostgresTest {
         var other = store();
         var start = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var a =
+            var firstClaim =
                     pool.submit(
                             () -> {
                                 start.await();
                                 return leases.claim();
                             });
-            var b =
+            var secondClaim =
                     pool.submit(
                             () -> {
                                 start.await();
                                 return other.claim();
                             });
             start.countDown();
-            var claims = List.of(a.get(5, TimeUnit.SECONDS), b.get(5, TimeUnit.SECONDS));
+            var claims =
+                    List.of(
+                            firstClaim.get(5, TimeUnit.SECONDS),
+                            secondClaim.get(5, TimeUnit.SECONDS));
             assertThat(claims)
                     .extracting(OutboxLeaseStore.Claim::messageKey)
                     .containsExactlyInAnyOrder("sale-a", "sale-b");
@@ -216,7 +220,13 @@ class OutboxRecoveryPostgresTest {
                                     java.sql.Timestamp.class,
                                     id)
                             .toInstant();
-            long delaySeconds = Duration.ofHours(attempt == 1 ? 2 : 4).toSeconds();
+            int delayHours;
+            if (attempt == 1) {
+                delayHours = 2;
+            } else {
+                delayHours = 4;
+            }
+            long delaySeconds = Duration.ofHours(delayHours).toSeconds();
             assertThat(nextAttempt)
                     .isBetween(before.plusSeconds(delaySeconds), after.plusSeconds(delaySeconds));
         }

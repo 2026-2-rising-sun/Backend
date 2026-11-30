@@ -48,8 +48,13 @@ class CouponDiscountAllocatorTest {
             assertThat(result.values().stream().mapToLong(Long::longValue).sum())
                     .isEqualTo(Math.min(discount, subtotal));
             for (Item item : items) {
-                assertThat(result.get(item.key()))
-                        .isBetween(0L, item.eligible() ? item.amount() : 0L);
+                long maximumAllocation;
+                if (item.eligible()) {
+                    maximumAllocation = item.amount();
+                } else {
+                    maximumAllocation = 0L;
+                }
+                assertThat(result.get(item.key())).isBetween(0L, maximumAllocation);
             }
             Collections.shuffle(items, random);
             assertThat(CouponDiscountAllocator.allocate(discount, items)).isEqualTo(result);
