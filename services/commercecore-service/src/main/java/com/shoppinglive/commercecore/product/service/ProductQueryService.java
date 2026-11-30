@@ -1,5 +1,6 @@
 package com.shoppinglive.commercecore.product.service;
 
+import com.shoppinglive.commercecore.product.dto.ProductOwner;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import com.shoppinglive.commercecore.product.entity.Product;
 import com.shoppinglive.commercecore.product.repository.ProductRepository;
@@ -48,6 +49,11 @@ public class ProductQueryService implements ProductLookup {
                 .filter(product -> !product.isDeleted())
                 .map(this::toSnapshot)
                 .toList();
+    }
+
+    @Override
+    public List<ProductOwner> findOwners(Collection<Long> productIds) {
+        return productRepository.findOwners(productIds);
     }
 
     @Override

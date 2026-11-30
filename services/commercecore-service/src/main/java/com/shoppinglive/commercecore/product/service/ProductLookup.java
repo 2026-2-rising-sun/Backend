@@ -1,5 +1,6 @@
 package com.shoppinglive.commercecore.product.service;
 
+import com.shoppinglive.commercecore.product.dto.ProductOwner;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import java.util.Collection;
 import java.util.List;
@@ -15,6 +16,12 @@ public interface ProductLookup {
                 .distinct()
                 .map(this::findProduct)
                 .flatMap(Optional::stream)
+                .toList();
+    }
+
+    default List<ProductOwner> findOwners(Collection<Long> productIds) {
+        return findProducts(productIds).stream()
+                .map(product -> new ProductOwner(product.id(), product.sellerId()))
                 .toList();
     }
 
