@@ -8,6 +8,7 @@ import com.shoppinglive.commercecore.product.service.ProductLifecycleService;
 import com.shoppinglive.commercecore.product.service.ProductTradingService;
 import com.shoppinglive.commercecore.product.service.SellerProductQueryService;
 import com.shoppinglive.commercecore.sales.entity.SalesStatus;
+import com.shoppinglive.commercecore.sales.exception.InsufficientStockException;
 import com.shoppinglive.commercecore.sku.dto.SkuView;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.outbox.OutboxMessageRepository;
@@ -29,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
         })
 class SkuSalesIntegrationTest
         extends com.shoppinglive.commercecore.product.support.ProductSecuritySupport {
-    @Autowired SkuSalesService sales;
+    @Autowired LegacySalesSkuAdapter sales;
     @Autowired SkuService skus;
     @Autowired ProductRepository products;
     @Autowired ProductLifecycleService lifecycle;
@@ -74,17 +75,45 @@ class SkuSalesIntegrationTest
     }
 
     @Test
-    @DisplayName("판매 준비·변경은 본인과 미삭제를 검사하며 실패하면 SKU와 이벤트를 보존한다")
-    void rejectsOtherSellerAndDeletedProduct() {
+    @DisplayName("다른 판매자가 상품에 판매를 등록하면 SKU와 이벤트를 생성하지 않는다")
+    void rejectsRegistrationByAnotherSeller() {
+        assertThat(skus.findByProductId(product.getId())).isEmpty();
+        long eventsBeforeRegistration = events.count();
+
         assertThatThrownBy(() -> sales.register(product.getId(), 1000, 1, "other"))
                 .isInstanceOf(BusinessException.class);
+
+        assertThat(skus.findByProductId(product.getId())).isEmpty();
+        assertThat(events.count()).isEqualTo(eventsBeforeRegistration);
+    }
+
+    @Test
+    @DisplayName("다른 판매자가 가격을 변경하면 기존 SKU와 이벤트 수를 유지한다")
+    void rejectsPriceChangeByAnotherSeller() {
         var sku = register(2);
+        assertThat(sku.price()).isEqualTo(1000);
+        long eventsBeforePriceChange = events.count();
+
         assertThatThrownBy(() -> sales.changePrice(sku.skuId(), 2000, "other"))
                 .isInstanceOf(BusinessException.class);
+
+        assertThat(skus.findBySkuIds(List.of(sku.skuId()))).containsExactly(sku);
+        assertThat(events.count()).isEqualTo(eventsBeforePriceChange);
+    }
+
+    @Test
+    @DisplayName("삭제된 상품의 재고를 변경하면 기존 SKU와 이벤트 수를 유지한다")
+    void rejectsStockAdjustmentForDeletedProduct() {
+        var sku = register(2);
         lifecycle.delete(product.getId(), 0L, "seller");
+        var beforeAdjustment = skus.findBySkuIds(List.of(sku.skuId())).getFirst();
+        long eventsBeforeAdjustment = events.count();
+
         assertThatThrownBy(() -> sales.adjustAvailable(sku.skuId(), 1, "seller"))
                 .isInstanceOf(BusinessException.class);
-        assertThat(skus.findBySkuIds(List.of(sku.skuId())).getFirst().price()).isEqualTo(1000);
+
+        assertThat(skus.findBySkuIds(List.of(sku.skuId()))).containsExactly(beforeAdjustment);
+        assertThat(events.count()).isEqualTo(eventsBeforeAdjustment);
     }
 
     @Test
@@ -114,7 +143,7 @@ class SkuSalesIntegrationTest
         assertThat(skus.findByProductIds(List.of(product.getId(), product.getId()))).hasSize(2);
         assertThatThrownBy(() -> sales.findSingleByProductIds(List.of(product.getId())))
                 .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> queries.list("seller", 0, 10))
+        assertThatThrownBy(() -> queries.list("seller", null, 0, 10))
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> queries.listSkus(product.getId(), "other"))
                 .isInstanceOf(BusinessException.class);
@@ -201,6 +230,62 @@ class SkuSalesIntegrationTest
         assertThat(events.count()).isEqualTo(2);
     }
 
+    @RepeatedTest(3)
+    @DisplayName("판매자가 재고 5개를 동시에 10번 차감하면 5번만 성공한다")
+    void concurrentSellerAdjustmentsStopAtZero() throws Exception {
+        var sku = register(5);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(10)) {
+            var results = new ArrayList<Future<Boolean>>();
+            for (int i = 0; i < 10; i++) {
+                results.add(
+                        executor.submit(
+                                () -> {
+                                    start.await();
+                                    try {
+                                        sales.adjustAvailable(sku.skuId(), -1, "seller");
+                                        return true;
+                                    } catch (InsufficientStockException exhausted) {
+                                        return false;
+                                    }
+                                }));
+            }
+            start.countDown();
+            int successes = 0;
+            for (var result : results) {
+                if (result.get(20, TimeUnit.SECONDS)) successes++;
+            }
+            assertThat(successes).isEqualTo(5);
+        }
+        assertThat(sales.getStock(sku.skuId(), "seller").available()).isZero();
+    }
+
+    @RepeatedTest(3)
+    @DisplayName("판매 시작과 비공개 요청을 동시에 접수해도 각 변경이 반영된다")
+    void concurrentSellerStatusChangesKeepValidState() throws Exception {
+        var sku = register(5);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var changes = new EnumMap<SalesStatus, Future<SkuView>>(SalesStatus.class);
+            for (var status : List.of(SalesStatus.ON_SALE, SalesStatus.PRIVATE)) {
+                changes.put(
+                        status,
+                        executor.submit(
+                                () -> {
+                                    start.await();
+                                    return sales.changeStatus(sku.skuId(), status, "seller");
+                                }));
+            }
+            start.countDown();
+            for (var change : changes.entrySet()) {
+                assertThat(change.getValue().get(20, TimeUnit.SECONDS).status())
+                        .isEqualTo(change.getKey());
+            }
+        }
+        assertThat(sales.getStock(sku.skuId(), "seller").status())
+                .isIn(SalesStatus.ON_SALE, SalesStatus.PRIVATE);
+    }
+
     @Test
     @DisplayName("복수 SKU가 있는 상품도 페이지 전체 건수는 상품별로 계산하고 필터는 페이지보다 먼저 적용한다")
     void paginationCountsProductsBeforeReadingSingleSku() {
@@ -210,12 +295,12 @@ class SkuSalesIntegrationTest
                 products.saveAndFlush(
                         new Product("최신 상품", "설명", 1L, UUID.randomUUID().toString(), "seller"));
         sales.register(newest.getId(), 3000, 4, "seller");
-        var page = queries.list("seller", 0, 1);
+        var page = queries.list("seller", null, 0, 1);
         assertThat(page.totalElements()).isEqualTo(2);
         assertThat(page.items()).hasSize(1);
         assertThat(page.items().getFirst().productId()).isEqualTo(newest.getId());
         var filtered =
-                filters.sellerList(
+                queries.list(
                         "seller",
                         com.shoppinglive.commercecore.product.dto.SalesDisplayStatus.READY,
                         0,
@@ -223,7 +308,7 @@ class SkuSalesIntegrationTest
         assertThat(filtered.totalElements()).isEqualTo(2);
         assertThat(filtered.items()).hasSize(1);
         assertThat(filtered.items().getFirst().productId()).isEqualTo(newest.getId());
-        assertThatThrownBy(() -> queries.list("seller", 1, 1))
+        assertThatThrownBy(() -> queries.list("seller", null, 1, 1))
                 .isInstanceOf(BusinessException.class);
     }
 
@@ -270,9 +355,6 @@ class SkuSalesIntegrationTest
         assertThat(current.available()).isEqualTo(Integer.MAX_VALUE);
         assertThat(current.reserved()).isZero();
     }
-
-    @Autowired
-    com.shoppinglive.commercecore.product.service.SellerProductCatalogQueryService filters;
 
     @Test
     @DisplayName("상품 전체 중지·재개는 SKU의 비공개 의도와 예약 수량을 덮어쓰지 않는다")

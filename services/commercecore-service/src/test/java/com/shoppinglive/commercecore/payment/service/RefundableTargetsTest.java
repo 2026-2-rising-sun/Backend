@@ -16,28 +16,21 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 
 class RefundableTargetsTest {
     private final PaymentGroupRepository groups = mock(PaymentGroupRepository.class);
     private final OrderJpaRepository orders = mock(OrderJpaRepository.class);
-    private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
+    private final com.shoppinglive.commercecore.payment.repository.RefundQueryRepository refunds =
+            mock(com.shoppinglive.commercecore.payment.repository.RefundQueryRepository.class);
     private final PaymentGroup group = mock(PaymentGroup.class);
-    private final RefundQueryService service =
-            new RefundQueryService(
-                    groups,
-                    orders,
-                    new com.shoppinglive.commercecore.payment.repository.RefundQueryRepository(
-                            jdbc));
+    private final RefundQueryService service = new RefundQueryService(groups, orders, refunds);
 
     @BeforeEach
     void setUp() {
         when(groups.findByGroupNumberAndMemberId("PG", "buyer")).thenReturn(Optional.of(group));
         when(group.getId()).thenReturn(10L);
         when(group.getStatus()).thenReturn(OrderStatus.PAID);
-        when(jdbc.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<Long>>any(), eq(10L)))
-                .thenReturn(List.of());
+        when(refunds.requestedOrderIds(10L)).thenReturn(List.of());
     }
 
     private Order order(long id, Long cartId) {
@@ -53,8 +46,8 @@ class RefundableTargetsTest {
     }
 
     @Test
-    @DisplayName("이전 정책 주문은 Payment를 호출하지 않고 환불 불가 사유를 반환한다")
-    void legacyGroupsAreUnavailableWithoutPaymentCall() {
+    @DisplayName("이전 정책 주문의 각 항목에 환불 불가 사유를 반환한다")
+    void returnsUnavailableReasonForLegacyOrderItems() {
         doReturn(List.of(order(1, 101L), order(2, null)))
                 .when(orders)
                 .findByPaymentGroupIdOrderByIdAsc(10L);
@@ -75,6 +68,6 @@ class RefundableTargetsTest {
         when(groups.findByGroupNumberAndMemberId("PG", "other")).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.refundableTargets("other", "PG"))
                 .isInstanceOf(BusinessException.class);
-        verifyNoInteractions(orders, jdbc);
+        verifyNoInteractions(orders, refunds);
     }
 }

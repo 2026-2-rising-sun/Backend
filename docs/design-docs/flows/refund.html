@@ -80,7 +80,7 @@
 <tr>
 <td>시스템 보상</td>
 <td>그 승인 시도의 접수부터 600초 처리 기한에 닿은 PAYMENT_CONFIRMING만 COMPENSATION_PENDING(사유 <code>APPROVAL_UNKNOWN</code>). 명시적 UNKNOWN은 기한까지 조회를 이어 간다</td>
-<td>전환 TX에서 재고·쿠폰을 한 번 해제(savepoint). SUCCEEDED/NO_CHARGE 결과로 CANCELLED가 되며 전환 때 해제했으면 다시 해제하지 않는다. 전환 때 해제하지 못한 주문만 이때 해제</td>
+<td>전환 TX에서 모든 SKU의 예약 수량과 쿠폰 상태가 맞으면 재고·쿠폰을 한 번 해제. SUCCEEDED/NO_CHARGE 결과로 CANCELLED가 되며 전환 때 해제했으면 다시 해제하지 않는다. 전환 때 해제하지 못한 주문만 이때 해제</td>
 </tr>
 <tr>
 <td>공통 요청/결과</td>
@@ -179,6 +179,6 @@
 </tbody>
 </table></div>
 <p>고객 환불은 승인 시각부터 7일(168시간) 안에만 접수하고, Payment는 판매자 주문별 환불 합이 그 판매자 금액을 넘으면 FAILED(<code>OVER_REFUND</code>)로 답한다. 시스템 보상의 FAILED는 나중에 더 높은 <code>resultVersion</code>의 SUCCEEDED·NO_CHARGE로 바뀔 수 있다.</p>
-<p><a href="../services/commercecore/order/overview.html">현재 Core 모듈</a> · <a href="../services/payment/overview.html">Payment 소유 설계</a> · <a href="../../../contracts/events">계약 원본</a>. Payment 설계 링크는 담당자의 목표 자료이며 이 문서가 구현 완료를 선언하지 않는다.</p><p class="muted fingerprint">MD SHA-256: <code>6396407cc4ab3d4c0135d83b39b04c2837a3213623d33a796ce4c2c468d8918d</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p><a href="../services/commercecore/order/overview.html">현재 Core 모듈</a> · <a href="../services/payment/overview.html">Payment 소유 설계</a> · <a href="../../../contracts/events">계약 원본</a>. Payment 설계 링크는 담당자의 목표 자료이며 이 문서가 구현 완료를 선언하지 않는다.</p><p class="muted fingerprint">MD SHA-256: <code>0437e628bb348cb1c8e26c439d17d6a4d1719ff300789be652a924f76382b85d</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

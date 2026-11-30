@@ -28,10 +28,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * 판매자 상품 API. 기본정보만 등록된 상품은 Core 판매정보(판매 1)가 생기기 전까지 공개·주문 대상이 아니다. Member JWT와 세션을 검증하고 SELLER 역할만
- * 허용한다.
- */
+/** 판매자가 상품 기본정보를 등록·수정하고 상품 전체의 판매 여부와 삭제를 관리한다. */
 @RestController
 @RequestMapping("/v1/seller/products")
 public class SellerProductController {
@@ -55,10 +52,7 @@ public class SellerProductController {
         this.lifecycle = lifecycle;
     }
 
-    /**
-     * 상품 기본정보 등록. 같은 {@code X-Idempotency-Key} 로 다시 보내면 새 상품을 만들지 않고 처음 등록된 상품을 같은 201 응답으로 돌려준다
-     * (재전송한 클라이언트가 첫 응답과 구분할 필요가 없도록). 재요청 본문은 보지 않는다.
-     */
+    /** 같은 판매자가 멱등키를 재사용하면 기존 상품을 201로 반환한다. 새 요청의 기본정보는 상품에 반영하지 않는다. */
     @PostMapping
     public ResponseEntity<ApiResponse<ProductResponse>> register(
             @AuthenticationPrincipal AuthenticatedUser seller,

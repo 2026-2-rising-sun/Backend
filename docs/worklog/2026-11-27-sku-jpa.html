@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SKU JPA 변경 보정</title><style>
+:root{color-scheme:light dark;--bg:#f7f9fc;--paper:#fff;--ink:#17283d;--muted:#53647a;--line:#cdd7e2;--accent:#245da8;--soft:#eaf1fa}
+@media(prefers-color-scheme:dark){:root{--bg:#111a25;--paper:#182536;--ink:#e8eff8;--muted:#afc0d3;--line:#3e5065;--accent:#94bfff;--soft:#22374f}}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 'Apple SD Gothic Neo','Malgun Gothic',sans-serif}a{color:var(--accent);overflow-wrap:anywhere}a:hover{text-decoration-thickness:2px}:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.skip{position:absolute;top:-100px;left:12px;background:var(--paper);padding:10px;z-index:4}.skip:focus{top:10px}.shell{max-width:1600px;margin:auto;display:grid;grid-template-columns:240px minmax(0,1fr);gap:36px;padding:32px}.sidebar{position:sticky;top:24px;max-height:calc(100vh - 48px);overflow:auto;align-self:start;font-size:14px;border-right:1px solid var(--line);padding-right:18px}.sidebar ul{list-style:none;padding-left:14px}.sidebar>div>ul{padding-left:0}.sidebar a{display:block;padding:4px 0}.sidebar strong{font-size:16px}main{min-width:0;background:var(--paper);padding:28px 36px;border:1px solid var(--line)}h1{font-size:30px;line-height:1.35;margin:12px 0 28px}h2{font-size:23px;margin:40px 0 16px;border-bottom:1px solid var(--line);padding-bottom:8px}h3{font-size:19px;margin-top:28px}p,li{max-width:80ch}p{margin:14px 0}nav,.controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center}nav{font-size:14px;margin-bottom:24px}code,pre{font:13px/1.65 ui-monospace,Menlo,monospace}code{overflow-wrap:anywhere}pre{padding:16px;background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}button,input,select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);padding:8px 12px;border-radius:5px}button,summary{cursor:pointer}button:hover{border-color:var(--accent);background:var(--soft)}input{width:min(100%,550px);min-width:0}select{max-width:100%}.muted,footer,.fingerprint{color:var(--muted);font-size:13px}footer{margin-top:36px;border-top:1px solid var(--line);padding-top:16px}.table-wrap{overflow:auto;max-width:100%;margin:18px 0}table{width:100%;border-collapse:collapse;min-width:500px}th,td{padding:12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th{background:var(--soft)}details{margin:14px 0;border-bottom:1px solid var(--line);padding:10px 0}summary{padding:8px;overflow-wrap:anywhere}summary:hover{background:var(--soft)}dl{margin:12px;border-left:2px solid var(--line);padding-left:16px}dt{font-weight:700}dd{margin:4px 0 14px 12px;overflow-wrap:anywhere}.badge{display:inline-block;background:var(--soft);padding:2px 8px;border-radius:4px;font:12px ui-monospace,monospace;margin-right:6px}.method-get{color:#247447}.method-post{color:#245da8}.method-delete{color:#b13d46}.method-patch,.method-put{color:#93600e}.operation[hidden]{display:none}.diagram{overflow:auto;max-width:100%;margin:16px 0;border:1px solid var(--line);background:var(--bg);overscroll-behavior-x:contain}.diagram svg{display:block;width:100%;min-width:740px;height:auto}.diagram rect{fill:var(--paper);stroke:var(--accent);stroke-width:1.5}.diagram text{fill:var(--ink);font:13px ui-monospace,monospace}.diagram .connector{fill:none;stroke:var(--muted);stroke-width:1.5}.diagram marker path{fill:var(--muted)}.diagram .edge-number{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round;fill:var(--accent);font-weight:700}.endpoint{scroll-margin-top:24px}.endpoint h2{font-size:19px}.api-json{max-height:420px;overflow:auto}.api-section{margin:20px 0}.fingerprint{overflow-wrap:anywhere}@media(max-width:900px){.shell{grid-template-columns:1fr;padding:14px;gap:16px}.sidebar{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:12px}.sidebar .toc{max-height:200px;overflow:auto}main{padding:20px}.sidebar strong{display:block}h1{font-size:25px}}@media(prefers-color-scheme:dark){.method-get{color:#86dba6}.method-post{color:#94bfff}.method-delete{color:#ff9ba6}.method-patch,.method-put{color:#f4cf85}}
+</style></head><body><a class="skip" href="#content">본문으로 이동</a><div class="shell"><aside class="sidebar"><strong>ShoppingLive Backend</strong><nav aria-label="문서 이동"><a href="2026-11-27-sku-jpa.md">MD 원본</a><a href="../README.html">문서 지도</a></nav><div class="toc"><div class="toc">
+<ul>
+<li><a href="#검증">검증</a></li>
+<li><a href="#11월-28일-카탈로그-스냅샷-조회">11월 28일 카탈로그 스냅샷 조회</a></li>
+</ul>
+</div>
+</div></aside><main id="content"><h1>SKU JPA 변경 보정</h1><p>현재 <code>refactor/#429-core-structure</code>의 미커밋 변경을 이어서 수정했다. 기준 커밋은 <code>cb17abbf</code>다.</p>
+<ul>
+<li>SKU 엔티티에서 metadataVersion, metadataUpdatedAt, inventoryPublishedVersion 매핑을 제거했다.</li>
+<li>변경 중인 SkuEventTracker와 CatalogSnapshotBackfill은 JDBC 대신 EntityManager로 조회·잠금·판매정보 버전 변경을 수행한다.</li>
+<li>기존 CDC DB 컬럼과 외부 API·이벤트 계약은 유지한다. metadata revision은 추적기가 JPA 네이티브 UPDATE로 갱신하며, 이후 보정에서 변경 횟수를 트랜잭션 동기화 객체에 기록하도록 바꿨다. 영속성 컨텍스트를 비워도 같은 트랜잭션의 변경 횟수가 유지된다.</li>
+<li>H2의 엔티티 기반 스키마 생성에서 제외되는 기존 CDC 컬럼은 테스트 전용 SQL로 보완했다. 운영 마이그레이션은 변경하지 않았다.</li>
+</ul>
+<h2 id="검증">검증</h2>
+<p>Java 21과 <code>.venv-api</code> 환경으로 검증한다. 최초 선택 테스트는 CDC 컬럼 누락으로 통합 18건 중 14건이 실패하여 테스트 스키마를 보완했다. 최종 검사 결과는 아래에 기록한다. 실제 PostgreSQL·외부 Kafka 전달은 이번 검증에 포함하지 않는다.</p>
+<ul>
+<li>Core build의 단위 테스트 185건 통과, 통합 테스트 286건 통과·2건 스킵·실패 0건. 조건부 Kafka 스킵 때문에 verify 종합 상태는 incomplete다.</li>
+<li>docs, API 문서 최신성, 설계 문서 최신성, 이벤트 구조 검사는 통과했다. 최종 문서 변경 후 생성·검사를 다시 실행했다.</li>
+<li>
+<p>PostgreSQL 검사는 격리 환경 미설정으로 미실행이다. 커밋·푸시는 하지 않았다.</p>
+</li>
+<li>
+<p>이벤트 표본 검사는 <code>commerce-refund-requests-legacy.yaml</code> 계약 조회 KeyError로 실패했다. SKU 변경과 다른 환불 표본 경로여서 이번 수정에 포함하지 않았다.</p>
+</li>
+</ul>
+<h2 id="11월-28일-카탈로그-스냅샷-조회">11월 28일 카탈로그 스냅샷 조회</h2>
+<p><code>CatalogSnapshotPublisher.publishMetadata()</code>는 HQL 조회 한 번으로 <code>SkuSnapshot</code>을 생성해 Outbox에 저장한다. 네이티브 SQL과 열별 <code>addScalar</code> 매핑을 제거했다. SKU 엔티티에서 제외한 버전과 변경 시각은 HQL의 <code>column()</code>으로 읽는다. 이 두 값은 같은 버전의 이벤트를 다시 발행할 때도 최초 본문과 일치해야 한다.</p>
+<p>PostgreSQL 16.10에서 상품을 수정하고 같은 트랜잭션에서 SKU 가격을 두 번 변경했다. 이벤트에는 상품 버전 1과 SKU 버전 2가 기록됐다. 이후 상품을 다시 수정하고 재발행해도 SKU 이벤트 본문은 동일했다. H2에서 생성한 상품·SKU·재고 이벤트 본문 세 개도 수정 전 표본과 일치했고 이벤트 계약 검사를 통과했다.</p><p class="muted fingerprint">MD SHA-256: <code>8eb79164e6d43e020e60e455725dd1bcf5938ea5f37784897c53a729e96303bf</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
+</script></body></html>

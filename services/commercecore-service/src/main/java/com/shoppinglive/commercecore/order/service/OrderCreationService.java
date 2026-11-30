@@ -34,22 +34,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 주문 생성 유스케이스 (주문 2).
- *
- * <p>주문 생성 시 재고를 예약한다. 취소(주문 4)·만료(주문 5)·결제 실패(결제 2)가 되돌리는 {@code reserved} 수량이 여기서 생긴다.
- *
- * <p><b>트랜잭션 경계</b> (ERD 설계 문서 §6.1):
- *
- * <pre>
- *   (밖) 입력 검증 → 멱등키로 기존 주문 조회 → 로컬 상품 원본에서 상품명 확인
- *   (안) 판매정보 조회 → 상태·금액 검증 → 주문 INSERT → 재고 예약 → 품절 전이
- * </pre>
- *
- * 상품명은 로컬 ProductLookup으로 미리 확인하고, 가격·재고 검증은 배정과 같은 트랜잭션 안에서 수행한다. 검증과 배정 사이에 틈이 있으면 그 사이 바뀐 값으로
- * 주문이 만들어진다.
- *
- * <p><b>재고와 주문의 원자성:</b> 배정과 INSERT 가 한 트랜잭션이라 "주문은 있는데 재고는 그대로" 나 "재고만 줄고 주문은 없음" 이 남지 않는다. 어느 쪽이든
- * 실패하면 둘 다 롤백된다.
+ * 단일 상품 주문을 생성하고 재고를 예약한다. 상품명은 미리 조회하되, 주문에 저장할 가격과 수량은 SKU를 잠근 뒤 검증한다. 같은 회원의 재요청은 구매 잠금 안에서 다시
+ * 확인하고 주문 저장과 재고 예약을 함께 커밋한다.
  */
 @Service
 public class OrderCreationService {
@@ -65,7 +51,7 @@ public class OrderCreationService {
     private final Object[] idempotencyLocks = createLockStripes();
 
     private final OrderJpaRepository orderRepository;
-    private final LegacyOrderSkuService trading;
+    private final LegacyOrderSkuService legacyOrderSkus;
     private final com.shoppinglive.commercecore.sku.service.SkuService skus;
     private final ProductLookup productLookup;
     private final OrderNumberGenerator orderNumberGenerator;
@@ -79,7 +65,7 @@ public class OrderCreationService {
 
     public OrderCreationService(
             OrderJpaRepository orderRepository,
-            LegacyOrderSkuService trading,
+            LegacyOrderSkuService legacyOrderSkus,
             com.shoppinglive.commercecore.sku.service.SkuService skus,
             ProductLookup productLookup,
             OrderNumberGenerator orderNumberGenerator,
@@ -92,7 +78,7 @@ public class OrderCreationService {
                             "${commercecore.order.expiration.duration:PT10M}")
                     java.time.Duration expiration) {
         this.orderRepository = orderRepository;
-        this.trading = trading;
+        this.legacyOrderSkus = legacyOrderSkus;
         this.skus = skus;
         this.productLookup = productLookup;
         this.orderNumberGenerator = orderNumberGenerator;
@@ -120,7 +106,7 @@ public class OrderCreationService {
      */
     public OrderCreationResult create(CreateOrderCommand command, String idempotencyKey) {
         command.validate();
-        purchaseGuard.ensure(command.memberId());
+        purchaseGuard.ensureMemberLockRow(command.memberId());
         validateKey(idempotencyKey, false);
 
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
@@ -136,7 +122,7 @@ public class OrderCreationService {
     public OrderCreationResult createFromCart(
             String memberId, Long itemId, CartOrderCommand request, String idempotencyKey) {
         validateKey(idempotencyKey, true);
-        purchaseGuard.ensure(memberId);
+        purchaseGuard.ensureMemberLockRow(memberId);
         synchronized (lockFor(memberId + ":" + idempotencyKey)) {
             Optional<Order> replay = findByIdempotencyKey(memberId, idempotencyKey);
             if (replay.isPresent()) {
@@ -204,7 +190,7 @@ public class OrderCreationService {
 
         for (int attempt = 1; attempt <= ORDER_NUMBER_RETRY; attempt++) {
             try {
-                return persist(command, product, idempotencyKey);
+                return createOrReplayWithPurchaseLock(command, product, idempotencyKey);
             } catch (DataIntegrityViolationException e) {
                 if (violatesUniqueConstraint(e, "uk_orders_member_idempotency")) {
                     // 실패한 트랜잭션이 종료된 뒤 다른 요청이 커밋한 주문을 조회한다.
@@ -252,7 +238,7 @@ public class OrderCreationService {
      * <p>판매정보를 여기서 다시 읽는 이유: 주문서(주문 1)에서 본 값은 스냅샷일 뿐이고, 그 사이 가격이 바뀌었거나 판매가 중단됐을 수 있다. 명세 주문 2 의 "최종
      * 생성 때 다시 검증한다".
      */
-    private OrderCreationResult persist(
+    private OrderCreationResult createOrReplayWithPurchaseLock(
             CreateOrderCommand command, ProductSnapshot product, String idempotencyKey) {
 
         return transactionTemplate.execute(
@@ -263,49 +249,43 @@ public class OrderCreationService {
                     if (existing.isPresent()) {
                         return replayMatching(command, existing.get());
                     }
-                    purchaseGuard.requireNoActive(command.memberId());
-                    CartItem selected = null;
-                    if (command.sourceCartItemId() != null) {
-                        selected =
-                                cartItems
-                                        .lockOwned(command.sourceCartItemId(), command.memberId())
-                                        .orElseThrow(CartItemNotFoundException::new);
-                        if (entityManager != null) {
-                            entityManager.refresh(selected);
-                        }
-                        if (!Objects.equals(selected.getProductId(), command.productId())
-                                || !Objects.equals(selected.getQuantity(), command.quantity())
-                                || !Objects.equals(
-                                        selected.getVersion(), command.sourceCartItemVersion())) {
-                            throw new BusinessException(
-                                    ErrorCode.CONFLICT, "장바구니가 변경되었습니다. 다시 확인해 주세요.");
-                        }
+                    purchaseGuard.requireNoActivePurchase(command.memberId());
+                    CartItem selected = lockSourceCartItem(command);
+                    var selectedSkuIdByProductId = new java.util.HashMap<Long, Long>();
+                    Long selectedSkuId = null;
+                    Long selectedCartVersion = null;
+                    if (selected != null) {
+                        selectedSkuId = selected.getSkuId();
+                        selectedCartVersion = selected.getVersion();
                     }
-                    var selectedSkus = new java.util.HashMap<Long, Long>();
-                    selectedSkus.put(
-                            command.productId(), selected == null ? null : selected.getSkuId());
-                    var sales = trading.lockForNewOrder(selectedSkus).getFirst();
-                    if (!sales.status().canAcceptNewOrder())
-                        throw new OrderNotAcceptableException(sales.status());
-                    long unitPrice = sales.price();
+                    selectedSkuIdByProductId.put(command.productId(), selectedSkuId);
+                    var lockedSku =
+                            legacyOrderSkus.lockForNewOrder(selectedSkuIdByProductId).getFirst();
+                    if (!lockedSku.status().canAcceptNewOrder())
+                        throw new OrderNotAcceptableException(lockedSku.status());
+                    long unitPrice = lockedSku.price();
                     long totalAmount = OrderAmounts.total(unitPrice, command.quantity());
                     command.verifyExpectedAmount(totalAmount);
-                    var coupon =
-                            command.couponId() == null
-                                    ? new CouponPreviewService.Preview(
-                                            null, 0L, totalAmount, Map.of())
-                                    : paymentGroups.previewSingle(
-                                            command.memberId(),
-                                            command.couponId(),
-                                            command.productId(),
-                                            totalAmount);
+                    CouponPreviewService.Preview coupon;
+                    if (command.couponId() == null) {
+                        coupon = new CouponPreviewService.Preview(null, 0L, totalAmount, Map.of());
+                    } else {
+                        coupon =
+                                paymentGroups.previewSingle(
+                                        command.memberId(),
+                                        command.couponId(),
+                                        command.productId(),
+                                        totalAmount);
+                    }
 
                     // 재고 예약 전에 INSERT 하여 중복 요청을 uk_orders_member_idempotency 로 차단한다.
                     // 같은 JVM 의 요청은 lockFor(String) 로 직렬화한다. 실패하면 INSERT 와 예약이 함께 롤백된다.
                     Order order =
-                            new Order(
+                            Order.createForSku(
                                     orderNumberGenerator.generate(),
-                                    sales.skuId(),
+                                    lockedSku.skuId(),
+                                    command.productId(),
+                                    product.sellerId(),
                                     command.quantity(),
                                     unitPrice,
                                     command.buyerName(),
@@ -317,26 +297,39 @@ public class OrderCreationService {
                                     command.sourceCartItemId(),
                                     command.expectedTotalAmount(),
                                     coupon.discountAmount());
-                    order.recordSkuSource(sales.skuId(), command.productId(), product.sellerId());
                     order.recordSourceCartVersion(command.sourceCartItemVersion());
                     order = orderRepository.saveAndFlush(order);
 
-                    skus.reserve(sales.skuId(), command.quantity());
+                    skus.reserve(lockedSku.skuId(), command.quantity());
                     if (coupon.couponId() == null) {
-                        paymentGroups.bindSingle(
-                                order,
-                                idempotencyKey,
-                                selected == null ? null : selected.getVersion());
+                        paymentGroups.bindSingle(order, idempotencyKey, selectedCartVersion);
                     } else {
                         paymentGroups.bindSingle(
                                 order,
                                 idempotencyKey,
-                                selected == null ? null : selected.getVersion(),
+                                selectedCartVersion,
                                 coupon.couponId(),
                                 coupon.discountAmount());
                     }
                     return OrderCreationResult.created(order);
                 });
+    }
+
+    private CartItem lockSourceCartItem(CreateOrderCommand command) {
+        if (command.sourceCartItemId() == null) return null;
+        CartItem selected =
+                cartItems
+                        .lockOwned(command.sourceCartItemId(), command.memberId())
+                        .orElseThrow(CartItemNotFoundException::new);
+        if (entityManager != null) {
+            entityManager.refresh(selected);
+        }
+        if (!Objects.equals(selected.getProductId(), command.productId())
+                || !Objects.equals(selected.getQuantity(), command.quantity())
+                || !Objects.equals(selected.getVersion(), command.sourceCartItemVersion())) {
+            throw new BusinessException(ErrorCode.CONFLICT, "장바구니가 변경되었습니다. 다시 확인해 주세요.");
+        }
+        return selected;
     }
 
     /** 멱등키만으로 다른 구매자의 주문 결과를 공개하지 않는다. 충돌 경로에도 같은 검증을 쓴다. */
@@ -353,19 +346,20 @@ public class OrderCreationService {
                 || !Objects.equals(order.getBuyerName(), command.buyerName())
                 || !Objects.equals(order.getBuyerPhone(), command.buyerPhone())
                 || !Objects.equals(order.getRequestedTotalAmount(), command.expectedTotalAmount())
-                || !Objects.equals(
-                        order.getPaymentGroup() == null
-                                ? null
-                                : order.getPaymentGroup().getCouponId(),
-                        command.couponId())) {
+                || !Objects.equals(couponIdOf(order), command.couponId())) {
             throw new BusinessException(ErrorCode.CONFLICT, "이미 다른 주문 요청에 사용된 멱등키입니다.");
         }
         return replayResult(order);
     }
 
+    private static String couponIdOf(Order order) {
+        if (order.getPaymentGroup() == null) return null;
+        return order.getPaymentGroup().getCouponId();
+    }
+
     private OrderCreationResult replayResult(Order order) {
         if (order.getPaymentGroup() != null) {
-            paymentGroups.expire(order.getPaymentGroup().getId());
+            paymentGroups.processPaymentDeadlineIfDue(order.getPaymentGroup().getId());
             return OrderCreationResult.replayed(
                     orderRepository.findById(order.getId()).orElseThrow());
         }
@@ -380,20 +374,10 @@ public class OrderCreationService {
     }
 
     /**
-     * 멱등키를 해시로 나눠 담은 고정 개수의 잠금 중 하나를 고른다.
+     * 회원과 멱등키의 조합으로 JVM 안에서 공유할 잠금을 고른다. 해시가 같은 잠금을 가리키면 서로 다른 요청도 차례로 실행된다.
      *
-     * <p><b>왜 필요한가:</b> 버튼 연타나 네트워크 재전송으로 같은 키의 요청이 동시에 들어오면, 모두 멱등키 조회를 통과한 뒤 각자 재고를 잡으러 간다. 최종적으로
-     * 주문은 UNIQUE 제약 덕에 한 건만 남지만, 진 요청들이 재고를 점유했다 되돌리는 사이 다른 구매자에게 "품절" 이 보이고, 연타한 본인도 자기 주문 대신 오류를
-     * 받는다. 실제로 그렇게 동작하다 동시성 테스트에서 잡혔다.
-     *
-     * <p><b>DB 제약과의 역할:</b> 유니크 제약은 중복 저장을 막고, 이 잠금은 같은 JVM 의 요청을 기존 주문 조회부터 직렬화한다. DB 엔진의 충돌 처리
-     * 시점에 기대지 않고 동일 요청의 중복 실행을 줄인다.
-     *
-     * <p><b>한계:</b> 프로세스 안에서만 유효하다. 인스턴스를 여러 개 띄우면 인스턴스 간 동시 재전송은 다시 DB 제약에 기대게 되고, 진 쪽은 기존 주문 대신
-     * 409 를 받을 수 있다. 동시 요청의 멱등 처리는 DB 제약과 기존 주문 재조회로 확인한다. 어떤 경우에도 <b>주문이 두 건 생기지는 않는다</b> — {@code
-     * uk_orders_member_idempotency} 가 최종 방어선이다.
-     *
-     * <p>스트라이프 방식이라 서로 다른 키가 같은 잠금을 공유할 수 있다. 잠깐 줄을 설 뿐 정확성에 영향은 없고, 키마다 잠금 객체를 만들고 지우는 번거로움을 피한다.
+     * <p>서로 다른 인스턴스에서 같은 요청이 들어오면 주문 생성 트랜잭션이 회원 구매 잠금 행을 잠그고 멱등키를 다시 조회한다. 먼저 커밋된 주문이 요청과 일치하면 그
+     * 주문을 반환한다. DB의 회원별 멱등키 유일 제약도 중복 저장을 막는다.
      */
     private Object lockFor(String idempotencyKey) {
         return idempotencyLocks[Math.floorMod(idempotencyKey.hashCode(), LOCK_STRIPES)];

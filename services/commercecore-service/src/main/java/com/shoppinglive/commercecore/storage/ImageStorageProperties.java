@@ -24,9 +24,10 @@ public record ImageStorageProperties(
 
     /** 사용자 안내 문구용 용량 표기 (예: 5MB). */
     public String maxSizeLabel() {
-        return maxSize.toMegabytes() > 0
-                ? maxSize.toMegabytes() + "MB"
-                : maxSize.toKilobytes() + "KB";
+        if (maxSize.toMegabytes() > 0) {
+            return maxSize.toMegabytes() + "MB";
+        }
+        return maxSize.toKilobytes() + "KB";
     }
 
     /**

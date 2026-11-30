@@ -1,13 +1,21 @@
 package com.shoppinglive.commercecore.cart.entity;
 
+import com.shoppinglive.common.core.BusinessException;
+import com.shoppinglive.common.core.ErrorCode;
 import com.shoppinglive.common.persistence.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
+import java.util.Objects;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(
         name = "cart_item",
@@ -33,8 +41,6 @@ public class CartItem extends BaseEntity {
     @Column(nullable = false)
     private Long version;
 
-    protected CartItem() {}
-
     public CartItem(String memberId, Long productId, int quantity) {
         this.memberId = UUID.fromString(memberId).toString();
         if (productId == null || productId <= 0) {
@@ -42,6 +48,15 @@ public class CartItem extends BaseEntity {
         }
         this.productId = productId;
         changeQuantity(quantity);
+    }
+
+    public void requireSelectable(Long expectedVersion) {
+        if (!Objects.equals(version, expectedVersion)) {
+            throw new BusinessException(ErrorCode.CONFLICT, "장바구니 항목이 변경되었습니다. 다시 확인해 주세요.");
+        }
+        if (skuId == null) {
+            throw new BusinessException(ErrorCode.CONFLICT, "판매 단위가 준비되지 않은 장바구니 항목입니다.");
+        }
     }
 
     public void changeQuantity(int quantity) {
@@ -57,25 +72,5 @@ public class CartItem extends BaseEntity {
             throw new IllegalArgumentException("skuId가 올바르지 않습니다.");
         }
         this.skuId = skuId;
-    }
-
-    public String getMemberId() {
-        return memberId;
-    }
-
-    public Long getProductId() {
-        return productId;
-    }
-
-    public Integer getQuantity() {
-        return quantity;
-    }
-
-    public Long getSkuId() {
-        return skuId;
-    }
-
-    public Long getVersion() {
-        return version;
     }
 }

@@ -8,6 +8,7 @@ import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -36,23 +37,20 @@ public class ProductTradingService {
                 || productIds.stream().anyMatch(id -> id == null || id <= 0)) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "상품 ID가 올바르지 않습니다.");
         }
-        return productIds.stream()
-                .distinct()
-                .sorted()
-                .map(
-                        id -> {
-                            Product product = lock(id);
-                            if (!product.isSaleEnabled()) {
-                                throw new BusinessException(
-                                        ErrorCode.CONFLICT, "판매가 중지된 상품입니다: " + id);
-                            }
-                            return snapshot(product);
-                        })
-                .toList();
+        var sortedProductIds = productIds.stream().distinct().sorted().toList();
+        var snapshots = new ArrayList<ProductTradeSnapshot>(sortedProductIds.size());
+        for (long productId : sortedProductIds) {
+            Product product = lock(productId);
+            if (!product.isSaleEnabled()) {
+                throw new BusinessException(ErrorCode.CONFLICT, "판매가 중지된 상품입니다: " + productId);
+            }
+            snapshots.add(snapshot(product));
+        }
+        return List.copyOf(snapshots);
     }
 
     /** 판매 준비 중인 상품에도 SKU를 추가할 수 있다. */
-    public ProductTradeSnapshot lockForSkuCreation(Long productId, String sellerId) {
+    public ProductTradeSnapshot lockSellerProductForSkuWrite(Long productId, String sellerId) {
         if (productId == null || productId <= 0) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "상품 ID가 올바르지 않습니다.");
         }

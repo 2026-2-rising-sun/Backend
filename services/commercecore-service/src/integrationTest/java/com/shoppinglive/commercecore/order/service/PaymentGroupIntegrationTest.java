@@ -2,6 +2,8 @@ package com.shoppinglive.commercecore.order.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.doAnswer;
 
 import com.shoppinglive.commercecore.cart.entity.CartItem;
 import com.shoppinglive.commercecore.cart.repository.CartItemRepository;
@@ -18,10 +20,13 @@ import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.commercecore.sales.entity.SalesStock;
 import com.shoppinglive.commercecore.sales.repository.SalesJpaRepository;
 import com.shoppinglive.commercecore.sales.repository.SalesStockJpaRepository;
+import com.shoppinglive.commercecore.sku.service.SkuService;
+import com.shoppinglive.commercecore.support.LegacyOrderTradeFixture;
 import com.shoppinglive.common.core.BusinessException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -35,6 +40,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** 테스트 전체를 감싸는 트랜잭션은 사용하지 않는다. 결제 승인과 롤백 경계를 실제 커밋으로 확인한다. */
@@ -43,6 +49,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 class PaymentGroupIntegrationTest
         extends com.shoppinglive.commercecore.payment.service.PaymentDatabaseTestSupport {
+    @Autowired private LegacyOrderTradeFixture legacyTrades;
     @Autowired io.micrometer.core.instrument.MeterRegistry metrics;
     @Autowired MockMvc mvc;
     @Autowired PaymentGroupService service;
@@ -54,14 +61,14 @@ class PaymentGroupIntegrationTest
     @Autowired OrderJpaRepository orders;
     @Autowired SalesJpaRepository sales;
     @Autowired SalesStockJpaRepository stocks;
-    @MockitoSpyBean com.shoppinglive.commercecore.sku.service.SkuService skuCommands;
+    @MockitoSpyBean SkuService skuCommands;
     @Autowired InMemoryProductLookupStub productLookup;
     @Autowired JdbcTemplate jdbc;
 
     private Long salesA;
     private Long salesB;
-    private CartItem a;
-    private CartItem b;
+    private CartItem firstCartItem;
+    private CartItem secondCartItem;
     private CartItem unselected;
     private static final String COUPON_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 
@@ -77,10 +84,10 @@ class PaymentGroupIntegrationTest
         stocks.saveAndFlush(new SalesStock(salesB, 10, 0));
         var unselectedSales = sales.saveAndFlush(new Sales(3L, 1000L, SalesStatus.ON_SALE));
         stocks.saveAndFlush(new SalesStock(unselectedSales.getId(), 10, 0));
-        prepareLegacyTradeFixtures();
-        a = cart.add(MEMBER_A, 1L, 2);
-        b = cart.add(MEMBER_A, 2L, 1);
-        unselected = cart.add(MEMBER_A, 3L, 1);
+        legacyTrades.rebuildSkusFromSales();
+        firstCartItem = cart.addByProductId(MEMBER_A, 1L, 2);
+        secondCartItem = cart.addByProductId(MEMBER_A, 2L, 1);
+        unselected = cart.addByProductId(MEMBER_A, 3L, 1);
     }
 
     @AfterEach
@@ -110,7 +117,8 @@ class PaymentGroupIntegrationTest
 
     private List<Selection> selected() {
         return List.of(
-                new Selection(a.getId(), a.getVersion()), new Selection(b.getId(), b.getVersion()));
+                new Selection(firstCartItem.getId(), firstCartItem.getVersion()),
+                new Selection(secondCartItem.getId(), secondCartItem.getVersion()));
     }
 
     private PaymentGroupService.Creation create(String key) {
@@ -123,7 +131,10 @@ class PaymentGroupIntegrationTest
         double before = count("shoppinglive.domain.events", "event_type", "PaymentGroupCreated");
         double replayBefore = count("shoppinglive.order.requests", "result", "replayed");
         var result = create("notification-events");
-        assertThat(create("notification-events").created()).isFalse();
+        var replay = create("notification-events");
+        assertThat(result.created()).isTrue();
+        assertThat(replay.created()).isFalse();
+        assertThat(replay.group().groupNumber()).isEqualTo(result.group().groupNumber());
         assertThat(
                         count("shoppinglive.domain.events", "event_type", "PaymentGroupCreated")
                                 - before)
@@ -131,6 +142,7 @@ class PaymentGroupIntegrationTest
         assertThat(count("shoppinglive.order.requests", "result", "replayed") - replayBefore)
                 .isEqualTo(1);
         String number = result.group().groupNumber();
+        service.cancel(MEMBER_A, number);
         service.cancel(MEMBER_A, number);
         var rows =
                 jdbc.queryForList(
@@ -163,6 +175,18 @@ class PaymentGroupIntegrationTest
         }
     }
 
+    @Test
+    @DisplayName("결제 기한 처리 실패는 기존 expire 지표에 기록한다")
+    void recordsDeadlineProcessingFailureAsExpire() {
+        double failuresBefore = count("shoppinglive.lifecycle.failures", "operation", "expire");
+
+        assertThatThrownBy(() -> service.processPaymentDeadlineIfDue(Long.MAX_VALUE))
+                .isInstanceOf(NoSuchElementException.class);
+
+        assertThat(count("shoppinglive.lifecycle.failures", "operation", "expire"))
+                .isEqualTo(failuresBefore + 1);
+    }
+
     private double count(String name, String label, String value) {
         return metrics.find(name).tag(label, value).counters().stream()
                 .mapToDouble(io.micrometer.core.instrument.Counter::count)
@@ -170,9 +194,9 @@ class PaymentGroupIntegrationTest
     }
 
     private void stock(Long id, int available, int reserved) {
-        var current = legacyStock(id);
-        assertThat(current.getAvailable()).isEqualTo(available);
-        assertThat(current.getReserved()).isEqualTo(reserved);
+        var current = legacyTrades.findSku(id);
+        assertThat(current.available()).isEqualTo(available);
+        assertThat(current.reserved()).isEqualTo(reserved);
     }
 
     private void issueCoupon() {
@@ -207,7 +231,7 @@ class PaymentGroupIntegrationTest
                 MEMBER_A);
     }
 
-    private void untouched() {
+    private void assertNoPurchaseOrReservation() {
         assertThat(groups.count()).isZero();
         assertThat(orders.count()).isZero();
         assertThat(items.count()).isEqualTo(3);
@@ -215,9 +239,9 @@ class PaymentGroupIntegrationTest
         stock(salesB, 10, 0);
     }
 
-    @DisplayName("두 상품의 견적 25000원으로 주문 두 건과 예약된 결제 묶음 하나를 생성한다")
+    @DisplayName("두 상품을 주문하면 한 결제 묶음에 주문 항목 두 개가 생기고 각 SKU 재고가 예약된다")
     @Test
-    void twoProductsCreateTwoOrdersWith25000QuoteAndOneReservedGroup() {
+    void createsTwoOrderItemsInOnePaymentGroupAndReservesEachSku() {
         var quote = service.preview(MEMBER_A, selected());
         assertThat(quote.totalAmount()).isEqualTo(25000);
         assertThat(quote.items())
@@ -334,7 +358,7 @@ class PaymentGroupIntegrationTest
                 "UPDATE payment_group SET expires_at=? WHERE id=?",
                 Timestamp.from(Instant.now().minusSeconds(1)),
                 groupId);
-        assertThat(service.expire(groupId)).isTrue();
+        assertThat(service.processPaymentDeadlineIfDue(groupId)).isTrue();
         assertThat(couponStatus()).isEqualTo("AVAILABLE");
     }
 
@@ -366,7 +390,7 @@ class PaymentGroupIntegrationTest
                 "UPDATE payment_group SET expires_at=? WHERE id=?",
                 Timestamp.from(Instant.now().minusSeconds(1)),
                 groupId);
-        assertThat(service.expire(groupId)).isTrue();
+        assertThat(service.processPaymentDeadlineIfDue(groupId)).isTrue();
         assertThat(couponStatus()).isEqualTo("AVAILABLE");
         stock(salesA, 10, 0);
     }
@@ -381,16 +405,17 @@ class PaymentGroupIntegrationTest
         assertThat(couponStatus()).isEqualTo("RESERVED");
     }
 
-    @DisplayName("옛 단건 주문은 결제할 수 없고 만료 전까지 쿠폰 예약을 유지한다")
+    @DisplayName("이전 정책의 단건 주문은 기한 전까지 결제 대기 상태와 쿠폰 예약을 유지한다")
     @Test
-    void singleOrderCouponRemainsReservedUntilExpiryWithoutPaymentPath() {
+    void pendingLegacySingleOrderKeepsCouponReservationBeforeDeadline() {
         issueCoupon();
         var created = singleCouponOrder("single-coupon-pending").order();
 
         assertThat(couponStatus()).isEqualTo("RESERVED");
         assertThat(service.get(MEMBER_A, created.getPaymentGroup().getGroupNumber()).status())
                 .isEqualTo(OrderStatus.PENDING_PAYMENT);
-        assertThat(service.expire(created.getPaymentGroup().getId())).isFalse();
+        assertThat(service.processPaymentDeadlineIfDue(created.getPaymentGroup().getId()))
+                .isFalse();
     }
 
     private com.shoppinglive.commercecore.order.dto.OrderCreationResult singleCouponOrder(
@@ -425,7 +450,7 @@ class PaymentGroupIntegrationTest
                                         "coupon-stock-race"))
                 .isInstanceOf(BusinessException.class);
         assertThat(couponStatus()).isEqualTo("AVAILABLE");
-        untouched();
+        assertNoPurchaseOrReservation();
     }
 
     @DisplayName("주문 재전송은 한 번만 예약하고 활성 묶음이 있으면 새 묶음·단건 주문을 거절한다")
@@ -463,7 +488,7 @@ class PaymentGroupIntegrationTest
 
     @DisplayName("활성 단건 주문은 새 묶음을 막고 묶음 하위 주문은 단건 경로로 취소할 수 없다")
     @Test
-    void activeSingleOrderBlocksGroupAndLegacyChildActionsCannotPartiallyPayOrCancelGroup() {
+    void activeSingleOrderBlocksGroupAndGroupItemCannotBeCancelledAlone() {
         var single =
                 singleCreation.create(
                         new CreateOrderCommand(1L, 1, "회원", "01012345678", MEMBER_A, 10000L),
@@ -480,51 +505,96 @@ class PaymentGroupIntegrationTest
         stock(salesB, 9, 1);
     }
 
-    @DisplayName("소유권·중복 선택·버전·가격·재고 검증에 실패하면 구매를 부분 저장하지 않는다")
     @Test
-    void ownershipDuplicateSelectionStaleVersionPriceAndInsufficientStockLeaveNoPartialPurchase() {
+    @DisplayName("다른 회원의 장바구니 항목으로는 견적을 조회할 수 없다")
+    void rejectsQuoteForAnotherMembersCart() {
         assertThatThrownBy(() -> service.preview(MEMBER_B, selected()))
-                .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(
-                        () ->
-                                service.preview(
-                                        MEMBER_A,
-                                        List.of(selected().getFirst(), selected().getFirst())))
-                .isInstanceOf(BusinessException.class);
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("장바구니 항목을 찾을 수 없습니다.");
+        assertNoPurchaseOrReservation();
+    }
+
+    @Test
+    @DisplayName("같은 장바구니 항목을 두 번 선택하면 견적을 거부한다")
+    void rejectsDuplicateCartSelection() {
+        Selection repeatedItem = selected().getFirst();
+        assertThatThrownBy(() -> service.preview(MEMBER_A, List.of(repeatedItem, repeatedItem)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("항목 ID·버전 또는 중복 선택이 올바르지 않습니다.");
+        assertNoPurchaseOrReservation();
+    }
+
+    @Test
+    @DisplayName("장바구니 버전이 다르면 주문과 재고 예약을 저장하지 않는다")
+    void rejectsOrderWithStaleCartVersion() {
+        var staleSelection = new Selection(firstCartItem.getId(), firstCartItem.getVersion() + 1);
         assertThatThrownBy(
                         () ->
                                 service.create(
                                         MEMBER_A,
-                                        List.of(new Selection(a.getId(), a.getVersion() + 1)),
+                                        List.of(staleSelection),
                                         "회원",
                                         "01012345678",
                                         20000,
                                         "stale"))
-                .isInstanceOf(BusinessException.class);
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("장바구니가 변경되었습니다. 다시 확인해 주세요.");
+        assertNoPurchaseOrReservation();
+    }
+
+    @Test
+    @DisplayName("요청 금액이 견적과 다르면 주문과 재고 예약을 저장하지 않는다")
+    void rejectsMismatchedExpectedTotal() {
         assertThatThrownBy(
                         () ->
                                 service.create(
                                         MEMBER_A, selected(), "회원", "01012345678", 24999, "price"))
-                .isInstanceOf(BusinessException.class);
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("주문 금액이 변경되었습니다. 다시 확인해 주세요.");
+        assertNoPurchaseOrReservation();
+    }
+
+    @Test
+    @DisplayName("화면에서 견적을 본 뒤 가격이 오르면 이전 예상 합계로는 주문할 수 없다")
+    void rejectsStaleExpectedTotalFromEarlierQuote() {
         assertThat(service.preview(MEMBER_A, selected()).totalAmount()).isEqualTo(25000);
         jdbc.update("UPDATE sku SET price=11000 WHERE id=?", salesA);
         assertThatThrownBy(() -> create("price-changed-after-quote"))
-                .isInstanceOf(BusinessException.class);
-        jdbc.update("UPDATE sku SET price=10000 WHERE id=?", salesA);
-        cart.changeQuantity(MEMBER_A, b.getId(), 11);
-        assertThatThrownBy(
-                        () ->
-                                service.preview(
-                                        MEMBER_A,
-                                        List.of(
-                                                new Selection(a.getId(), a.getVersion()),
-                                                new Selection(
-                                                        b.getId(),
-                                                        items.findById(b.getId())
-                                                                .orElseThrow()
-                                                                .getVersion()))))
-                .isInstanceOf(BusinessException.class);
-        untouched();
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("주문 금액이 변경되었습니다. 다시 확인해 주세요.");
+        assertNoPurchaseOrReservation();
+    }
+
+    @Test
+    @DisplayName("주문 처리 중 견적을 계산한 뒤 SKU를 잠글 때 단가가 달라지면 주문과 재고 예약을 저장하지 않는다")
+    void rejectsSkuPriceChangedBetweenOrderQuoteAndLock() {
+        SkuService skuTarget = AopTestUtils.getUltimateTargetObject(skuCommands);
+        doAnswer(
+                        call -> {
+                            jdbc.update("UPDATE sku SET price=11000 WHERE id=?", salesA);
+                            return call.callRealMethod();
+                        })
+                .when(skuTarget)
+                .lockForOrder(anyCollection());
+
+        assertThatThrownBy(() -> create("price-changed-before-sku-lock"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("가격이 변경되었습니다. 주문서를 다시 확인해 주세요.");
+        assertNoPurchaseOrReservation();
+    }
+
+    @Test
+    @DisplayName("최신 장바구니 수량이 재고보다 많으면 견적을 거부한다")
+    void rejectsCartQuantityAboveStock() {
+        CartItem updatedItem = cart.changeQuantity(MEMBER_A, secondCartItem.getId(), 11);
+        var selections =
+                List.of(
+                        selected().getFirst(),
+                        new Selection(updatedItem.getId(), updatedItem.getVersion()));
+        assertThatThrownBy(() -> service.preview(MEMBER_A, selections))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("구매할 수 없는 상품 또는 재고 부족입니다.");
+        assertNoPurchaseOrReservation();
     }
 
     @DisplayName("두 번째 재고 예약에 실패하면 첫 상품 예약과 전체 주문을 롤백한다")
@@ -542,7 +612,7 @@ class PaymentGroupIntegrationTest
                                         skuCommands))
                 .reserve(salesB, 1);
         assertThatThrownBy(() -> create("race")).isInstanceOf(BusinessException.class);
-        untouched();
+        assertNoPurchaseOrReservation();
         assertThat(count("shoppinglive.order.requests", "result", "created")).isEqualTo(before);
         assertThat(count("shoppinglive.domain.events", "event_type", "PaymentGroupCreated"))
                 .isEqualTo(events);
@@ -568,19 +638,19 @@ class PaymentGroupIntegrationTest
 
     @DisplayName("만료는 예약 재고를 한 번만 복구한다")
     @Test
-    void expiryRestoresAllReservedStockOnceAndDoesNotExpireConfirmingGroups() {
+    void expiryRestoresAllReservedStockOnlyOnce() {
         var group = create("expiry").group();
         Long id =
                 groups.findByGroupNumberAndMemberId(group.groupNumber(), MEMBER_A)
                         .orElseThrow()
                         .getId();
-        assertThat(service.expire(id)).isFalse();
+        assertThat(service.processPaymentDeadlineIfDue(id)).isFalse();
         jdbc.update(
                 "UPDATE payment_group SET expires_at=? WHERE id=?",
                 Timestamp.from(Instant.now().minusSeconds(60)),
                 id);
-        assertThat(service.expire(id)).isTrue();
-        assertThat(service.expire(id)).isFalse();
+        assertThat(service.processPaymentDeadlineIfDue(id)).isTrue();
+        assertThat(service.processPaymentDeadlineIfDue(id)).isFalse();
         assertThat(service.get(MEMBER_A, group.groupNumber()).status())
                 .isEqualTo(OrderStatus.EXPIRED);
         stock(salesA, 10, 0);

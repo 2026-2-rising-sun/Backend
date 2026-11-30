@@ -13,9 +13,9 @@ import org.springframework.data.repository.query.Param;
 public interface CartItemRepository extends JpaRepository<CartItem, Long> {
     List<CartItem> findByMemberIdOrderByIdDesc(String memberId);
 
-    Optional<CartItem> findByIdAndMemberId(Long id, String memberId);
+    List<CartItem> findByMemberIdAndIdIn(String memberId, List<Long> ids);
 
-    boolean existsByMemberIdAndProductId(String memberId, Long productId);
+    Optional<CartItem> findByIdAndMemberId(Long id, String memberId);
 
     boolean existsByMemberIdAndSkuId(String memberId, Long skuId);
 
@@ -26,10 +26,11 @@ public interface CartItemRepository extends JpaRepository<CartItem, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query(
             "select c from CartItem c where c.memberId = :memberId and c.skuId in :skuIds order by c.id")
-    List<CartItem> lockPurchasedSkus(
+    List<CartItem> lockCartItemsBySkuIds(
             @Param("memberId") String memberId, @Param("skuIds") List<Long> skuIds);
 
     @Modifying(flushAutomatically = true)
     @Query("delete from CartItem c where c.memberId = :memberId and c.skuId in :skuIds")
-    int deletePurchasedSkus(@Param("memberId") String memberId, @Param("skuIds") List<Long> skuIds);
+    int deleteCartItemsBySkuIds(
+            @Param("memberId") String memberId, @Param("skuIds") List<Long> skuIds);
 }

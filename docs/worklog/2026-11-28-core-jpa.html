@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CommerceCore의 직접 JDBC 사용 제거</title><style>
+:root{color-scheme:light dark;--bg:#f7f9fc;--paper:#fff;--ink:#17283d;--muted:#53647a;--line:#cdd7e2;--accent:#245da8;--soft:#eaf1fa}
+@media(prefers-color-scheme:dark){:root{--bg:#111a25;--paper:#182536;--ink:#e8eff8;--muted:#afc0d3;--line:#3e5065;--accent:#94bfff;--soft:#22374f}}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 'Apple SD Gothic Neo','Malgun Gothic',sans-serif}a{color:var(--accent);overflow-wrap:anywhere}a:hover{text-decoration-thickness:2px}:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.skip{position:absolute;top:-100px;left:12px;background:var(--paper);padding:10px;z-index:4}.skip:focus{top:10px}.shell{max-width:1600px;margin:auto;display:grid;grid-template-columns:240px minmax(0,1fr);gap:36px;padding:32px}.sidebar{position:sticky;top:24px;max-height:calc(100vh - 48px);overflow:auto;align-self:start;font-size:14px;border-right:1px solid var(--line);padding-right:18px}.sidebar ul{list-style:none;padding-left:14px}.sidebar>div>ul{padding-left:0}.sidebar a{display:block;padding:4px 0}.sidebar strong{font-size:16px}main{min-width:0;background:var(--paper);padding:28px 36px;border:1px solid var(--line)}h1{font-size:30px;line-height:1.35;margin:12px 0 28px}h2{font-size:23px;margin:40px 0 16px;border-bottom:1px solid var(--line);padding-bottom:8px}h3{font-size:19px;margin-top:28px}p,li{max-width:80ch}p{margin:14px 0}nav,.controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center}nav{font-size:14px;margin-bottom:24px}code,pre{font:13px/1.65 ui-monospace,Menlo,monospace}code{overflow-wrap:anywhere}pre{padding:16px;background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}button,input,select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);padding:8px 12px;border-radius:5px}button,summary{cursor:pointer}button:hover{border-color:var(--accent);background:var(--soft)}input{width:min(100%,550px);min-width:0}select{max-width:100%}.muted,footer,.fingerprint{color:var(--muted);font-size:13px}footer{margin-top:36px;border-top:1px solid var(--line);padding-top:16px}.table-wrap{overflow:auto;max-width:100%;margin:18px 0}table{width:100%;border-collapse:collapse;min-width:500px}th,td{padding:12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th{background:var(--soft)}details{margin:14px 0;border-bottom:1px solid var(--line);padding:10px 0}summary{padding:8px;overflow-wrap:anywhere}summary:hover{background:var(--soft)}dl{margin:12px;border-left:2px solid var(--line);padding-left:16px}dt{font-weight:700}dd{margin:4px 0 14px 12px;overflow-wrap:anywhere}.badge{display:inline-block;background:var(--soft);padding:2px 8px;border-radius:4px;font:12px ui-monospace,monospace;margin-right:6px}.method-get{color:#247447}.method-post{color:#245da8}.method-delete{color:#b13d46}.method-patch,.method-put{color:#93600e}.operation[hidden]{display:none}.diagram{overflow:auto;max-width:100%;margin:16px 0;border:1px solid var(--line);background:var(--bg);overscroll-behavior-x:contain}.diagram svg{display:block;width:100%;min-width:740px;height:auto}.diagram rect{fill:var(--paper);stroke:var(--accent);stroke-width:1.5}.diagram text{fill:var(--ink);font:13px ui-monospace,monospace}.diagram .connector{fill:none;stroke:var(--muted);stroke-width:1.5}.diagram marker path{fill:var(--muted)}.diagram .edge-number{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round;fill:var(--accent);font-weight:700}.endpoint{scroll-margin-top:24px}.endpoint h2{font-size:19px}.api-json{max-height:420px;overflow:auto}.api-section{margin:20px 0}.fingerprint{overflow-wrap:anywhere}@media(max-width:900px){.shell{grid-template-columns:1fr;padding:14px;gap:16px}.sidebar{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:12px}.sidebar .toc{max-height:200px;overflow:auto}main{padding:20px}.sidebar strong{display:block}h1{font-size:25px}}@media(prefers-color-scheme:dark){.method-get{color:#86dba6}.method-post{color:#94bfff}.method-delete{color:#ff9ba6}.method-patch,.method-put{color:#f4cf85}}
+</style></head><body><a class="skip" href="#content">본문으로 이동</a><div class="shell"><aside class="sidebar"><strong>ShoppingLive Backend</strong><nav aria-label="문서 이동"><a href="2026-11-28-core-jpa.md">MD 원본</a><a href="../README.html">문서 지도</a></nav><div class="toc"><div class="toc">
+<ul>
+<li><a href="#검증">검증</a></li>
+<li><a href="#도메인별-재검토">도메인별 재검토</a></li>
+<li><a href="#11월-30일-결제-정책-통합">11월 30일 결제 정책 통합</a></li>
+<li><a href="#11월-30일-pr-검토-후-검증">11월 30일 PR 검토 후 검증</a></li>
+</ul>
+</div>
+</div></aside><main id="content"><h1>CommerceCore의 직접 JDBC 사용 제거</h1><p>11월 27일 도메인별 정리 뒤에도 환불 저장소 등 운영 코드 25개 파일에 직접 DB 접근 또는 JDBC 의존성이 남아 있었다. CommerceCore의 운영 Java 소스를 다시 검사해 JPA로 전환했다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>영역</th>
+<th>변경</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>결제·환불</td>
+<td>요청과 주문별 환불 대상을 엔티티로 매핑했다. 고객·판매자 조회에서 환불 합계와 Kafka 식별자를 읽고, 환불 접수 시에는 결제 묶음 안에서 이미 요청한 수량과 금액을 한 번에 합산한다.</td>
+</tr>
+<tr>
+<td>주문</td>
+<td>구매 잠금, DB 기준 시각, 주문별 할인 적용과 상태 알림을 JPA로 처리한다. PostgreSQL에서 잠금을 기다린 뒤의 기한 판정에는 DB의 실제 시각을 사용한다.</td>
+</tr>
+<tr>
+<td>쿠폰</td>
+<td>쿠폰 정의가 발급 수량과 수정 가능 조건을 관리한다. 표시 페이지의 대상 상품은 한 번에 최대 100개 쿠폰 단위로 읽는다.</td>
+</tr>
+<tr>
+<td>상품·판매</td>
+<td>통합 등록의 멱등키와 복구 행 잠금을 보존하고, 판매정보와 재고의 잠금 순서와 최종 스냅샷을 JPA로 처리한다.</td>
+</tr>
+<tr>
+<td>SKU</td>
+<td>엔티티에서 메타데이터 버전·시각과 마지막 발행 재고 버전을 제거했다. 변경 횟수를 트랜잭션에서 추적해 중간에 영속성 컨텍스트를 비운 뒤에도 가격 변경을 발행한다. 재고 배치의 행 잠금과 발행 위치에는 기존 DB 컬럼을 사용한다.</td>
+</tr>
+<tr>
+<td>운영 지표</td>
+<td>미처리 환불과 Outbox 수량을 JPA로 집계한다. CDC 전용 토픽은 일반 발행기의 대기량에서 제외한다.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="검증">검증</h2>
+<p>Java 21에서 CommerceCore의 <code>build</code>, <code>postgresTest</code>, <code>migrationTest</code>를 실행했다. PostgreSQL 16.10은 로컬 루프백에 새 데이터 디렉터리로 기동했다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>검사</th>
+<th style="text-align: right;">통과</th>
+<th style="text-align: right;">실패</th>
+<th style="text-align: right;">스킵</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>단위</td>
+<td style="text-align: right;">188</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>일반 통합</td>
+<td style="text-align: right;">287</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr>
+<td>PostgreSQL 업무</td>
+<td style="text-align: right;">209</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>PostgreSQL 마이그레이션</td>
+<td style="text-align: right;">30</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table></div>
+<p>초기 검증에서 기존 결제 중계 매핑과 중복된 엔티티, 조회 결과 생성자의 타입 불일치, H2 테스트의 중복 스키마 생성이 드러나 수정했다. 판매자별 누적 환불액 검증에서 페이지 시작 위치가 정수 범위를 넘으면 예외가 발생하는 문제도 재현했다. JPA 네이티브 쿼리에 64비트 시작 위치를 전달해 기존 페이지 범위를 보존했다. 판매자별 금액과 접근 제어, SKU의 영속성 컨텍스트 초기화, Outbox 대기량 집계에 회귀 테스트를 추가했다. 외부 Kafka 브로커를 요구하는 두 테스트는 스킵됐다. 실제 Payment 서비스 연동과 운영 환경 실행은 검증 범위 밖이다.</p>
+<p>API·이벤트 계약과 운영 DB 마이그레이션에는 변경이 없다. <code>services/commercecore-service/src/main/java</code>에서 직접 JDBC API와 <code>@JdbcTypeCode</code> 사용은 0건이다.</p>
+<h2 id="도메인별-재검토">도메인별 재검토</h2>
+<ul>
+<li>장바구니는 선택한 항목을 회원 기준으로 한 번에 조회하고 ID 순서대로 누락과 버전을 검증한다. 주문 확정 시에는 잠근 행의 최신 상태를 다시 읽는다.</li>
+<li>쿠폰 생성·수정은 대상 상품을 한 번에 조회한다. 예약·사용·복구는 발급 상태와 사용한 주문 ID를 조건으로 갱신한다.</li>
+<li>상품 통합 등록은 판매자와 요청 키로 복구 행을 잠근다. 중복 요청은 저장한 응답을 읽고 정리 배치는 잠긴 행을 건너뛴다.</li>
+<li>판매 이벤트는 중간 객체를 거치지 않고 스냅샷을 조회한다. 주문·판매 상태 전이는 기대 상태와 다음 상태를 enum으로 받는다. 주문서에서 이전 판매 ID와 SKU가 일치하는지도 한 번에 조회한다.</li>
+<li>환불 상세는 회원·판매자 소유 조건을 본문 조회에 포함한다. 환불을 적용할 때 대상 주문과 누적 성공 수량을 함께 조회한다. 성공 건수와 금액 합계도 함께 읽어서 주문 상태를 결정하고 완료 알림에 누적액을 넣는다.</li>
+<li>SKU 발행기는 저장소에서 받은 스냅샷을 Outbox에 저장한다. 재고 배치는 ID 순서로 잠근 SKU만 발행하고 같은 트랜잭션에서 발행 위치를 갱신한다.</li>
+<li>운영 지표는 미처리 환불과 Outbox의 건수·최초 생성 시각·DB 현재 시각을 타입 지정 조회로 읽는다. 조회가 실패하면 두 지표 모두 NaN을 노출한다.</li>
+</ul>
+<p>주문 상태 전이의 조건부 갱신을 HQL로 바꾼 첫 전체 검사에서 다중 주문 취소·만료와 환불 성공 시 일부 SKU 재고 변경이 사라지는 사례를 재현했다. 같은 거래에서 다른 SKU를 변경한 후 영속성 컨텍스트를 비우기 전에 flush하도록 수정했다. H2와 PostgreSQL의 취소·만료·환불 회귀 검사를 다시 실행했다.</p>
+<h2 id="11월-30일-결제-정책-통합">11월 30일 결제 정책 통합</h2>
+<p>PR #449에 <code>dev</code>의 #435·#436·#437을 반영했다. 승인 결과가 <code>UNKNOWN</code>이면 원래의 600초 처리 기한까지 조회한다. 확정 거절이면 예약을 유지한 채 같은 주문의 새 결제창에서 다시 시도할 수 있다. 기한이 되어 시스템 보상을 요청할 때는 SKU를 ID순으로 잠그고 예약 수량과 쿠폰 상태를 확인한 뒤 한 트랜잭션에서 예약을 해제한다.</p>
+<p>두 SKU 중 뒤쪽의 예약이 부족하거나 쿠폰을 해제할 수 없는 경우, 다른 SKU의 재고·버전·판매 상태 이벤트가 그대로 남는지 PostgreSQL에서 확인했다. DB 트리거로 해제를 실패시키면 보상 요청까지 롤백되고 다음 기한 판정에서 재시도된다. Kafka에서 중복 승인이 와도 보상 요청은 한 건이며, 결과를 받기 전에 반환한 재고는 중복 결과에도 그대로다.</p>
+<p>JDK 21과 격리 PostgreSQL·Kafka에서 단위 169건, 통합 309건, PostgreSQL 254건, 마이그레이션 30건이 통과했다. 총 762건에서 실패·오류·스킵은 0건이었다. CommerceCore 빌드와 Spotless, 이벤트 계약 9개·예시 31개·직렬화 표본 28개 검사를 통과했다. Payment HTTP 호출은 CommerceCore 테스트 대역으로 검증했다.</p>
+<h2 id="11월-30일-pr-검토-후-검증">11월 30일 PR 검토 후 검증</h2>
+<p>신규 SKU의 최초 메타데이터 이벤트에서 생성 시각과 수정 시각이 같도록 PostgreSQL의 트랜잭션 시각을 사용했다. 가격을 바꿔도 생성 시각을 유지하며, 같은 버전의 스냅샷을 재발행하면 원문이 일치한다.</p>
+<p>쿠폰 생성·수정의 대상 소유권 검사는 상품 ID와 판매자 ID를 1,000개씩 조회한다. 입력 순서상 첫 미존재 상품은 404, 타인 소유 상품은 403으로 처리한다. 상품 ID 65,536개를 전달했을 때 수정 전에는 PostgreSQL 드라이버의 파라미터 한도를 초과했고, 수정 후에는 정상적으로 대상 상품 누락을 판정했다.</p>
+<p>격리 PostgreSQL에서 위 두 경계 사례는 수정 전 각각 실패하고 수정 후 모두 통과했다. 최종 CommerceCore 전체 검사는 단위 170건, 통합 309건, PostgreSQL 254건, 마이그레이션 30건으로 총 763건이 통과했고 실패·오류·스킵은 0건이었다.</p><p class="muted fingerprint">MD SHA-256: <code>b5545d6147f6df6e4228593a5f44a082ae7821d1946ec1d2ea191c85dc972469</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
+</script></body></html>

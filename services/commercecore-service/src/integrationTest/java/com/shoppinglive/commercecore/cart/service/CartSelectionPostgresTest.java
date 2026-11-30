@@ -7,6 +7,7 @@ import com.shoppinglive.commercecore.cart.dto.CartSelection;
 import com.shoppinglive.commercecore.cart.dto.SelectedCartItem;
 import com.shoppinglive.commercecore.cart.entity.CartItem;
 import com.shoppinglive.commercecore.cart.repository.CartItemRepository;
+import com.shoppinglive.commercecore.support.PostgresTestUrl;
 import java.sql.DriverManager;
 import java.time.Duration;
 import java.util.List;
@@ -58,13 +59,7 @@ class CartSelectionPostgresTest extends CartSelectionServiceTest {
         }
         registry.add(
                 "spring.datasource.url",
-                () ->
-                        URL
-                                + (URL.contains("?") ? "&" : "?")
-                                + "currentSchema="
-                                + SCHEMA
-                                + "&ApplicationName="
-                                + SCHEMA);
+                () -> PostgresTestUrl.withSchema(URL, SCHEMA) + "&ApplicationName=" + SCHEMA);
         registry.add("spring.datasource.username", () -> USER);
         registry.add("spring.datasource.password", () -> PASSWORD);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
@@ -164,9 +159,9 @@ class CartSelectionPostgresTest extends CartSelectionServiceTest {
                             () ->
                                     transaction.executeWithoutResult(
                                             status -> {
-                                                port.lockForCompletion(MEMBER, List.of(1201L));
+                                                port.lockCartItemsBySkuIds(MEMBER, List.of(1201L));
                                                 assertThat(
-                                                                port.deletePurchased(
+                                                                port.deleteCartItemsBySkuIds(
                                                                         MEMBER, List.of(1201L)))
                                                         .isEqualTo(1);
                                                 throw new IllegalStateException("주문 결과 반영 실패");
@@ -216,8 +211,9 @@ class CartSelectionPostgresTest extends CartSelectionServiceTest {
                             () ->
                                     transaction.execute(
                                             status -> {
-                                                port.lockForCompletion(MEMBER, List.of(1301L));
-                                                return port.deletePurchased(MEMBER, List.of(1301L));
+                                                port.lockCartItemsBySkuIds(MEMBER, List.of(1301L));
+                                                return port.deleteCartItemsBySkuIds(
+                                                        MEMBER, List.of(1301L));
                                             }));
             JdbcTemplate jdbc = new JdbcTemplate(dataSource);
             Awaitility.await()

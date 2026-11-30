@@ -40,12 +40,12 @@ class OrderSheetDomainPostgresTest extends OrderSheetPostgresSupport {
                 List.of(
                         new CreateOrderSheetRequest.Item(501L, 2),
                         new CreateOrderSheetRequest.Item(502L, 1));
-        var first = create("same", items);
+        var first = createOrderSheet("same", items);
         assertThat(first.items()).hasSize(2);
         assertThat(first.totalAmount()).isEqualTo(11000);
         assertThat(first.expiresAt()).isEqualTo(time.now().plusSeconds(600));
         jdbc.update("UPDATE sku SET price=9999 WHERE id=501");
-        var replay = create("same", items);
+        var replay = createOrderSheet("same", items);
         assertThat(replay.orderNumber()).isEqualTo(first.orderNumber());
         assertThat(replay.items().getFirst().unitPrice()).isEqualTo(4000);
         assertThat(replay.expiresAt()).isEqualTo(first.expiresAt());
@@ -60,14 +60,18 @@ class OrderSheetDomainPostgresTest extends OrderSheetPostgresSupport {
     @Test
     @DisplayName("내부 주문은 정확600초에 로컬 만료하고 재고를 한 번만 반환한다")
     void expiresLocallyAtBoundaryOnce() {
-        var order = create(2);
+        var order = createOrderSheet(2);
         doReturn(order.expiresAt().minusNanos(1000)).when(time).now();
-        assertThat(lifecycle.expire(groupId(order))).isFalse();
+        assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(order.orderNumber())))
+                .isFalse();
         doReturn(order.expiresAt()).when(time).now();
-        assertThat(lifecycle.expire(groupId(order))).isTrue();
-        assertThat(lifecycle.expire(groupId(order))).isFalse();
+        assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(order.orderNumber())))
+                .isTrue();
+        assertThat(lifecycle.processPaymentDeadlineIfDue(paymentGroupId(order.orderNumber())))
+                .isFalse();
         assertThat(available(501)).isEqualTo(20);
-        assertThat(sheets.get(MEMBER_A, order.orderNumber()).status()).isEqualTo("EXPIRED");
+        assertThat(sheets.loadAfterDeadlineCheck(MEMBER_A, order.orderNumber()).status())
+                .isEqualTo("EXPIRED");
         assertNoFinancialExecution();
     }
 
@@ -76,7 +80,7 @@ class OrderSheetDomainPostgresTest extends OrderSheetPostgresSupport {
     void rollsBackWholeReservation() {
         assertThatThrownBy(
                         () ->
-                                create(
+                                createOrderSheet(
                                         "bad",
                                         List.of(
                                                 new CreateOrderSheetRequest.Item(501L, 1),
@@ -96,7 +100,7 @@ class OrderSheetDomainPostgresTest extends OrderSheetPostgresSupport {
                                 .flatMap(i -> i.getPatternValues().stream())
                                 .filter(p -> p.startsWith("/v1/order-sheets")))
                 .contains("/v1/order-sheets", "/v1/order-sheets/{number}/payment/approval");
-        var order = create(1);
+        var order = createOrderSheet(1);
         mvc.perform(
                         post("/v1/order-sheets/" + order.orderNumber() + "/payment")
                                 .header("Authorization", bearer(MEMBER_A)))

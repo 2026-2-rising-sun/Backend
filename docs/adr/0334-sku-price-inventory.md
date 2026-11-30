@@ -81,8 +81,8 @@ Inventory 채팅에서 사용자 직접 답변으로 확정된 내용을 보존�
 조사 기준은 `cc91c09b753a12a352bda65481210e264d3e88b0`이다. 현행 구현은 아직 SKU 통합 모델이 아니다.
 
 - [Sales](../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/entity/Sales.java)는 상품별 가격·판매 상태를 보관하고, [SalesStock](../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/entity/SalesStock.java)은 별도 행에 재고를 보관한다.
-- [SalesInfoEventTracker.watch](../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/event/SalesInfoEventTracker.java)는 가격·상태·재고 변경 전에 재고 행과 판매 행을 순서대로 잠근다. 현행 테이블 분리를 가격·재고 변경의 독립 실행 근거로 삼을 수 없다.
-- [SalesStockJpaRepository](../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/repository/SalesStockJpaRepository.java)는 수량 조건과 재고 증감을 하나의 UPDATE로 수행한다. 통합 후에도 수량 검증과 변경 사이에 틈이 생기지 않게 해야 한다.
+- [전환 전 SalesInfoEventTracker.watch](https://github.com/2026-2-rising-sun/Backend/blob/cb17abbf1a5cae3b199cc5fe6cb3ec58ac6edc1d/services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/event/SalesInfoEventTracker.java)는 가격·상태·재고 변경 전에 재고 행과 판매 행을 순서대로 잠갔다. 이 잠금 순서 때문에 두 테이블의 가격·재고 변경은 독립적으로 실행되지 않았다.
+- [전환 전 SalesStockJpaRepository](https://github.com/2026-2-rising-sun/Backend/blob/cb17abbf1a5cae3b199cc5fe6cb3ec58ac6edc1d/services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/repository/SalesStockJpaRepository.java)는 수량 조건과 재고 증감을 하나의 UPDATE로 수행했다. 통합 후에도 수량 검증과 변경 사이에 틈이 생기지 않게 해야 한다.
 - 가격을 바꾸려고 읽었던 SKU 전체를 나중에 저장하면 그사이 바뀐 재고를 덮어쓸 위험이 있다. 변경 필드만 갱신하는 방식과 버전·잠금·영속성 컨텍스트의 일관성을 구현 전에 정한다.
 - 가격 변경과 주문·재고 선점의 순서, 여러 SKU를 잠그는 순서, 재시도·이벤트 기록·롤백은 실제 트랜잭션 테스트가 필요하다. 이 문서는 그 검증 결과가 아니다.
 

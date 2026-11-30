@@ -3,10 +3,10 @@ package com.shoppinglive.commercecore.product.dto;
 import java.time.Instant;
 
 /**
- * 관리용 목록의 상품 한 줄.
+ * 판매자 상품 목록의 한 항목.
  *
- * @param price 판매정보가 없거나({@code NOT_REGISTERED}) 조회에 실패하면({@code UNKNOWN}) {@code null}
- * @param available price 와 같은 규칙
+ * @param price SKU가 미등록이면 {@code null}
+ * @param available SKU가 미등록이면 {@code null}
  */
 public record SellerProductSummary(
         Long productId,

@@ -7,8 +7,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.PathResource;
 import org.springframework.core.io.Resource;
@@ -19,14 +18,13 @@ import org.springframework.util.StringUtils;
  * 로컬 폴더 저장소 (S3 도입 전 대체 구현). 폴더에는 서버가 만든 키 이름의 파일만 평평하게 둔다. 재기동해도 파일을 지우지 않으며, 컨테이너에서는 이 폴더에 볼륨을
  * 붙여야 파일이 남는다.
  */
+@Slf4j
 @Component
 @ConditionalOnProperty(
         name = "commercecore.image.storage.type",
         havingValue = "local",
         matchIfMissing = true)
 public class LocalImageStorage implements ImageStorage {
-
-    private static final Logger log = LoggerFactory.getLogger(LocalImageStorage.class);
 
     private final Path root;
 
@@ -101,16 +99,18 @@ public class LocalImageStorage implements ImageStorage {
 
     /** 통합 등록은 같은 키를 행 잠금으로 직렬화하므로 중단된 임시 파일만 여기에 남는다. */
     private void deleteIncompleteFiles(String key) throws IOException {
+        String prefix = temporaryFilePrefix(key);
         try (var files = Files.list(root)) {
-            for (Path file :
+            var incompleteUploads =
                     files.filter(
-                                    path ->
-                                            path.getFileName()
-                                                    .toString()
-                                                    .startsWith(temporaryFilePrefix(key)))
-                            .filter(path -> path.getFileName().toString().endsWith(".tmp"))
-                            .toList()) {
-                Files.deleteIfExists(file);
+                                    path -> {
+                                        String filename = path.getFileName().toString();
+                                        return filename.startsWith(prefix)
+                                                && filename.endsWith(".tmp");
+                                    })
+                            .toList();
+            for (Path upload : incompleteUploads) {
+                Files.deleteIfExists(upload);
             }
         }
     }

@@ -3,6 +3,7 @@ package com.shoppinglive.commercecore.coupon.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shoppinglive.commercecore.coupon.dto.CouponSettings;
 import com.shoppinglive.commercecore.coupon.event.CouponDisplayEventPublisher;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import com.shoppinglive.commercecore.product.service.InMemoryProductLookupStub;
@@ -76,6 +77,74 @@ class CouponSyncKafkaTest extends CommerceCoreSecurityTestSupport {
                         .execute(jdbc.getDataSource());
             }
         }
+        var partitions = createTopicsIfMissingAndGetPartitions(broker);
+        long productId = UUID.randomUUID().getMostSignificantBits() >>> 1;
+        products.register(new ProductSnapshot(productId, "직렬화 검증", null, SELLER));
+        String couponId = null;
+        try (var consumer =
+                new KafkaConsumer<String, String>(
+                        Map.of(
+                                "bootstrap.servers",
+                                broker,
+                                "group.id",
+                                "coupon-json-" + UUID.randomUUID(),
+                                "enable.auto.commit",
+                                false,
+                                "key.deserializer",
+                                StringDeserializer.class,
+                                "value.deserializer",
+                                StringDeserializer.class))) {
+            startAtCurrentEnd(consumer, partitions);
+            Instant start = Instant.now().plusSeconds(3600), end = start.plusSeconds(3600);
+            couponId =
+                    creation.create(
+                                    SELLER,
+                                    new CouponSettings(
+                                            "Kafka 쿠폰",
+                                            100L,
+                                            1,
+                                            start,
+                                            end,
+                                            end,
+                                            List.of(productId)))
+                            .id();
+            // 실제 저장 행을 실제 릴레이와 production template으로 전송한다. 정기 작업은 이 테스트에서 끈다.
+            assertThat(new OutboxRelay(outbox, outboxKafka, properties, Runnable::run).relay())
+                    .isPositive();
+            var salesEvent =
+                    SalesInfoEventContract.create(
+                            SalesInfoEventType.SalesRegistered,
+                            Instant.now(),
+                            new SalesInfoSnapshot(
+                                    productId,
+                                    productId,
+                                    1,
+                                    1000,
+                                    SalesInfoStatus.READY,
+                                    1,
+                                    "KRW"));
+            salesKafka
+                    .send(SalesInfoEventContract.TOPIC_NAME, Long.toString(productId), salesEvent)
+                    .get(10, TimeUnit.SECONDS);
+            assertPublishedEvents(consumer, couponId, productId);
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT COUNT(*) FROM event_outbox WHERE message_key=? AND published_at IS NOT NULL",
+                                    Integer.class,
+                                    couponId))
+                    .isEqualTo(1);
+        } finally {
+            if (couponId != null) {
+                jdbc.update("DELETE FROM coupon_target WHERE coupon_id=?", couponId);
+                jdbc.update("DELETE FROM coupon_definition WHERE id=?", couponId);
+                jdbc.update("DELETE FROM event_outbox WHERE message_key=?", couponId);
+            }
+            products.clear();
+        }
+    }
+
+    private static List<TopicPartition> createTopicsIfMissingAndGetPartitions(String broker)
+            throws Exception {
         var topics = List.of(CouponDisplayEventPublisher.TOPIC, SalesInfoEventContract.TOPIC_NAME);
         List<TopicPartition> partitions = new ArrayList<>();
         try (var admin = AdminClient.create(Map.of("bootstrap.servers", broker))) {
@@ -107,82 +176,47 @@ class CouponSyncKafkaTest extends CommerceCoreSecurityTestSupport {
                                 partitions.add(new TopicPartition(topic, partition.partition())));
             }
         }
-        long product = UUID.randomUUID().getMostSignificantBits() >>> 1;
-        products.register(new ProductSnapshot(product, "직렬화 검증", null, SELLER));
-        String couponId = null;
-        try (var consumer =
-                new KafkaConsumer<String, String>(
-                        Map.of(
-                                "bootstrap.servers",
-                                broker,
-                                "group.id",
-                                "coupon-json-" + UUID.randomUUID(),
-                                "enable.auto.commit",
-                                false,
-                                "key.deserializer",
-                                StringDeserializer.class,
-                                "value.deserializer",
-                                StringDeserializer.class))) {
-            consumer.assign(partitions);
-            assertThat(consumer.assignment()).containsExactlyInAnyOrderElementsOf(partitions);
-            consumer.seekToEnd(partitions);
-            // 모든 파티션의 시작 위치를 확정한 뒤 이번 UUID 키의 메시지를 발행한다.
-            for (var partition : partitions) {
-                assertThat(consumer.position(partition, Duration.ofSeconds(10)))
-                        .isGreaterThanOrEqualTo(0);
-            }
-            Instant start = Instant.now().plusSeconds(3600), end = start.plusSeconds(3600);
-            couponId =
-                    creation.create(SELLER, "Kafka 쿠폰", 100, 1, start, end, end, List.of(product))
-                            .id();
-            // 실제 저장 행을 실제 릴레이와 production template으로 전송한다. 정기 작업은 이 테스트에서 끈다.
-            assertThat(new OutboxRelay(outbox, outboxKafka, properties, Runnable::run).relay())
-                    .isPositive();
-            var salesEvent =
-                    SalesInfoEventContract.create(
-                            SalesInfoEventType.SalesRegistered,
-                            Instant.now(),
-                            new SalesInfoSnapshot(
-                                    product, product, 1, 1000, SalesInfoStatus.READY, 1, "KRW"));
-            salesKafka
-                    .send(SalesInfoEventContract.TOPIC_NAME, Long.toString(product), salesEvent)
-                    .get(10, TimeUnit.SECONDS);
-            boolean couponSeen = false, salesSeen = false;
-            Instant deadline = Instant.now().plusSeconds(15);
-            while ((!couponSeen || !salesSeen) && Instant.now().isBefore(deadline)) {
-                for (var record : consumer.poll(Duration.ofMillis(250))) {
-                    if (!record.key().equals(couponId)
-                            && !record.key().equals(Long.toString(product))) continue;
-                    var json = mapper.readTree(record.value());
-                    assertThat(json.isObject()).isTrue();
-                    assertThat(json.get("source").asText()).isEqualTo("commercecore-service");
-                    assertThat(json.get("aggregateId").asText()).isEqualTo(record.key());
-                    if (record.topic().equals(CouponDisplayEventPublisher.TOPIC)) {
-                        couponSeen = true;
-                        assertThat(json.get("eventType").asText()).isEqualTo("CouponCreated");
-                        assertThat(json.at("/payload/couponId").asText()).isEqualTo(couponId);
-                        assertThat(record.headers().lastHeader("eventType")).isNotNull();
-                    } else {
-                        salesSeen = true;
-                        assertThat(json.at("/payload/salesId").asLong()).isEqualTo(product);
-                    }
+        return partitions;
+    }
+
+    private static void startAtCurrentEnd(
+            KafkaConsumer<String, String> consumer, List<TopicPartition> partitions) {
+        consumer.assign(partitions);
+        assertThat(consumer.assignment()).containsExactlyInAnyOrderElementsOf(partitions);
+        consumer.seekToEnd(partitions);
+        // 모든 파티션의 시작 위치를 확정한 뒤 이번 UUID 키의 메시지를 발행한다.
+        for (var partition : partitions) {
+            assertThat(consumer.position(partition, Duration.ofSeconds(10)))
+                    .isGreaterThanOrEqualTo(0);
+        }
+    }
+
+    private void assertPublishedEvents(
+            KafkaConsumer<String, String> consumer, String couponId, long productId)
+            throws Exception {
+        boolean couponSeen = false;
+        boolean salesSeen = false;
+        Instant deadline = Instant.now().plusSeconds(15);
+        while ((!couponSeen || !salesSeen) && Instant.now().isBefore(deadline)) {
+            for (var record : consumer.poll(Duration.ofMillis(250))) {
+                if (!record.key().equals(couponId)
+                        && !record.key().equals(Long.toString(productId))) continue;
+                var json = mapper.readTree(record.value());
+                assertThat(json.isObject()).isTrue();
+                assertThat(json.get("source").asText()).isEqualTo("commercecore-service");
+                assertThat(json.get("aggregateId").asText()).isEqualTo(record.key());
+                if (record.topic().equals(CouponDisplayEventPublisher.TOPIC)) {
+                    couponSeen = true;
+                    assertThat(json.get("eventType").asText()).isEqualTo("CouponCreated");
+                    assertThat(json.at("/payload/couponId").asText()).isEqualTo(couponId);
+                    assertThat(record.headers().lastHeader("eventType")).isNotNull();
+                } else {
+                    salesSeen = true;
+                    assertThat(json.at("/payload/salesId").asLong()).isEqualTo(productId);
                 }
             }
-            assertThat(couponSeen).isTrue();
-            assertThat(salesSeen).isTrue();
-            assertThat(
-                            jdbc.queryForObject(
-                                    "SELECT COUNT(*) FROM event_outbox WHERE message_key=? AND published_at IS NOT NULL",
-                                    Integer.class,
-                                    couponId))
-                    .isEqualTo(1);
-        } finally {
-            if (couponId != null) {
-                jdbc.update("DELETE FROM coupon_target WHERE coupon_id=?", couponId);
-                jdbc.update("DELETE FROM coupon_definition WHERE id=?", couponId);
-                jdbc.update("DELETE FROM event_outbox WHERE message_key=?", couponId);
-            }
-            products.clear();
         }
+        assertThat(couponSeen).isTrue();
+        assertThat(salesSeen).isTrue();
     }
 }

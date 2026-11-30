@@ -1,6 +1,6 @@
 # SKU 판매 API 반영 조각
 
-Core 원본 최종 편집자는 Order #331이다. 기존 경로·필드·외부 enum은 유지하며 아래 의미와 오류를 원본에 반영한다. 구현은 `SalesController → SkuSalesService → ProductTradingService/SkuService`다. 판매 등록·변경은 실제 Product 원본을 잠금·검증하고 SKU·Outbox만 쓴다.
+Core 원본 최종 편집자는 Order #331이다. 기존 경로·필드·외부 enum은 유지하며 아래 의미와 오류를 원본에 반영한다. 구현은 `SalesController → LegacySalesSkuAdapter → ProductTradingService/SkuService`다. 판매 등록·변경은 실제 Product 원본을 잠금·검증하고 SKU·Outbox만 쓴다.
 
 | 기존 경로 | 실제 의미·오류 |
 |---|---|

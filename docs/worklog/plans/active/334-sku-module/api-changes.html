@@ -6,7 +6,7 @@
 </style></head><body><a class="skip" href="#content">본문으로 이동</a><div class="shell"><aside class="sidebar"><strong>ShoppingLive Backend</strong><nav aria-label="문서 이동"><a href="api-changes.md">MD 원본</a><a href="../../../../README.html">문서 지도</a></nav><div class="toc"><div class="toc">
 <ul></ul>
 </div>
-</div></aside><main id="content"><h1>SKU 판매 API 반영 조각</h1><p>Core 원본 최종 편집자는 Order #331이다. 기존 경로·필드·외부 enum은 유지하며 아래 의미와 오류를 원본에 반영한다. 구현은 <code>SalesController → SkuSalesService → ProductTradingService/SkuService</code>다. 판매 등록·변경은 실제 Product 원본을 잠금·검증하고 SKU·Outbox만 쓴다.</p>
+</div></aside><main id="content"><h1>SKU 판매 API 반영 조각</h1><p>Core 원본 최종 편집자는 Order #331이다. 기존 경로·필드·외부 enum은 유지하며 아래 의미와 오류를 원본에 반영한다. 구현은 <code>SalesController → LegacySalesSkuAdapter → ProductTradingService/SkuService</code>다. 판매 등록·변경은 실제 Product 원본을 잠금·검증하고 SKU·Outbox만 쓴다.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -45,6 +45,6 @@
 </tr>
 </tbody>
 </table></div>
-<p>Catalog 원본은 SKU 담당이 관리한다. product_sales는 SKU별 저장하지만 공개 API의 다중 SKU/대표가/가격 정렬은 미확정이며 기존 단일 SKU 경로를 유지한다. 다중 사본은 단일 판매 응답으로 축약하지 않고 기존 조회 불가503으로 구분한다. 신규 wire 필드·토픽·키를 추가하지 않았다. Live 다중 SKU 노출을 완료했다고 주장하지 않는다.</p><p class="muted fingerprint">MD SHA-256: <code>a1e64effad282966c022f001aaff79b9f62ea5c1d07ff55d99d8bad988e91f75</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>Catalog 원본은 SKU 담당이 관리한다. product_sales는 SKU별 저장하지만 공개 API의 다중 SKU/대표가/가격 정렬은 미확정이며 기존 단일 SKU 경로를 유지한다. 다중 사본은 단일 판매 응답으로 축약하지 않고 기존 조회 불가503으로 구분한다. 신규 wire 필드·토픽·키를 추가하지 않았다. Live 다중 SKU 노출을 완료했다고 주장하지 않는다.</p><p class="muted fingerprint">MD SHA-256: <code>bb2a72899f854d647ccd723c84be17a98506fc7e361b7543829be81e59e79290</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

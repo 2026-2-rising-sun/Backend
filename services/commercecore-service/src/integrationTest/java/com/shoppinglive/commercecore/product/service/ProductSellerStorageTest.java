@@ -113,7 +113,7 @@ class ProductSellerStorageTest extends ProductSecuritySupport {
                 products.saveAndFlush(new Product("legacy", "legacy", imageId, "legacy-key"));
         mvc.perform(
                         get("/v1/internal/products/{id}", legacy.getId())
-                                .header("X-Service-Token", LIVE_KEY))
+                                .header("X-Service-Token", LIVE_TOKEN))
                 .andExpect(status().isOk());
         assertThat(products.findById(legacy.getId()).orElseThrow().getSellerId()).isNull();
     }
@@ -122,7 +122,7 @@ class ProductSellerStorageTest extends ProductSecuritySupport {
         String result =
                 mvc.perform(
                                 post("/v1/seller/products")
-                                        .header("Authorization", sellerBearer())
+                                        .header("Authorization", sellerOnlyBearer())
                                         .header("X-Idempotency-Key", key)
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content(

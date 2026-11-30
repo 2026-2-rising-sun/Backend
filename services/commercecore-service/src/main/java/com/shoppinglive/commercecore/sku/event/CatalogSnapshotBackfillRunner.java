@@ -25,12 +25,12 @@ public class CatalogSnapshotBackfillRunner implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        long cursor = 0;
+        long lastProductId = 0;
         while (true) {
-            var ids = products.findIdsAfter(cursor, Limit.of(100));
-            if (ids.isEmpty()) return;
-            for (long id : ids) backfill.publishProduct(id);
-            cursor = ids.getLast();
+            var productIds = products.findIdsAfter(lastProductId, Limit.of(100));
+            if (productIds.isEmpty()) return;
+            for (long productId : productIds) backfill.publishProduct(productId);
+            lastProductId = productIds.getLast();
         }
     }
 }

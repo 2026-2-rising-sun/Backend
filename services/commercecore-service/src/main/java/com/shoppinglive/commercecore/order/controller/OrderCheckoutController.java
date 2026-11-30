@@ -37,10 +37,6 @@ public class OrderCheckoutController {
      * 주문서에 표시할 상품명·단가·수량·총액과 주문 가능 여부를 돌려준다.
      *
      * <p>이 호출은 재고를 잡지 않는다. 최종 확정은 주문 생성(주문 2)에서 다시 한다.
-     *
-     * <p>수량을 문자열로 받아 직접 해석하는 이유: {@code int} 로 선언하면 {@code abc} 같은 값이 {@code
-     * MethodArgumentTypeMismatchException} 이 되고, 이 예외는 공통 예외 핸들러의 {@code Exception} 처리로 떨어져 400 이
-     * 아니라 500 이 된다.
      */
     @GetMapping
     public OrderCheckoutResponse checkout(

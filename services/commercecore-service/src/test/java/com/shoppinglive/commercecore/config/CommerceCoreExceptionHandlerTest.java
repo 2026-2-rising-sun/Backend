@@ -21,8 +21,8 @@ class CommerceCoreExceptionHandlerTest {
     @Test
     @DisplayName("낙관적 잠금과 상태 CAS 충돌은 모두 409로 응답한다")
     void mapsOptimisticAndConditionalStateConflictsTo409() throws Exception {
-        com.shoppinglive.commercecore.sku.service.SkuSalesService service =
-                mock(com.shoppinglive.commercecore.sku.service.SkuSalesService.class);
+        com.shoppinglive.commercecore.sku.service.LegacySalesSkuAdapter service =
+                mock(com.shoppinglive.commercecore.sku.service.LegacySalesSkuAdapter.class);
         when(service.changePrice(1L, 100L, "seller"))
                 .thenThrow(new ObjectOptimisticLockingFailureException("Sales", 1L));
         when(service.changeStatus(1L, SalesStatus.ON_SALE, "seller"))

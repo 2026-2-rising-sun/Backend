@@ -6,12 +6,13 @@ import static org.mockito.ArgumentMatchers.*;
 import com.shoppinglive.commercecore.product.config.ProductConfiguration;
 import com.shoppinglive.commercecore.product.dto.*;
 import com.shoppinglive.commercecore.product.entity.*;
-import com.shoppinglive.commercecore.product.event.ProductInfoEventPublisher;
+import com.shoppinglive.commercecore.product.event.ProductSnapshotPublisher;
 import com.shoppinglive.commercecore.product.repository.*;
 import com.shoppinglive.commercecore.sales.entity.Sales;
 import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.commercecore.sales.entity.SalesStock;
 import com.shoppinglive.commercecore.sales.repository.*;
+import com.shoppinglive.commercecore.sku.repository.SkuRepository;
 import com.shoppinglive.commercecore.storage.*;
 import com.shoppinglive.common.outbox.*;
 import com.shoppinglive.common.persistence.JpaAuditingConfig;
@@ -49,13 +50,13 @@ class ProductPersistenceTest {
     @EnableJpaRepositories(
             basePackageClasses = {
                 ProductRepository.class,
+                SkuRepository.class,
                 OutboxMessageRepository.class,
                 SalesJpaRepository.class
             })
     @Import({
         com.shoppinglive.commercecore.sku.service.SkuService.class,
-        com.shoppinglive.commercecore.sku.service.SkuSalesService.class,
-        com.shoppinglive.commercecore.sku.repository.SkuRepository.class,
+        com.shoppinglive.commercecore.sku.service.LegacySalesSkuAdapter.class,
         com.shoppinglive.commercecore.sku.event.SkuEventTracker.class,
         com.shoppinglive.commercecore.sku.event.CatalogSnapshotPublisher.class,
         JpaAuditingConfig.class,
@@ -66,10 +67,9 @@ class ProductPersistenceTest {
         ProductUpdateService.class,
         ProductLifecycleService.class,
         ProductTradingService.class,
-        ProductInfoEventPublisher.class,
+        ProductSnapshotPublisher.class,
         ProductQueryService.class,
-        SellerProductQueryService.class,
-        SellerProductCatalogQueryService.class
+        SellerProductQueryService.class
     })
     static class Configuration {}
 
@@ -83,7 +83,6 @@ class ProductPersistenceTest {
     @Autowired ProductImageRepository images;
     @Autowired OutboxMessageRepository messages;
     @Autowired SellerProductQueryService sellerQueries;
-    @Autowired SellerProductCatalogQueryService sellerFilters;
     @Autowired SalesJpaRepository sales;
     @Autowired SalesStockJpaRepository stocks;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
@@ -243,15 +242,17 @@ class ProductPersistenceTest {
                                 "seller",
                                 false));
         assertThat(lookup.findProducts(List.of(p.getId(), p.getId(), Long.MAX_VALUE))).hasSize(1);
+        assertThat(lookup.findOwners(List.of(p.getId(), Long.MAX_VALUE)))
+                .containsExactly(new ProductOwner(p.getId(), "seller"));
         assertThat(lookup.exists(Long.MAX_VALUE)).isFalse();
         var detail = sellerQueries.get(p.getId(), "seller");
         assertThat(detail.price()).isEqualTo(39000);
         assertThat(detail.available()).isEqualTo(4);
         assertThat(detail.salesStatus()).isEqualTo(SalesDisplayStatus.ON_SALE);
-        assertThat(sellerQueries.list("seller", 0, 20).items()).hasSize(1);
-        assertThat(sellerFilters.sellerList("seller", SalesDisplayStatus.ON_SALE, 0, 20).items())
+        assertThat(sellerQueries.list("seller", null, 0, 20).items()).hasSize(1);
+        assertThat(sellerQueries.list("seller", SalesDisplayStatus.ON_SALE, 0, 20).items())
                 .hasSize(1);
-        assertThat(sellerQueries.list("other", 0, 20).items()).isEmpty();
+        assertThat(sellerQueries.list("other", null, 0, 20).items()).isEmpty();
     }
 
     @Test
@@ -306,7 +307,8 @@ class ProductPersistenceTest {
         assertThat(images.existsById(imageId)).isTrue();
         assertThat(lookup.findProduct(p.getId())).isEmpty();
         assertThat(lookup.findProducts(List.of(p.getId()))).isEmpty();
-        assertThat(sellerQueries.list("seller", 0, 20).totalElements()).isZero();
+        assertThat(lookup.findOwners(List.of(p.getId()))).isEmpty();
+        assertThat(sellerQueries.list("seller", null, 0, 20).totalElements()).isZero();
         assertThatThrownBy(() -> lifecycle.changeSaleState(p.getId(), true, 2L, "seller"))
                 .isInstanceOf(com.shoppinglive.common.core.BusinessException.class);
         assertThatThrownBy(
@@ -349,13 +351,18 @@ class ProductPersistenceTest {
                         org.springframework.transaction.IllegalTransactionStateException.class);
         assertThat(
                         transactions
-                                .execute(status -> trading.lockForSkuCreation(p.getId(), "seller"))
+                                .execute(
+                                        status ->
+                                                trading.lockSellerProductForSkuWrite(
+                                                        p.getId(), "seller"))
                                 .productId())
                 .isEqualTo(p.getId());
         assertThatThrownBy(
                         () ->
                                 transactions.execute(
-                                        status -> trading.lockForSkuCreation(p.getId(), "other")))
+                                        status ->
+                                                trading.lockSellerProductForSkuWrite(
+                                                        p.getId(), "other")))
                 .isInstanceOf(com.shoppinglive.common.core.BusinessException.class);
         assertThatThrownBy(
                         () ->
@@ -382,7 +389,9 @@ class ProductPersistenceTest {
         assertThatThrownBy(
                         () ->
                                 transactions.execute(
-                                        status -> trading.lockForSkuCreation(p.getId(), "seller")))
+                                        status ->
+                                                trading.lockSellerProductForSkuWrite(
+                                                        p.getId(), "seller")))
                 .isInstanceOf(com.shoppinglive.common.core.BusinessException.class);
     }
 

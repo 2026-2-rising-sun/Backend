@@ -22,15 +22,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/**
- * 판매 1 등록 API 의 HTTP 계약 검증.
- *
- * <p><b>왜 서비스 단위 테스트로 충분하지 않나:</b> 서비스가 올바른 예외를 던져도, 그 예외가 실제 응답에서 어떤 상태코드가 되는지는 별개 문제다. {@code
- * common-module} 의 {@code GlobalExceptionHandler} 에 {@code @ExceptionHandler(Exception.class)} 가 있어
- * {@code @ResponseStatus} 로만 상태를 지정한 예외는 500 으로 덮여버린다 (Spring 이 {@code
- * ExceptionHandlerExceptionResolver} 를 {@code ResponseStatusExceptionResolver} 보다 먼저 적용하기 때문). 이
- * 테스트가 그 함정을 막는 회귀 방지선이다.
- */
+/** 첫 SKU 등록과 판매 변경이 반환하는 HTTP 상태와 응답 필드를 검증한다. */
 @SpringBootTest
 @AutoConfigureMockMvc
 class SalesRegistrationApiTest

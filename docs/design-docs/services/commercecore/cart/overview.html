@@ -43,7 +43,7 @@
 <tbody>
 <tr>
 <td><code>cart/entity/CartItem</code></td>
-<td>항목 ID·회원·상품·nullable SKU·수량·version·감사 시각</td>
+<td>항목 ID·회원·상품·nullable SKU·수량·version·감사 시각, 선택 시 version·SKU 검증</td>
 </tr>
 <tr>
 <td><code>cart/repository/CartItemRepository</code></td>
@@ -145,6 +145,6 @@
 <h2 id="2026-11-18-340-성공-정리-결정">2026-11-18 #340 성공 정리 결정</h2>
 <p>결제 중 Cart 편집은 드물며 강한 정합성 비용을 들이지 않는다는 사용자 결정에 따라 회원 ID + 구매 SKU ID로 현재 행 전체를 정리한다. Cart 출처가 있는 주문항목만 대상이고 직접 구매는 Cart에 영향을 주지 않는다. SKU는 하나의 Product에 연결되므로 productId 조건을 추가하지 않는다. Cart의 <code>@Version</code>과 Order 출처 ID/version은 생성 선택 검증·선택 환불 계약에 필요하므로 남긴다.</p>
 <p>구 결과 처리 <code>OrderPaymentOutcomeService</code>(묶음·과거 단건)와 새 <code>OrderPaymentResultApplier</code>는 같은 Cart 포트를 사용한다. 현재 Cart 행을 ID순으로 먼저 잠근 뒤 SKU 재고를 처리하고 주문·재고·쿠폰·Cart·알림을 같은 트랜잭션에서 반영한다. 기존 terminal 결과/승인 사실과 주문 상태 전이를 통해 최초 성공만 정리한다. 성공 후 새로 담은 행은 중복 결과로 삭제하지 않는다. 실패·취소·만료·만료 후 늦은 승인에서는 정리하지 않는다. 별도의 Cart 멱등표식·예약·편집 제한은 만들지 않는다.</p>
-<p><a href="../../../../worklog/plans/active/340-cart-sku-cleanup/README.html">이번 실행 계획</a> · <a href="../../../../worklog/2026-11-18-cart-sku-cleanup.html">실행 기록</a>. FigJam Cart 영역은 이번 로컬 작업에서 수정하지 않았다.</p><p class="muted fingerprint">MD SHA-256: <code>3e2f5f2852bf36aef76372a9240402046b68e044cbec33465b1ddc730c98f1c0</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p><a href="../../../../worklog/plans/active/340-cart-sku-cleanup/README.html">이번 실행 계획</a> · <a href="../../../../worklog/2026-11-18-cart-sku-cleanup.html">실행 기록</a>. FigJam Cart 영역은 이번 로컬 작업에서 수정하지 않았다.</p><p class="muted fingerprint">MD SHA-256: <code>fa379e807d2c12d97e6aa4cbd701aeaae6d8fef91962588d6b2cdff34f7baf51</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

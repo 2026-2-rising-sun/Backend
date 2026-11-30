@@ -30,25 +30,21 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.util.UriComponentsBuilder;
 
 @SpringBootTest(
         classes = com.shoppinglive.commercecore.product.support.ProductHttpTestApplication.class,
         properties = {
-            // 판매정보 장애 계약은 되돌리기 스위치인 http 경로에서 유지한다.
-            "catalog.sales.source=http",
             "spring.datasource.url=jdbc:h2:mem:shopping_http_contracts;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH",
         })
 @AutoConfigureMockMvc
-@DisplayName("Shopping 실제 HTTP 핵심 계약")
+@DisplayName("CommerceCore 상품 API의 요청과 응답")
 class ProductHttpContractTest extends ProductSecuritySupport {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
     @Autowired ProductRepository products;
     @Autowired ProductImageRepository images;
-    @Autowired JdbcTemplate jdbc;
 
     private long imageId;
 
@@ -86,7 +82,7 @@ class ProductHttpContractTest extends ProductSecuritySupport {
 
     @Test
     @DisplayName("내부 벌크 조회는 쉼표·반복·혼합 ids를 지원하고 중복 제거 후 100개까지 조회한다")
-    void internalLookupDoesNotDependOnSalesPublication() throws Exception {
+    void bulkLookupAcceptsCommaSeparatedAndRepeatedIdsWithinDistinctLimit() throws Exception {
         long id = register().path("productId").asLong();
 
         List<List<String>> queries =
@@ -108,13 +104,12 @@ class ProductHttpContractTest extends ProductSecuritySupport {
                                 .toList());
 
         for (List<String> ids : queries) {
-            // Live HttpProductClient도 Collection을 queryParam에 전달하여 반복 파라미터를 만든다.
             var uri =
                     UriComponentsBuilder.fromPath("/v1/internal/products")
                             .queryParam("ids", ids)
                             .build()
                             .toUri();
-            mvc.perform(get(uri).header("X-Service-Token", LIVE_KEY))
+            mvc.perform(get(uri).header("X-Service-Token", LIVE_TOKEN))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true))
                     .andExpect(jsonPath("$.data", hasSize(1)))
@@ -142,7 +137,7 @@ class ProductHttpContractTest extends ProductSecuritySupport {
             if (!ids.isEmpty()) {
                 request.param("ids", ids.toArray(String[]::new));
             }
-            mvc.perform(request.header("X-Service-Token", LIVE_KEY))
+            mvc.perform(request.header("X-Service-Token", LIVE_TOKEN))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.success").value(false))
                     .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
@@ -154,7 +149,7 @@ class ProductHttpContractTest extends ProductSecuritySupport {
     void malformedJsonReturnsBadRequestWithoutMutation() throws Exception {
         mvc.perform(
                         post("/v1/seller/products")
-                                .header("Authorization", sellerBearer())
+                                .header("Authorization", sellerOnlyBearer())
                                 .header("X-Idempotency-Key", "malformed")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{"))
@@ -168,7 +163,7 @@ class ProductHttpContractTest extends ProductSecuritySupport {
     void missingProductReturnsNotFound() throws Exception {
         mvc.perform(
                         get("/v1/internal/products/{id}", Long.MAX_VALUE)
-                                .header("X-Service-Token", LIVE_KEY))
+                                .header("X-Service-Token", LIVE_TOKEN))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
     }
@@ -183,7 +178,7 @@ class ProductHttpContractTest extends ProductSecuritySupport {
         String updated =
                 mvc.perform(
                                 patch("/v1/seller/products/{id}", id)
-                                        .header("Authorization", sellerBearer())
+                                        .header("Authorization", sellerOnlyBearer())
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content(
                                                 mapper.writeValueAsString(
@@ -202,7 +197,7 @@ class ProductHttpContractTest extends ProductSecuritySupport {
 
         mvc.perform(
                         patch("/v1/seller/products/{id}", id)
-                                .header("Authorization", sellerBearer())
+                                .header("Authorization", sellerOnlyBearer())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         mapper.writeValueAsString(
@@ -229,7 +224,7 @@ class ProductHttpContractTest extends ProductSecuritySupport {
         for (Object invalid : List.of("WRONG", 0, "0", "fashion")) {
             mvc.perform(
                             post("/v1/seller/products")
-                                    .header("Authorization", sellerBearer())
+                                    .header("Authorization", sellerOnlyBearer())
                                     .header("X-Idempotency-Key", "invalid-category")
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content(
@@ -251,7 +246,7 @@ class ProductHttpContractTest extends ProductSecuritySupport {
         String classified =
                 mvc.perform(
                                 patch("/v1/seller/products/{id}", id)
-                                        .header("Authorization", sellerBearer())
+                                        .header("Authorization", sellerOnlyBearer())
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content(
                                                 mapper.writeValueAsString(
@@ -270,7 +265,7 @@ class ProductHttpContractTest extends ProductSecuritySupport {
         long version = mapper.readTree(classified).path("data").path("version").asLong();
         mvc.perform(
                         patch("/v1/seller/products/{id}", id)
-                                .header("Authorization", sellerBearer())
+                                .header("Authorization", sellerOnlyBearer())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         mapper.writeValueAsString(
@@ -280,7 +275,7 @@ class ProductHttpContractTest extends ProductSecuritySupport {
         for (Object invalid : List.of("WRONG", 1, "1")) {
             mvc.perform(
                             patch("/v1/seller/products/{id}", id)
-                                    .header("Authorization", sellerBearer())
+                                    .header("Authorization", sellerOnlyBearer())
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content(
                                             mapper.writeValueAsString(
@@ -292,7 +287,7 @@ class ProductHttpContractTest extends ProductSecuritySupport {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
         }
-        mvc.perform(get("/v1/seller/products/{id}", id).header("Authorization", sellerBearer()))
+        mvc.perform(get("/v1/seller/products/{id}", id).header("Authorization", sellerOnlyBearer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.category").value("BEAUTY"));
     }
@@ -301,7 +296,7 @@ class ProductHttpContractTest extends ProductSecuritySupport {
         String response =
                 mvc.perform(
                                 post("/v1/seller/products")
-                                        .header("Authorization", sellerBearer())
+                                        .header("Authorization", sellerOnlyBearer())
                                         .header("X-Idempotency-Key", "product-http-contract")
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content(
@@ -329,7 +324,7 @@ class ProductHttpContractTest extends ProductSecuritySupport {
         assertThat(registered.path("saleEnabled").asBoolean()).isFalse();
         mvc.perform(
                         patch("/v1/seller/products/{id}/sale-state", id)
-                                .header("Authorization", sellerBearer())
+                                .header("Authorization", sellerOnlyBearer())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"saleEnabled\":true,\"version\":0}"))
                 .andExpect(status().isOk())
@@ -337,29 +332,29 @@ class ProductHttpContractTest extends ProductSecuritySupport {
                 .andExpect(jsonPath("$.data.version").value(1));
         mvc.perform(
                         patch("/v1/seller/products/{id}/sale-state", id)
-                                .header("Authorization", sellerBearer())
+                                .header("Authorization", sellerOnlyBearer())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"saleEnabled\":false,\"version\":0}"))
                 .andExpect(status().isConflict());
         mvc.perform(
                         delete("/v1/seller/products/{id}", id)
                                 .param("version", "0")
-                                .header("Authorization", sellerBearer()))
+                                .header("Authorization", sellerOnlyBearer()))
                 .andExpect(status().isConflict());
         for (int replay = 0; replay < 2; replay++) {
             mvc.perform(
                             delete("/v1/seller/products/{id}", id)
                                     .param("version", "1")
-                                    .header("Authorization", sellerBearer()))
+                                    .header("Authorization", sellerOnlyBearer()))
                     .andExpect(status().isNoContent());
         }
         assertThat(products.findById(id).orElseThrow().getVersion()).isEqualTo(2);
         assertThat(images.existsById(imageId)).isTrue();
-        mvc.perform(get("/v1/internal/products/{id}", id).header("X-Service-Token", LIVE_KEY))
+        mvc.perform(get("/v1/internal/products/{id}", id).header("X-Service-Token", LIVE_TOKEN))
                 .andExpect(status().isNotFound());
         mvc.perform(
                         patch("/v1/seller/products/{id}/sale-state", id)
-                                .header("Authorization", sellerBearer())
+                                .header("Authorization", sellerOnlyBearer())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"saleEnabled\":true,\"version\":2}"))
                 .andExpect(status().isNotFound());
@@ -373,24 +368,26 @@ class ProductHttpContractTest extends ProductSecuritySupport {
                 List.of("{}", "{\"saleEnabled\":true}", "{\"saleEnabled\":true,\"version\":-1}")) {
             mvc.perform(
                             patch("/v1/seller/products/{id}/sale-state", id)
-                                    .header("Authorization", sellerBearer())
+                                    .header("Authorization", sellerOnlyBearer())
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content(body))
                     .andExpect(status().isBadRequest());
         }
-        mvc.perform(delete("/v1/seller/products/{id}", id).header("Authorization", sellerBearer()))
+        mvc.perform(
+                        delete("/v1/seller/products/{id}", id)
+                                .header("Authorization", sellerOnlyBearer()))
                 .andExpect(status().isBadRequest());
         for (String version : List.of("invalid", "-1", "9223372036854775808")) {
             mvc.perform(
                             delete("/v1/seller/products/{id}", id)
                                     .param("version", version)
-                                    .header("Authorization", sellerBearer()))
+                                    .header("Authorization", sellerOnlyBearer()))
                     .andExpect(status().isBadRequest());
         }
         mvc.perform(
                         delete("/v1/seller/products/")
                                 .param("version", "0")
-                                .header("Authorization", sellerBearer()))
+                                .header("Authorization", sellerOnlyBearer()))
                 .andExpect(status().isBadRequest());
         mvc.perform(
                         delete("/v1/seller/products/{id}", id)

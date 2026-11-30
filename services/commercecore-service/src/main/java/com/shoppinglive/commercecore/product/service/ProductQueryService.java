@@ -1,5 +1,6 @@
 package com.shoppinglive.commercecore.product.service;
 
+import com.shoppinglive.commercecore.product.dto.ProductOwner;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import com.shoppinglive.commercecore.product.entity.Product;
 import com.shoppinglive.commercecore.product.repository.ProductRepository;
@@ -28,10 +29,7 @@ public class ProductQueryService implements ProductLookup {
     }
 
     public ProductSnapshot getSnapshot(Long productId) {
-        return productRepository
-                .findById(productId)
-                .filter(product -> !product.isDeleted())
-                .map(this::toSnapshot)
+        return findProduct(productId)
                 .orElseThrow(
                         () ->
                                 new BusinessException(
@@ -39,7 +37,8 @@ public class ProductQueryService implements ProductLookup {
     }
 
     /** 없는 id 는 빠지고, 결과는 요청 순서를 따른다. */
-    public List<ProductSnapshot> findSnapshots(Collection<Long> productIds) {
+    @Override
+    public List<ProductSnapshot> findProducts(Collection<Long> productIds) {
         Map<Long, Product> byId =
                 productRepository.findAllById(productIds).stream()
                         .collect(Collectors.toMap(Product::getId, Function.identity()));
@@ -53,26 +52,16 @@ public class ProductQueryService implements ProductLookup {
     }
 
     @Override
+    public List<ProductOwner> findOwners(Collection<Long> productIds) {
+        return productRepository.findOwners(productIds);
+    }
+
+    @Override
     public java.util.Optional<ProductSnapshot> findProduct(Long productId) {
         return productRepository
                 .findById(productId)
                 .filter(product -> !product.isDeleted())
                 .map(this::toSnapshot);
-    }
-
-    @Override
-    public List<ProductSnapshot> findProducts(Collection<Long> productIds) {
-        return findSnapshots(productIds);
-    }
-
-    @Override
-    public Map<Long, String> findHistoricalSellerIds(Collection<Long> productIds) {
-        // seller_id는 생성 후 불변이고 소프트 삭제에도 보존된다. 공개 상품 조회와 분리한다.
-        Map<Long, String> sellers = new java.util.HashMap<>();
-        for (Product product : productRepository.findAllById(productIds)) {
-            if (product.getSellerId() != null) sellers.put(product.getId(), product.getSellerId());
-        }
-        return sellers;
     }
 
     @Override

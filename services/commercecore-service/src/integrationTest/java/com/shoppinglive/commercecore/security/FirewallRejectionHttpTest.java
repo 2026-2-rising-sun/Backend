@@ -119,16 +119,18 @@ class FirewallRejectionHttpTest extends CommerceCoreSecurityTestSupport {
 
     private HttpResponse<String> request(String method, String path, String bearer)
             throws Exception {
+        HttpRequest.BodyPublisher requestBody;
+        if (method.equals("PATCH")) {
+            requestBody = HttpRequest.BodyPublishers.ofString("{\"price\":2000}");
+        } else {
+            requestBody = HttpRequest.BodyPublishers.noBody();
+        }
         var request =
                 HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                         .timeout(Duration.ofSeconds(5))
                         .header("Accept", "application/json")
                         .header("Content-Type", "application/json")
-                        .method(
-                                method,
-                                method.equals("PATCH")
-                                        ? HttpRequest.BodyPublishers.ofString("{\"price\":2000}")
-                                        : HttpRequest.BodyPublishers.noBody());
+                        .method(method, requestBody);
         if (bearer != null) {
             request.header("Authorization", bearer);
         }

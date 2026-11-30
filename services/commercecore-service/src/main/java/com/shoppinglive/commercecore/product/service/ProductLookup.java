@@ -1,10 +1,9 @@
 package com.shoppinglive.commercecore.product.service;
 
+import com.shoppinglive.commercecore.product.dto.ProductOwner;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 /** CommerceCore 상품 원본을 로컬에서 조회하는 포트. */
@@ -20,13 +19,10 @@ public interface ProductLookup {
                 .toList();
     }
 
-    /** 과거 주문의 누락된 소유자 출처만 조회한다. 상품명·가격 등 현재 값으로 이력을 갱신하지 않는다. */
-    default Map<Long, String> findHistoricalSellerIds(Collection<Long> productIds) {
-        Map<Long, String> sellers = new HashMap<>();
-        for (ProductSnapshot product : findProducts(productIds)) {
-            if (product.sellerId() != null) sellers.put(product.id(), product.sellerId());
-        }
-        return sellers;
+    default List<ProductOwner> findOwners(Collection<Long> productIds) {
+        return findProducts(productIds).stream()
+                .map(product -> new ProductOwner(product.id(), product.sellerId()))
+                .toList();
     }
 
     default boolean exists(Long productId) {

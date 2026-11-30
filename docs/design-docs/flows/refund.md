@@ -34,7 +34,7 @@ Payment의 요청 consumer와 결과 producer는 #385로 dev에 있다. Kafka �
 | 구분 | 현재 구현 | 완료 전제 |
 |---|---|---|
 | 사용자 환불 | 주문 상태는 PAID·PARTIALLY_REFUNDED를 유지하고 진행은 refund_request가 가진다. 성공 수량에 따라 REFUNDED/PARTIALLY_REFUNDED | 원요청·금액·대상과 맞는 결과만 반영 |
-| 시스템 보상 | 그 승인 시도의 접수부터 600초 처리 기한에 닿은 PAYMENT_CONFIRMING만 COMPENSATION_PENDING(사유 `APPROVAL_UNKNOWN`). 명시적 UNKNOWN은 기한까지 조회를 이어 간다 | 전환 TX에서 재고·쿠폰을 한 번 해제(savepoint). SUCCEEDED/NO_CHARGE 결과로 CANCELLED가 되며 전환 때 해제했으면 다시 해제하지 않는다. 전환 때 해제하지 못한 주문만 이때 해제 |
+| 시스템 보상 | 그 승인 시도의 접수부터 600초 처리 기한에 닿은 PAYMENT_CONFIRMING만 COMPENSATION_PENDING(사유 `APPROVAL_UNKNOWN`). 명시적 UNKNOWN은 기한까지 조회를 이어 간다 | 전환 TX에서 모든 SKU의 예약 수량과 쿠폰 상태가 맞으면 재고·쿠폰을 한 번 해제. SUCCEEDED/NO_CHARGE 결과로 CANCELLED가 되며 전환 때 해제했으면 다시 해제하지 않는다. 전환 때 해제하지 못한 주문만 이때 해제 |
 | 공통 요청/결과 | commerce.refund.requests.v1 → payment.refund.results.v1 | dot 토픽과 purpose·금액·판매자별 원문. Payment가 소비·실행·결과 발행을 구현 |
 | 종료 뒤 승인 | 보상 없이 닫힌 주문만 주문 부활 없이 `LATE_APPROVAL` 보상을 요청한다. 이미 보상 중이면 승인 사실만 남기고 기존 요청으로 수렴한다 | 주문당 보상 1건은 Core가 fence 확인으로 지킨다. 요청 ID는 UUID다. 원결제 ID 연결과 결과 원문 검증 유지 |
 

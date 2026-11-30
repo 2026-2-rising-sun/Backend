@@ -14,6 +14,7 @@ import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.commercecore.sales.entity.SalesStock;
 import com.shoppinglive.commercecore.sales.repository.SalesJpaRepository;
 import com.shoppinglive.commercecore.sales.repository.SalesStockJpaRepository;
+import com.shoppinglive.commercecore.support.LegacyOrderTradeFixture;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -26,7 +27,6 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -39,18 +39,12 @@ import org.springframework.test.web.servlet.ResultActions;
         properties =
                 "spring.datasource.url=jdbc:h2:mem:order_checkout_coupon_http;MODE=PostgreSQL;DB_CLOSE_DELAY=-1")
 @AutoConfigureMockMvc
-@Sql(
-        scripts = {
-            "/db/migration/V5__coupon_definitions.sql",
-            "/db/migration/V17__coupon_display_snapshot_version.sql",
-            "/db/migration/V6__member_coupons.sql"
-        },
-        executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
 class OrderCheckoutApiTest
         extends com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport {
 
     private static final long PRODUCT_ID = 700L;
 
+    @Autowired private LegacyOrderTradeFixture legacyTrades;
     @Autowired private MockMvc mockMvc;
 
     @Autowired private InMemoryProductLookupStub productLookupStub;
@@ -99,7 +93,7 @@ class OrderCheckoutApiTest
                 COUPON_ID,
                 MEMBER_A,
                 Timestamp.from(now));
-        prepareLegacyTradeFixtures();
+        legacyTrades.rebuildSkusFromSales();
     }
 
     @AfterEach
@@ -219,6 +213,10 @@ class OrderCheckoutApiTest
                                 String.class,
                                 COUPON_ID))
                 .isEqualTo("AVAILABLE");
+        long skuId = salesRepository.findByProductId(PRODUCT_ID).orElseThrow().getId();
+        var sku = legacyTrades.findSku(skuId);
+        assertThat(sku.available()).isEqualTo(5);
+        assertThat(sku.reserved()).isZero();
         assertThat(salesStockRepository.findAll())
                 .extracting(SalesStock::getAvailable)
                 .containsExactly(5);
@@ -274,9 +272,9 @@ class OrderCheckoutApiTest
             checkout("?productId=" + PRODUCT_ID + "&quantity=2").andExpect(status().isOk());
         }
 
-        SalesStock stock = legacyStock(salesId);
-        assertThat(stock.getAvailable()).isEqualTo(5);
-        assertThat(stock.getReserved()).isZero();
+        var stock = legacyTrades.findSku(salesId);
+        assertThat(stock.available()).isEqualTo(5);
+        assertThat(stock.reserved()).isZero();
     }
 
     @DisplayName("판매정보가 없는 상품의 주문서는 404로 응답한다")
@@ -297,10 +295,6 @@ class OrderCheckoutApiTest
         checkout("?productId=" + PRODUCT_ID).andExpect(status().isBadRequest());
     }
 
-    /**
-     * {@code productId} 를 {@code Long} 으로 받으면 숫자가 아닌 값은 타입 변환 실패가 된다. 공통 예외 핸들러에 맡기면 500 이 되므로 전용
-     * 매핑으로 400 을 보장한다.
-     */
     @DisplayName("숫자가 아닌 상품 ID는 400으로 응답한다")
     @Test
     void returns400ForNonNumericProductId() throws Exception {
@@ -313,10 +307,6 @@ class OrderCheckoutApiTest
         checkout("?quantity=1").andExpect(status().isBadRequest());
     }
 
-    /**
-     * {@code /v1/orders/checkout} 은 {@code /v1/orders/&#123;orderNumber&#125;} 와 경로가 겹칠 수 있다. 리터럴이
-     * 먼저 매칭되는 것이 Spring 의 규칙이지만, 주문 조회 컨트롤러로 잘못 흘러가면 비밀번호 헤더가 없다는 이유로 엉뚱한 응답이 나가므로 회귀를 막아둔다.
-     */
     @DisplayName("checkout 경로를 주문번호 조회로 처리하지 않는다")
     @Test
     void keepsCheckoutPathSeparateFromOrderNumberLookup() throws Exception {

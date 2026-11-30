@@ -10,6 +10,7 @@ import com.shoppinglive.commercecore.coupon.service.CouponClaimService;
 import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
 import com.shoppinglive.commercecore.order.service.OrderCreationService;
 import com.shoppinglive.commercecore.order.service.PaymentGroupService;
+import com.shoppinglive.commercecore.support.PostgresTestUrl;
 import com.shoppinglive.common.events.EventEnvelope;
 import com.shoppinglive.common.outbox.EventOutbox;
 import com.shoppinglive.common.outbox.OutboxMessageRepository;
@@ -65,7 +66,7 @@ class NotificationEventPostgresTest extends RefundTestSupport {
 
     private static String databaseUrl() {
         String url = System.getenv("COMMERCECORE_TEST_POSTGRES_URL");
-        return url + (url.contains("?") ? "&" : "?") + "currentSchema=" + SCHEMA;
+        return PostgresTestUrl.withSchema(url, SCHEMA);
     }
 
     @BeforeEach
@@ -122,7 +123,8 @@ class NotificationEventPostgresTest extends RefundTestSupport {
                 "UPDATE payment_group SET expires_at=CURRENT_TIMESTAMP-INTERVAL '1 second' WHERE id=?",
                 id);
         failAfterRecording("OrderExpired");
-        assertThatThrownBy(() -> paymentGroups.expire(id)).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> paymentGroups.processPaymentDeadlineIfDue(id))
+                .isInstanceOf(RuntimeException.class);
         assertThat(events("OrderExpired")).isEmpty();
         // 공개 조회도 만료를 다시 시도하므로 장애 주입 중에는 원본에서 롤백을 확인한다.
         assertThat(
@@ -142,7 +144,7 @@ class NotificationEventPostgresTest extends RefundTestSupport {
                                 id))
                 .isEqualTo(3);
         reset(outboxTarget());
-        assertThat(paymentGroups.expire(id)).isTrue();
+        assertThat(paymentGroups.processPaymentDeadlineIfDue(id)).isTrue();
         assertThat(events("OrderExpired")).hasSize(1);
     }
 

@@ -2,6 +2,7 @@ package com.shoppinglive.commercecore.sku.migration;
 
 import static org.assertj.core.api.Assertions.*;
 
+import com.shoppinglive.commercecore.support.PostgresTestUrl;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
@@ -22,7 +23,7 @@ class CatalogSnapshotMigrationPostgresTest {
         String url = System.getenv("COMMERCECORE_TEST_POSTGRES_URL");
         var source =
                 new DriverManagerDataSource(
-                        url + (url.contains("?") ? "&" : "?") + "currentSchema=" + schema,
+                        PostgresTestUrl.withSchema(url, schema),
                         System.getenv("COMMERCECORE_TEST_POSTGRES_USER"),
                         System.getenv("COMMERCECORE_TEST_POSTGRES_PASSWORD"));
         try {

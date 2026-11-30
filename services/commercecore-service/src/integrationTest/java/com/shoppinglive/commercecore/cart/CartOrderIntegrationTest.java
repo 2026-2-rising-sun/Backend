@@ -9,6 +9,7 @@ import com.shoppinglive.commercecore.cart.service.CartService;
 import com.shoppinglive.commercecore.order.dto.CartOrderCommand;
 import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
 import com.shoppinglive.commercecore.order.repository.OrderJpaRepository;
+import com.shoppinglive.commercecore.order.repository.PaymentGroupRepository;
 import com.shoppinglive.commercecore.order.service.OrderCreationService;
 import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import com.shoppinglive.commercecore.product.service.InMemoryProductLookupStub;
@@ -38,6 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Sql("classpath:cart/sku-fixture.sql")
 class CartOrderIntegrationTest
         extends com.shoppinglive.commercecore.support.CommerceCoreSecurityTestSupport {
+    @Autowired private PaymentGroupRepository paymentGroupRepository;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     private static final String MEMBER_A = "11111111-1111-4111-8111-111111111111";
     private static final String MEMBER_B = "22222222-2222-4222-8222-222222222222";
@@ -77,6 +79,7 @@ class CartOrderIntegrationTest
     void clean() {
         jdbc.update("DELETE FROM payment_delivery_request");
         orders.deleteAll();
+        paymentGroupRepository.deleteAll();
         items.deleteAll();
         for (Long id : skuFixtures) {
             jdbc.update("DELETE FROM sku WHERE id=?", id);
@@ -99,8 +102,8 @@ class CartOrderIntegrationTest
     @DisplayName("장바구니는 재고를 예약하지 않고 같은 키 재전송은 같은 주문을 돌려준다")
     @Test
     void cartDoesNotReserveAndReplayReturnsSameOrder() {
-        var selected = cart.add(MEMBER_A, 1L, 2);
-        var other = cart.add(MEMBER_A, 2L, 1);
+        var selected = cart.addByProductId(MEMBER_A, 1L, 2);
+        var other = cart.addByProductId(MEMBER_A, 2L, 1);
         assertThat(skuSnapshot().reserved()).isZero();
         var first = creation.createFromCart(MEMBER_A, selected.getId(), request(2000), "cart-key");
         assertThat(first.created()).isTrue();
@@ -122,7 +125,7 @@ class CartOrderIntegrationTest
     @DisplayName("다른 회원의 장바구니 항목은 조회·수정·삭제·주문할 수 없다")
     @Test
     void anotherMemberCannotReadChangeDeleteOrOrderSelectedItem() {
-        var selected = cart.add(MEMBER_A, 1L, 2);
+        var selected = cart.addByProductId(MEMBER_A, 1L, 2);
         assertThat(cart.list(MEMBER_B)).isEmpty();
         assertThatThrownBy(() -> cart.changeQuantity(MEMBER_B, selected.getId(), 3))
                 .isInstanceOf(CartItemNotFoundException.class);
@@ -141,7 +144,7 @@ class CartOrderIntegrationTest
     @DisplayName("재고가 부족하면 주문을 롤백하고 장바구니를 유지한다")
     @Test
     void insufficientStockRollsBackOrderAndPreservesCart() {
-        var selected = cart.add(MEMBER_A, 1L, 11);
+        var selected = cart.addByProductId(MEMBER_A, 1L, 11);
         assertThatThrownBy(
                         () ->
                                 creation.createFromCart(
@@ -155,7 +158,7 @@ class CartOrderIntegrationTest
     @DisplayName("주문 시 최신 가격과 판매 상태를 다시 확인하고 장바구니 항목을 유지한다")
     @Test
     void latestPriceAndSalesStatusAreRecheckedWithoutRemovingItem() {
-        var selected = cart.add(MEMBER_A, 1L, 1);
+        var selected = cart.addByProductId(MEMBER_A, 1L, 1);
         assertThatThrownBy(
                         () ->
                                 creation.createFromCart(
@@ -175,13 +178,13 @@ class CartOrderIntegrationTest
     @DisplayName("같은 멱등 키도 회원이 다르면 독립적으로 사용한다")
     @Test
     void sameIdempotencyKeyIsIndependentForDifferentMembers() {
-        var a =
+        var memberAOrder =
                 creation.create(
                         new CreateOrderCommand(1L, 1, "회원", "01012345678", MEMBER_A, null), "same");
-        var b =
+        var memberBOrder =
                 creation.create(
                         new CreateOrderCommand(1L, 1, "회원", "01012345678", MEMBER_B, null), "same");
-        assertThat(a.order().getId()).isNotEqualTo(b.order().getId());
+        assertThat(memberAOrder.order().getId()).isNotEqualTo(memberBOrder.order().getId());
         assertThat(orders.count()).isEqualTo(2);
         assertThat(skuSnapshot().reserved()).isEqualTo(2);
     }
@@ -189,7 +192,7 @@ class CartOrderIntegrationTest
     @DisplayName("장바구니 주문을 동시에 재전송해도 주문과 재고 예약은 한 번만 생성한다")
     @Test
     void concurrentCartReplayCreatesOneOrderAndReservesOnce() throws Exception {
-        var item = cart.add(MEMBER_A, 1L, 2);
+        var item = cart.addByProductId(MEMBER_A, 1L, 2);
         var failures = new ConcurrentLinkedQueue<Throwable>();
         var numbers = new ConcurrentLinkedQueue<String>();
         var start = new CountDownLatch(1);

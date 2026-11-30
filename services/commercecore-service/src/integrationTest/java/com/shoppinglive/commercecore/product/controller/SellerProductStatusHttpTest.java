@@ -68,14 +68,17 @@ class SellerProductStatusHttpTest extends ProductSecuritySupport {
                                         name, name, imageId, UUID.randomUUID().toString(), seller))
                         .getId();
         if (status != null) {
+            int available;
+            if (status == SalesStatus.SOLD_OUT) {
+                available = 0;
+            } else {
+                available = 1;
+            }
             com.shoppinglive.commercecore.sku.SkuFixtures.insert(
-                    jdbc, id, price, status, status == SalesStatus.SOLD_OUT ? 0 : 1, 0);
+                    jdbc, id, price, status, available, 0);
         }
         return id;
     }
-
-    @Autowired com.shoppinglive.commercecore.sales.repository.SalesJpaRepository sales;
-    @Autowired com.shoppinglive.commercecore.sales.repository.SalesStockJpaRepository stocks;
 
     @Test
     @DisplayName("판매자 상태 필터는 다른 판매자 상품을 제외하고 전체 건수와 페이지를 계산한다")
@@ -88,7 +91,7 @@ class SellerProductStatusHttpTest extends ProductSecuritySupport {
                 mapper.readTree(
                                 mvc.perform(
                                                 get("/v1/seller/products")
-                                                        .header("Authorization", sellerBearer())
+                                                        .header("Authorization", sellerOnlyBearer())
                                                         .param("status", "SOLD_OUT")
                                                         .param("size", "2")
                                                         .param("page", "2"))
@@ -109,13 +112,13 @@ class SellerProductStatusHttpTest extends ProductSecuritySupport {
                 .andExpect(status().isForbidden());
         mvc.perform(
                         get("/v1/seller/products")
-                                .header("Authorization", sellerBearer())
+                                .header("Authorization", sellerOnlyBearer())
                                 .param("status", "UNKNOWN"))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
-    @DisplayName("판매정보 미등록 상태는 사본이 없는 본인 상품만 반환한다")
+    @DisplayName("판매정보 미등록 필터는 SKU가 없는 본인 상품만 반환한다")
     void missingSalesFilterUsesOwnProductsOnly() throws Exception {
         long id = product("미등록", 0, null, JwtTestTokens.SELLER);
         product("다른 판매자", 0, null, UUID.randomUUID().toString());
@@ -123,7 +126,7 @@ class SellerProductStatusHttpTest extends ProductSecuritySupport {
                 mapper.readTree(
                                 mvc.perform(
                                                 get("/v1/seller/products")
-                                                        .header("Authorization", sellerBearer())
+                                                        .header("Authorization", sellerOnlyBearer())
                                                         .param("status", "NOT_REGISTERED"))
                                         .andExpect(status().isOk())
                                         .andReturn()

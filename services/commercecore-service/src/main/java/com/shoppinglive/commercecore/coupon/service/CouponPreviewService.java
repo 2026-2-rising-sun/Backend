@@ -2,6 +2,7 @@ package com.shoppinglive.commercecore.coupon.service;
 
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
+import jakarta.persistence.*;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -10,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /** 발급받은 쿠폰을 검증하고 재고를 예약하지 않는 주문서 예상 금액을 계산한다. */
@@ -24,18 +24,18 @@ public class CouponPreviewService {
             long payableAmount,
             Map<String, Long> itemDiscounts) {}
 
-    private record Coupon(long fixedDiscount, String status, Instant startsAt, Instant expiresAt) {}
+    private record Coupon(Long fixedDiscount, String status, Instant startsAt, Instant expiresAt) {}
 
-    private final JdbcTemplate jdbc;
+    private final EntityManager entities;
     private final Clock clock;
 
     @Autowired
-    public CouponPreviewService(JdbcTemplate jdbc) {
-        this(jdbc, Clock.systemUTC());
+    public CouponPreviewService(EntityManager entities) {
+        this(entities, Clock.systemUTC());
     }
 
-    public CouponPreviewService(JdbcTemplate jdbc, Clock clock) {
-        this.jdbc = jdbc;
+    public CouponPreviewService(EntityManager entities, Clock clock) {
+        this.entities = entities;
         this.clock = clock;
     }
 
@@ -47,6 +47,42 @@ public class CouponPreviewService {
         if (memberId == null || memberId.isBlank() || items == null || items.isEmpty()) {
             throw invalid("회원과 주문 항목이 필요합니다.");
         }
+        long total = totalAmount(items);
+        if (couponId == null) {
+            return new Preview(null, 0, total, zeroDiscountsByItemKey(items));
+        }
+        if (couponId.isBlank() || couponId.length() > 64) {
+            throw invalid("쿠폰 식별자를 확인해 주세요.");
+        }
+
+        Coupon coupon = availableCoupon(memberId, couponId, at);
+        Set<Long> targets =
+                new HashSet<>(
+                        entities.createQuery(
+                                        "select p from CouponOffer c join c.products p where c.id=:id",
+                                        Long.class)
+                                .setParameter("id", couponId)
+                                .getResultList());
+        boolean hasTarget = items.stream().anyMatch(item -> targets.contains(item.productId()));
+        if (!hasTarget) {
+            throw conflict("쿠폰 적용 대상 상품이 없습니다.");
+        }
+        List<CouponDiscountAllocator.Item> allocationItems =
+                items.stream()
+                        .map(
+                                item ->
+                                        new CouponDiscountAllocator.Item(
+                                                item.key(),
+                                                item.amount(),
+                                                targets.contains(item.productId())))
+                        .toList();
+        Map<String, Long> discountsByItemKey =
+                CouponDiscountAllocator.allocate(coupon.fixedDiscount(), allocationItems);
+        long discount = discountsByItemKey.values().stream().mapToLong(Long::longValue).sum();
+        return new Preview(couponId, discount, total - discount, discountsByItemKey);
+    }
+
+    private static long totalAmount(List<PricedItem> items) {
         long total = 0;
         Set<String> keys = new HashSet<>();
         for (PricedItem item : items) {
@@ -64,30 +100,25 @@ public class CouponPreviewService {
                 throw invalid("주문 금액이 너무 큽니다.");
             }
         }
-        if (couponId == null) {
-            return new Preview(null, 0, total, zeroDiscounts(items));
-        }
-        if (couponId.isBlank() || couponId.length() > 64) {
-            throw invalid("쿠폰 식별자를 확인해 주세요.");
-        }
+        return total;
+    }
 
+    private Coupon availableCoupon(String memberId, String couponId, Instant at) {
         Coupon coupon =
-                jdbc.query(
-                        """
-                SELECT c.fixed_discount,m.status,c.starts_at,c.expires_at
-                FROM member_coupon m JOIN coupon_definition c ON c.id=m.coupon_id
-                WHERE m.member_id=? AND m.coupon_id=?
-                """,
-                        result ->
-                                result.next()
-                                        ? new Coupon(
-                                                result.getLong("fixed_discount"),
-                                                result.getString("status"),
-                                                result.getTimestamp("starts_at").toInstant(),
-                                                result.getTimestamp("expires_at").toInstant())
-                                        : null,
-                        memberId,
-                        couponId);
+                entities
+                        .createQuery(
+                                """
+                    select c.fixedDiscount, m.status, c.startsAt, c.expiresAt
+                    from IssuedCoupon m join CouponOffer c on c.id = m.couponId
+                    where m.memberId = :member and m.couponId = :id
+                    """,
+                                Coupon.class)
+                        .setParameter("member", memberId)
+                        .setParameter("id", couponId)
+                        .getResultList()
+                        .stream()
+                        .findFirst()
+                        .orElse(null);
         if (coupon == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "보유 쿠폰을 찾을 수 없습니다.");
         }
@@ -97,33 +128,10 @@ public class CouponPreviewService {
                 || !now.isBefore(coupon.expiresAt())) {
             throw conflict("사용할 수 없는 쿠폰입니다.");
         }
-
-        Set<Long> targets =
-                new HashSet<>(
-                        jdbc.queryForList(
-                                "SELECT product_id FROM coupon_target WHERE coupon_id=?",
-                                Long.class,
-                                couponId));
-        boolean hasTarget = items.stream().anyMatch(item -> targets.contains(item.productId()));
-        if (!hasTarget) {
-            throw conflict("쿠폰 적용 대상 상품이 없습니다.");
-        }
-        List<CouponDiscountAllocator.Item> allocationItems =
-                items.stream()
-                        .map(
-                                item ->
-                                        new CouponDiscountAllocator.Item(
-                                                item.key(),
-                                                item.amount(),
-                                                targets.contains(item.productId())))
-                        .toList();
-        Map<String, Long> discounts =
-                CouponDiscountAllocator.allocate(coupon.fixedDiscount(), allocationItems);
-        long discount = discounts.values().stream().mapToLong(Long::longValue).sum();
-        return new Preview(couponId, discount, total - discount, discounts);
+        return coupon;
     }
 
-    private static Map<String, Long> zeroDiscounts(List<PricedItem> items) {
+    private static Map<String, Long> zeroDiscountsByItemKey(List<PricedItem> items) {
         return items.stream()
                 .collect(
                         java.util.stream.Collectors.toUnmodifiableMap(PricedItem::key, item -> 0L));

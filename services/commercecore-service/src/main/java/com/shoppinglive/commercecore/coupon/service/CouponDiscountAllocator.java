@@ -11,7 +11,7 @@ import java.util.Map;
 public final class CouponDiscountAllocator {
     public record Item(String key, long amount, boolean eligible) {}
 
-    private record Share(String key, long amount, BigInteger remainder) {}
+    private record Share(String key, long baseDiscountAmount, BigInteger remainder) {}
 
     private CouponDiscountAllocator() {}
 
@@ -47,18 +47,22 @@ public final class CouponDiscountAllocator {
                     BigInteger.valueOf(discount)
                             .multiply(BigInteger.valueOf(item.amount()))
                             .divideAndRemainder(subtotal);
-            long amount = parts[0].longValueExact();
-            shares.add(new Share(item.key(), amount, parts[1]));
-            allocated = Math.addExact(allocated, amount);
+            long baseDiscountAmount = parts[0].longValueExact();
+            shares.add(new Share(item.key(), baseDiscountAmount, parts[1]));
+            allocated = Math.addExact(allocated, baseDiscountAmount);
         }
         shares.sort(
                 Comparator.comparing(Share::remainder)
                         .reversed()
                         .thenComparing(Share::key, CouponDiscountAllocator::compareAllocationKeys));
-        long remaining = discount - allocated;
+        long remainingDiscountAmount = discount - allocated;
         for (int index = 0; index < shares.size(); index++) {
             Share share = shares.get(index);
-            result.put(share.key(), share.amount() + (index < remaining ? 1 : 0));
+            long allocatedDiscount = share.baseDiscountAmount();
+            if (index < remainingDiscountAmount) {
+                allocatedDiscount++;
+            }
+            result.put(share.key(), allocatedDiscount);
         }
         return Map.copyOf(result);
     }
@@ -78,7 +82,10 @@ public final class CouponDiscountAllocator {
         }
         try {
             long itemId = Long.parseLong(key.substring("cart:".length()));
-            return itemId > 0 ? itemId : null;
+            if (itemId > 0) {
+                return itemId;
+            }
+            return null;
         } catch (NumberFormatException ignored) {
             return null;
         }

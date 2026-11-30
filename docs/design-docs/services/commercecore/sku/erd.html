@@ -103,7 +103,7 @@
 <tr>
 <td>재고</td>
 <td>available&gt;=0, reserved&gt;=0, available+reserved&lt;=2147483647</td>
-<td>판매자 증감·환불 restock의 조건부 UPDATE가 BIGINT 합산으로 예약 해제 공간을 보존한다. 기존 두 INTEGER 열은 유지하며 새 업무상 수량한도를 정한 것이 아니다.</td>
+<td>SKU 엔티티가 행 잠금 아래 변경 후 총수량을 long으로 계산해 예약 해제 공간을 보존한다. 기존 두 INTEGER 열은 유지하며 새 업무상 수량한도를 정한 것이 아니다.</td>
 </tr>
 <tr>
 <td>판매 의도</td>
@@ -178,6 +178,6 @@
 </tr>
 </tbody>
 </table></div>
-<p><a href="../../../../../services/commercecore-service/src/main/resources/db/migration/V109__catalog_snapshot_revisions.sql">V109</a>는 기존 수량·이벤트 버전을 보존한다. 행 잠금 아래 Outbox append와 inventory_published_version 변경을 한 TX에 넣는다. 새 외부 테이블/FK나 주문 예약 정책을 추가하지 않는다.</p><p class="muted fingerprint">MD SHA-256: <code>ed9e7bf874d35ce5b8d59d8c78f0657f43f51d6c0f1fdfd8508794b08670963e</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p><a href="../../../../../services/commercecore-service/src/main/resources/db/migration/V109__catalog_snapshot_revisions.sql">V109</a>는 기존 수량·이벤트 버전을 보존한다. 행 잠금 아래 Outbox append와 inventory_published_version 변경을 한 TX에 넣는다. 새 외부 테이블/FK나 주문 예약 정책을 추가하지 않는다.</p><p class="muted fingerprint">MD SHA-256: <code>fee4892fabd31db1ece6c50ef7962ce0884ccb1edd2b6f99c2eab2d2e34bdc1e</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

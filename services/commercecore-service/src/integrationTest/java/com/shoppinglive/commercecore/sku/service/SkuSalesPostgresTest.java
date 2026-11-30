@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import com.shoppinglive.commercecore.sales.exception.InsufficientStockException;
+import com.shoppinglive.commercecore.support.PostgresTestUrl;
 import java.sql.DriverManager;
 import java.util.*;
 import java.util.concurrent.*;
@@ -22,9 +23,7 @@ class SkuSalesPostgresTest extends SkuSalesIntegrationTest {
     @DynamicPropertySource
     static void postgres(DynamicPropertyRegistry p) {
         String url = System.getenv("COMMERCECORE_TEST_POSTGRES_URL");
-        p.add(
-                "spring.datasource.url",
-                () -> url + (url.contains("?") ? "&" : "?") + "currentSchema=" + SCHEMA);
+        p.add("spring.datasource.url", () -> PostgresTestUrl.withSchema(url, SCHEMA));
         p.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
         p.add("spring.datasource.username", () -> System.getenv("COMMERCECORE_TEST_POSTGRES_USER"));
         p.add(

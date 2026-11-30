@@ -1,5 +1,8 @@
 package com.shoppinglive.commercecore.order.service;
 
+import static java.util.function.Function.identity;
+import static java.util.stream.Collectors.toMap;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.commercecore.cart.entity.CartItem;
 import com.shoppinglive.commercecore.cart.repository.CartItemRepository;
@@ -18,7 +21,9 @@ import com.shoppinglive.commercecore.order.service.PaymentGroupService.GroupResp
 import com.shoppinglive.commercecore.order.service.PaymentGroupService.Item;
 import com.shoppinglive.commercecore.order.service.PaymentGroupService.Quote;
 import com.shoppinglive.commercecore.order.service.PaymentGroupService.Selection;
+import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
 import com.shoppinglive.commercecore.product.service.ProductLookup;
+import com.shoppinglive.commercecore.sku.dto.SkuView;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 import jakarta.persistence.EntityManager;
@@ -35,7 +40,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -46,12 +50,11 @@ class PaymentGroupCheckoutService {
     private final PaymentGroupRepository groups;
     private final OrderJpaRepository orders;
     private final CartItemRepository cart;
-    private final LegacyOrderSkuService trading;
+    private final LegacyOrderSkuService legacyOrderSkus;
     private final com.shoppinglive.commercecore.sku.service.SkuService skus;
     private final ProductLookup productLookup;
     private final PurchaseGuard guard;
     private final TransactionTemplate tx;
-    private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final OrderNumberGenerator numbers;
     private final CouponPreviewService couponPreview;
@@ -65,12 +68,11 @@ class PaymentGroupCheckoutService {
             PaymentGroupRepository groups,
             OrderJpaRepository orders,
             CartItemRepository cart,
-            LegacyOrderSkuService trading,
+            LegacyOrderSkuService legacyOrderSkus,
             com.shoppinglive.commercecore.sku.service.SkuService skus,
             ProductLookup productLookup,
             PurchaseGuard guard,
             TransactionTemplate tx,
-            JdbcTemplate jdbc,
             ObjectMapper mapper,
             OrderNumberGenerator numbers,
             CouponPreviewService couponPreview,
@@ -83,12 +85,11 @@ class PaymentGroupCheckoutService {
         this.groups = groups;
         this.orders = orders;
         this.cart = cart;
-        this.trading = trading;
+        this.legacyOrderSkus = legacyOrderSkus;
         this.skus = skus;
         this.productLookup = productLookup;
         this.guard = guard;
         this.tx = tx;
-        this.jdbc = jdbc;
         this.mapper = mapper;
         this.numbers = numbers;
         this.couponPreview = couponPreview;
@@ -98,43 +99,39 @@ class PaymentGroupCheckoutService {
         this.expiration = expiration;
     }
 
-    Quote preview(String member, List<Selection> selections, String couponId) {
-        List<Selection> selected = validateSelections(selections);
+    Quote preview(String memberId, List<Selection> selections, String couponId) {
+        List<Selection> validatedSelections = validateSelections(selections);
         List<Item> items = new ArrayList<>();
-        long total = 0;
-        for (Selection input : selected) {
-            CartItem c =
-                    cart.findByIdAndMemberId(input.itemId(), member)
-                            .orElseThrow(() -> error(ErrorCode.NOT_FOUND, "장바구니 항목을 찾을 수 없습니다."));
-            if (!Objects.equals(c.getVersion(), input.version())) {
-                throw conflict("장바구니가 변경되었습니다. 다시 확인해 주세요.");
-            }
-            String name =
+        long totalAmount = 0;
+        for (Selection selection : validatedSelections) {
+            CartItem cartItem = loadCartItemAtSelectedVersion(memberId, selection);
+            String productName =
                     productLookup
-                            .findProduct(c.getProductId())
+                            .findProduct(cartItem.getProductId())
                             .orElseThrow(() -> error(ErrorCode.NOT_FOUND, "상품을 찾을 수 없습니다."))
                             .name();
-            var s = trading.read(c.getProductId(), c.getSkuId());
-            if (!s.status().canAcceptNewOrder() || s.available() < c.getQuantity()) {
+            var sku =
+                    legacyOrderSkus.requireSingleSku(cartItem.getProductId(), cartItem.getSkuId());
+            if (!sku.status().canAcceptNewOrder() || sku.available() < cartItem.getQuantity()) {
                 throw conflict("구매할 수 없는 상품 또는 재고 부족입니다.");
             }
-            long amount = OrderAmounts.total(s.price(), c.getQuantity());
-            total = add(total, amount);
+            long amount = OrderAmounts.total(sku.price(), cartItem.getQuantity());
+            totalAmount = addAmount(totalAmount, amount);
             items.add(
                     new Item(
-                            c.getId(),
-                            c.getVersion(),
-                            c.getProductId(),
-                            name,
-                            c.getQuantity(),
-                            s.price(),
+                            cartItem.getId(),
+                            cartItem.getVersion(),
+                            cartItem.getProductId(),
+                            productName,
+                            cartItem.getQuantity(),
+                            sku.price(),
                             amount,
                             0L,
                             amount));
         }
         CouponPreviewService.Preview discount =
                 couponPreview.preview(
-                        member,
+                        memberId,
                         couponId,
                         items.stream()
                                 .map(
@@ -144,30 +141,30 @@ class PaymentGroupCheckoutService {
                                                         item.productId(),
                                                         item.totalAmount()))
                                 .toList());
-        List<Item> priced =
+        List<Item> discountedItems =
                 items.stream()
                         .map(
-                                item -> {
-                                    long itemDiscount =
-                                            discount.itemDiscounts().get("cart:" + item.itemId());
-                                    return new Item(
-                                            item.itemId(),
-                                            item.version(),
-                                            item.productId(),
-                                            item.productName(),
-                                            item.quantity(),
-                                            item.unitPrice(),
-                                            item.totalAmount(),
-                                            itemDiscount,
-                                            item.totalAmount() - itemDiscount);
-                                })
+                                item ->
+                                        item.withDiscount(
+                                                discount.itemDiscounts()
+                                                        .get("cart:" + item.itemId())))
                         .toList();
         return new Quote(
-                List.copyOf(priced),
-                total,
+                discountedItems,
+                totalAmount,
                 discount.couponId(),
                 discount.discountAmount(),
                 discount.payableAmount());
+    }
+
+    private CartItem loadCartItemAtSelectedVersion(String memberId, Selection selection) {
+        CartItem cartItem =
+                cart.findByIdAndMemberId(selection.itemId(), memberId)
+                        .orElseThrow(() -> error(ErrorCode.NOT_FOUND, "장바구니 항목을 찾을 수 없습니다."));
+        if (!Objects.equals(cartItem.getVersion(), selection.version())) {
+            throw conflict("장바구니가 변경되었습니다. 다시 확인해 주세요.");
+        }
+        return cartItem;
     }
 
     CouponPreviewService.Preview previewSingle(
@@ -183,68 +180,49 @@ class PaymentGroupCheckoutService {
             List<Selection> selections,
             String buyer,
             String phone,
-            long expected,
+            long expectedTotalAmount,
             String couponId,
             String rawKey) {
         String key = "cart:" + fingerprint(rawKey).substring(0, 59);
         List<Selection> selected = validateSelections(selections);
-        String fingerprint =
-                couponId == null
-                        ? fingerprint(List.of(selected, buyer, phone, expected))
-                        : fingerprint(List.of(selected, buyer, phone, expected, couponId));
+        String fingerprint;
+        if (couponId == null) {
+            fingerprint = fingerprint(List.of(selected, buyer, phone, expectedTotalAmount));
+        } else {
+            fingerprint =
+                    fingerprint(List.of(selected, buyer, phone, expectedTotalAmount, couponId));
+        }
         Optional<PaymentGroup> existing = groups.findByMemberIdAndRequestKey(member, key);
         if (existing.isPresent()) {
             return replay(existing.get(), fingerprint);
         }
         Quote quote = preview(member, selected, couponId);
-        guard.ensure(member);
+        guard.ensureMemberLockRow(member);
         return tx.execute(
                 t -> {
                     guard.lock(member);
-                    Optional<PaymentGroup> replay = groups.findByMemberIdAndRequestKey(member, key);
-                    if (replay.isPresent()) {
-                        return replay(replay.get(), fingerprint);
+                    Optional<PaymentGroup> existingAfterLock =
+                            groups.findByMemberIdAndRequestKey(member, key);
+                    if (existingAfterLock.isPresent()) {
+                        return replay(existingAfterLock.get(), fingerprint);
                     }
-                    guard.requireNoActive(member);
-                    // 원본 행을 먼저 잠가 이후 결제 성공 처리가 중간에 수정된 항목을 삭제하지 않도록 한다.
+                    guard.requireNoActivePurchase(member);
+                    lockQuotedCartItems(member, quote.items());
+                    var selectedSkuIdByProductId = new HashMap<Long, Long>();
                     for (Item item : quote.items()) {
-                        CartItem current =
-                                cart.lockOwned(item.itemId(), member)
-                                        .orElseThrow(
-                                                () ->
-                                                        error(
-                                                                ErrorCode.NOT_FOUND,
-                                                                "장바구니 항목을 찾을 수 없습니다."));
-                        entityManager.refresh(current);
-                        if (!Objects.equals(current.getVersion(), item.version())) {
-                            throw conflict("장바구니가 변경되었습니다.");
-                        }
+                        CartItem cartItem = cart.findById(item.itemId()).orElseThrow();
+                        selectedSkuIdByProductId.put(item.productId(), cartItem.getSkuId());
                     }
-                    var selectedByProduct = new HashMap<Long, Long>();
-                    for (Item item : quote.items())
-                        selectedByProduct.put(
-                                item.productId(),
-                                cart.findById(item.itemId()).orElseThrow().getSkuId());
-                    var currentSales =
-                            trading.lockForNewOrder(selectedByProduct).stream()
-                                    .collect(
-                                            java.util.stream.Collectors.toMap(
-                                                    com.shoppinglive.commercecore.sku.dto.SkuView
-                                                            ::productId,
-                                                    s -> s));
-                    var products =
-                            productLookup.findProducts(selectedByProduct.keySet()).stream()
-                                    .collect(
-                                            java.util.stream.Collectors.toMap(p -> p.id(), p -> p));
-                    long total = 0;
-                    for (Item item : quote.items()) {
-                        var s = currentSales.get(item.productId());
-                        if (!s.status().canAcceptNewOrder()) throw conflict("판매 중인 상품이 아닙니다.");
-                        if (s.price() != item.unitPrice())
-                            throw conflict("가격이 변경되었습니다. 주문서를 다시 확인해 주세요.");
-                        total = add(total, OrderAmounts.total(s.price(), item.quantity()));
-                    }
-                    if (total != expected) {
+                    var lockedSkus = legacyOrderSkus.lockForNewOrder(selectedSkuIdByProductId);
+                    var lockedSkuByProductId =
+                            lockedSkus.stream().collect(toMap(SkuView::productId, identity()));
+                    var productsById =
+                            productLookup.findProducts(selectedSkuIdByProductId.keySet()).stream()
+                                    .collect(toMap(ProductSnapshot::id, identity()));
+                    long totalAmount =
+                            validateLockedSkusAndCalculateTotal(
+                                    quote.items(), lockedSkuByProductId);
+                    if (totalAmount != expectedTotalAmount) {
                         throw conflict("주문 금액이 변경되었습니다. 다시 확인해 주세요.");
                     }
                     couponReservations.reserve(member, couponId);
@@ -255,16 +233,24 @@ class PaymentGroupCheckoutService {
                                             member,
                                             key,
                                             fingerprint,
-                                            total,
+                                            totalAmount,
                                             time.now().plus(expiration),
                                             quote.discountAmount(),
                                             couponId));
                     for (Item item : quote.items()) {
-                        var s = currentSales.get(item.productId());
+                        var lockedSku = lockedSkuByProductId.get(item.productId());
+                        String sellerId;
+                        if (productsById.containsKey(item.productId())) {
+                            sellerId = productsById.get(item.productId()).sellerId();
+                        } else {
+                            sellerId = null;
+                        }
                         Order order =
-                                new Order(
+                                Order.createForSku(
                                         numbers.generate(),
-                                        s.skuId(),
+                                        lockedSku.skuId(),
+                                        item.productId(),
+                                        sellerId,
                                         item.quantity(),
                                         item.unitPrice(),
                                         buyer,
@@ -274,22 +260,46 @@ class PaymentGroupCheckoutService {
                                         null,
                                         group.getExpiresAt(),
                                         item.itemId(),
-                                        expected,
+                                        expectedTotalAmount,
                                         item.discountAmount());
-                        order.recordSkuSource(
-                                s.skuId(),
-                                item.productId(),
-                                products.containsKey(item.productId())
-                                        ? products.get(item.productId()).sellerId()
-                                        : null);
                         order.attachGroup(group, item.version());
                         orders.saveAndFlush(order);
-                        skus.reserve(s.skuId(), item.quantity());
+                        skus.reserve(lockedSku.skuId(), item.quantity());
                     }
                     notificationEvents.publish("PaymentGroupCreated", group.getId(), Map.of());
-                    return new Creation(
-                            response(groups.findById(group.getId()).orElseThrow()), true);
+                    var savedGroup = groups.findById(group.getId()).orElseThrow();
+                    return new Creation(loadGroupResponse(savedGroup), true);
                 });
+    }
+
+    private long validateLockedSkusAndCalculateTotal(
+            List<Item> quotedItems, Map<Long, SkuView> lockedSkuByProductId) {
+        long totalAmount = 0;
+        for (Item quotedItem : quotedItems) {
+            SkuView lockedSku = lockedSkuByProductId.get(quotedItem.productId());
+            if (!lockedSku.status().canAcceptNewOrder()) {
+                throw conflict("판매 중인 상품이 아닙니다.");
+            }
+            if (lockedSku.price() != quotedItem.unitPrice()) {
+                throw conflict("가격이 변경되었습니다. 주문서를 다시 확인해 주세요.");
+            }
+            long itemAmount = OrderAmounts.total(lockedSku.price(), quotedItem.quantity());
+            totalAmount = addAmount(totalAmount, itemAmount);
+        }
+        return totalAmount;
+    }
+
+    private void lockQuotedCartItems(String member, List<Item> items) {
+        // 원본 행을 먼저 잠가 이후 결제 성공 처리가 중간에 수정된 항목을 삭제하지 않도록 한다.
+        for (Item item : items) {
+            CartItem current =
+                    cart.lockOwned(item.itemId(), member)
+                            .orElseThrow(() -> error(ErrorCode.NOT_FOUND, "장바구니 항목을 찾을 수 없습니다."));
+            entityManager.refresh(current);
+            if (!Objects.equals(current.getVersion(), item.version())) {
+                throw conflict("장바구니가 변경되었습니다.");
+            }
+        }
     }
 
     PaymentGroup bindSingle(
@@ -298,12 +308,21 @@ class PaymentGroupCheckoutService {
             Long sourceVersion,
             String couponId,
             long discountAmount) {
-        String key = "single:" + (requestKey == null ? UUID.randomUUID() : requestKey);
+        if (requestKey == null) {
+            requestKey = UUID.randomUUID().toString();
+        }
+        String key = "single:" + requestKey;
         // 주문 멱등 키는 별도로 구성해 결제 묶음 키와 장바구니 요청 키가 충돌하지 않도록 한다.
         if (key.length() > 64) {
             key = "single:" + fingerprint(key).substring(0, 57);
         }
         couponReservations.reserve(order.getMemberId(), couponId);
+        String couponFingerprintValue;
+        if (couponId == null) {
+            couponFingerprintValue = "";
+        } else {
+            couponFingerprintValue = couponId;
+        }
         PaymentGroup group =
                 groups.saveAndFlush(
                         new PaymentGroup(
@@ -313,7 +332,7 @@ class PaymentGroupCheckoutService {
                                 fingerprint(
                                         List.of(
                                                 order.getOrderNumber(),
-                                                couponId == null ? "" : couponId,
+                                                couponFingerprintValue,
                                                 discountAmount)),
                                 order.getTotalAmount(),
                                 order.getExpiresAt(),
@@ -326,7 +345,7 @@ class PaymentGroupCheckoutService {
     }
 
     GroupResponse get(String member, String number) {
-        return tx.execute(t -> response(owned(member, number)));
+        return tx.execute(t -> loadGroupResponse(owned(member, number)));
     }
 
     Optional<GroupResponse> active(String member) {
@@ -335,7 +354,7 @@ class PaymentGroupCheckoutService {
                         groups.findByMemberIdAndStatusIn(member, ACTIVE).stream()
                                 .filter(g -> g.usesLegacyExecution())
                                 .findFirst()
-                                .map(this::response));
+                                .map(this::loadGroupResponse));
     }
 
     private PaymentGroup owned(String member, String number) {
@@ -344,41 +363,40 @@ class PaymentGroupCheckoutService {
                 .orElseThrow(() -> error(ErrorCode.NOT_FOUND, "주문 묶음을 찾을 수 없습니다."));
     }
 
-    private GroupResponse response(PaymentGroup g) {
+    private GroupResponse loadGroupResponse(PaymentGroup group) {
+        var items = orders.findByPaymentGroupIdOrderByIdAsc(group.getId());
         return new GroupResponse(
-                g.getGroupNumber(),
-                g.getStatus(),
-                g.getTotalAmount(),
-                g.getDiscountAmount(),
-                g.getPayableAmount(),
-                g.getCouponId(),
-                g.getExpiresAt(),
-                g.getProcessingExpiresAt(),
-                orders.findByPaymentGroupIdOrderByIdAsc(g.getId()).stream()
-                        .map(OrderResponse::from)
-                        .toList(),
-                g.getPaymentId());
+                group.getGroupNumber(),
+                group.getStatus(),
+                group.getTotalAmount(),
+                group.getDiscountAmount(),
+                group.getPayableAmount(),
+                group.getCouponId(),
+                group.getExpiresAt(),
+                group.getProcessingExpiresAt(),
+                items.stream().map(OrderResponse::from).toList(),
+                group.getPaymentId());
     }
 
-    private Creation replay(PaymentGroup g, String hash) {
-        if (!g.getFingerprint().equals(hash)) {
+    private Creation replay(PaymentGroup group, String requestFingerprint) {
+        if (!group.getFingerprint().equals(requestFingerprint)) {
             throw conflict("다른 주문 요청에 사용된 멱등키입니다.");
         }
-        return new Creation(get(g.getMemberId(), g.getGroupNumber()), false);
+        return new Creation(get(group.getMemberId(), group.getGroupNumber()), false);
     }
 
     private List<Selection> validateSelections(List<Selection> inputs) {
         if (inputs == null || inputs.isEmpty() || inputs.size() > 100) {
             throw error(ErrorCode.INVALID_REQUEST, "상품을 1~100개 선택해 주세요.");
         }
-        Set<Long> seen = new HashSet<>();
-        for (Selection s : inputs) {
-            if (s == null
-                    || s.itemId() == null
-                    || s.itemId() < 1
-                    || s.version() == null
-                    || s.version() < 0
-                    || !seen.add(s.itemId())) {
+        Set<Long> selectedItemIds = new HashSet<>();
+        for (Selection selection : inputs) {
+            if (selection == null
+                    || selection.itemId() == null
+                    || selection.itemId() < 1
+                    || selection.version() == null
+                    || selection.version() < 0
+                    || !selectedItemIds.add(selection.itemId())) {
                 throw error(ErrorCode.INVALID_REQUEST, "항목 ID·버전 또는 중복 선택이 올바르지 않습니다.");
             }
         }
@@ -396,9 +414,9 @@ class PaymentGroupCheckoutService {
         }
     }
 
-    private static long add(long a, long b) {
+    private static long addAmount(long subtotal, long itemAmount) {
         try {
-            return Math.addExact(a, b);
+            return Math.addExact(subtotal, itemAmount);
         } catch (ArithmeticException e) {
             throw error(ErrorCode.INVALID_REQUEST, "주문 금액이 너무 큽니다.");
         }

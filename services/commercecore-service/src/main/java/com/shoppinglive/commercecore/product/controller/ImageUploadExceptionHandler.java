@@ -6,11 +6,14 @@ import com.shoppinglive.commercecore.storage.ImageValidator;
 import com.shoppinglive.common.core.ApiResponse;
 import com.shoppinglive.common.core.ErrorCode;
 import com.shoppinglive.common.web.CorrelationId;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.HttpMediaTypeException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -63,17 +66,18 @@ public class ImageUploadExceptionHandler {
     }
 
     /** 매핑 이전의 업로드 형식 오류도 기존 상품 API의 HTTP 오류 코드를 유지한다. */
-    @ExceptionHandler(org.springframework.web.HttpMediaTypeException.class)
+    @ExceptionHandler(HttpMediaTypeException.class)
     public ResponseEntity<ApiResponse<Void>> handleMediaType(
-            org.springframework.web.HttpMediaTypeException failure,
-            jakarta.servlet.http.HttpServletRequest request) {
-        var error = (org.springframework.web.ErrorResponse) failure;
-        var status = error.getStatusCode();
-        var resolved = org.springframework.http.HttpStatus.resolve(status.value());
-        String code =
-                request.getRequestURI().endsWith("/v1/seller/product-images") && resolved != null
-                        ? resolved.name()
-                        : ErrorCode.INVALID_REQUEST.name();
+            HttpMediaTypeException failure, HttpServletRequest request) {
+        var status = failure.getStatusCode();
+        var httpStatus = HttpStatus.resolve(status.value());
+        boolean imageUpload = request.getRequestURI().endsWith("/v1/seller/product-images");
+        String code;
+        if (imageUpload && httpStatus != null) {
+            code = httpStatus.name();
+        } else {
+            code = ErrorCode.INVALID_REQUEST.name();
+        }
         return ResponseEntity.status(status)
                 .body(
                         new ApiResponse<>(
@@ -81,7 +85,7 @@ public class ImageUploadExceptionHandler {
                                 null,
                                 new ApiResponse.ApiError(
                                         code,
-                                        error.getBody().getDetail(),
+                                        failure.getBody().getDetail(),
                                         CorrelationId.current())));
     }
 

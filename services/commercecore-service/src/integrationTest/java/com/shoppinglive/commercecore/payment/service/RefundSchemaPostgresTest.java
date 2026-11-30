@@ -2,6 +2,7 @@ package com.shoppinglive.commercecore.payment.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.shoppinglive.commercecore.support.PostgresTestUrl;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -23,7 +24,7 @@ class RefundSchemaPostgresTest {
         String url = System.getenv("COMMERCECORE_TEST_POSTGRES_URL");
         var dataSource =
                 new DriverManagerDataSource(
-                        url + (url.contains("?") ? "&" : "?") + "currentSchema=" + schema,
+                        PostgresTestUrl.withSchema(url, schema),
                         System.getenv().getOrDefault("COMMERCECORE_TEST_POSTGRES_USER", "postgres"),
                         System.getenv()
                                 .getOrDefault("COMMERCECORE_TEST_POSTGRES_PASSWORD", "postgres"));

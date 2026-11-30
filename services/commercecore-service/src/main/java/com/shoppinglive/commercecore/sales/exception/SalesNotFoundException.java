@@ -3,15 +3,7 @@ package com.shoppinglive.commercecore.sales.exception;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 
-/**
- * 판매정보를 찾을 수 없을 때 던지는 예외 (404).
- *
- * <p>원래 이 클래스는 {@code @ResponseStatus(NOT_FOUND)} 만 붙인 {@code RuntimeException} 이었다. 그런데 {@code
- * common-module} 의 {@code GlobalExceptionHandler} 에 {@code @ExceptionHandler(Exception.class)} 가
- * 있고, Spring 은 {@code ExceptionHandlerExceptionResolver} 를 {@code ResponseStatusExceptionResolver}
- * 보다 먼저 적용한다. 그래서 {@code @ResponseStatus} 는 무시되고 실제 응답은 500 이었다. {@link BusinessException} 을 상속하면
- * 핸들러가 {@link ErrorCode} 를 보고 404 로 내려준다.
- */
+/** 요청한 상품이나 SKU가 없으면 판매 API가 404로 응답한다. */
 public class SalesNotFoundException extends BusinessException {
 
     public SalesNotFoundException(String message) {

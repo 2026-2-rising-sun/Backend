@@ -118,8 +118,8 @@
 <p>조사 기준은 <code>cc91c09b753a12a352bda65481210e264d3e88b0</code>이다. 현행 구현은 아직 SKU 통합 모델이 아니다.</p>
 <ul>
 <li><a href="../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/entity/Sales.java">Sales</a>는 상품별 가격·판매 상태를 보관하고, <a href="../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/entity/SalesStock.java">SalesStock</a>은 별도 행에 재고를 보관한다.</li>
-<li><a href="../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/event/SalesInfoEventTracker.java">SalesInfoEventTracker.watch</a>는 가격·상태·재고 변경 전에 재고 행과 판매 행을 순서대로 잠근다. 현행 테이블 분리를 가격·재고 변경의 독립 실행 근거로 삼을 수 없다.</li>
-<li><a href="../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/repository/SalesStockJpaRepository.java">SalesStockJpaRepository</a>는 수량 조건과 재고 증감을 하나의 UPDATE로 수행한다. 통합 후에도 수량 검증과 변경 사이에 틈이 생기지 않게 해야 한다.</li>
+<li><a href="https://github.com/2026-2-rising-sun/Backend/blob/cb17abbf1a5cae3b199cc5fe6cb3ec58ac6edc1d/services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/event/SalesInfoEventTracker.java">전환 전 SalesInfoEventTracker.watch</a>는 가격·상태·재고 변경 전에 재고 행과 판매 행을 순서대로 잠갔다. 이 잠금 순서 때문에 두 테이블의 가격·재고 변경은 독립적으로 실행되지 않았다.</li>
+<li><a href="https://github.com/2026-2-rising-sun/Backend/blob/cb17abbf1a5cae3b199cc5fe6cb3ec58ac6edc1d/services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/repository/SalesStockJpaRepository.java">전환 전 SalesStockJpaRepository</a>는 수량 조건과 재고 증감을 하나의 UPDATE로 수행했다. 통합 후에도 수량 검증과 변경 사이에 틈이 생기지 않게 해야 한다.</li>
 <li>가격을 바꾸려고 읽었던 SKU 전체를 나중에 저장하면 그사이 바뀐 재고를 덮어쓸 위험이 있다. 변경 필드만 갱신하는 방식과 버전·잠금·영속성 컨텍스트의 일관성을 구현 전에 정한다.</li>
 <li>가격 변경과 주문·재고 선점의 순서, 여러 SKU를 잠그는 순서, 재시도·이벤트 기록·롤백은 실제 트랜잭션 테스트가 필요하다. 이 문서는 그 검증 결과가 아니다.</li>
 </ul>
@@ -154,6 +154,6 @@
 <li>재고의 INTEGER 저장 한도 안에서 예약 해제 공간을 지키기 위해 판매자 증감/restock의 원자 조건을 available+reserved&lt;=INT_MAX로 보완했다. 기술 불변조건이며 사용자 지정 구매량 제한이 아니다. 과거 소진량은 저장하지 않으므로 후속 보충으로 가득 찬 행의 환불 복구까지 무조건 보장하지 않는다.</li>
 <li>재고0 판매 시작 성공·전체 중지 상품 공개 유지·Cart 담기 판매조건은 직접 사용자 답변 대기다. 기존 구현과 코디네이터 기술 채택을 직접 사용자 승인으로 해석하지 않는다. #340/#345/#346·공개 다중 SKU·옵션/대표가는 보류다.</li>
 <li>위 과거 설계·검증 기록은 당시 근거이며 현재 통합 완료 판정으로 대체하지 않는다. 후속 통합은 위 Order 기준, 이번 모듈 수정·검사는 <a href="../worklog/2026-11-15-sku.html">최신 기록</a>을 따른다.</li>
-</ul><p class="muted fingerprint">MD SHA-256: <code>fff59c7db1adb2cd25647448592b961eb12a94ee71d774c106657e8656365c86</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+</ul><p class="muted fingerprint">MD SHA-256: <code>810a172b5fc464c08c8bb806587148c80c029bd5ce6a1e7dc0e539de3f7f4cbf</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

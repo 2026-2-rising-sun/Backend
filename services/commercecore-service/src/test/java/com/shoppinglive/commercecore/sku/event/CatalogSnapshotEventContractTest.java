@@ -7,14 +7,16 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.shoppinglive.commercecore.product.entity.Product;
-import com.shoppinglive.commercecore.product.event.ProductInfoEventPublisher;
+import com.shoppinglive.commercecore.product.event.ProductSnapshotPublisher;
+import com.shoppinglive.commercecore.sku.repository.SkuRepository;
 import com.shoppinglive.common.outbox.*;
+import jakarta.persistence.NoResultException;
 import java.nio.file.*;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -50,26 +52,44 @@ class CatalogSnapshotEventContractTest {
                                 + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
                         "sa",
                         "");
-        var jdbc = new JdbcTemplate(source);
-        jdbc.execute(
-                "CREATE TABLE product(id BIGINT,created_at TIMESTAMP WITH TIME ZONE,updated_at TIMESTAMP WITH TIME ZONE,deleted_at TIMESTAMP WITH TIME ZONE)");
-        jdbc.update(
-                "INSERT INTO product VALUES(7,?,?,NULL)",
-                java.sql.Timestamp.from(time),
-                java.sql.Timestamp.from(time));
-        new ProductInfoEventPublisher(
-                        outbox, id -> "/api/commercecore/v1/product-images/" + id, jdbc)
-                .publish(product);
-        jdbc.execute(
-                "CREATE TABLE sku(id BIGINT,product_id BIGINT,metadata_version BIGINT,metadata_product_version BIGINT,price BIGINT,option_label VARCHAR(255),product_name_snapshot VARCHAR(255),sale_status VARCHAR(32),created_at TIMESTAMP WITH TIME ZONE,metadata_updated_at TIMESTAMP WITH TIME ZONE,deleted_at TIMESTAMP WITH TIME ZONE,inventory_version BIGINT,available INT,reserved INT,inventory_changed_at TIMESTAMP WITH TIME ZONE)");
-        jdbc.update(
-                "INSERT INTO sku VALUES(71,7,0,0,4000,'검정 / M','상품','ON_SALE',?,?,NULL,12,8,2,?)",
-                java.sql.Timestamp.from(time),
-                java.sql.Timestamp.from(time),
-                java.sql.Timestamp.from(time));
-        var publisher = new CatalogSnapshotPublisher(jdbc, outbox);
-        publisher.metadata(71);
-        publisher.inventory(71);
+        try (var jpa =
+                new com.shoppinglive.commercecore.support.JpaFixture(
+                        source,
+                        "com.shoppinglive.commercecore.product.entity",
+                        "com.shoppinglive.commercecore.sku.entity")) {
+
+            jpa.execute(
+                    "CREATE TABLE product(id BIGINT,created_at TIMESTAMP WITH TIME ZONE,updated_at TIMESTAMP WITH TIME ZONE,deleted_at TIMESTAMP WITH TIME ZONE)");
+            new org.springframework.transaction.support.TransactionTemplate(jpa.manager)
+                    .executeWithoutResult(
+                            tx ->
+                                    jpa.entities
+                                            .createNativeQuery(
+                                                    "INSERT INTO product VALUES(7,:time,:time,NULL)")
+                                            .setParameter("time", time)
+                                            .executeUpdate());
+            new ProductSnapshotPublisher(
+                            outbox, id -> "/api/commercecore/v1/product-images/" + id, jpa.entities)
+                    .publish(product);
+            jpa.execute(
+                    "CREATE TABLE sku(id BIGINT,product_id BIGINT,metadata_version BIGINT,metadata_product_version BIGINT,price BIGINT,option_label VARCHAR(255),product_name_snapshot VARCHAR(255),sale_status VARCHAR(32),created_at TIMESTAMP WITH TIME ZONE,metadata_updated_at TIMESTAMP WITH TIME ZONE,deleted_at TIMESTAMP WITH TIME ZONE,inventory_version BIGINT,available INT,reserved INT,inventory_changed_at TIMESTAMP WITH TIME ZONE)");
+            new org.springframework.transaction.support.TransactionTemplate(jpa.manager)
+                    .executeWithoutResult(
+                            tx ->
+                                    jpa.entities
+                                            .createNativeQuery(
+                                                    "INSERT INTO sku VALUES(71,7,0,0,4000,'검정 / M','상품','ON_SALE',:time,:time,NULL,12,8,2,:time)")
+                                            .setParameter("time", time)
+                                            .executeUpdate());
+            var skus = new JpaRepositoryFactory(jpa.entities).getRepository(SkuRepository.class);
+            var publisher = new CatalogSnapshotPublisher(skus, outbox);
+            publisher.publishMetadata(71);
+            publisher.publishInventory(71);
+            assertThatThrownBy(() -> publisher.publishMetadata(72))
+                    .isInstanceOf(NoResultException.class);
+            assertThatThrownBy(() -> publisher.publishInventory(72))
+                    .isInstanceOf(NoResultException.class);
+        }
         Path samples = Path.of("build/contract-samples");
         Files.createDirectories(samples);
         Path fixture = Path.of("../../build/cdc-handoff");

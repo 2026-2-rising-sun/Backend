@@ -5,6 +5,7 @@ import com.shoppinglive.commercecore.product.entity.Product;
 import com.shoppinglive.commercecore.product.repository.ProductRepository;
 import com.shoppinglive.commercecore.sales.entity.Sales;
 import com.shoppinglive.commercecore.sales.repository.SalesJpaRepository;
+import com.shoppinglive.commercecore.sku.repository.SkuRepository;
 import com.shoppinglive.common.outbox.OutboxConfiguration;
 import com.shoppinglive.common.outbox.OutboxMessage;
 import com.shoppinglive.common.outbox.OutboxMessageRepository;
@@ -31,6 +32,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 @EnableJpaRepositories(
         basePackageClasses = {
             ProductRepository.class,
+            SkuRepository.class,
             SalesJpaRepository.class,
             OutboxMessageRepository.class
         })

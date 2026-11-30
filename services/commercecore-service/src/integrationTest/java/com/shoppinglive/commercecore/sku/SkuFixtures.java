@@ -4,7 +4,7 @@ import com.shoppinglive.commercecore.sales.entity.SalesStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 
-/** 실제 SKU 테이블에만 저장하는 통합 테스트 준비 데이터. */
+/** 통합 테스트에 사용할 상품과 SKU를 각각 저장한다. */
 public final class SkuFixtures {
     private SkuFixtures() {}
 
@@ -24,8 +24,13 @@ public final class SkuFixtures {
                                     new String[] {"id"});
                     statement.setLong(1, productId);
                     statement.setLong(2, price);
-                    statement.setString(
-                            3, status == SalesStatus.SOLD_OUT ? "ON_SALE" : status.name());
+                    String skuStatus;
+                    if (status == SalesStatus.SOLD_OUT) {
+                        skuStatus = "ON_SALE";
+                    } else {
+                        skuStatus = status.name();
+                    }
+                    statement.setString(3, skuStatus);
                     statement.setInt(4, available);
                     statement.setInt(5, reserved);
                     return statement;
