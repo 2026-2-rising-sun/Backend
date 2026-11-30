@@ -7,6 +7,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.Generated;
 
 @Entity
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -50,7 +51,9 @@ public class Sku {
     @Column(length = 255)
     private String optionLabel;
 
-    @Column(nullable = false)
+    // 최초 메타데이터 수정 시각의 DB 기본값과 같은 트랜잭션 시각을 사용한다.
+    @Generated(sql = "current_timestamp")
+    @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
     @Column(nullable = false)
@@ -90,9 +93,8 @@ public class Sku {
         this.productNameSnapshot = productName;
         this.saleStatus = status;
         this.optionLabel = optionLabel;
-        createdAt = Instant.now();
-        updatedAt = createdAt;
-        inventoryChangedAt = createdAt;
+        updatedAt = Instant.now();
+        inventoryChangedAt = updatedAt;
     }
 
     public static Sku create(Long productId, long price, int available, String productName) {

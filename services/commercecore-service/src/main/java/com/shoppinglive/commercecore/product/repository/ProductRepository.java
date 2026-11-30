@@ -1,6 +1,8 @@
 package com.shoppinglive.commercecore.product.repository;
 
+import com.shoppinglive.commercecore.product.dto.ProductOwner;
 import com.shoppinglive.commercecore.product.entity.Product;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
@@ -19,6 +21,13 @@ public interface ProductRepository
     Page<Product> findBySellerIdAndDeletedAtIsNull(String sellerId, Pageable pageable);
 
     boolean existsByIdAndDeletedAtIsNull(Long id);
+
+    @Query(
+            """
+            select new com.shoppinglive.commercecore.product.dto.ProductOwner(p.id, p.sellerId)
+            from Product p where p.id in :productIds and p.deletedAt is null
+            """)
+    List<ProductOwner> findOwners(@Param("productIds") Collection<Long> productIds);
 
     /** 엔티티를 로딩하지 않고 초기 적재용 상품 ID를 오름차순으로 조회한다. */
     @Query("select p.id from Product p where p.id > :id order by p.id asc")

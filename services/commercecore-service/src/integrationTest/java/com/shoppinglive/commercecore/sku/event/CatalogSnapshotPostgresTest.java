@@ -207,12 +207,16 @@ class CatalogSnapshotPostgresTest
                 jdbc.queryForObject(
                         "SELECT payload FROM event_outbox WHERE event_type='InventorySnapshotChanged'",
                         String.class);
-        tx.executeWithoutResult(
-                s -> {
-                    products.findById(product).orElseThrow().changeSaleEnabled(true);
-                    skus.changePrice(skuId, 4500);
-                    skus.changePrice(skuId, 5000);
-                });
+        Instant priceChangeTime =
+                tx.execute(
+                        s -> {
+                            products.findById(product).orElseThrow().changeSaleEnabled(true);
+                            skus.changePrice(skuId, 4500);
+                            skus.changePrice(skuId, 5000);
+                            return jdbc.queryForObject(
+                                    "SELECT CURRENT_TIMESTAMP",
+                                    (row, index) -> row.getTimestamp(1).toInstant());
+                        });
         tx.executeWithoutResult(
                 s -> products.findById(product).orElseThrow().changeSaleEnabled(false));
         backfill.publishProduct(product);
@@ -227,7 +231,13 @@ class CatalogSnapshotPostgresTest
                         "SELECT payload FROM event_outbox WHERE event_type='SkuSnapshotChanged' ORDER BY id",
                         String.class);
         assertThat(metadata).hasSize(3);
+        var registered = mapper.readTree(metadata.getFirst()).required("payload");
+        Instant createdAt = Instant.parse(registered.required("createdAt").asText());
+        assertThat(Instant.parse(registered.required("updatedAt").asText())).isEqualTo(createdAt);
         var changed = mapper.readTree(metadata.get(1)).required("payload");
+        assertThat(Instant.parse(changed.required("createdAt").asText())).isEqualTo(createdAt);
+        assertThat(Instant.parse(changed.required("updatedAt").asText()))
+                .isEqualTo(priceChangeTime);
         assertThat(changed.required("metadataVersion").longValue()).isEqualTo(2);
         assertThat(changed.required("productMetadataVersion").longValue()).isEqualTo(1);
         assertThat(changed.required("price").longValue()).isEqualTo(5000);

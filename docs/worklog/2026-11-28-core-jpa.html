@@ -8,6 +8,7 @@
 <li><a href="#검증">검증</a></li>
 <li><a href="#도메인별-재검토">도메인별 재검토</a></li>
 <li><a href="#11월-30일-결제-정책-통합">11월 30일 결제 정책 통합</a></li>
+<li><a href="#11월-30일-pr-검토-후-검증">11월 30일 PR 검토 후 검증</a></li>
 </ul>
 </div>
 </div></aside><main id="content"><h1>CommerceCore의 직접 JDBC 사용 제거</h1><p>11월 27일 도메인별 정리 뒤에도 환불 저장소 등 운영 코드 25개 파일에 직접 DB 접근 또는 JDBC 의존성이 남아 있었다. CommerceCore의 운영 Java 소스를 다시 검사해 JPA로 전환했다.</p>
@@ -99,6 +100,10 @@
 <h2 id="11월-30일-결제-정책-통합">11월 30일 결제 정책 통합</h2>
 <p>PR #449에 <code>dev</code>의 #435·#436·#437을 반영했다. 승인 결과가 <code>UNKNOWN</code>이면 원래의 600초 처리 기한까지 조회한다. 확정 거절이면 예약을 유지한 채 같은 주문의 새 결제창에서 다시 시도할 수 있다. 기한이 되어 시스템 보상을 요청할 때는 SKU를 ID순으로 잠그고 예약 수량과 쿠폰 상태를 확인한 뒤 한 트랜잭션에서 예약을 해제한다.</p>
 <p>두 SKU 중 뒤쪽의 예약이 부족하거나 쿠폰을 해제할 수 없는 경우, 다른 SKU의 재고·버전·판매 상태 이벤트가 그대로 남는지 PostgreSQL에서 확인했다. DB 트리거로 해제를 실패시키면 보상 요청까지 롤백되고 다음 기한 판정에서 재시도된다. Kafka에서 중복 승인이 와도 보상 요청은 한 건이며, 결과를 받기 전에 반환한 재고는 중복 결과에도 그대로다.</p>
-<p>JDK 21과 격리 PostgreSQL·Kafka에서 단위 169건, 통합 309건, PostgreSQL 254건, 마이그레이션 30건이 통과했다. 총 762건에서 실패·오류·스킵은 0건이었다. CommerceCore 빌드와 Spotless, 이벤트 계약 9개·예시 31개·직렬화 표본 28개 검사를 통과했다. Payment HTTP 호출은 CommerceCore 테스트 대역으로 검증했다.</p><p class="muted fingerprint">MD SHA-256: <code>7a12f48ee27a1c636a255e81f2088e2c13b8fb2a0c50ad09f9dbcbd40350a3ce</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>JDK 21과 격리 PostgreSQL·Kafka에서 단위 169건, 통합 309건, PostgreSQL 254건, 마이그레이션 30건이 통과했다. 총 762건에서 실패·오류·스킵은 0건이었다. CommerceCore 빌드와 Spotless, 이벤트 계약 9개·예시 31개·직렬화 표본 28개 검사를 통과했다. Payment HTTP 호출은 CommerceCore 테스트 대역으로 검증했다.</p>
+<h2 id="11월-30일-pr-검토-후-검증">11월 30일 PR 검토 후 검증</h2>
+<p>신규 SKU의 최초 메타데이터 이벤트에서 생성 시각과 수정 시각이 같도록 PostgreSQL의 트랜잭션 시각을 사용했다. 가격을 바꿔도 생성 시각을 유지하며, 같은 버전의 스냅샷을 재발행하면 원문이 일치한다.</p>
+<p>쿠폰 생성·수정의 대상 소유권 검사는 상품 ID와 판매자 ID를 1,000개씩 조회한다. 입력 순서상 첫 미존재 상품은 404, 타인 소유 상품은 403으로 처리한다. 상품 ID 65,536개를 전달했을 때 수정 전에는 PostgreSQL 드라이버의 파라미터 한도를 초과했고, 수정 후에는 정상적으로 대상 상품 누락을 판정했다.</p>
+<p>격리 PostgreSQL에서 위 두 경계 사례는 수정 전 각각 실패하고 수정 후 모두 통과했다. 최종 CommerceCore 전체 검사는 단위 170건, 통합 309건, PostgreSQL 254건, 마이그레이션 30건으로 총 763건이 통과했고 실패·오류·스킵은 0건이었다.</p><p class="muted fingerprint">MD SHA-256: <code>b5545d6147f6df6e4228593a5f44a082ae7821d1946ec1d2ea191c85dc972469</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

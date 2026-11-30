@@ -242,6 +242,8 @@ class ProductPersistenceTest {
                                 "seller",
                                 false));
         assertThat(lookup.findProducts(List.of(p.getId(), p.getId(), Long.MAX_VALUE))).hasSize(1);
+        assertThat(lookup.findOwners(List.of(p.getId(), Long.MAX_VALUE)))
+                .containsExactly(new ProductOwner(p.getId(), "seller"));
         assertThat(lookup.exists(Long.MAX_VALUE)).isFalse();
         var detail = sellerQueries.get(p.getId(), "seller");
         assertThat(detail.price()).isEqualTo(39000);
@@ -305,6 +307,7 @@ class ProductPersistenceTest {
         assertThat(images.existsById(imageId)).isTrue();
         assertThat(lookup.findProduct(p.getId())).isEmpty();
         assertThat(lookup.findProducts(List.of(p.getId()))).isEmpty();
+        assertThat(lookup.findOwners(List.of(p.getId()))).isEmpty();
         assertThat(sellerQueries.list("seller", null, 0, 20).totalElements()).isZero();
         assertThatThrownBy(() -> lifecycle.changeSaleState(p.getId(), true, 2L, "seller"))
                 .isInstanceOf(com.shoppinglive.common.core.BusinessException.class);
