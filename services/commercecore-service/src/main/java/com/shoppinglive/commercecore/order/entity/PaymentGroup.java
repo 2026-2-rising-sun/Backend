@@ -44,6 +44,9 @@ public class PaymentGroup extends BaseEntity {
     @Column(name = "processing_expires_at")
     private Instant processingExpiresAt;
 
+    @Column(name = "compensation_released_at")
+    private Instant compensationReleasedAt;
+
     @Column(name = "payment_id")
     private Long paymentId;
 
@@ -188,6 +191,14 @@ public class PaymentGroup extends BaseEntity {
         return processingExpiresAt;
     }
 
+    public boolean compensationReservationsReleased() {
+        return compensationReleasedAt != null;
+    }
+
+    public void recordCompensationReservationRelease() {
+        compensationReleasedAt = Instant.now();
+    }
+
     public Instant paymentDeadline() {
         if (status == OrderStatus.PAYMENT_CONFIRMING) {
             return processingExpiresAt;
@@ -206,6 +217,14 @@ public class PaymentGroup extends BaseEntity {
             throw new IllegalStateException("결제를 시작할 수 없는 주문입니다.");
         processingExpiresAt = now.plusSeconds(600);
         status = OrderStatus.PAYMENT_CONFIRMING;
+    }
+
+    /** 승인 거절 뒤 같은 주문에서 다시 결제하도록 결제 대기로 되돌린다. 생성 기한은 바꾸지 않는다. */
+    public void reopenForPayment() {
+        if (status != OrderStatus.PAYMENT_CONFIRMING)
+            throw new IllegalStateException("결제 확인 중 주문만 다시 결제할 수 있습니다.");
+        status = OrderStatus.PENDING_PAYMENT;
+        processingExpiresAt = null;
     }
 
     public Long getPaymentId() {

@@ -11,12 +11,14 @@ RUN --mount=type=cache,target=/root/.gradle \
 
 COPY settings.gradle.kts build.gradle.kts ./
 COPY common-module common-module
-# 의존성 캐시를 소스 변경 후에도 재사용할 수 있도록 서비스 빌드 스크립트를 먼저 복사한다.
+# Gradle이 참조하는 모든 서비스의 빌드 스크립트를 먼저 복사해 소스 변경 후에도 의존성 캐시를 재사용한다.
+# settings.gradle.kts에 서비스를 추가하면 이 목록도 갱신한다.
 COPY services/member-service/build.gradle.kts services/member-service/
 COPY services/catalog-service/build.gradle.kts services/catalog-service/
 COPY services/commercecore-service/build.gradle.kts services/commercecore-service/
 COPY services/live-service/build.gradle.kts services/live-service/
 COPY services/notification-service/build.gradle.kts services/notification-service/
+COPY services/payment-service/build.gradle.kts services/payment-service/
 RUN --mount=type=cache,target=/root/.gradle \
     ./gradlew --no-daemon :services:commercecore-service:dependencies --configuration runtimeClasspath
 

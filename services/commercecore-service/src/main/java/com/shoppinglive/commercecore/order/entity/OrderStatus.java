@@ -6,7 +6,7 @@ public enum OrderStatus {
     PENDING_PAYMENT,
     /** 결제 처리 중이거나 결과 미확정. 확보 재고 유지. */
     PAYMENT_CONFIRMING,
-    /** 결제 확인·환불 보상 완료를 기다리며 확보 재고를 유지한다. */
+    /** 시스템 보상 결과 대기. 진입 시 예약을 해제하고, 예약 상태가 맞지 않으면 보상 완료 때 다시 시도한다. */
     COMPENSATION_PENDING,
     /** 결제 성공 확정. 추가 재고 차감 없음. */
     PAID,

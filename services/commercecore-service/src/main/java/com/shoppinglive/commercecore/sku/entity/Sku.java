@@ -157,12 +157,16 @@ public class Sku {
 
     public void release(int quantity) {
         requirePositiveQuantity(quantity);
-        if (reserved < quantity || (long) available + quantity > Integer.MAX_VALUE) {
+        if (!canRelease(quantity)) {
             throw new IllegalStateException("해제할 예약 재고가 부족하거나 복구 범위를 벗어났습니다: skuId=" + skuId);
         }
         available += quantity;
         reserved -= quantity;
         recordInventoryChange();
+    }
+
+    public boolean canRelease(long quantity) {
+        return quantity > 0 && quantity <= reserved && quantity <= Integer.MAX_VALUE - available;
     }
 
     public void restock(int quantity) {

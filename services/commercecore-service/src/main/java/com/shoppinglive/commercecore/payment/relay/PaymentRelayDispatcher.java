@@ -5,15 +5,15 @@ import static com.shoppinglive.commercecore.payment.relay.PaymentRelayContract.*
 import com.shoppinglive.commercecore.order.entity.OrderStatus;
 import com.shoppinglive.commercecore.order.service.OrderSheetLifecycleService;
 import java.util.Map;
-import org.slf4j.*;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
 
+@Slf4j
 @Service
 public class PaymentRelayDispatcher {
-    private static final Logger log = LoggerFactory.getLogger(PaymentRelayDispatcher.class);
     private final PaymentRelayClient client;
     private final PaymentRelayService service;
     private final PaymentDeliveryStore deliveries;
@@ -37,7 +37,10 @@ public class PaymentRelayDispatcher {
     }
 
     public void dispatch(PaymentDeliveryStore.Delivery delivery) {
-        if (delivery == null || delivery.terminal()) return;
+        if (delivery == null) return;
+        // 호출자가 든 스냅샷은 이미 끝난 시도일 수 있다. 저장된 현재 상태로 판정한다.
+        delivery = deliveries.get(delivery.requestId());
+        if (delivery.terminal()) return;
         try {
             if ("PREPARE".equals(delivery.kind())) prepare(delivery);
             else if ("APPROVAL".equals(delivery.kind())) approval(delivery);
@@ -89,10 +92,17 @@ public class PaymentRelayDispatcher {
             return;
         }
         if ("UNKNOWN".equals(lookup.status())) {
-            service.requestCompensationForUnknownApproval(delivery, lookup);
+            service.recordDeliveryForRetry(delivery, lookup, "UNKNOWN");
             return;
         }
         if ("CANCELED".equals(lookup.status())) {
+            service.applyPaymentCancellation(delivery, lookup);
+            return;
+        }
+        var request = deliveries.read(delivery.command(), Approval.class);
+        // Payment가 결제창을 비우거나 교체했다면 이전 인증 정보로 다시 승인하지 않는다.
+        if ("CREATED".equals(lookup.status())
+                && !java.util.Objects.equals(lookup.pgOrderId(), request.pgOrderId())) {
             service.applyPaymentDecline(delivery, lookup);
             return;
         }
@@ -105,7 +115,6 @@ public class PaymentRelayDispatcher {
             service.recordDeliveryForRetry(delivery, lookup, lookup.status());
             return;
         }
-        var request = deliveries.read(delivery.command(), Approval.class);
         if (!service.claimApprovalSend(delivery)) return;
         Reply<ApprovalResult> result;
         try {
@@ -151,7 +160,7 @@ public class PaymentRelayDispatcher {
                 && result.data() != null
                 && "UNKNOWN".equals(result.data().status())
                 && java.util.Objects.equals(result.data().paymentId(), binding.paymentId()))
-            service.requestCompensationForUnknownApproval(delivery, result.data());
+            service.recordDeliveryForRetry(delivery, result.data(), "UNKNOWN");
         else {
             Object retryDetail = result.data();
             if (retryDetail == null) {
