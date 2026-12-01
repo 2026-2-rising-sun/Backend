@@ -1,6 +1,7 @@
 plugins { id("org.springframework.boot") }
 
 dependencies {
+    testImplementation("org.wiremock:wiremock-standalone:3.13.2")
     implementation(project(":common-module"))
     // 루트 빌드는 implementation에만 Boot BOM을 건다. Lombok 버전도 같은 BOM에서 받는다.
     val boot = platform("org.springframework.boot:spring-boot-dependencies:3.5.16")
