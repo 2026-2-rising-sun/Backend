@@ -4,7 +4,7 @@ import static com.shoppinglive.payment.ledger.entity.LedgerAccount.BUYER_DEPOSIT
 import static com.shoppinglive.payment.ledger.entity.LedgerAccount.PG_CUSTODY;
 
 import com.shoppinglive.common.outbox.EventOutbox;
-import com.shoppinglive.payment.client.PgCircuit;
+import com.shoppinglive.payment.client.PgCircuits;
 import com.shoppinglive.payment.client.PgClients;
 import com.shoppinglive.payment.client.toss.TossPayment;
 import com.shoppinglive.payment.client.toss.TossResult;
@@ -46,7 +46,7 @@ public class PaymentOutcomeService {
     private final PgClients pgClients;
     private final TransactionTemplate tx;
     private final RecoveryProperties recovery;
-    private final PgCircuit circuit;
+    private final PgCircuits circuits;
 
     /** 보상 취소의 결과. */
     public enum Compensation {
@@ -66,7 +66,7 @@ public class PaymentOutcomeService {
             PgClients pgClients,
             TransactionTemplate tx,
             RecoveryProperties recovery,
-            PgCircuit circuit) {
+            PgCircuits circuits) {
         this.payments = payments;
         this.pgCalls = pgCalls;
         this.ledger = ledger;
@@ -74,7 +74,7 @@ public class PaymentOutcomeService {
         this.pgClients = pgClients;
         this.tx = tx;
         this.recovery = recovery;
-        this.circuit = circuit;
+        this.circuits = circuits;
     }
 
     /** 호출 하나의 결과를 기록만 한다(상태는 바꾸지 않는다). 재호출 전에 첫 불명 호출의 HTTP 상태를 남길 때 쓴다. */
@@ -184,13 +184,15 @@ public class PaymentOutcomeService {
      * @return 보상 취소의 결과
      */
     public Compensation compensate(long paymentId, String attemptPgOrderId, String paymentKey) {
-        String stored = payments.findById(paymentId).orElseThrow().getPgPaymentKey();
+        Payment target = payments.findById(paymentId).orElseThrow();
+        String stored = target.getPgPaymentKey();
         if (!java.util.Objects.equals(paymentKey, stored)) {
             return cancel(paymentId, attemptPgOrderId, paymentKey, stored);
         }
         AtomicReference<Compensation> done = new AtomicReference<>();
-        if (!circuit.runIfPermitted(
-                () -> done.set(cancel(paymentId, attemptPgOrderId, paymentKey, stored)))) {
+        if (!circuits.forPayment(target)
+                .runIfPermitted(
+                        () -> done.set(cancel(paymentId, attemptPgOrderId, paymentKey, stored)))) {
             log.warn("PG 서킷이 막아 보상 취소를 미룬다. 결제를 그대로 두고 다시 보상한다: paymentId={}", paymentId);
             return Compensation.DEFERRED;
         }

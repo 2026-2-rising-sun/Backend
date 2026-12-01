@@ -1,6 +1,6 @@
 package com.shoppinglive.payment.payment.service;
 
-import com.shoppinglive.payment.client.PgCircuit;
+import com.shoppinglive.payment.client.PgCircuits;
 import com.shoppinglive.payment.client.PgClients;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.payment.entity.Payment;
@@ -31,7 +31,7 @@ public class UnknownPaymentPoller {
     private final PgClients pgClients;
     private final TransactionTemplate tx;
     private final RecoveryProperties properties;
-    private final PgCircuit circuit;
+    private final PgCircuits circuits;
 
     public UnknownPaymentPoller(
             PaymentRepository payments,
@@ -40,14 +40,14 @@ public class UnknownPaymentPoller {
             PgClients pgClients,
             TransactionTemplate tx,
             RecoveryProperties properties,
-            PgCircuit circuit) {
+            PgCircuits circuits) {
         this.payments = payments;
         this.pgCalls = pgCalls;
         this.outcomes = outcomes;
         this.pgClients = pgClients;
         this.tx = tx;
         this.properties = properties;
-        this.circuit = circuit;
+        this.circuits = circuits;
     }
 
     /** 조회 차례가 된 UNKNOWN 결제를 한 묶음 처리한다. 한 결제의 실패가 나머지를 막지 않는다. */
@@ -55,7 +55,9 @@ public class UnknownPaymentPoller {
         List<Long> due = tx.execute(s -> payments.findDueChecks(properties.pollBatchSize()));
         for (long id : due) {
             try {
-                circuit.runIfPermitted(() -> check(id));
+                // 결제의 PG 서킷을 본다. 읽기만 하므로 허가가 없으면 아무것도 바꾸지 않는다
+                circuits.forPayment(payments.findById(id).orElseThrow())
+                        .runIfPermitted(() -> check(id));
             } catch (RuntimeException e) {
                 // 다음 조회 시각은 ①에서 이미 미뤘으므로 같은 결제를 곧바로 다시 집지 않는다
                 log.error("결과 불명 조회 실패: paymentId={}", id, e);
