@@ -24,10 +24,15 @@ public final class PaymentRelayContract {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Created(
-            Long paymentId, String status, String pgOrderId, long amount, Instant expiresAt) {}
+            Long paymentId,
+            String status,
+            String pgOrderId,
+            String pgProvider,
+            long amount,
+            Instant expiresAt) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Checkout(String pgOrderId, long amount, Instant expiresAt) {}
+    public record Checkout(String pgOrderId, String pgProvider, long amount, Instant expiresAt) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Lookup(
@@ -36,6 +41,7 @@ public final class PaymentRelayContract {
             long amount,
             long refundedAmount,
             String pgOrderId,
+            String pgProvider,
             Instant approvedAt) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)

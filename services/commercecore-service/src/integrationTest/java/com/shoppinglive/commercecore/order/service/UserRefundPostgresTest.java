@@ -880,6 +880,7 @@ class UserRefundPostgresTest extends RefundResultPostgresSupport {
                         PAYMENT_ID,
                         "CREATED",
                         groupNumber + "-1",
+                        "TOSS",
                         11000,
                         paymentState.expiresAt()));
         acceptApproval(groupNumber);

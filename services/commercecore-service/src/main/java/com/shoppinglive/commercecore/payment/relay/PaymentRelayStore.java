@@ -81,7 +81,7 @@ public class PaymentRelayStore {
         return entities
                 .createQuery(
                         """
-                        select r.remotePaymentId, r.pgOrderId, r.paymentStatus, r.approvedAt
+                        select r.remotePaymentId, r.pgOrderId, cast(null as string), r.paymentStatus, r.approvedAt
                         from OrderPaymentRelay r where r.paymentGroupId = :id
                         """,
                         Binding.class)
@@ -113,7 +113,7 @@ public class PaymentRelayStore {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void updatePgOrderId(long groupId, String pgOrderId) {
+    public void updatePgOrderId(long groupId, String pgOrderId, String pgProvider) {
         entities.createQuery(
                         "UPDATE OrderPaymentRelay SET pgOrderId=:pgOrderId,paymentStatus='CREATED' WHERE paymentGroupId=:groupId AND approvedAt IS NULL")
                 .setParameter("pgOrderId", pgOrderId)
@@ -203,7 +203,12 @@ public class PaymentRelayStore {
         return true;
     }
 
-    public record Binding(Long paymentId, String pgOrderId, String status, Instant approvedAt) {}
+    public record Binding(
+            Long paymentId,
+            String pgOrderId,
+            String pgProvider,
+            String status,
+            Instant approvedAt) {}
 
     private static BusinessException conflict(String message) {
         return new BusinessException(ErrorCode.CONFLICT, message);
