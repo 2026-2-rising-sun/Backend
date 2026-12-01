@@ -76,7 +76,7 @@ class TossUserRefundExecutor implements UserRefundExecutor {
     public void retryDue() {
         Instant now = Instant.now();
         String purpose = RefundPurpose.USER_REFUND.name();
-        // 호출을 허용하는 PG마다 따로 집는다. 모르는 PG는 1건 집어 실패 로그로 드러낸다
+        // 호출을 허용하는 PG마다 따로 집는다. 모르는 PG는 1건 집어 PG 해석 실패 처리 경로로 넘긴다
         for (PgProvider provider : circuits.permittedProviders()) {
             refunds.findDueOnPg(purpose, provider.name(), now, recovery.pollBatchSize())
                     .forEach(refund -> run(refund.getId()));

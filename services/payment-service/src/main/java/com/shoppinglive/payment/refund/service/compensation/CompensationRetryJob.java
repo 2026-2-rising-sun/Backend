@@ -10,8 +10,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.stereotype.Component;
 
 /**
- * 끝나지 못한 시스템 보상을 다시 집는다(REF-EXEC-01). 호출을 허용하는 PG마다 따로 집고, 모르는 PG는 1건 집어 실패 로그로 드러낸다. 선점과 예외 처리는
- * 실행기가 건별로 한다.
+ * 끝나지 못한 시스템 보상을 다시 집는다(REF-EXEC-01). 호출을 허용하는 PG마다 따로 집고, 모르는 PG는 1건 집어 PG 해석 실패 처리 경로로 넘긴다. 선점과
+ * 예외 처리는 실행기가 건별로 한다.
  */
 @Component
 @RequiredArgsConstructor

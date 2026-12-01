@@ -200,7 +200,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             nativeQuery = true)
     List<Long> findDueChecks(@Param("pgProvider") String pgProvider, @Param("limit") int limit);
 
-    /** 모르는 pg_provider의 조회 차례 결제 1건. 처리 실패 로그로 드러내기만 하면 되므로 주기마다 하나다. */
+    /** 모르는 pg_provider의 조회 차례 결제 1건. 서킷 대상이 아니고 PG 해석 실패 처리 경로로 넘기기만 하므로 주기마다 하나다. */
     @Query(
             value =
                     """
