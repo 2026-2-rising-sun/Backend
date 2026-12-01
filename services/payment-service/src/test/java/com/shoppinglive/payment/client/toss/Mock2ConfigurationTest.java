@@ -30,6 +30,26 @@ class Mock2ConfigurationTest {
                         });
     }
 
+    @Test
+    @DisplayName("[PAY-ROUTE-03] MOCK_2를 설정해도 토스 클라이언트 타입 주입은 토스 빈 하나로 정해진다")
+    void configuredMock2DoesNotShadowToss() {
+        context.withPropertyValues(
+                        "payment.pg.mock2.base-url=http://localhost:2",
+                        "payment.pg.mock2.secret-key=mock-test")
+                .run(
+                        c -> {
+                            assertThat(c).hasNotFailed();
+                            Object toss = c.getBean("tossPaymentsClient");
+                            Object mock2 = c.getBean("mock2PaymentsClient");
+                            assertThat(c.getBean(TossPaymentsClient.class)).isSameAs(toss);
+                            PgClients clients = c.getBean(PgClients.class);
+                            assertThat(clients.forProvider(PgProvider.TOSS)).isSameAs(toss);
+                            assertThat(clients.forProvider(PgProvider.MOCK_2))
+                                    .isSameAs(mock2)
+                                    .isNotSameAs(toss);
+                        });
+    }
+
     @ParameterizedTest
     @CsvSource({"payment.pg.mock2.base-url=http://localhost:2", "payment.pg.mock2.secret-key=key"})
     @DisplayName("[PAY-ROUTE-03] MOCK_2 주소와 키 중 하나만 지정하면 기동하지 않는다")
