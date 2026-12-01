@@ -1,13 +1,16 @@
 package com.shoppinglive.payment.client.toss;
 
 import com.shoppinglive.payment.client.PgCircuit;
+import com.shoppinglive.payment.client.PgCircuits;
 import com.shoppinglive.payment.client.PgClient;
 import com.shoppinglive.payment.client.PgClients;
 import com.shoppinglive.payment.client.PgHealthProbeProperties;
+import com.shoppinglive.payment.client.PgProvider;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -37,10 +40,22 @@ public class TossClientConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(TossClientConfiguration.class);
 
-    /** 서킷 설정은 application.yml의 resilience4j.circuitbreaker.instances.pgToss에 있다. */
+    /** 서킷 설정은 application.yml의 resilience4j.circuitbreaker.instances.pgToss·pgMock2에 있다. */
     @Bean
     PgCircuit pgTossCircuit(CircuitBreakerRegistry registry) {
         return new PgCircuit(registry.circuitBreaker("pgToss"));
+    }
+
+    @Bean
+    PgCircuit pgMock2Circuit(CircuitBreakerRegistry registry) {
+        return new PgCircuit(registry.circuitBreaker("pgMock2"));
+    }
+
+    @Bean
+    PgCircuits pgCircuits(
+            @Qualifier("pgTossCircuit") PgCircuit toss,
+            @Qualifier("pgMock2Circuit") PgCircuit mock2) {
+        return new PgCircuits(Map.of(PgProvider.TOSS, toss, PgProvider.MOCK_2, mock2));
     }
 
     @Bean
@@ -49,7 +64,9 @@ public class TossClientConfiguration {
             prefix = "payment.pg.mock2",
             name = {"base-url", "secret-key"})
     PgClient mock2PaymentsClient(
-            Mock2Properties p, TossProperties toss, CircuitBreakerRegistry registry) {
+            Mock2Properties p,
+            TossProperties toss,
+            @Qualifier("pgMock2Circuit") PgCircuit circuit) {
         if (!StringUtils.hasText(p.baseUrl()) || !StringUtils.hasText(p.secretKey())) {
             throw new IllegalStateException("MOCK_2 PG의 base-url과 secret-key를 모두 설정해야 합니다");
         }
@@ -63,8 +80,7 @@ public class TossClientConfiguration {
         return new TossPaymentsClient(
                 configure(RestClient.builder(), properties).build(),
                 p.connectTimeout().plus(p.readTimeout()),
-                // PG마다 서킷을 따로 둔다. 설정은 resilience4j.circuitbreaker.instances.pgMock2
-                new PgCircuit(registry.circuitBreaker("pgMock2")));
+                circuit);
     }
 
     @Bean
@@ -76,7 +92,8 @@ public class TossClientConfiguration {
 
     @Bean
     // Boot의 RestClient.Builder는 공통 커스터마이저(내부 요청 ID 헤더)를 붙이므로 쓰지 않는다.
-    TossPaymentsClient tossPaymentsClient(TossProperties properties, PgCircuit pgTossCircuit) {
+    TossPaymentsClient tossPaymentsClient(
+            TossProperties properties, @Qualifier("pgTossCircuit") PgCircuit pgTossCircuit) {
         if (!StringUtils.hasText(properties.secretKey())) {
             log.warn(
                     "payment.toss.secret-key(PAYMENT_TOSS_SECRET_KEY)가 비어 있어 토스를 호출하지 않고 모든 호출을 NotSent로 돌려준다.");

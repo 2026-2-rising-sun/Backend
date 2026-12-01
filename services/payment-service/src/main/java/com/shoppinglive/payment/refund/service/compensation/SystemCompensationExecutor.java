@@ -1,6 +1,6 @@
 package com.shoppinglive.payment.refund.service.compensation;
 
-import com.shoppinglive.payment.client.PgCircuit;
+import com.shoppinglive.payment.client.PgCircuits;
 import com.shoppinglive.payment.client.PgClients;
 import com.shoppinglive.payment.client.toss.TossPayment;
 import com.shoppinglive.payment.client.toss.TossProperties;
@@ -56,7 +56,7 @@ class SystemCompensationExecutor implements CompensationExecutor {
     private final CompensationProperties properties;
     private final RecoveryProperties recovery;
     private final TransactionTemplate tx;
-    private final PgCircuit circuit;
+    private final PgCircuits circuits;
 
     /** 이 실행. {@code claimed}의 attempt_count가 선점 증표라 다시 읽은 값으로 바꾸지 않는다. */
     private record Run(Refund claimed, Instant deadline) {}
@@ -67,7 +67,8 @@ class SystemCompensationExecutor implements CompensationExecutor {
     @Override
     public void execute(Refund refund) {
         try {
-            circuit.runIfPermitted(() -> attempt(refund));
+            circuits.forPayment(payments.findById(refund.getPaymentId()).orElseThrow())
+                    .runIfPermitted(() -> attempt(refund));
         } catch (RuntimeException e) {
             log.error("시스템 보상 실행 실패: refundRequestId={}", refund.getRefundRequestId(), e);
         }

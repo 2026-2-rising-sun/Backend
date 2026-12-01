@@ -105,6 +105,7 @@ public class TossPaymentsClient implements PgClient {
      * HALF_OPEN 시험 조회(PAY-CB-04). 없는 결제를 조회하고 deadline에서 끊는다. 60초 읽기 타임아웃을 쓰면 HALF_OPEN 최대 대기(30초)가
      * 먼저 끝나 판정을 못 한다.
      */
+    @Override
     public TossResult probe(Duration deadline) {
         return call(
                 client -> client.get().uri("/v1/payments/{paymentKey}", HEALTH_PROBE_PAYMENT_KEY),

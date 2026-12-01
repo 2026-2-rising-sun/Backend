@@ -3,7 +3,7 @@ package com.shoppinglive.payment.refund.service.user;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.shoppinglive.payment.client.PgCircuit;
+import com.shoppinglive.payment.client.PgCircuits;
 import com.shoppinglive.payment.client.PgClients;
 import com.shoppinglive.payment.client.toss.TossPayment;
 import com.shoppinglive.payment.client.toss.TossResult;
@@ -62,7 +62,7 @@ class TossUserRefundExecutor implements UserRefundExecutor {
     private final PgClients pgClients;
     private final TransactionTemplate tx;
     private final RecoveryProperties recovery;
-    private final PgCircuit circuit;
+    private final PgCircuits circuits;
 
     @Override
     public void execute(Refund refund) {
@@ -84,7 +84,9 @@ class TossUserRefundExecutor implements UserRefundExecutor {
      */
     private void run(long id) {
         try {
-            circuit.runIfPermitted(() -> attempt(id));
+            long paymentId = refunds.findById(id).orElseThrow().getPaymentId();
+            circuits.forPayment(payments.findById(paymentId).orElseThrow())
+                    .runIfPermitted(() -> attempt(id));
         } catch (RuntimeException e) {
             log.error("고객 환불 실행 실패. 재처리가 다시 집는다: refundId={}", id, e);
         }
