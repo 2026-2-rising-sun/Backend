@@ -50,7 +50,7 @@ V4는 V1의 Mock 결제 테이블 4개(`payment_attempt`·`mock_gateway_result`�
 
 | 마이그레이션 | 변경 | 요구사항 |
 |---|---|---|
-| V6 (#452) | `payment.pg_provider`(지금도 NOT NULL, 값은 항상 TOSS)에 `TOSS`·`MOCK_2`만 오게 한다. 인라인 UNIQUE `payment_pg_payment_key_key`를 지우고 `(pg_provider, pg_payment_key)` UNIQUE로 바꾼다. `ledger_entry.pg_provider`를 추가하고 기존 PG_CUSTODY 줄은 TOSS로 채운다(다른 계정 줄은 NULL). CHECK로 PG_CUSTODY 줄의 `pg_provider` NULL을 막는다 | PAY-DATA-04, LED-06 |
+| V6 (#452) | `payment.pg_provider`는 그대로 둔다(지금도 NOT NULL, 값은 코드 enum `TOSS`·`MOCK_2`가 정한다). 인라인 UNIQUE `payment_pg_payment_key_key`를 지우고 `(pg_provider, pg_payment_key)` UNIQUE로 바꾼다. `ledger_entry.pg_provider`를 추가하고 기존 PG_CUSTODY 줄은 TOSS로 채운다(다른 계정 줄은 NULL). CHECK로 PG_CUSTODY 줄의 `pg_provider` NULL을 막는다 | PAY-DATA-04, LED-06 |
 | V7 (#454) | PG별 새 결제 차단 플래그 테이블(PG 값을 키로 차단 여부·마지막 변경 시각). 행이 없으면 차단이 꺼진 것으로 본다 | PAY-ROUTE-05 |
 
 checkout에서 PG를 다시 고르면 `pg_provider`는 `checkout_seq`·`pg_order_id`와 같은 조건부 UPDATE에서 바뀐다(PAY-ROUTE-01). 재선택 판정은 그 결제의 CONFIRM `pg_call` 행으로 한다(PAY-ROUTE-06).

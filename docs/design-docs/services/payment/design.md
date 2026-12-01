@@ -1396,7 +1396,7 @@ ledger\_journal.ref\_type·ref\_id는 결제·환불·
 | `payment.status` | VARCHAR | enum | 우리 상태. CREATED, APPROVING, APPROVED, UNKNOWN, CANCELED, PARTIALLY\_REFUNDED, REFUNDED. 돈이 안 나가고 닫히면 CANCELED, 나갔다 돌아오면 REFUNDED(보상 선점·승인 응답 불일치 취소·조회로 확인한 토스 전액 취소는 돈이 돌아가도 CANCELED). 거절은 상태가 아니라 `pg_call` 기록이다(흐름 3\) |
 | `payment.expires_at` | TIMESTAMP | NOT NULL | 이 시각 뒤에는 승인을 거절한다 (흐름 6\) |
 | `payment.partial_cancelable` | BOOLEAN |  | 승인 응답에서 저장. false면 부분 환불을 거절한다 (흐름 7\) |
-| `payment.pg_provider` | VARCHAR | NOT NULL, TOSS·MOCK\_2 | 결제 생성·결제창 열기 때 고른 PG. 승인·조회·취소·환불·보상을 이 PG로만 보낸다. 결제창을 다시 열 때 바꿀 수 있으면 `pg_order_id`와 같은 UPDATE에서 바꾼다 (흐름 8\). 지금은 항상 TOSS |
+| `payment.pg_provider` | VARCHAR | NOT NULL(값은 코드 enum TOSS·MOCK\_2) | 결제 생성·결제창 열기 때 고른 PG. 승인·조회·취소·환불·보상을 이 PG로만 보낸다. 결제창을 다시 열 때 바꿀 수 있으면 `pg_order_id`와 같은 UPDATE에서 바꾼다 (흐름 8\). 지금은 항상 TOSS |
 | `payment.pg_payment_key` | VARCHAR(200\) | UNIQUE, nullable. 계획: `(pg_provider, pg_payment_key)` UNIQUE (V6, #452\) | PG의 paymentKey. 키는 PG마다 따로 만들므로 PG와 함께 유일하다. **APPROVING으로 바꾸는 UPDATE에서 함께 저장**한다. 결과 불명 조회(위젯 키는 orderId 조회가 안 됨)와 취소에 쓴다. 거절 뒤 다시 시도하면 새 값으로 덮는다 |
 | `payment.pg_status` | VARCHAR |  | 토스 원본 상태. 대사와 디버깅용. 로직은 이 값을 보지 않는다 |
 | `payment.next_check_at` | TIMESTAMP | nullable, 인덱스 | UNKNOWN일 때 다음 조회 시각. 스케줄러가 이 값으로 찾는다 (흐름 4\) |
@@ -1506,7 +1506,7 @@ ledger\_journal.ref\_type·ref\_id는 결제·환불·
 | --- | --- | --- | --- |
 | `V4__payment_core.sql` | S1 결제 코어 | payment, payment\_seller\_amount, pg\_call, ledger\_journal, ledger\_entry | 1\~6, 9 |
 | `V5__refund.sql` | S2 환불 | refund, refund\_item, refund\_request\_conflict | 6, 7 |
-| V6 (계획, #452\) | PG 장애 대응 | payment(pg\_provider 값 제한, (pg\_provider, pg\_payment\_key) UNIQUE), ledger\_entry.pg\_provider | 8, 9 |
+| V6 (계획, #452\) | PG 장애 대응 | payment((pg\_provider, pg\_payment\_key) UNIQUE), ledger\_entry.pg\_provider | 8, 9 |
 | V7 (계획, #454\) | PG 장애 대응 | pg\_routing\_block | 8 |
 | `V6__reconciliation.sql` | S3 대사 | reconciliation\_run, reconciliation\_mismatch | 12 |
 | `V7__settlement_payout.sql` | S5 정산 · S7 지급 | seller\_payout\_account, payout, settlement\_item | 10, 11 |
