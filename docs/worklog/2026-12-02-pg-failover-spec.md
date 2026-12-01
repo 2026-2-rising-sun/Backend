@@ -44,6 +44,10 @@ PR #458 독립 리뷰 5건을 반영했다.
 - 배포 순서(Payment #452 → CommerceCore #455, 역순 금지)와 Core 기존 행 백필을 ADR과 흐름 8에 적었다. 백필은 결제창(`pg_order_id`)이 있는 행만 TOSS로 했다. 결제 바인딩만 있고 결제창이 비워진 행까지 TOSS로 채우면 `RelayPaymentState`의 "`pgOrderId`가 null이면 `pgProvider`도 null" 규칙과 어긋나기 때문이다.
 - 승인 503 설명: 다시 열면 PAY-ROUTE-06 판정에 따라 PG를 다시 고르거나 기존 PG를 유지한다(응답이 있었던 보내지 않음은 유지). Payment·CommerceCore 계약과 주문·결제 흐름을 함께 고치고 API 문서를 다시 만들었다.
 
+### 재리뷰 반영
+
+PAY-CB-07의 "허가를 한 번 얻어 PG 호출까지 재사용"은 한 주기에 PG를 두 번 이상 부르는 경로와 PG를 부르지 않고 끝나는 경로를 다루지 못했다. `origin/dev`에서 다중 호출 경로를 확인했다: 고객 환불 결과 불명 복구(`TossUserRefundExecutor.recover`, 조회 뒤 취소), 시스템 보상(`SystemCompensationExecutor`의 조회 뒤 취소·취소 뒤 조회, `refundApproved`), 결과 불명 조회 뒤 승인 응답 불일치 취소(`UnknownPaymentPoller` → `compensate`). 무호출 종료는 0원 환불, 검증 실패, 마감 멈춤, 선점·보류 0행 등이다. 선점 전 허가는 첫 PG 호출에만 한 번 쓰고, 추가 호출은 일반 경로로 허가를 받으며, PG를 부르지 않고 끝나는 모든 경로에서 허가를 반환하도록 요구사항과 ADR을 고쳤다.
+
 ## 남은 일
 
 - #452 PG 포트와 MOCK_2, #453 PG별 서킷, #455 CommerceCore `pgProvider` 전달을 병렬로, 이어서 #454 라우팅과 차단 플래그(계약 YAML 포함).
