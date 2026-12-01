@@ -137,7 +137,8 @@ public class ApprovalService {
         // 응답에 키가 없으면 보낸 키로 취소한다(돈이 움직인 뒤 예외로 끝내지 않는다)
         String target =
                 response.paymentKey() != null ? response.paymentKey() : attempt.paymentKey();
-        if (!outcomes.compensate(attempt.paymentId(), attempt.pgOrderId(), target)) {
+        if (outcomes.compensate(attempt.paymentId(), attempt.pgOrderId(), target)
+                == PaymentOutcomeService.Compensation.ALREADY_APPROVED) {
             return new ApprovalResult.Approved(attempt.paymentId()); // 다른 반영이 먼저 승인했다
         }
         return new ApprovalResult.Closed(attempt.paymentId());

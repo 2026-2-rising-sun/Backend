@@ -45,6 +45,16 @@ public class PaymentOutcomeService {
     private final TransactionTemplate tx;
     private final RecoveryProperties recovery;
 
+    /** 보상 취소의 결과. */
+    public enum Compensation {
+        /** CANCELED로 선점하고 취소를 보냈다(결과가 성공이 아니면 ERROR로 사람이 확인한다). */
+        CANCELED,
+        /** 다른 반영이 먼저 승인해 취소하지 않았다. */
+        ALREADY_APPROVED,
+        /** PG 서킷 허가가 없어 결제를 바꾸지 않았다. 다음 조회 주기가 다시 보상한다. */
+        DEFERRED
+    }
+
     public PaymentOutcomeService(
             PaymentRepository payments,
             PgCallRepository pgCalls,
@@ -157,9 +167,9 @@ public class PaymentOutcomeService {
      *
      * @param attemptPgOrderId 그 승인 시도의 pg_order_id. 결제 행의 값은 이미 비워졌을 수 있어 호출자가 들고 있는 값을 쓴다
      * @param paymentKey 취소할 토스 결제. 토스 응답의 paymentKey다
-     * @return true면 취소를 시도했고 결제는 CANCELED다. false면 결제가 이미 승인돼 취소하지 않았다
+     * @return 보상 취소의 결과
      */
-    public boolean compensate(long paymentId, String attemptPgOrderId, String paymentKey) {
+    public Compensation compensate(long paymentId, String attemptPgOrderId, String paymentKey) {
         String key = "cancel-" + attemptPgOrderId;
         Long callId =
                 tx.execute(
@@ -184,7 +194,7 @@ public class PaymentOutcomeService {
                                     .getId();
                         });
         if (callId == null) {
-            return false;
+            return Compensation.ALREADY_APPROVED;
         }
         TossResult result = toss.cancel(paymentKey, COMPENSATION_REASON, key);
         Payment payment =
@@ -207,7 +217,7 @@ public class PaymentOutcomeService {
                     payment.getAmount(),
                     result);
         }
-        return true;
+        return Compensation.CANCELED;
     }
 
     /**
