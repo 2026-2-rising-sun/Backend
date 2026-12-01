@@ -5,13 +5,23 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.shoppinglive.payment.client.PgClients;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.payment.service.ApprovalService.ApproveCommand;
 import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
+@ExtendWith(OutputCaptureExtension.class)
 class PgClientRoutingPostgresTest extends RecoveryPostgresTestSupport {
+    @Autowired PgClients pgClients;
+
     @Test
     @DisplayName("[PAY-ROUTE-03] 승인 선점 시점의 PG를 보존해 이후 변경된 값으로 보내지 않는다")
     void approvalUsesClaimedProvider() {
@@ -74,15 +84,54 @@ class PgClientRoutingPostgresTest extends RecoveryPostgresTestSupport {
         verify(toss, never()).confirm(anyString(), anyString(), anyLong(), anyString());
     }
 
-    @Test
-    @DisplayName("[PAY-ROUTE-03] 알 수 없는 PG의 불명 조회는 선점과 호출 기록을 남기지 않는다")
-    void invalidProviderDoesNotClaimQuery() {
+    @ParameterizedTest
+    @ValueSource(strings = {"UNKNOWN_PG", "MOCK_2"})
+    @DisplayName(
+            "[PAY-ROUTE-03][PAY-RECOVER-03] PG를 정할 수 없는 불명 조회는 PG를 부르지 않고 다음 조회 시각만 기존 간격대로 미룬다")
+    void unresolvedProviderDefersQuery(String provider, CapturedOutput output) {
         ApproveCommand c = unknown(Duration.ofSeconds(1));
-        jdbc.update("UPDATE payment SET pg_provider='UNKNOWN_PG' WHERE order_ref=?", c.orderRef());
-        Object before = payment(c.orderRef()).get("next_check_at");
-        poller.poll();
-        assertThat(payment(c.orderRef()).get("next_check_at")).isEqualTo(before);
+        long id = paymentId(c.orderRef());
+
+        try (var pg = UnresolvedPg.of(provider, id, jdbc, pgClients)) {
+            poller.poll();
+        }
+
+        assertThat(secondsToNextCheck(c.orderRef())).isBetween(25.0, 31.0);
+        assertThat(status(c.orderRef())).isEqualTo("UNKNOWN");
         assertThat(pgCalls(c.orderRef())).containsExactly("CONFIRM:UNKNOWN");
+        assertThat(UnresolvedPg.causeLogs(output.getAll(), id, provider)).isEqualTo(1);
+        verify(toss, never()).getPayment(anyString());
+        verifyNoInteractions(mock2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UNKNOWN_PG", "MOCK_2"})
+    @DisplayName(
+            "[PAY-ROUTE-03][PAY-RECOVER-04] PG를 정할 수 없어도 조회 마감이 지나면 조회 대상에서 빼고 마감 ERROR를 1번 남긴다")
+    void unresolvedProviderStopsAtDeadline(String provider, CapturedOutput output) {
+        ApproveCommand c = unknown(Duration.ofMinutes(31));
+        long id = paymentId(c.orderRef());
+
+        try (var pg = UnresolvedPg.of(provider, id, jdbc, pgClients)) {
+            poller.poll();
+            poller.poll();
+        }
+
+        assertThat(payment(c.orderRef()).get("next_check_at")).isNull();
+        assertThat(status(c.orderRef())).isEqualTo("UNKNOWN");
+        assertThat(pgCalls(c.orderRef())).containsExactly("CONFIRM:UNKNOWN");
+        assertThat(
+                        output.getAll()
+                                .lines()
+                                .filter(
+                                        l ->
+                                                l.contains(
+                                                        "payment.recovery.deadline paymentId="
+                                                                + id
+                                                                + " "))
+                                .count())
+                .isEqualTo(1);
+        verify(toss, never()).getPayment(anyString());
         verifyNoInteractions(mock2);
     }
 
