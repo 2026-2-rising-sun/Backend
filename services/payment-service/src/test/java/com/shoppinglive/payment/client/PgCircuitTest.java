@@ -112,6 +112,45 @@ class PgCircuitTest {
     }
 
     @Test
+    @DisplayName("[PAY-CB-07] CLOSED는 호출을 허용한다(스케줄러가 그 PG 대상을 조회한다)")
+    void closedPermitsCalls() {
+        assertThat(circuit.permitsCalls()).isTrue();
+    }
+
+    @Test
+    @DisplayName(
+            "[PAY-CB-07] OPEN·FORCED_OPEN은 호출을 허용하지 않고, 확인하며 허가를 요청하지 않는다(not_permitted가 늘지 않는다)")
+    void openDoesNotPermitCallsWithoutAskingForPermit() {
+        breaker.transitionToOpenState();
+        assertThat(circuit.permitsCalls()).isFalse();
+        breaker.transitionToForcedOpenState();
+        assertThat(circuit.permitsCalls()).isFalse();
+
+        assertThat(breaker.getMetrics().getNumberOfNotPermittedCalls()).isZero();
+    }
+
+    @Test
+    @DisplayName("[PAY-CB-07] HALF_OPEN은 남은 허가가 있으면 허용하고, 확인에 쓴 허가는 돌려준다")
+    void halfOpenWithPermitsPermitsCallsAndReturnsPermit() {
+        halfOpen();
+
+        assertThat(circuit.permitsCalls()).isTrue();
+
+        assertThat(remainingPermits()).isEqualTo(HALF_OPEN_PERMITS);
+    }
+
+    @Test
+    @DisplayName("[PAY-CB-07] HALF_OPEN 남은 허가가 0이면 호출을 허용하지 않는다")
+    void halfOpenWithoutPermitsDoesNotPermitCalls() {
+        halfOpen();
+        for (int i = 0; i < HALF_OPEN_PERMITS; i++) {
+            breaker.tryAcquirePermission();
+        }
+
+        assertThat(circuit.permitsCalls()).isFalse();
+    }
+
+    @Test
     @DisplayName("[PAY-CB-07] 먼저 받은 허가로 나간 호출이 Error로 끝나도 실패로 기록해 허가가 새지 않는다")
     void heldPermitCallEndingWithErrorIsRecorded() {
         halfOpen();
