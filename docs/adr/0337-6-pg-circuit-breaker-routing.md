@@ -23,7 +23,7 @@
 
 ### 새 결제 차단 플래그 API (#454)
 
-`X-Service-Token` 내부 API다. 계약 원본은 `contracts/api/payment-service.yaml`이고 #454가 컨트롤러와 함께 넣었다. 아래 모양을 바꾸려면 이 ADR을 함께 고친다. 플래그는 V7 `pg_routing_block`에 있고 라우팅은 캐시 없이 매번 읽는다(결제 생성·결제창마다 PK 조회 1번).
+`X-Service-Token` 내부 API다. 계약 원본은 `contracts/api/payment-service.yaml`이고 #454가 컨트롤러와 함께 넣었다. 아래 모양을 바꾸려면 이 ADR을 함께 고친다. 플래그는 V7 `pg_routing_block`에 있고 라우팅은 캐시 없이 매번 읽는다(결제 생성·결제창마다 PG 수만큼 행이 있는 차단 테이블 조회 1번).
 
 | 메서드·경로 | 동작 | 응답 |
 |---|---|---|
