@@ -35,9 +35,14 @@ public class TossClientConfiguration {
     @ConditionalOnProperty(
             prefix = "payment.pg.mock2",
             name = {"base-url", "secret-key"})
-    PgClient mock2PaymentsClient(Mock2Properties p) {
+    PgClient mock2PaymentsClient(Mock2Properties p, TossProperties toss) {
         if (!StringUtils.hasText(p.baseUrl()) || !StringUtils.hasText(p.secretKey())) {
             throw new IllegalStateException("MOCK_2 PG의 base-url과 secret-key를 모두 설정해야 합니다");
+        }
+        // 복구 대기시간이 토스 최대 호출 시간 기준이므로 2차 PG가 더 길면 진행 중 호출을 실패로 오판한다.
+        if (p.connectTimeout().compareTo(toss.connectTimeout()) > 0
+                || p.readTimeout().compareTo(toss.readTimeout()) > 0) {
+            throw new IllegalStateException("MOCK_2 타임아웃은 토스보다 길 수 없습니다");
         }
         TossProperties properties =
                 new TossProperties(p.baseUrl(), p.secretKey(), p.connectTimeout(), p.readTimeout());
