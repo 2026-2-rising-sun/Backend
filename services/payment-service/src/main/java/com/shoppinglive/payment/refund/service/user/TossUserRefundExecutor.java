@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.payment.client.PgClients;
+import com.shoppinglive.payment.client.PgProvider;
 import com.shoppinglive.payment.client.toss.TossPayment;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.payment.entity.Payment;
@@ -43,6 +44,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 @RequiredArgsConstructor
 class TossUserRefundExecutor implements UserRefundExecutor {
+    private record Claim(int previousAttemptCount, PgProvider pgProvider) {}
+
     static final String OVER_REFUND = "OVER_REFUND";
     static final String PARTIAL_NOT_ALLOWED = "PARTIAL_NOT_ALLOWED";
     static final String UNKNOWN_SELLER_ORDER = "UNKNOWN_SELLER_ORDER";
@@ -79,24 +82,34 @@ class TossUserRefundExecutor implements UserRefundExecutor {
     /** 예외를 밖으로 내지 않는다. 선점 시각이 지나면 재처리가 다시 집는다. */
     private void run(long id) {
         try {
-            Instant now = Instant.now();
-            Refund due = refunds.findById(id).orElseThrow();
-            if (refunds.claim(id, now, nextAttempt(due, now)) == 0) {
+            Claim claim = tx.execute(s -> claim(id));
+            if (claim == null) {
                 return;
             }
             Refund refund = refunds.findById(id).orElseThrow();
-            // 다시 읽기 전에 멈췄다면 다음 실행의 번호를 자기 증표로 쓰게 되므로 내가 올린 번호인지 확인한다
-            if (refund.getAttemptCount() != due.getAttemptCount() + 1) {
+            if (refund.getAttemptCount() != claim.previousAttemptCount() + 1) {
                 return;
             }
             if (refund.getStatus() == RefundStatus.PROCESSING) {
-                first(refund);
+                first(refund, claim.pgProvider());
             } else if (refund.getStatus() == RefundStatus.UNKNOWN) {
-                recover(refund);
+                recover(refund, claim.pgProvider());
             }
         } catch (RuntimeException e) {
             log.error("고객 환불 실행 실패. 재처리가 다시 집는다: refundId={}", id, e);
         }
+    }
+
+    private Claim claim(long id) {
+        Instant now = Instant.now();
+        Refund due = refunds.findById(id).orElseThrow();
+        int previous = due.getAttemptCount();
+        PgProvider provider =
+                pgClients.providerForPayment(payments.findById(due.getPaymentId()).orElseThrow());
+        if (refunds.claim(id, now, nextAttempt(due, now)) == 0) {
+            return null;
+        }
+        return new Claim(previous, provider);
     }
 
     /** 조회 마감은 첫 시도 + 상한으로 고정돼 있어 첫 시도 시각을 되짚는다. 다음 시각은 상한을 넘지 않아 멈춤과 ERROR가 늦지 않는다. */
@@ -117,14 +130,14 @@ class TossUserRefundExecutor implements UserRefundExecutor {
 
     private record CancelCall(String paymentKey, Long cancelAmount, long callId) {}
 
-    private void first(Refund refund) {
+    private void first(Refund refund, PgProvider provider) {
         Instant deadline = refund.getCheckDeadlineAt();
         if (deadline != null && !Instant.now().isBefore(deadline)) {
             // 연결 실패가 상한까지 이어졌다. 돈이 안 나갔다고 단정하지 않고 한도를 잡은 채 마지막 조회 뒤 멈춘다
             if (refunds.reserve(refund.getId(), refund.getAttemptCount(), deadline) == 0) {
                 return;
             }
-            recover(refunds.findById(refund.getId()).orElseThrow());
+            recover(refunds.findById(refund.getId()).orElseThrow(), provider);
             return;
         }
         CancelCall call =
@@ -139,7 +152,7 @@ class TossUserRefundExecutor implements UserRefundExecutor {
         }
         TossResult result =
                 pgClients
-                        .forPayment(payments.findById(refund.getPaymentId()).orElseThrow())
+                        .forProvider(provider)
                         .cancel(
                                 call.paymentKey(),
                                 reason(refund),
@@ -270,11 +283,11 @@ class TossUserRefundExecutor implements UserRefundExecutor {
     }
 
     /** 토스에 갔을 수 있는 환불. 취소 내역이 있으면 반영하고, 없으면 마감 전까지 같은 멱등 키·본문으로 다시 요청한다. */
-    private void recover(Refund refund) {
+    private void recover(Refund refund, PgProvider provider) {
         Payment payment = payments.findById(refund.getPaymentId()).orElseThrow();
         long queryId =
                 calls.insertCall(payment.getId(), PgCallKind.QUERY, payment.getPgOrderId(), null);
-        TossResult query = pgClients.forPayment(payment).getPayment(payment.getPgPaymentKey());
+        TossResult query = pgClients.forProvider(provider).getPayment(payment.getPgPaymentKey());
         calls.recordCall(queryId, query);
         Instant now = Instant.now();
         boolean expired = !now.isBefore(refund.getCheckDeadlineAt());
@@ -325,7 +338,7 @@ class TossUserRefundExecutor implements UserRefundExecutor {
                 refund.getAmount().equals(payment.getAmount()) ? null : refund.getAmount();
         TossResult result =
                 pgClients
-                        .forPayment(payment)
+                        .forProvider(provider)
                         .cancel(
                                 payment.getPgPaymentKey(),
                                 reason(refund),

@@ -7,13 +7,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.util.StringUtils;
@@ -31,11 +30,10 @@ public class TossClientConfiguration {
     private static final Logger log = LoggerFactory.getLogger(TossClientConfiguration.class);
 
     @Bean
-    @Lazy
-    @ConditionalOnProperty(
-            prefix = "payment.pg.mock2",
-            name = {"base-url", "secret-key"})
     PgClient mock2PaymentsClient(Mock2Properties p, TossProperties toss) {
+        if (!StringUtils.hasText(p.baseUrl()) && !StringUtils.hasText(p.secretKey())) {
+            return null;
+        }
         if (!StringUtils.hasText(p.baseUrl()) || !StringUtils.hasText(p.secretKey())) {
             throw new IllegalStateException("MOCK_2 PG의 base-url과 secret-key를 모두 설정해야 합니다");
         }
@@ -53,8 +51,13 @@ public class TossClientConfiguration {
 
     @Bean
     PgClients pgClients(
-            TossPaymentsClient toss,
+            ObjectProvider<TossPaymentsClient> tossClients,
+            BeanFactory beanFactory,
             @Qualifier("mock2PaymentsClient") ObjectProvider<PgClient> mock2) {
+        TossPaymentsClient toss = tossClients.getIfUnique();
+        if (toss == null) {
+            toss = beanFactory.getBean("tossPaymentsClient", TossPaymentsClient.class);
+        }
         return new PgClients(toss, mock2.getIfAvailable());
     }
 
