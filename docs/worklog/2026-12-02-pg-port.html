@@ -8,6 +8,7 @@
 <li><a href="#검증">검증</a></li>
 <li><a href="#리뷰-반영">리뷰 반영</a></li>
 <li><a href="#재리뷰-반영-pg를-정할-수-없는-복구-시도">재리뷰 반영: PG를 정할 수 없는 복구 시도</a></li>
+<li><a href="#3차-리뷰-반영">3차 리뷰 반영</a></li>
 </ul>
 </div>
 </div></aside><main id="content"><h1>#452 PG 포트와 MOCK_2 연결</h1><p>결제 생성은 토스로 유지하고, 승인·결과 불명 조회·취소·환불·시스템 보상은 결제에 저장된 PG로 보낸다. 설정하지 않은 MOCK_2와 모르는 저장값은 토스로 대체하지 않는다. 생성·결제창·조회 응답은 저장한 PG를 반환한다. <a href="plans/active/337-payment-redesign/README.html">결제 재설계 계획</a>과 <a href="2026-12-02-pg-failover-spec.html">PG 장애 대응 스펙 작업</a>에 연결한다.</p>
@@ -33,8 +34,14 @@
 <h2 id="재리뷰-반영-pg를-정할-수-없는-복구-시도">재리뷰 반영: PG를 정할 수 없는 복구 시도</h2>
 <ul>
 <li>선점 전에 PG를 확정하도록 바꾼 뒤, PG를 정할 수 없는 고객 환불·시스템 보상은 선점이 롤백돼 사람 확인 알림과 마감 정지에 이르지 못했다. 불명 조회기도 마감 정지 전에 PG를 확인해 멈추지 못했다.</li>
-<li>결정에 따라 이를 보내지 못한 시도로 처리한다. 환불·보상은 선점을 남기고 PG 호출 없이 NotSent로 처리한다. 고객 환불은 기존 NotSent 규칙(<code>NOT_SENT</code> 호출 기록, PROCESSING 복귀, 상한 뒤 정지)을, 시스템 보상은 한도를 잡은 채 재예약하고 상한 뒤 정지하는 규칙을 탄다. 결제 상태와 원장은 바꾸지 않는다. 불명 조회기는 마감 정지를 먼저 하고, 마감 전이면 다음 조회 시각만 미룬다. 원인 값(<code>pgProvider</code>)은 ERROR 로그에 남긴다.</li>
+<li>결정에 따라 이를 보내지 못한 시도로 처리한다. 환불·보상은 선점을 남기고 PG 호출 없이 NotSent로 처리한다. 고객 환불은 기존 NotSent 규칙(<code>NOT_SENT</code> 호출 기록, PROCESSING 복귀, 상한 뒤 정지)을, 시스템 보상은 한도를 잡은 채 재예약하고 상한 뒤 정지하는 규칙을 탄다. 보내지 못한 시도로 승인·환불을 확정하거나 원장에 기록하지 않는다. 불명 조회기는 마감 정지를 먼저 하고, 마감 전이면 다음 조회 시각만 미룬다. 원인 값(<code>pgProvider</code>)은 ERROR 로그에 남긴다.</li>
 <li>모르는 값과 미설정 MOCK_2를 각각 넣은 PostgreSQL 테스트 12건이 수정 전에 단언 실패했고 수정 뒤 통과했다. 반대 동작을 고정하던 <code>invalidProviderDoesNotClaim*</code> 3건은 결정에 따라 새 기대로 바꿨다.</li>
-</ul><p class="muted fingerprint">MD SHA-256: <code>db690eb160eb9d49d262dbe884ea35f331efa93385b434f0a49f5edd03e1f037</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+</ul>
+<h2 id="3차-리뷰-반영">3차 리뷰 반영</h2>
+<ul>
+<li>시스템 보상이 PG를 정할 수 없을 때 실행 전에 빠지던 분기를 없앴다. 이제 고객 환불처럼 조회·취소 지점에서만 NotSent를 받는다. CREATED 결제 막기와 NO_CHARGE, 키 없는 CANCELED의 NO_CHARGE, 금액 불일치·이미 환불됨 FAILED는 PG 없이 끝난다. 막힌(APPROVING) 결제는 CANCELED로 막은 뒤 조회만 <code>NOT_SENT</code>로 재예약한다.</li>
+<li>공유 <code>PgClients</code> 빈을 리플렉션으로 바꾸던 통합 테스트 도우미를 없앴다. 통합 테스트는 모르는 PG 값만 쓰고, 미설정 MOCK_2가 같은 null 경로로 가는지는 <code>PgClientRoutingTest</code> 단위 테스트로 확인한다.</li>
+<li>바뀐 보상 테스트 6건(PG 불필요 경로 4건, 막힌 결제 2건)이 수정 전에 단언 실패했고 수정 뒤 통과했다.</li>
+</ul><p class="muted fingerprint">MD SHA-256: <code>e8cf7087951d4ef628dc6281e9e787e7701bd92d68eca0c5734877279edebbea</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>
