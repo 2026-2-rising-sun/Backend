@@ -16,7 +16,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 class OrderPaymentRelayPgProviderMigrationPostgresTest {
 
     @Test
-    @DisplayName("[#455] V120은 결제창이 열린 기존 행만 TOSS로 채우고 미준비·거절 행은 NULL 유지하며 짝 CHECK 제약을 건다")
+    @DisplayName("[#455] V120은 결제창이 열린 기존 행만 TOSS로 채우고 값 CHECK를 걸며 구 Core 공존을 위해 짝 형태를 허용한다")
     void migratesExistingRelayRowsAndEnforcesPgProviderConstraints() {
         String schema = "relay_pg_provider_" + UUID.randomUUID().toString().replace("-", "");
         var dataSource =
@@ -111,16 +111,18 @@ class OrderPaymentRelayPgProviderMigrationPostgresTest {
                                     jdbc.update(
                                             "UPDATE order_payment_relay SET pg_provider='KAKAO' WHERE payment_group_id=2"))
                     .isInstanceOf(DataIntegrityViolationException.class);
-            assertThatThrownBy(
+
+            // expand 단계: 구 Core 바이너리가 공존하거나 롤백돼도 pg_order_id만 단독으로 쓰거나 비울 수 있어야 한다.
+            assertThatCode(
                             () ->
                                     jdbc.update(
-                                            "UPDATE order_payment_relay SET pg_provider=NULL WHERE payment_group_id=2"))
-                    .isInstanceOf(DataIntegrityViolationException.class);
-            assertThatThrownBy(
+                                            "UPDATE order_payment_relay SET pg_order_id=NULL WHERE payment_group_id=2"))
+                    .doesNotThrowAnyException();
+            assertThatCode(
                             () ->
                                     jdbc.update(
-                                            "UPDATE order_payment_relay SET pg_provider='TOSS' WHERE payment_group_id=1"))
-                    .isInstanceOf(DataIntegrityViolationException.class);
+                                            "UPDATE order_payment_relay SET pg_order_id='ORD-1-1' WHERE payment_group_id=1"))
+                    .doesNotThrowAnyException();
 
             jdbc.update(
                     "UPDATE order_payment_relay SET pg_order_id='ORD-2-2', pg_provider='MOCK_2' WHERE payment_group_id=2");
