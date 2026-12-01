@@ -126,6 +126,17 @@ class PgCircuitTest {
     }
 
     @Test
+    @DisplayName("[PAY-CB-07] 바깥 작업의 허가가 남아 있으면 안쪽 작업은 새로 받지 않고 그 허가를 쓴다(허가가 새지 않는다)")
+    void nestedRunReusesOuterPermit() {
+        halfOpen();
+
+        circuit.runIfPermitted(() -> circuit.runIfPermitted(() -> circuit.call(() -> "ok")));
+
+        assertThat(breaker.getMetrics().getNumberOfBufferedCalls()).isEqualTo(1);
+        assertThat(remainingPermits()).isEqualTo(HALF_OPEN_PERMITS - 1);
+    }
+
+    @Test
     @DisplayName("[PAY-CB-07] 같은 작업의 두 번째 호출은 허가를 새로 받는다")
     void secondCallAcquiresItsOwnPermit() {
         halfOpen();
