@@ -56,8 +56,7 @@ abstract class ApprovalPostgresTestSupport {
     @Autowired PaymentOutcomeService outcomes;
     @Autowired JdbcTemplate jdbc;
 
-    @MockitoBean(name = "tossPaymentsClient")
-    TossPaymentsClient toss;
+    @MockitoBean TossPaymentsClient toss;
 
     @MockitoBean(name = "mock2PaymentsClient")
     com.shoppinglive.payment.client.PgClient mock2;

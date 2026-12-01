@@ -75,8 +75,7 @@ class StuckRefundRunbookPostgresTest extends RefundPostgresTestSupport {
     @Autowired UserRefundExecutor executor;
     @Autowired CompensationRetryJob retryJob;
 
-    @MockitoBean(name = "tossPaymentsClient")
-    TossPaymentsClient toss;
+    @MockitoBean TossPaymentsClient toss;
 
     @BeforeEach
     void isolate() {

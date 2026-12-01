@@ -79,8 +79,7 @@ class UserRefundExecutorPostgresTest extends RefundPostgresTestSupport {
     @Autowired UserRefundExecutor executor;
     @Autowired DataSource dataSource;
 
-    @MockitoBean(name = "tossPaymentsClient")
-    TossPaymentsClient toss;
+    @MockitoBean TossPaymentsClient toss;
 
     @MockitoBean(name = "mock2PaymentsClient")
     com.shoppinglive.payment.client.PgClient mock2;
