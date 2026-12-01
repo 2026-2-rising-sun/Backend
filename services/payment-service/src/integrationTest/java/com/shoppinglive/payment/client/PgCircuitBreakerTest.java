@@ -85,6 +85,21 @@ class PgCircuitBreakerTest extends PgCircuitTestSupport {
     }
 
     @Test
+    @DisplayName("[PAY-CB-02] HALF_OPEN 허용 수를 넘은 호출도 HTTP를 보내지 않고 NotSent(PG 서킷 열림)다")
+    void halfOpenOverflowIsBlocked() {
+        halfOpen();
+        int permits = 0;
+        while (pgToss().tryAcquirePermission()) {
+            permits++;
+        }
+
+        assertThat(toss.confirm("pk", "pg-order", 1000, "confirm-pg-order")).isEqualTo(BLOCKED);
+
+        assertThat(permits).isEqualTo(5);
+        assertThat(PG.requests()).isEmpty();
+    }
+
+    @Test
     @DisplayName("[PAY-CB-01] 카드 거절 같은 업무 거절(Declined)은 실패로 세지 않아 서킷을 열지 않는다")
     void declinedDoesNotOpen() {
         PG.respond(400, "{\"code\":\"REJECT_CARD_PAYMENT\",\"message\":\"거절\"}");
