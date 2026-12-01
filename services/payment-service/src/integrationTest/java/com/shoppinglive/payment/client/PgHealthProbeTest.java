@@ -48,6 +48,21 @@ class PgHealthProbeTest extends PgCircuitTestSupport {
     }
 
     @Test
+    @DisplayName("[PAY-CB-04] 시험 조회는 PG마다 따로다. pgMock2만 HALF_OPEN이면 MOCK_2에만 보낸다")
+    void probesEachPgByItsOwnCircuit() {
+        var mock2 = registry.circuitBreaker("pgMock2");
+        mock2.transitionToOpenState();
+        mock2.transitionToHalfOpenState();
+        PG2.respond(404, NOT_FOUND);
+
+        probe.probe();
+
+        assertThat(PG.requests()).isEmpty();
+        assertThat(PG2.requests()).hasSize(1);
+        assertThat(mock2.getMetrics().getNumberOfSuccessfulCalls()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("[PAY-CB-04] 호출이 없어도 시험 조회 5건이 성공하면 CLOSED로 돌아온다")
     void probesCloseCircuit() {
         halfOpen();

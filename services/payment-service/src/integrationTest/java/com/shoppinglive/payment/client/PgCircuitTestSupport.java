@@ -5,6 +5,7 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -24,25 +25,35 @@ import org.springframework.test.context.DynamicPropertySource;
             "spring.kafka.bootstrap-servers=localhost:1",
             "shoppinglive.outbox.relay.enabled=false",
             "payment.core-service-token=payment-pg-circuit-test-credential-32",
-            "payment.toss.secret-key=test_sk_pg_circuit"
+            "payment.toss.secret-key=test_sk_pg_circuit",
+            "payment.pg.mock2.secret-key=mock2_sk_pg_circuit"
         })
 abstract class PgCircuitTestSupport {
     static final PgStubServer PG = PgStubServer.start();
+
+    /** MOCK_2(2차 PG) 자리의 로컬 PG. */
+    static final PgStubServer PG2 = PgStubServer.start();
 
     static final String PAYMENTS = "GET /v1/payments/";
 
     @DynamicPropertySource
     static void pg(DynamicPropertyRegistry p) {
         p.add("payment.toss.base-url", PG::baseUrl);
+        p.add("payment.pg.mock2.base-url", PG2::baseUrl);
     }
 
     @Autowired CircuitBreakerRegistry registry;
-    @Autowired TossPaymentsClient toss;
+
+    // MOCK_2 클라이언트도 같은 클래스라 토스 빈을 이름으로 고른다
+    @Autowired
+    @Qualifier("tossPaymentsClient")
+    TossPaymentsClient toss;
 
     @BeforeEach
     void resetCircuits() {
         registry.getAllCircuitBreakers().forEach(CircuitBreaker::reset);
         PG.reset();
+        PG2.reset();
     }
 
     CircuitBreaker pgToss() {

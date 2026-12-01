@@ -45,6 +45,9 @@ abstract class PgCircuitPostgresTestSupport {
     static final long AMOUNT = 30000;
     static final PgStubServer PG = PgStubServer.start();
 
+    /** MOCK_2(2차 PG) 자리의 로컬 PG. */
+    static final PgStubServer PG2 = PgStubServer.start();
+
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry p) {
         String url = System.getenv("PAYMENT_TEST_POSTGRES_URL");
@@ -59,6 +62,8 @@ abstract class PgCircuitPostgresTestSupport {
         p.add("spring.kafka.bootstrap-servers", () -> "localhost:1");
         p.add("payment.toss.base-url", PG::baseUrl);
         p.add("payment.toss.secret-key", () -> "test_sk_pg_circuit");
+        p.add("payment.pg.mock2.base-url", PG2::baseUrl);
+        p.add("payment.pg.mock2.secret-key", () -> "mock2_sk_pg_circuit");
     }
 
     @Autowired PaymentService payments;
@@ -77,6 +82,7 @@ abstract class PgCircuitPostgresTestSupport {
     void resetCircuitAndRows() {
         registry.getAllCircuitBreakers().forEach(CircuitBreaker::reset);
         PG.reset();
+        PG2.reset();
         jdbc.update("UPDATE payment SET next_check_at = NULL WHERE status = 'UNKNOWN'");
         jdbc.update(
                 "UPDATE refund SET next_attempt_at = NULL WHERE status IN ('PROCESSING', 'UNKNOWN')");
@@ -84,6 +90,16 @@ abstract class PgCircuitPostgresTestSupport {
 
     CircuitBreaker pgToss() {
         return registry.circuitBreaker("pgToss");
+    }
+
+    CircuitBreaker pgMock2() {
+        return registry.circuitBreaker("pgMock2");
+    }
+
+    /** 결제를 MOCK_2로 정한다. 이후 호출은 저장된 PG로만 간다(PAY-ROUTE-03). */
+    ApproveCommand onMock2(ApproveCommand c) {
+        jdbc.update("UPDATE payment SET pg_provider = 'MOCK_2' WHERE order_ref = ?", c.orderRef());
+        return c;
     }
 
     /** CLOSED에서 HALF_OPEN으로 바로 갈 수 없어 OPEN을 거친다. 대기 시간 대신 직접 전환한다. */
