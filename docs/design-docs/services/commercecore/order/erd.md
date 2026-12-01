@@ -26,7 +26,7 @@
 
 ## migration과 경계
 
-V104의 정책·스냅샷·대상수량·쿠폰출처, V105의 별도 처리기한, V106의 판매자/승인 relay와 구 늦은환불 원문을 유지한다. V115만 신규 공통 intent/결과event·이전 상태·CANCEL_PENDING CHECK를 추가한다. V120은 `order_payment_relay.pg_provider`를 추가해 `pg_order_id`가 있는 기존 행만 `TOSS`로 채우고 허용 값(`TOSS`, `MOCK_2`)과 `pg_order_id`·`pg_provider` 동시 null/비-null CHECK 제약을 건다. 새 테이블은 Core 내부 FK이며 Payment DB와 공유하지 않는다.
+V104의 정책·스냅샷·대상수량·쿠폰출처, V105의 별도 처리기한, V106의 판매자/승인 relay와 구 늦은환불 원문을 유지한다. V115만 신규 공통 intent/결과event·이전 상태·CANCEL_PENDING CHECK를 추가한다. V120은 expand 단계로 `order_payment_relay.pg_provider`를 추가해 `pg_order_id`가 있는 기존 행만 `TOSS`로 채우고 허용 값(`TOSS`, `MOCK_2`) CHECK 제약만 건다. 롤링 배포 중 구·신 Core 공존과 Core 롤백 호환을 위해 `pg_order_id`·`pg_provider` 동시 null/비-null 짝 CHECK는 모든 Core 파드가 #455 이상으로 전환된 뒤 후속 contract 마이그레이션으로 추가하며, 그전까지는 세 UPDATE(`bindPreparedPayment`, `updatePgOrderId`, `closeDeclinedCheckout`)와 읽기 방어로 정합성을 보장한다. 새 테이블은 Core 내부 FK이며 Payment DB와 공유하지 않는다.
 
 `core_refund_intent`의 SYSTEM_COMPENSATION 행은 완료 상태여도 승인 fence다. 사용자 SUCCESS/FAILED는 정상 종료 요청이며 신규 사용자 요청을 허용하되 이전 원문을 바꾸지 않는다. 결과event 원장은 요청 삭제 시 함께 삭제되지만 자동 TTL·정리 작업은 도입하지 않았다. 운영 보관 기간·격리/DLQ와 장기 보상 실패 복구는 후속 운영 과제다.
 
