@@ -17,9 +17,12 @@ class PgProviderResponseTest {
     void responsesExposeStoredProvider() throws ReflectiveOperationException {
         Payment payment = mock(Payment.class);
         when(payment.getPgProvider()).thenReturn("MOCK_2");
-        for (Object response : new Object[] {
-            CreatePaymentResponse.from(payment), CheckoutResponse.from(payment), PaymentResponse.from(payment)
-        }) {
+        for (Object response :
+                new Object[] {
+                    CreatePaymentResponse.from(payment),
+                    CheckoutResponse.from(payment),
+                    PaymentResponse.from(payment)
+                }) {
             assertThat(response.getClass().getRecordComponents())
                     .extracting(component -> component.getName())
                     .contains("pgProvider");
