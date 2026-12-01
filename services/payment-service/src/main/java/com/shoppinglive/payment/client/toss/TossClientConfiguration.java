@@ -7,7 +7,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -29,7 +28,8 @@ public class TossClientConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(TossClientConfiguration.class);
 
-    @Bean
+    // 구현이 TossPaymentsClient라 한정자 없는 타입 주입에서 빼야 토스 빈과 겹치지 않는다
+    @Bean(defaultCandidate = false)
     PgClient mock2PaymentsClient(Mock2Properties p, TossProperties toss) {
         if (!StringUtils.hasText(p.baseUrl()) && !StringUtils.hasText(p.secretKey())) {
             return null;
@@ -51,13 +51,8 @@ public class TossClientConfiguration {
 
     @Bean
     PgClients pgClients(
-            ObjectProvider<TossPaymentsClient> tossClients,
-            BeanFactory beanFactory,
+            TossPaymentsClient toss,
             @Qualifier("mock2PaymentsClient") ObjectProvider<PgClient> mock2) {
-        TossPaymentsClient toss = tossClients.getIfUnique();
-        if (toss == null) {
-            toss = beanFactory.getBean("tossPaymentsClient", TossPaymentsClient.class);
-        }
         return new PgClients(toss, mock2.getIfAvailable());
     }
 
