@@ -100,6 +100,7 @@ class CompensationReservationReleasePostgresTest extends RefundResultPostgresSup
                         PAYMENT_ID,
                         "CREATED",
                         groupNumber + "-1",
+                        "TOSS",
                         state.amount(),
                         state.expiresAt()));
         return groupNumber;

@@ -151,7 +151,13 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                                 200,
                                 true,
                                 new Lookup(
-                                        PAYMENT_ID, "CREATED", 12000, 0, groupNumber + "-1", null),
+                                        PAYMENT_ID,
+                                        "CREATED",
+                                        12000,
+                                        0,
+                                        groupNumber + "-1",
+                                        "TOSS",
+                                        null),
                                 null,
                                 null));
         when(remote.approve(eq(groupNumber), any()))
@@ -181,7 +187,13 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                                 200,
                                 true,
                                 new Lookup(
-                                        PAYMENT_ID, "CREATED", 12000, 0, groupNumber + "-1", null),
+                                        PAYMENT_ID,
+                                        "CREATED",
+                                        12000,
+                                        0,
+                                        groupNumber + "-1",
+                                        "TOSS",
+                                        null),
                                 null,
                                 null));
         when(remote.approve(eq(groupNumber), any()))
@@ -226,7 +238,13 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                                 200,
                                 true,
                                 new Lookup(
-                                        PAYMENT_ID, "CREATED", 12000, 0, groupNumber + "-1", null),
+                                        PAYMENT_ID,
+                                        "CREATED",
+                                        12000,
+                                        0,
+                                        groupNumber + "-1",
+                                        "TOSS",
+                                        null),
                                 null,
                                 null));
         when(remote.approve(eq(groupNumber), any()))
@@ -254,6 +272,7 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                                             12000,
                                             0,
                                             groupNumber + "-1",
+                                            "TOSS",
                                             null),
                                     null,
                                     null);
@@ -421,6 +440,7 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                                         10000,
                                         0,
                                         groupNumber + "-1",
+                                        "TOSS",
                                         null),
                                 null,
                                 null));
@@ -658,7 +678,13 @@ class PaymentCompensationPostgresTest extends RefundResultPostgresSupport {
                                 200,
                                 true,
                                 new Lookup(
-                                        PAYMENT_ID, "CREATED", 12000, 0, groupNumber + "-1", null),
+                                        PAYMENT_ID,
+                                        "CREATED",
+                                        12000,
+                                        0,
+                                        groupNumber + "-1",
+                                        "TOSS",
+                                        null),
                                 null,
                                 null));
         when(remote.approve(eq(groupNumber), any()))

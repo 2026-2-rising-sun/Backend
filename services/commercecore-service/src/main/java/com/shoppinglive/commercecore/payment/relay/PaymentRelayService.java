@@ -233,7 +233,7 @@ public class PaymentRelayService {
                                     && result.amount() == group.getPayableAmount()
                                     && result.expiresAt().equals(group.getExpiresAt()),
                             "Payment 결제창 결과가 주문과 다릅니다.");
-                    store.updatePgOrderId(group.getId(), result.pgOrderId());
+                    store.updatePgOrderId(group.getId(), result.pgOrderId(), result.pgProvider());
                 });
     }
 
@@ -549,6 +549,7 @@ public class PaymentRelayService {
                         binding.paymentId(),
                         paymentStatus,
                         binding.pgOrderId(),
+                        binding.pgProvider(),
                         group.getPayableAmount(),
                         group.getExpiresAt(),
                         group.getProcessingExpiresAt(),
@@ -622,6 +623,7 @@ public class PaymentRelayService {
             Long paymentId,
             String paymentStatus,
             String pgOrderId,
+            String pgProvider,
             long amount,
             Instant expiresAt,
             Instant processingExpiresAt,
