@@ -24,7 +24,7 @@
 | Red 커밋에서 새 테스트 실행 | 단위 8, H2 5, PostgreSQL 36건이 모두 단언 실패(컴파일 오류·예외 0). 현재 동작을 지키는 회귀 테스트(판정표의 "유지" 행, 승인 먼저 경합, 401·400 등)는 Red에서도 통과 |
 | `./gradlew :services:payment-service:test integrationTest postgresTest migrationTest` | 종료 0, 실패 0 |
 | Green 커밋의 테스트 파일 diff(Red → Green) | 0줄 |
-| 뮤테이션 4종 | 아래 표 |
+| 뮤테이션 5종 | 아래 표. 4종은 테스트가 실패했고, 동작이 같은 1종(같은 트랜잭션 안 분리)은 통과 |
 | `scripts/check.sh --base origin/feat/#453-pg-circuit --external` | 종료 코드와 선택된 검사는 PR 본문 |
 
 | 뮤테이션 | 결과 |
