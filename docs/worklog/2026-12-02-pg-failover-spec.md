@@ -52,6 +52,10 @@ PAY-CB-07의 "허가를 한 번 얻어 PG 호출까지 재사용"은 한 주기�
 
 `PaymentOutcomeService.compensate`(승인 응답 불일치 보상 취소)는 취소 전에 결제를 CANCELED로 선점하고 실패를 재시도하지 않는다(`origin/dev` 확인). 그래서 "추가 호출이 막히면 다음 주기에 이어 처리"가 이 경로에는 성립하지 않았다. PAY-CB-07을 경로별로 나눠, 이 경로는 CANCELED 선점 전에 허가를 받고 없으면 결제를 바꾸지 않고 반환하도록 정했다. UNKNOWN은 다음 조회 주기, APPROVING은 정체 스위퍼 → UNKNOWN → 조회로 재시도된다. `ApprovalService.done`은 지금 `compensate`가 false면 200 APPROVED로 답하므로, 허가가 없을 때는 202로 답해야 한다고 함께 적었다. 허가를 받고 보낸 취소가 실패한 경우와 조회 마감 뒤 재시도가 멈추는 것은 ADR 한계에 적었다.
 
+### 4차 리뷰 반영
+
+승인 응답의 paymentKey가 저장한 키와 다른 불일치에서 보상 취소를 미루면, 복구 조회는 저장 키로만 조회해 실제 취소 대상 키를 잃는다. 새 저장 컬럼 없이 해결하도록 PAY-CB-07을 고쳤다. 취소 대상 키가 저장 키와 같을 때만 허가가 없으면 미루고, 다르면 기존처럼 CANCELED로 선점해 취소를 시도한다. 성공하지 못하면 `[사람 확인 필요]` ERROR 로그에 두 키를 남긴다. 승인 API는 기존 규칙 그대로 409 `PAYMENT_CLOSED`다(`ApprovalService.done` → `ApprovalResult.Closed` → `ApprovalController`). 지금 로그에는 실제 취소 대상 키만 있어서 저장 키를 더하는 일은 #453 몫이다.
+
 ## 남은 일
 
 - #452 PG 포트와 MOCK_2, #453 PG별 서킷, #455 CommerceCore `pgProvider` 전달을 병렬로, 이어서 #454 라우팅과 차단 플래그(계약 YAML 포함).

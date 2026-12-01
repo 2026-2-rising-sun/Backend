@@ -10,6 +10,7 @@
 <li><a href="#리뷰-반영">리뷰 반영</a><ul>
 <li><a href="#재리뷰-반영">재리뷰 반영</a></li>
 <li><a href="#3차-리뷰-반영">3차 리뷰 반영</a></li>
+<li><a href="#4차-리뷰-반영">4차 리뷰 반영</a></li>
 </ul>
 </li>
 <li><a href="#남은-일">남은 일</a></li>
@@ -111,6 +112,8 @@
 <p>PAY-CB-07의 "허가를 한 번 얻어 PG 호출까지 재사용"은 한 주기에 PG를 두 번 이상 부르는 경로와 PG를 부르지 않고 끝나는 경로를 다루지 못했다. <code>origin/dev</code>에서 다중 호출 경로를 확인했다: 고객 환불 결과 불명 복구(<code>TossUserRefundExecutor.recover</code>, 조회 뒤 취소), 시스템 보상(<code>SystemCompensationExecutor</code>의 조회 뒤 취소·취소 뒤 조회, <code>refundApproved</code>), 결과 불명 조회 뒤 승인 응답 불일치 취소(<code>UnknownPaymentPoller</code> → <code>compensate</code>). 무호출 종료는 0원 환불, 검증 실패, 마감 멈춤, 선점·보류 0행 등이다. 선점 전 허가는 첫 PG 호출에만 한 번 쓰고, 추가 호출은 일반 경로로 허가를 받으며, PG를 부르지 않고 끝나는 모든 경로에서 허가를 반환하도록 요구사항과 ADR을 고쳤다.</p>
 <h3 id="3차-리뷰-반영">3차 리뷰 반영</h3>
 <p><code>PaymentOutcomeService.compensate</code>(승인 응답 불일치 보상 취소)는 취소 전에 결제를 CANCELED로 선점하고 실패를 재시도하지 않는다(<code>origin/dev</code> 확인). 그래서 "추가 호출이 막히면 다음 주기에 이어 처리"가 이 경로에는 성립하지 않았다. PAY-CB-07을 경로별로 나눠, 이 경로는 CANCELED 선점 전에 허가를 받고 없으면 결제를 바꾸지 않고 반환하도록 정했다. UNKNOWN은 다음 조회 주기, APPROVING은 정체 스위퍼 → UNKNOWN → 조회로 재시도된다. <code>ApprovalService.done</code>은 지금 <code>compensate</code>가 false면 200 APPROVED로 답하므로, 허가가 없을 때는 202로 답해야 한다고 함께 적었다. 허가를 받고 보낸 취소가 실패한 경우와 조회 마감 뒤 재시도가 멈추는 것은 ADR 한계에 적었다.</p>
+<h3 id="4차-리뷰-반영">4차 리뷰 반영</h3>
+<p>승인 응답의 paymentKey가 저장한 키와 다른 불일치에서 보상 취소를 미루면, 복구 조회는 저장 키로만 조회해 실제 취소 대상 키를 잃는다. 새 저장 컬럼 없이 해결하도록 PAY-CB-07을 고쳤다. 취소 대상 키가 저장 키와 같을 때만 허가가 없으면 미루고, 다르면 기존처럼 CANCELED로 선점해 취소를 시도한다. 성공하지 못하면 <code>[사람 확인 필요]</code> ERROR 로그에 두 키를 남긴다. 승인 API는 기존 규칙 그대로 409 <code>PAYMENT_CLOSED</code>다(<code>ApprovalService.done</code> → <code>ApprovalResult.Closed</code> → <code>ApprovalController</code>). 지금 로그에는 실제 취소 대상 키만 있어서 저장 키를 더하는 일은 #453 몫이다.</p>
 <h2 id="남은-일">남은 일</h2>
 <ul>
 <li>
@@ -118,6 +121,6 @@
 </li>
 <li>시나리오 PR(<code>PgFailoverScenarioPostgresTest</code>)로 #400을 닫는다.</li>
 <li>Frontend 결제창 PG 분기는 별도 이슈다. 그전까지 MOCK_2 결제창은 실제 화면에서 열리지 않는다.</li>
-</ul><p class="muted fingerprint">MD SHA-256: <code>043fd37374f3187345e1129316df5d3193d48ef638cc75f72d95f11f857a5dc1</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+</ul><p class="muted fingerprint">MD SHA-256: <code>a915277c3cc64fe20707cc433be3049c38bdd6158498437b6647511fe39a1ac6</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>
