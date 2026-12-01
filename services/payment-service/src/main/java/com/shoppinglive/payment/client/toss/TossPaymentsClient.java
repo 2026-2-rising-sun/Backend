@@ -3,6 +3,7 @@ package com.shoppinglive.payment.client.toss;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.io.JsonEOFException;
+import com.shoppinglive.payment.client.PgClient;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.http.HttpConnectTimeoutException;
@@ -26,7 +27,7 @@ import org.springframework.web.client.RestClient.RequestHeadersSpec.ConvertibleC
 import org.springframework.web.client.RestClientException;
 
 /** 토스 승인·조회·취소를 호출하고 응답을 TossResult로 분류한다. 예외를 던지지 않는다. */
-public class TossPaymentsClient {
+public class TossPaymentsClient implements PgClient {
     private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
     private static final Set<String> OUR_CONFIGURATION_FORBIDDEN_CODES =
             Set.of("INCORRECT_BASIC_AUTH_FORMAT", "API_KEY_ACCESS_DENIED");

@@ -1,5 +1,6 @@
 package com.shoppinglive.payment.ledger.service;
 
+import com.shoppinglive.payment.client.PgProvider;
 import com.shoppinglive.payment.ledger.entity.LedgerAccount;
 import com.shoppinglive.payment.ledger.entity.LedgerRefType;
 import java.util.List;
@@ -39,22 +40,24 @@ public record Journal(LedgerRefType refType, String refId, List<Line> lines) {
     }
 
     /** 분개 한 줄. DB CHECK({@code ck_ledger_side}, {@code ck_ledger_seller})와 같은 조건을 저장 전에 검사한다. */
-    public record Line(LedgerAccount account, long debit, long credit, String sellerId) {
-        public Line(
-                LedgerAccount account,
-                long debit,
-                long credit,
-                String sellerId,
-                com.shoppinglive.payment.client.PgProvider pgProvider) {
-            this(account, debit, credit, sellerId);
-        }
-
-        public com.shoppinglive.payment.client.PgProvider pgProvider() {
-            throw new UnsupportedOperationException();
+    public record Line(
+            LedgerAccount account,
+            long debit,
+            long credit,
+            String sellerId,
+            PgProvider pgProvider) {
+        public Line(LedgerAccount account, long debit, long credit, String sellerId) {
+            this(account, debit, credit, sellerId, null);
         }
 
         public Line {
             Objects.requireNonNull(account, "account");
+            if (account == LedgerAccount.PG_CUSTODY && pgProvider == null) {
+                throw new IllegalArgumentException("PG 보관금에는 PG가 있어야 한다");
+            }
+            if (account != LedgerAccount.PG_CUSTODY && pgProvider != null) {
+                throw new IllegalArgumentException("PG 보관금 이외의 계정에는 PG를 지정하지 않는다");
+            }
             if (!((debit > 0 && credit == 0) || (credit > 0 && debit == 0))) {
                 throw new IllegalArgumentException(
                         "한 줄은 차변·대변 한쪽만 0보다 커야 한다: " + debit + "/" + credit);
