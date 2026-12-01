@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PG 장애 대응 시나리오 테스트 (#400)</title><style>
+:root{color-scheme:light dark;--bg:#f7f9fc;--paper:#fff;--ink:#17283d;--muted:#53647a;--line:#cdd7e2;--accent:#245da8;--soft:#eaf1fa}
+@media(prefers-color-scheme:dark){:root{--bg:#111a25;--paper:#182536;--ink:#e8eff8;--muted:#afc0d3;--line:#3e5065;--accent:#94bfff;--soft:#22374f}}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 'Apple SD Gothic Neo','Malgun Gothic',sans-serif}a{color:var(--accent);overflow-wrap:anywhere}a:hover{text-decoration-thickness:2px}:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.skip{position:absolute;top:-100px;left:12px;background:var(--paper);padding:10px;z-index:4}.skip:focus{top:10px}.shell{max-width:1600px;margin:auto;display:grid;grid-template-columns:240px minmax(0,1fr);gap:36px;padding:32px}.sidebar{position:sticky;top:24px;max-height:calc(100vh - 48px);overflow:auto;align-self:start;font-size:14px;border-right:1px solid var(--line);padding-right:18px}.sidebar ul{list-style:none;padding-left:14px}.sidebar>div>ul{padding-left:0}.sidebar a{display:block;padding:4px 0}.sidebar strong{font-size:16px}main{min-width:0;background:var(--paper);padding:28px 36px;border:1px solid var(--line)}h1{font-size:30px;line-height:1.35;margin:12px 0 28px}h2{font-size:23px;margin:40px 0 16px;border-bottom:1px solid var(--line);padding-bottom:8px}h3{font-size:19px;margin-top:28px}p,li{max-width:80ch}p{margin:14px 0}nav,.controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center}nav{font-size:14px;margin-bottom:24px}code,pre{font:13px/1.65 ui-monospace,Menlo,monospace}code{overflow-wrap:anywhere}pre{padding:16px;background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}button,input,select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);padding:8px 12px;border-radius:5px}button,summary{cursor:pointer}button:hover{border-color:var(--accent);background:var(--soft)}input{width:min(100%,550px);min-width:0}select{max-width:100%}.muted,footer,.fingerprint{color:var(--muted);font-size:13px}footer{margin-top:36px;border-top:1px solid var(--line);padding-top:16px}.table-wrap{overflow:auto;max-width:100%;margin:18px 0}table{width:100%;border-collapse:collapse;min-width:500px}th,td{padding:12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th{background:var(--soft)}details{margin:14px 0;border-bottom:1px solid var(--line);padding:10px 0}summary{padding:8px;overflow-wrap:anywhere}summary:hover{background:var(--soft)}dl{margin:12px;border-left:2px solid var(--line);padding-left:16px}dt{font-weight:700}dd{margin:4px 0 14px 12px;overflow-wrap:anywhere}.badge{display:inline-block;background:var(--soft);padding:2px 8px;border-radius:4px;font:12px ui-monospace,monospace;margin-right:6px}.method-get{color:#247447}.method-post{color:#245da8}.method-delete{color:#b13d46}.method-patch,.method-put{color:#93600e}.operation[hidden]{display:none}.diagram{overflow:auto;max-width:100%;margin:16px 0;border:1px solid var(--line);background:var(--bg);overscroll-behavior-x:contain}.diagram svg{display:block;width:100%;min-width:740px;height:auto}.diagram rect{fill:var(--paper);stroke:var(--accent);stroke-width:1.5}.diagram text{fill:var(--ink);font:13px ui-monospace,monospace}.diagram .connector{fill:none;stroke:var(--muted);stroke-width:1.5}.diagram marker path{fill:var(--muted)}.diagram .edge-number{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round;fill:var(--accent);font-weight:700}.endpoint{scroll-margin-top:24px}.endpoint h2{font-size:19px}.api-json{max-height:420px;overflow:auto}.api-section{margin:20px 0}.fingerprint{overflow-wrap:anywhere}@media(max-width:900px){.shell{grid-template-columns:1fr;padding:14px;gap:16px}.sidebar{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:12px}.sidebar .toc{max-height:200px;overflow:auto}main{padding:20px}.sidebar strong{display:block}h1{font-size:25px}}@media(prefers-color-scheme:dark){.method-get{color:#86dba6}.method-post{color:#94bfff}.method-delete{color:#ff9ba6}.method-patch,.method-put{color:#f4cf85}}
+</style></head><body><a class="skip" href="#content">본문으로 이동</a><div class="shell"><aside class="sidebar"><strong>ShoppingLive Backend</strong><nav aria-label="문서 이동"><a href="2026-12-02-pg-failover-scenario.md">MD 원본</a><a href="../README.html">문서 지도</a></nav><div class="toc"><div class="toc">
+<ul>
+<li><a href="#452453454를-합친-브랜치feat454-pg-routing에서-토스-장애--mock_2-전환--회복을-실제-spring-컨텍스트로-한-번에-돌리는-pgfailoverscenariopostgrestest를-추가했다-프로덕션-코드는-바꾸지-않았다-요구사항은-결제-요구사항의-pay-cb-02030407-pay-route-01030506-원장-요구사항의-led-06이고-결정은-adr-0337-6이다">452·#453·#454를 합친 브랜치(feat/#454-pg-routing)에서 토스 장애 → MOCK_2 전환 → 회복을 실제 Spring 컨텍스트로 한 번에 돌리는 PgFailoverScenarioPostgresTest를 추가했다. 프로덕션 코드는 바꾸지 않았다. 요구사항은 결제 요구사항의 PAY-CB-02·03·04·07, PAY-ROUTE-01~03·05·06, 원장 요구사항의 LED-06이고, 결정은 ADR 0337-6이다.</a><ul>
+<li><a href="#구성">구성</a></li>
+<li><a href="#시나리오">시나리오</a></li>
+<li><a href="#검증">검증</a></li>
+<li><a href="#한계">한계</a></li>
+</ul>
+</li>
+</ul>
+</div>
+</div></aside><main id="content"><h1>PG 장애 대응 시나리오 테스트 (#400)</h1><h1 id="452453454를-합친-브랜치feat454-pg-routing에서-토스-장애--mock_2-전환--회복을-실제-spring-컨텍스트로-한-번에-돌리는-pgfailoverscenariopostgrestest를-추가했다-프로덕션-코드는-바꾸지-않았다-요구사항은-결제-요구사항의-pay-cb-02030407-pay-route-01030506-원장-요구사항의-led-06이고-결정은-adr-0337-6이다">452·#453·#454를 합친 브랜치(<code>feat/#454-pg-routing</code>)에서 토스 장애 → MOCK_2 전환 → 회복을 실제 Spring 컨텍스트로 한 번에 돌리는 <code>PgFailoverScenarioPostgresTest</code>를 추가했다. 프로덕션 코드는 바꾸지 않았다. 요구사항은 <a href="../design-docs/services/payment/requirements/payment.html">결제 요구사항</a>의 <code>PAY-CB-02·03·04·07</code>, <code>PAY-ROUTE-01~03·05·06</code>, <a href="../design-docs/services/payment/requirements/ledger.html">원장 요구사항</a>의 <code>LED-06</code>이고, 결정은 <a href="../adr/0337-6-pg-circuit-breaker-routing.html">ADR 0337-6</a>이다.</h1>
+<h2 id="구성">구성</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PG</td>
+<td>토스·MOCK_2 자리에 인프로세스 WireMock 2개(<code>org.wiremock:wiremock-standalone:3.13.2</code>, live-service와 같은 버전을 payment-service 테스트 의존성으로 추가). JDK HttpClient의 h2c 업그레이드를 받지 않게 평문 HTTP/2를 끈다</td>
+</tr>
+<tr>
+<td>빈</td>
+<td>운영 빈 배선 그대로(실제 <code>CircuitBreakerRegistry</code>, 토스·MOCK_2 클라이언트, 라우터, 조회기, 환불 재처리, 시험 조회 스케줄러). 재처리 주기만 세려고 <code>UserRefundExecutor</code>를 spy로 감싼다</td>
+</tr>
+<tr>
+<td>설정</td>
+<td>창 20·최소 10건·실패율 50%는 운영 값. OPEN 대기·HALF_OPEN 최대 대기 5초, 조회기·재처리·시험 조회 주기 100ms로 시간 값만 줄였다. 정체 정리·만료는 1시간으로 사실상 끈다</td>
+</tr>
+<tr>
+<td>대기</td>
+<td><code>Thread.sleep</code> 없이 Awaitility 기한 폴링으로 OPEN·CLOSED·환불 완료를 기다린다</td>
+</tr>
+<tr>
+<td>호출 수</td>
+<td>WireMock 요청 기록을 URL(<code>/v1/payments/confirm</code>, <code>/v1/payments/{key}/cancel</code>)별로 센다. 시험 조회·결과 불명 조회(GET)는 세지 않는다</td>
+</tr>
+<tr>
+<td>격리</td>
+<td>클래스 전용 스키마, <code>@DirtiesContext</code>로 클래스가 끝나면 스케줄러가 도는 컨텍스트를 버린다</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="시나리오">시나리오</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>단계</th>
+<th>확인</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>P1 생성·승인 응답과 DB <code>pg_provider</code>가 TOSS, 승인 분개 PG_CUSTODY 줄도 TOSS</td>
+</tr>
+<tr>
+<td>2</td>
+<td>토스 전체 503에서 승인 5건이 결과 불명(202). P1 성공 1 + 실패 9건으로 최소 호출 수를 채워 OPEN. 이후 토스 confirm·cancel 0건</td>
+</tr>
+<tr>
+<td>3</td>
+<td>장애 전에 토스로 정한 P2의 승인은 503 <code>PG_UNAVAILABLE</code>, 조회는 CREATED·<code>pgOrderId</code> 없음. 결제창 재오픈은 <code>pgProvider=MOCK_2</code>(<code>-2</code> 회차), 승인은 MOCK_2 confirm 1건, PG_CUSTODY는 MOCK_2</td>
+</tr>
+<tr>
+<td>4</td>
+<td>P1 환불(4000원) 접수 직후 실행과, 재처리 대상으로 만든 뒤 재처리 주기 2번 이상 모두 건너뛴다. 환불 행(<code>attempt_count</code> 0·일정) 그대로, 토스·MOCK_2 cancel 0건, 서킷은 계속 OPEN이고 전이는 CLOSED→OPEN 1번</td>
+</tr>
+<tr>
+<td>5</td>
+<td>장애를 지우면 OPEN→HALF_OPEN→CLOSED(시험 조회 경로 호출 확인). P1 환불은 토스 cancel 1건으로 SUCCEEDED, MOCK_2 cancel 0건. 새 결제 P3는 토스</td>
+</tr>
+<tr>
+<td>마감</td>
+<td>장애 중 조회 마감이 지난 결과 불명 결제는 회복 뒤 토스 조회 1번(IN_PROGRESS 반영) 뒤 <code>next_check_at</code>이 비어 멈춘다</td>
+</tr>
+</tbody>
+</table></div>
+<p>추가 테스트 2개: 토스 서킷 OPEN + MOCK_2 차단 플래그면 결제 생성·다시 고를 결제창이 503이고 결제·판매자 금액 행과 결제창 열(<code>checkout_seq</code>·<code>pg_order_id</code>·<code>pg_provider</code>·<code>updated_at</code>)이 그대로다. 토스 차단 플래그를 켜면 서킷이 CLOSED여도 새 결제는 MOCK_2이고, 이미 토스로 승인한 결제의 환불은 토스 cancel 1건·MOCK_2 0건이다.</p>
+<h2 id="검증">검증</h2>
+<p>로컬 macOS, JDK 21, 테스트 전용 PostgreSQL 16 컨테이너(<code>PAYMENT_TEST_POSTGRES_URL</code>)에서 실행했다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>명령</th>
+<th>결과</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>./gradlew :services:payment-service:postgresTest --tests '*PgFailoverScenarioPostgresTest' --rerun</code> 10회 연속</td>
+<td>10/10 종료 0, 매회 3건 실행·실패 0·스킵 0, 약 11초</td>
+</tr>
+<tr>
+<td>프로덕션 코드 diff(<code>git diff origin/feat/#454-pg-routing --stat -- '*/src/main/*'</code>)</td>
+<td>0줄</td>
+</tr>
+<tr>
+<td>뮤테이션 5종(커밋하지 않고 되돌림)</td>
+<td>아래 표. 5종 모두 단언 실패</td>
+</tr>
+<tr>
+<td><code>scripts/check.sh --base origin/feat/#454-pg-routing --external</code></td>
+<td>종료 코드와 선택된 검사는 PR 본문</td>
+</tr>
+</tbody>
+</table></div>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>뮤테이션</th>
+<th>실패한 단언</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>라우터가 OPEN인 PG도 고름</td>
+<td>3단계 결제창 <code>pgProvider</code> MOCK_2 기대에 TOSS, 고를 PG 없음 테스트의 생성 503 기대에 201</td>
+</tr>
+<tr>
+<td>스케줄러·최초 실행의 서킷 선허가 생략</td>
+<td>4단계 환불 행 <code>attempt_count</code> 0 기대에 1</td>
+</tr>
+<tr>
+<td>HALF_OPEN 시험 조회 안 함</td>
+<td>5단계 CLOSED 대기 시간 초과</td>
+</tr>
+<tr>
+<td>조회 마감이 지난 결제를 마지막 조회 없이 멈춤</td>
+<td>마감 결제의 토스 조회 1건 기대에 0건</td>
+</tr>
+<tr>
+<td>환불을 결제 PG가 아닌 MOCK_2로 보냄</td>
+<td>5단계 환불 완료 대기 시간 초과, 수동 차단 테스트 환불 SUCCEEDED 기대 불충족(<code>attempt_count</code> 1)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="한계">한계</h2>
+<ul>
+<li>2~4단계가 OPEN 대기(5초) 안에 끝나야 한다. 늦으면 HALF_OPEN에서 환불이 토스로 나갈 수 있어, 4단계 끝에 서킷이 OPEN이고 전이가 CLOSED→OPEN 1번뿐인지 단언해 거짓 통과 대신 실패로 드러나게 했다.</li>
+<li>Frontend의 MOCK_2 결제창 분기와 Infra#72(로컬 MOCK_2)는 이 테스트 밖이다.</li>
+</ul><p class="muted fingerprint">MD SHA-256: <code>462f596cc49fee199325b8e4e5e3c24874f2246b1d594eae1c8bc40125246558</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
+</script></body></html>
