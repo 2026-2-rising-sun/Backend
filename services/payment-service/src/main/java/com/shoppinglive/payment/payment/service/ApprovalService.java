@@ -1,6 +1,7 @@
 package com.shoppinglive.payment.payment.service;
 
 import com.shoppinglive.payment.client.PgClients;
+import com.shoppinglive.payment.client.PgProvider;
 import com.shoppinglive.payment.client.toss.TossPayment;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.config.PaymentError;
@@ -52,9 +53,17 @@ public class ApprovalService {
 
     public record Answered(ApprovalResult result) implements Start {}
 
-    /** APPROVING으로 바꾸고 CONFIRM 호출 기록을 커밋한 시도. 값은 모두 DB 값이고, pgOrderId는 시도 시점 값이다. */
+    /**
+     * APPROVING으로 바꾸고 CONFIRM 호출 기록을 커밋한 시도. 값은 모두 DB 값이고, pgOrderId·pgProvider는 APPROVING으로 바꾼
+     * 트랜잭션의 값이다. CONFIRM은 이 pgProvider로만 보낸다(재시도 포함).
+     */
     public record Attempt(
-            long paymentId, String paymentKey, String pgOrderId, long amount, long pgCallId)
+            long paymentId,
+            String paymentKey,
+            String pgOrderId,
+            long amount,
+            long pgCallId,
+            PgProvider pgProvider)
             implements Start {
         String idempotencyKey() {
             return confirmKey(pgOrderId);
@@ -123,7 +132,7 @@ public class ApprovalService {
 
     private TossResult confirm(Attempt attempt) {
         return pgClients
-                .forPayment(payments.findById(attempt.paymentId()).orElseThrow())
+                .forProvider(attempt.pgProvider())
                 .confirm(
                         attempt.paymentKey(),
                         attempt.pgOrderId(),
@@ -173,11 +182,13 @@ public class ApprovalService {
             throw new PaymentException(
                     PaymentError.PAYMENT_CLOSED); // 여전히 CREATED면 만료(PAY-CONFIRM-03)
         }
+        // 이 트랜잭션이 행을 잡고 있어 결제창 재선택(PAY-ROUTE-06)이 끼어들 수 없다. 이때의 PG로 CONFIRM을 보낸다
+        PgProvider pg = pgClients.providerOf(payments.findById(id).orElseThrow());
         String key = confirmKey(command.pgOrderId());
         long callId =
                 pgCalls.save(new PgCall(id, PgCallKind.CONFIRM, command.pgOrderId(), key)).getId();
         return new Attempt(
-                id, command.paymentKey(), command.pgOrderId(), payment.getAmount(), callId);
+                id, command.paymentKey(), command.pgOrderId(), payment.getAmount(), callId, pg);
     }
 
     /** 요구사항 순서(01 → 02 → 상태)로 검사한다. CREATED면 null(만료는 조건부 UPDATE가 DB 시각으로 본다). */
