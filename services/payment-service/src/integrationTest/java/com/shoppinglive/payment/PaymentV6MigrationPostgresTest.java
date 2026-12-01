@@ -67,6 +67,21 @@ class PaymentV6MigrationPostgresTest {
                     "INSERT INTO ledger_entry(journal_id,account,debit,credit) VALUES (?, 'PG_CUSTODY',100,0), (?, 'BUYER_DEPOSIT',0,100)",
                     journal,
                     journal);
+            Long refundId =
+                    jdbc.queryForObject(
+                            "INSERT INTO refund(refund_request_id, execution_id, payment_id, purpose, amount, request_payload, status, created_at, updated_at) VALUES ('refund-1', ?, ?, 'USER_REFUND', 100, '{}', 'SUCCEEDED', now(), now()) RETURNING id",
+                            Long.class,
+                            UUID.randomUUID(),
+                            id);
+            Long refundJournal =
+                    jdbc.queryForObject(
+                            "INSERT INTO ledger_journal(ref_type,ref_id,created_at) VALUES ('REFUND_SUCCEEDED',?,now()) RETURNING id",
+                            Long.class,
+                            refundId.toString());
+            jdbc.update(
+                    "INSERT INTO ledger_entry(journal_id,account,debit,credit) VALUES (?, 'PG_CUSTODY',0,100), (?, 'BUYER_DEPOSIT',100,0)",
+                    refundJournal,
+                    refundJournal);
             latest.migrate();
             assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("6");
             assertThat(
@@ -81,15 +96,41 @@ class PaymentV6MigrationPostgresTest {
                                     String.class,
                                     journal))
                     .isNull();
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT pg_provider FROM ledger_entry WHERE journal_id=? AND account='PG_CUSTODY'",
+                                    String.class,
+                                    refundJournal))
+                    .isEqualTo("TOSS");
+            assertThat(
+                            jdbc.queryForObject(
+                                    "SELECT pg_provider FROM ledger_entry WHERE journal_id=? AND account='BUYER_DEPOSIT'",
+                                    String.class,
+                                    refundJournal))
+                    .isNull();
             jdbc.update(insert, "order-2", "MOCK_2", "same-key");
             assertThatThrownBy(() -> jdbc.update(insert, "order-3", "TOSS", "same-key"))
-                    .hasRootCauseInstanceOf(java.sql.SQLException.class);
+                    .rootCause()
+                    .isInstanceOf(java.sql.SQLException.class)
+                    .satisfies(
+                            e -> {
+                                assertThat(((java.sql.SQLException) e).getSQLState())
+                                        .isEqualTo("23505");
+                                assertThat(e.getMessage()).contains("uq_payment_pg_provider_key");
+                            });
             assertThatThrownBy(
                             () ->
                                     jdbc.update(
                                             "INSERT INTO ledger_entry(journal_id,account,debit,credit,pg_provider) VALUES (?, 'PG_CUSTODY',1,0,NULL)",
                                             journal))
-                    .hasRootCauseInstanceOf(java.sql.SQLException.class);
+                    .rootCause()
+                    .isInstanceOf(java.sql.SQLException.class)
+                    .satisfies(
+                            e -> {
+                                assertThat(((java.sql.SQLException) e).getSQLState())
+                                        .isEqualTo("23514");
+                                assertThat(e.getMessage()).contains("ck_ledger_pg_provider");
+                            });
         } finally {
             latest.clean();
         }

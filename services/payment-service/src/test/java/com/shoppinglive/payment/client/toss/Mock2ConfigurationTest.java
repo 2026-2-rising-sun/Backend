@@ -15,6 +15,28 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 class Mock2ConfigurationTest {
+    @Test
+    @DisplayName("[PAY-ROUTE-03] MOCK_2 주소와 키가 빈 문자열이면 비활성으로 기동한다")
+    void blankConfigurationIsDisabled() {
+        context.withPropertyValues("payment.pg.mock2.base-url=", "payment.pg.mock2.secret-key=")
+                .run(
+                        c -> {
+                            assertThat(c).hasNotFailed();
+                            assertThatThrownBy(
+                                            () ->
+                                                    c.getBean(PgClients.class)
+                                                            .forProvider(PgProvider.MOCK_2))
+                                    .isInstanceOf(IllegalStateException.class);
+                        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"payment.pg.mock2.base-url=http://localhost:2", "payment.pg.mock2.secret-key=key"})
+    @DisplayName("[PAY-ROUTE-03] MOCK_2 주소와 키 중 하나만 지정하면 기동하지 않는다")
+    void incompleteConfigurationFails(String property) {
+        context.withPropertyValues(property).run(c -> assertThat(c).hasFailed());
+    }
+
     private final ApplicationContextRunner context =
             new ApplicationContextRunner()
                     .withUserConfiguration(TossClientConfiguration.class)
