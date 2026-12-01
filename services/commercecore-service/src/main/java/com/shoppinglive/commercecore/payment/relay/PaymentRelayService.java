@@ -549,7 +549,7 @@ public class PaymentRelayService {
         if (binding.pgOrderId() == null) {
             pgProvider = null;
         } else if (binding.pgProvider() == null) {
-            // #454 라우팅 전 구 Core 파드가 pg_provider 없이 쓴 행은 당시 유일한 PG인 TOSS로 간주한다.
+            // MOCK_2 후보 활성화 전 구 Core 파드가 pg_provider 없이 쓴 행은 당시 유일한 PG인 TOSS로 간주한다.
             pgProvider = "TOSS";
         } else {
             pgProvider = binding.pgProvider();
