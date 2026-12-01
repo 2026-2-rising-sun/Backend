@@ -1,8 +1,6 @@
 spring:
   application:
     name: catalog-service
-  config:
-    import: classpath:shoppinglive-resilience-defaults.yml
   jpa:
     # 스키마는 Flyway 가 소유한다. Hibernate 는 엔티티 매핑이 실제 스키마와 맞는지 검증만.
     hibernate:
@@ -98,19 +96,27 @@ logging:
   pattern:
     level: "%5p [${spring.application.name},%X{requestId:-}]"
 
-# http 모드 HttpSalesInfoClient 의 resilience 인스턴스. 값은 이 서비스의 shoppinglive-resilience-defaults.yml을 따른다.
-# retry-exceptions 는 base-config 목록에 합쳐지지 않고 통째로 덮어쓰므로 기본 목록을 다시 적는다.
-# RestClient 는 I/O 오류(연결 거부·read timeout)를 ResourceAccessException 으로 감싸므로 추가해야 재시도된다.
+# http 모드 판매정보 조회의 서킷과 재시도 설정.
 resilience4j:
   circuitbreaker:
     instances:
       commercecoreSales:
-        base-config: shoppinglive-default
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-rate-threshold: 50
+        slow-call-duration-threshold: 2s
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 5
+        automatic-transition-from-open-to-half-open-enabled: true
   retry:
     instances:
       commercecoreSales:
-        base-config: shoppinglive-default
         max-attempts: 2
+        wait-duration: 200ms
+        exponential-backoff-multiplier: 2
+        # RestClient는 I/O 오류를 ResourceAccessException으로 감싼다.
         retry-exceptions:
           - java.io.IOException
           - org.springframework.web.client.HttpServerErrorException
