@@ -122,8 +122,16 @@ class PaymentEntityPersistenceTest {
                 journals.findByRefTypeAndRefId(LedgerRefType.PAYMENT_APPROVED, paymentId.toString())
                         .orElseThrow()
                         .getId();
-        entries.save(new LedgerEntry(journalId, LedgerAccount.PG_CUSTODY, 30000L, 0L, null));
-        entries.save(new LedgerEntry(journalId, LedgerAccount.BUYER_DEPOSIT, 0L, 30000L, null));
+        entries.save(
+                new LedgerEntry(
+                        journalId,
+                        LedgerAccount.PG_CUSTODY,
+                        30000L,
+                        0L,
+                        null,
+                        com.shoppinglive.payment.client.PgProvider.TOSS));
+        entries.save(
+                new LedgerEntry(journalId, LedgerAccount.BUYER_DEPOSIT, 0L, 30000L, null, null));
         em.flush();
         em.clear();
 

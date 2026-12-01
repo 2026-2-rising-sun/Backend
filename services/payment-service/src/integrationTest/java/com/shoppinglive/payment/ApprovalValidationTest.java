@@ -23,8 +23,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 class ApprovalValidationTest extends PaymentApiTestSupport {
     @Autowired ApprovalService approvals;
 
-    @MockitoBean(name = "tossPaymentsClient")
-    TossPaymentsClient toss;
+    @MockitoBean TossPaymentsClient toss;
 
     String created() throws Exception {
         String orderRef = newOrderRef();

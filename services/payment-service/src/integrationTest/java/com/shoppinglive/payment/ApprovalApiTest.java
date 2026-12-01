@@ -37,8 +37,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
             "payment.approval.response-wait=300ms"
         })
 class ApprovalApiTest extends PaymentApiTestSupport {
-    @MockitoBean(name = "tossPaymentsClient")
-    TossPaymentsClient toss;
+    @MockitoBean TossPaymentsClient toss;
 
     @Autowired DataSource dataSource;
 

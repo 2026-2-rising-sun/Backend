@@ -20,7 +20,7 @@ class PaymentQueryControllerTest extends PaymentApiTestSupport {
                 .andExpect(jsonPath("$.data.pgProvider").value("TOSS"));
         jdbc.update("UPDATE payment SET pg_provider='MOCK_2' WHERE order_ref=?", orderRef);
         checkout(orderRef)
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.pgProvider").value("MOCK_2"));
         query(orderRef)
                 .andExpect(status().isOk())
