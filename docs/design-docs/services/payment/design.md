@@ -306,7 +306,7 @@ OD\-1001\-B · 판매자 B
 * 노란 작은 띠(애그리거트)는 커맨드 위에 붙였습니다. 레퍼런스 3번 그림과 같은 방식입니다.
 
 
-① 결제 생성 → 승인 → 결과 (흐름 1·2·3·4·8\)CommercePayment외부 시스템결제 생성 · 흐름 1·8인증·승인 · 흐름 2승인 결과 · 흐름 2·3·4동기 REST결제창 인증successUrl내부 APIPOST /confirm응답재시도GET\<\< Event \>\>주문 생성됨재고·쿠폰 예약\<\< Policy \>\>승인 중계본인·PENDING 확인결제 확인 중\<\< Policy \>\>결제 완료 처리PENDING만 ·0행이면 ②\<\< Read Model \>\>PG 상태토스 서킷CLOSED/OPEN\<\< Command \>\>결제 생성주문 번호·금액결제\<\< Event \>\>결제 생성됨CREATEDpg\_provider결정\<\< Actor \>\>구매자결제창에서 인증\<\< Command \>\>결제 승인paymentKeyorderId·amount결제\<\< Event \>\>승인 시작됨APPROVING\<\< Event \>\>결제 승인됨APPROVED ·200 DONE\<\< Policy \>\>원장 기록차) PG 보관금대) 구매자 예수금\<\< Event \>\>결제 생성거부됨금액 다름 · 끝난결제\<\< Event \>\>승인 거절됨4xx ·CREATED로 만료전까지 재시도\<\< Event \>\>결과 확인포기됨최대 시간 초과 ·대사가 이어서\<\< Event \>\>결과 불명됨UNKNOWN 응답없음·5xx\<\< Policy \>\>상태 조회 예약10초·30초·…웹훅 오면 바로\<\< Command \>\>결제 상태 조회DONE → 승인됨ABORTED → 거절됨\<\< System \>\>결제 PG: 토스페이먼츠 또는 2차 PG (Mock)결제 생성 때 정한 pg\_provider로만 보냄 · 결제창 · 승인 · 조회
+① 결제 생성 → 승인 → 결과 (흐름 1·2·3·4·8\)CommercePayment외부 시스템결제 생성 · 흐름 1·8인증·승인 · 흐름 2승인 결과 · 흐름 2·3·4동기 REST결제창 인증successUrl내부 APIPOST /confirm응답재시도GET\<\< Event \>\>주문 생성됨재고·쿠폰 예약\<\< Policy \>\>승인 중계본인·PENDING 확인결제 확인 중\<\< Policy \>\>결제 완료 처리PENDING만 ·0행이면 ②\<\< Read Model \>\>PG 상태토스 서킷CLOSED/OPEN\<\< Command \>\>결제 생성주문 번호·금액결제\<\< Event \>\>결제 생성됨CREATEDpg\_provider결정\<\< Actor \>\>구매자결제창에서 인증\<\< Command \>\>결제 승인paymentKeyorderId·amount결제\<\< Event \>\>승인 시작됨APPROVING\<\< Event \>\>결제 승인됨APPROVED ·200 DONE\<\< Policy \>\>원장 기록차) PG 보관금대) 구매자 예수금\<\< Event \>\>결제 생성거부됨금액 다름 · 끝난결제\<\< Event \>\>승인 거절됨4xx ·CREATED로 만료전까지 재시도\<\< Event \>\>결과 확인포기됨최대 시간 초과 ·대사가 이어서\<\< Event \>\>결과 불명됨UNKNOWN 응답없음·5xx\<\< Policy \>\>상태 조회 예약10초·30초·…웹훅 오면 바로\<\< Command \>\>결제 상태 조회DONE → 승인됨ABORTED → 거절됨\<\< System \>\>결제 PG: 토스페이먼츠 또는 2차 PG (Mock)결제창을 열 때 정한 pg\_provider로만 보냄 · 승인 · 조회 · 취소
 ② 만료 · 늦은 승인은 주문이 판단 (흐름 6\)CommercePayment만료 · 각자 처리늦은 승인 · 주문 행 하나로 판단0행\<\< Event \>\>주문 만료됨PENDING →EXPIRED\<\< Policy \>\>결제 승인 반영WHEREstatus \=PENDING\<\< Event \>\>환불 요청됨0행이면 · 같은트랜잭션\<\< Policy \>\>미승인 결제만료자체 배치만료된 CREATED\<\< Event \>\>결제 취소됨CANCELED ·돈 안 나감\<\< Event \>\>결제 승인됨①에서 · 늦게 확정· 판단 없이 알림\<\< Command \>\>환불 실행③으로 ·LATE\_APPROVAL
 ③ 환불 (흐름 7\)CommercePayment외부 시스템시작점 둘환불 · 흐름 7POST /cancel2004xx\<\< Event \>\>환불 승인됨고객 요청 · 동기접수\<\< Policy \>\>주문 환불 처리LATE\_APPROVAL이면주문 그대로 ·알림만\<\< Policy \>\>환불 실패 안내CS가 다른 방법안내\<\< Event \>\>환불 요청됨②에서 · 늦은 승인· 이벤트\<\< Command \>\>환불 실행금액·사유 판매자주문환불\<\< Event \>\>환불 접수됨PROCESSING\<\< Event \>\>환불 완료됨사유 포함 ·구매확정 뒤면 ④역정산\<\< Event \>\>환불 실패됨\<\< Policy \>\>원장 기록차) 구매자 예수금대) PG 보관금\<\< System \>\>토스페이먼츠취소 (같은 paymentKey · 멱등키)
 ④ 구매확정 → 판매자 정산 (흐름 10\)CommercePayment정산 · 돈은 안 움직임, 계산만\<\< Event \>\>구매확정됨판매자 주문 단위\<\< Policy \>\>정산 항목 생성구매확정됨이 오면정산 항목\<\< Event \>\>정산 항목생성됨지급 대기\<\< Policy \>\>원장 기록차) 구매자 예수금대) 판매자 미지급금\+ 수수료 수익\<\< Event \>\>환불 완료됨③에서 · 구매확정뒤만\<\< Policy \>\>역정산\<\< Event \>\>역정산 항목생성됨음수 금액\<\< Policy \>\>원장 기록차) 판매자 미지급금\+ 수수료 수익대) 구매자 예수금
@@ -981,17 +981,21 @@ UPDATE payment SET refunded_amount = refunded_amount + :x
 
 
 
-상황토스가 장애로 응답하지 않습니다. 결제가 모두 실패하거나 결과 불명이 됩니다. 라이브 방송 중이면 그 시간 매출이 0입니다.
-용어PG를 둘 이상 붙이는 것을 **PG 이중화**, 장애 때 2차로 넘기는 것을 **장애 조치(failover)**라고 합니다. 목표는 **가용성**입니다.
-방법토스 호출 실패율을 서킷 브레이커로 봅니다. 서킷이 열리면(OPEN) **새 결제**를 2차 PG로 보냅니다.
-서킷 상태**CLOSED**: 정상. 모두 토스로 보냅니다. **OPEN**: 최근 호출의 실패율이 기준을 넘었습니다(예: 최근 20번 중 50% 실패 또는 타임아웃). 새 결제는 2차 PG로 보냅니다. **HALF\_OPEN**: 일정 시간(예: 30초) 뒤 몇 건만 토스로 보내 봅니다. 성공하면 CLOSED로 돌아갑니다. 실패율은 승인·조회 호출의 5xx와 타임아웃으로 셉니다. 4xx(잔액 부족 등)는 장애가 아니므로 세지 않습니다.
-전환 순서① 결제 생성 때 서킷 상태를 봅니다. ② PG를 고르고 `pg_provider`에 저장합니다. ③ 결제 생성 응답에 PG를 담아 보냅니다. 프론트는 그 PG의 결제창을 엽니다. ④ 이후 승인·조회·취소·환불·대사는 저장된 PG로만 보냅니다.
-제약 1**PG는 결제창을 열기 전에만 바꿀 수 있습니다.** 구매자가 토스 결제창에서 인증했으면 그 결제는 토스에만 있습니다(`paymentKey`). 그 뒤에 토스가 죽으면 2차 PG로 넘기지 않습니다. 결과 불명(흐름 4\)으로 처리합니다.
-제약 2**환불은 원래 PG로만 보냅니다.** 그래서 결제 행에 `pg_provider`를 저장합니다.
-구현Mock PG 두 개를 띄우고 장애 주입(지연, 5xx, 응답 없음)을 넣습니다.
+- **상황** 토스가 장애로 응답하지 않습니다. 결제가 모두 실패하거나 결과 불명이 됩니다. 라이브 방송 중이면 그 시간 매출이 0입니다.
+- **용어** PG를 둘 이상 붙이는 것을 **PG 이중화**, 장애 때 2차로 넘기는 것을 **장애 조치(failover)**라고 합니다. 목표는 **가용성**입니다.
+- **방법** PG마다 서킷 브레이커(`pgToss`, `pgMock2`)로 호출 결과를 봅니다. **새 결제**(결제 생성과 결제창 열기)는 우선순위(토스 → 2차 PG)대로 서킷이 CLOSED이고 운영자가 막지 않은 PG를 고릅니다. 둘 다 쓸 수 없으면 503 `PG_UNAVAILABLE`입니다. 결정과 정책 값은 [ADR 0337-6](../../../adr/0337-6-pg-circuit-breaker-routing.md), 수용 기준은 [PAY-ROUTE·PAY-CB](requirements/payment.md#pg-라우팅)에 있습니다.
+- **서킷 상태** **CLOSED**: 정상. 호출을 보냅니다. **OPEN**: 최근 20건(최소 10건) 중 실패율이나 8초 넘는 느린 호출 비율이 50% 이상입니다. 그 PG로는 호출을 보내지 않고 "보내지 않음"을 돌려줍니다. **HALF_OPEN**: 30초 뒤(다시 열릴 때마다 2배, 최대 5분) 자동으로 넘어가 5건만 통과시킵니다. 실제 호출이 없으면 3초마다 시험 조회(없는 결제 조회, 404면 성공)를 보냅니다. 기준 아래면 CLOSED, 기준 이상이거나 30초 안에 끝나지 않으면 다시 OPEN입니다. 서킷 상태는 파드마다 따로입니다.
+- **실패로 세는 것** "보내지 않음"(연결 실패, 우리 키 오류 401 등)은 항상, 결과 불명은 응답 없음·5xx·408·429일 때만 실패입니다. 카드 거절 같은 업무 거절과 그 밖의 응답은 PG가 살아 있다는 뜻이라 성공으로 셉니다. 돈의 분류(보내지 않음·거절·불명)는 바뀌지 않습니다.
+- **전환 순서** ① 결제 생성이나 결제창 열기 때 PG를 고르고 `pg_provider`에 저장합니다(결제창 회차를 올리는 UPDATE와 같은 문장). ② 응답의 `pgProvider`를 Commerce가 그대로 전달하고, 프론트는 그 PG의 결제창을 엽니다. ③ 이후 승인·조회·취소·환불·보상은 저장된 PG로만 보냅니다.
+- **제약 1** **인증된 결제는 다른 PG로 옮기지 않습니다.** 구매자가 토스 결제창에서 인증했으면 그 결제는 토스에만 있습니다(`paymentKey`). 그 뒤 토스 서킷이 열려 승인이 막히면, Payment는 결제를 CREATED로 되돌리고 결제창(`pg_order_id`)을 비운 뒤 503을 답합니다. Commerce는 다음 전달에서 결제창이 바뀐 것을 보고 거절로 처리해 주문을 결제 대기로 되돌립니다. 구매자가 결제창을 다시 열면 그때 PG를 다시 고르므로 2차 PG로 갈 수 있습니다. 토스 쪽 인증은 승인되지 않은 채 만료되고 돈은 나가지 않습니다.
+- **제약 2** **PG에 닿았을 수 있는 결제는 PG를 바꾸지 않습니다.** 결제창을 다시 열 때 그 결제의 승인 호출 기록(CONFIRM `pg_call`)을 봅니다. 기록이 없거나, 응답 없는 NOT_SENT(서킷 차단·연결 실패)이거나, DECLINED면 다시 고릅니다. 응답이 있는 NOT_SENT(401 등)·UNKNOWN·SUCCESS가 하나라도 있으면 저장된 PG를 유지합니다(PAY-ROUTE-06).
+- **제약 3** **환불·보상·결과 불명 조회는 원래 PG로만 보냅니다.** 그 PG의 서킷이 열려 있으면 그 주기를 건너뛰고 시도 횟수와 일정을 바꾸지 않습니다. 회복 뒤 원래 PG로 나갑니다.
+- **수동 전환** 운영자는 PG별 "새 결제 차단" 플래그를 내부 API로 켜고 끕니다. 플래그는 DB에 있어 모든 파드에 적용됩니다. 점검 공지나 결제창만 죽은 장애처럼 서킷이 잡지 못하는 경우에 씁니다. 이미 그 PG로 정해진 결제의 호출은 막지 않습니다.
+- **한계** Frontend가 `pgProvider`로 결제창을 나누기 전까지 2차 PG로 정해진 결제는 실제 화면에서 결제창을 열 수 없습니다. 장애가 조회 마감(30분)보다 길면 결과 불명 결제는 회복 뒤 마지막 조회를 1번 받고, 그래도 모르면 사람이 확인합니다.
+- **구현** 2차 PG는 토스와 같은 API의 Mock(`MOCK_2`)입니다. Mock PG 두 개에 장애 주입(지연, 5xx, 응답 없음)을 넣어 확인합니다. 진행: 요구사항·계약·ADR을 먼저 정했고 코드는 #452–#455에서 만듭니다.
 
 
-PG 상태토스 서킷 CLOSED / OPEN참조결제 생성결제규칙: 토스 서킷 OPEN이면 2차 PG 선택결제 생성됨pg\_provider 저장
+PG 상태PG별 서킷 · 새 결제 차단 플래그참조결제 생성 · 결제창 열기결제규칙: CLOSED이고 막히지 않은 PG를 우선순위대로. 없으면 503결제 생성됨 · 결제창 열림pg\_provider 저장
 결제창부터 승인·조회·취소·환불까지 저장된 PG로만 보냄결제 생성됨TOSS토스페이먼츠외부 시스템결제 생성됨MOCK\_22차 PG (Mock)외부 시스템
 토스와 2차 PG는 서로 다른 외부 시스템이라 둘 다 그립니다. 각각 한 번씩입니다.
 
@@ -1392,8 +1396,8 @@ ledger\_journal.ref\_type·ref\_id는 결제·환불·
 | `payment.status` | VARCHAR | enum | 우리 상태. CREATED, APPROVING, APPROVED, UNKNOWN, CANCELED, PARTIALLY\_REFUNDED, REFUNDED. 돈이 안 나가고 닫히면 CANCELED, 나갔다 돌아오면 REFUNDED(보상 선점·승인 응답 불일치 취소·조회로 확인한 토스 전액 취소는 돈이 돌아가도 CANCELED). 거절은 상태가 아니라 `pg_call` 기록이다(흐름 3\) |
 | `payment.expires_at` | TIMESTAMP | NOT NULL | 이 시각 뒤에는 승인을 거절한다 (흐름 6\) |
 | `payment.partial_cancelable` | BOOLEAN |  | 승인 응답에서 저장. false면 부분 환불을 거절한다 (흐름 7\) |
-| `payment.pg_provider` | VARCHAR | NOT NULL | 환불과 조회를 원래 PG로 보낸다 (흐름 8\) |
-| `payment.pg_payment_key` | VARCHAR(200\) | UNIQUE, nullable | 토스 paymentKey. **APPROVING으로 바꾸는 UPDATE에서 함께 저장**한다. 결과 불명 조회(위젯 키는 orderId 조회가 안 됨)와 취소에 쓴다. 거절 뒤 다시 시도하면 새 값으로 덮는다 |
+| `payment.pg_provider` | VARCHAR | NOT NULL(값은 코드 enum TOSS·MOCK\_2) | 결제 생성·결제창 열기 때 고른 PG. 승인·조회·취소·환불·보상을 이 PG로만 보낸다. 결제창을 다시 열 때 바꿀 수 있으면 `pg_order_id`와 같은 UPDATE에서 바꾼다 (흐름 8\). 지금은 항상 TOSS |
+| `payment.pg_payment_key` | VARCHAR(200\) | UNIQUE, nullable. 계획: `(pg_provider, pg_payment_key)` UNIQUE (V6, #452\) | PG의 paymentKey. 키는 PG마다 따로 만들므로 PG와 함께 유일하다. **APPROVING으로 바꾸는 UPDATE에서 함께 저장**한다. 결과 불명 조회(위젯 키는 orderId 조회가 안 됨)와 취소에 쓴다. 거절 뒤 다시 시도하면 새 값으로 덮는다 |
 | `payment.pg_status` | VARCHAR |  | 토스 원본 상태. 대사와 디버깅용. 로직은 이 값을 보지 않는다 |
 | `payment.next_check_at` | TIMESTAMP | nullable, 인덱스 | UNKNOWN일 때 다음 조회 시각. 스케줄러가 이 값으로 찾는다 (흐름 4\) |
 | `payment.check_deadline_at` | TIMESTAMP | nullable | 결과 확인 최대 시각. 지나면 조회를 멈추고 알림, 이후는 대사 (흐름 4\) |
@@ -1401,6 +1405,7 @@ ledger\_journal.ref\_type·ref\_id는 결제·환불·
 | `payment.checkout_seq` | INTEGER | 기본 0 | 결제창 시도 번호. `pg_order_id = 주문번호-시도번호`를 만든다 |
 | `payment_seller_amount.seller_order_number` | VARCHAR | UNIQUE | 결제 1건 안의 판매자별 금액. 판매자 주문마다 한 행. 정산과 부분 환불의 기준이 된다 |
 | `payment_seller_amount.commission_rate` | DECIMAL(5,4\) |  | 주문 시점 수수료율 복사. 나중에 요율이 바뀌어도 정산 금액이 안 바뀐다 |
+| `pg_routing_block` (계획, V7 #454\) |  | PG당 1행 | PG별 새 결제 차단 플래그. 운영자가 내부 API로 켜고 끈다. 모든 파드가 라우팅할 때 읽는다. 행이 없으면 꺼진 것이다 (흐름 8\) |
 | `pg_call.*` |  | 추가만 | 토스 호출 기록(승인, 조회, 취소). 결과 불명을 조사할 때 "언제 무엇을 보냈나"를 본다. 권장 |
 
 
@@ -1432,6 +1437,7 @@ ledger\_journal.ref\_type·ref\_id는 결제·환불·
 | `ledger_entry.account` | VARCHAR | enum | PG\_CUSTODY(PG 보관금), BUYER\_DEPOSIT(구매자 예수금), SELLER\_PAYABLE(판매자 미지급금), COMMISSION\_REVENUE(수수료 수익) |
 | `ledger_entry.debit / credit` | BIGINT | 둘 중 하나만 \> 0 | journal마다 SUM(debit) \= SUM(credit) |
 | `ledger_entry.seller_id` | VARCHAR(36\) | nullable, 인덱스 | SELLER\_PAYABLE에만 채운다. 판매자 잔액 \= 이 판매자의 credit − debit 합계 |
+| `ledger_entry.pg_provider` (계획, V6 #452\) | VARCHAR | PG\_CUSTODY면 필수(CHECK) | PG 보관금이 어느 PG에 있는지. 계정을 PG별로 나누지 않고 차원 컬럼으로 둔다(LED-06). PG별 잔액 \= 이 PG의 PG\_CUSTODY 줄 debit − credit 합계 |
 
 
 #### 정산·지급 영역
@@ -1500,9 +1506,13 @@ ledger\_journal.ref\_type·ref\_id는 결제·환불·
 | --- | --- | --- | --- |
 | `V4__payment_core.sql` | S1 결제 코어 | payment, payment\_seller\_amount, pg\_call, ledger\_journal, ledger\_entry | 1\~6, 9 |
 | `V5__refund.sql` | S2 환불 | refund, refund\_item, refund\_request\_conflict | 6, 7 |
+| V6 (계획, #452\) | PG 장애 대응 | payment((pg\_provider, pg\_payment\_key) UNIQUE), ledger\_entry.pg\_provider | 8, 9 |
+| V7 (계획, #454\) | PG 장애 대응 | pg\_routing\_block | 8 |
 | `V6__reconciliation.sql` | S3 대사 | reconciliation\_run, reconciliation\_mismatch | 12 |
 | `V7__settlement_payout.sql` | S5 정산 · S7 지급 | seller\_payout\_account, payout, settlement\_item | 10, 11 |
 | (기존) V2·V3 | \- | event\_outbox (claim/lease) | 5 |
+
+PG 장애 대응(#400)이 V6·V7을 먼저 씁니다. 아래 대사·정산 DDL의 파일 번호는 목표 설계 당시 번호이고, 착수할 때 다음 빈 번호로 정합니다.
 
 
 `V4__payment_core.sql`
@@ -1840,10 +1850,10 @@ UPDATE payment SET refunded_amount = refunded_amount + :amt,
 
 | API | Commerce가 부르는 때 | 하는 일 | 성공 | 실패 |
 | --- | --- | --- | --- | --- |
-| `POST /v1/internal/payments` | 주문 생성 직후(동기, 타임아웃 3초). 실패하면 Commerce 재시도 스케줄러가 다시 부른다(Commerce 도메인) | 결제 생성(흐름 1\). `orderRef`가 이미 있고 금액·구매자가 같으면 기존 결제를 돌려준다. 첫 결제창 정보까지 발급 | 201 / 200 `{paymentId, status, pgOrderId, amount, expiresAt}` | 400 `SUM_MISMATCH` · 400 `INVALID_ORDER_REF`(형식) · 400 `INVALID_EXPIRES_AT`(지난 시각) · 409 `AMOUNT_CONFLICT`(같은 orderRef에 금액·구매자가 다름) · 409 `PAYMENT_CLOSED` |
-| `POST /v1/internal/payments/{orderRef}/checkouts` | 구매자가 "결제 다시 하기"(거절·결제창 닫힘 뒤) | 결제 시도(결제창) 하나를 새로 만든다. `checkout_seq`를 올리고 새 `pgOrderId` 발급 | 201 `{pgOrderId, amount, expiresAt}` | 409 `PAYMENT_CLOSED`(CREATED 아님·만료) · 404 `NOT_READY`(결제 생성 요청이 아직 도착 전) |
+| `POST /v1/internal/payments` | 주문 생성 직후(동기, 타임아웃 3초). 실패하면 Commerce 재시도 스케줄러가 다시 부른다(Commerce 도메인) | 결제 생성(흐름 1\). `orderRef`가 이미 있고 금액·구매자가 같으면 기존 결제를 돌려준다. 첫 결제창 정보까지 발급 | 201 / 200 `{paymentId, status, pgOrderId, pgProvider, amount, expiresAt}` | 400 `SUM_MISMATCH` · 400 `INVALID_ORDER_REF`(형식) · 400 `INVALID_EXPIRES_AT`(지난 시각) · 409 `AMOUNT_CONFLICT`(같은 orderRef에 금액·구매자가 다름) · 409 `PAYMENT_CLOSED` · 503 `PG_UNAVAILABLE`(새 결제를 받을 PG 없음, 흐름 8\) |
+| `POST /v1/internal/payments/{orderRef}/checkouts` | 구매자가 "결제 다시 하기"(거절·결제창 닫힘 뒤) | 결제 시도(결제창) 하나를 새로 만든다. `checkout_seq`를 올리고 새 `pgOrderId` 발급 | 201 `{pgOrderId, pgProvider, amount, expiresAt}`(PG를 다시 고를 수 있으면 다시 고름, 흐름 8\) | 409 `PAYMENT_CLOSED`(CREATED 아님·만료) · 404 `NOT_READY`(결제 생성 요청이 아직 도착 전) · 503 `PG_UNAVAILABLE`(다시 고를 PG 없음) |
 | `POST /v1/internal/payments/{orderRef}/approval` | 구매자의 승인 요청을 중계 | 승인(흐름 2\). 토스 confirm 호출. 응답 대기 8초 | 200 `APPROVED` · 202 `PENDING`(헤더 `Location: /v1/internal/payments/{orderRef}`) | 422 `DECLINED {code, message}`(다시 결제 가능) · 409 `STALE_CHECKOUT`(예전 결제창, 거절 뒤 비워진 경우 포함) · 503 `PG_UNAVAILABLE`(토스에 가지 않음, 결제는 CREATED로) · 404 · 403 `BUYER_MISMATCH` · 409 `PAYMENT_CLOSED` · 400 `AMOUNT_MISMATCH` · 400 `ORDER_ID_MISMATCH`(`pgOrderId`가 경로의 `orderRef` 것이 아님) |
-| `GET /v1/internal/payments/{orderRef}` | **필수.** 주문이 "결제 확인 중"으로 10초 넘게 머물 때(정체 해소). 운영·조사에도 씀 | 상태 조회. 구매자 화면은 Commerce 주문 상태를 봅니다 | 200 `{paymentId, status, amount, refundedAmount, pgOrderId, approvedAt}` | 404 |
+| `GET /v1/internal/payments/{orderRef}` | **필수.** 주문이 "결제 확인 중"으로 10초 넘게 머물 때(정체 해소). 운영·조사에도 씀 | 상태 조회. 구매자 화면은 Commerce 주문 상태를 봅니다 | 200 `{paymentId, status, amount, refundedAmount, pgOrderId, pgProvider, approvedAt}` | 404 |
 | `POST /webhooks/{pg}` | (Commerce 아님) PG가 직접 호출 | 본문을 믿지 않고 PG에 다시 조회해 흐름 4와 같은 경로로 반영. 토스는 선택, **Stripe를 붙이면 필수** | 200 | 서명 검증 실패 401(Stripe). 토스 웹훅은 서명이 없으므로 본문을 믿지 않고 재조회하는 것이 방어입니다 |
 
 
@@ -1855,7 +1865,7 @@ POST /v1/internal/payments                      (서비스 토큰)
   "sellerAmounts": [
     { "sellerOrderNumber": "OD-20261110-K7Q2M9XA-S1", "sellerId": "a91d…", "amount": 20000, "commissionRate": 0.1000 },
     { "sellerOrderNumber": "OD-20261110-K7Q2M9XA-S2", "sellerId": "e07b…", "amount": 10000, "commissionRate": 0.1000 } ] }
-→ 201 { "paymentId": 1001, "status": "CREATED", "pgOrderId": "OD-20261110-K7Q2M9XA-1",
+→ 201 { "paymentId": 1001, "status": "CREATED", "pgOrderId": "OD-20261110-K7Q2M9XA-1", "pgProvider": "TOSS",
         "amount": 30000, "expiresAt": "2026-11-10T14:10:00+09:00" }
         // Stripe 같은 PG면 여기에 clientSecret이 들어간다
 
@@ -2630,7 +2640,7 @@ Question 승인 설명은 "인증 후 10분", 상태 설명은 "`EXPIRED`는 30�
 | 50 | 확정 뒤 환불(진행 중이던 환불 포함) | REVERSAL 항목 | 같은 잠금 아래 NORMAL 존재 확인 | 10 |
 | 51 | 분개 누락 | 구조상 없음. 계산 버그는 원장 대사가 알림 | 상태 변경과 같은 트랜잭션 | 9 |
 | 인프라 | | | | |
-| 52 | PG 장애 장기화 | 서킷 OPEN → 새 결제는 2차 PG(결제창 열기 전에만) | 서킷 브레이커 | 8 |
+| 52 | PG 장애 장기화 | 서킷이 CLOSED가 아니거나 수동 차단 → 새 결제와 결제창 다시 열기는 2차 PG. 인증된 결제는 옮기지 않음(막힌 승인은 결제창을 비우고, 다시 열 때 PG를 다시 고름) | 서킷 브레이커 | 8 |
 | 53 | Payment 다운 중 "결제하기" | 주문은 생성, 결제 준비 지연 → 복구 후 다시 결제 또는 만료 | 5와 같음 | API |
 | 54 | 서버 간 시계 차이 | 판단은 각 DB의 `now()`. 여유 3분이 흡수 | T는 Commerce가 정한 값 하나 | 주문 |
 
@@ -2664,7 +2674,7 @@ Question 승인 설명은 "인증 후 10분", 상태 설명은 "`EXPIRED`는 30�
 | 1 | 주문 만료 시간과 여유 시간 | 토스 승인 제한 10분보다 길게. 여유 시간은 승인 호출 최대 시간(60초×2\) \+ 첫 조회 간격보다 길게(예: 3분). 그래야 토스가 정상일 때는 늦은 승인이 생기지 않는다. **정함(구현):** 결제 대기 600초(생성부터), 처리 기한 600초(승인 시도 접수부터). 여유 시간 대신 처리 기한 동안 1초마다 조회한다 |
 | 2 | 늦은 승인 환불을 자동으로 할지 | 추천안 B. 시간이 없으면 최소안(대사 \+ 운영자). **정함(구현):** 자동 보상. 보상 뒤에는 같은 주문의 승인·결제창·취소·사용자 환불을 막는다 |
 | 3 | 결과 불명 최대 조회 시간 | 예: 30분. 그 뒤는 대사로. **정함(구현):** 30분 |
-| 4 | 2차 PG로 넘기는 기준 | 서킷 브레이커 OPEN. 결제창 열기 전에만 |
+| 4 | 2차 PG로 넘기는 기준 | 서킷이 CLOSED가 아니거나 운영자가 막은 PG는 새 결제에 고르지 않는다. 결제 생성·결제창 열기 때만 고른다. **정함:** [ADR 0337-6](../../../adr/0337-6-pg-circuit-breaker-routing.md) |
 | 5 | 정산 주기 | 구매확정 후 D\+N 영업일 |
 | 6 | PG 수수료·쿠폰 할인 부담 주체 | PG 수수료는 플랫폼. 지금 쿠폰은 판매자 발행이라 판매자 부담(할인 후 금액으로 정산). 플랫폼 쿠폰이 생기면 다시 정한다 |
 | 7 | 정산을 Payment 안에 둘지 | 지금은 Payment 안의 모듈. 원장을 같이 쓴다 |
