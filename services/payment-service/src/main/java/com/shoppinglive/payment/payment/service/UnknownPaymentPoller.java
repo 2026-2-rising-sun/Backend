@@ -1,5 +1,6 @@
 package com.shoppinglive.payment.payment.service;
 
+import com.shoppinglive.payment.client.PgCircuit;
 import com.shoppinglive.payment.client.toss.TossPaymentsClient;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.payment.entity.Payment;
@@ -16,6 +17,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 결과 불명(UNKNOWN) 결제를 토스에 조회해 확정한다(PAY-RECOVER-02–04). 결제마다 ① 마감 확인·조회 차례 선점·호출 기록(트랜잭션) → ② 토스
  * 조회(트랜잭션 밖) → ③ 반영({@link PaymentOutcomeService}, 트랜잭션). 클래스에 {@code @Transactional}을 달지 않는다.
+ *
+ * <p>①보다 먼저 PG 서킷 허가를 받는다. 허가가 없으면 그 결제는 이번 주기에 아무것도 바꾸지 않는다(PAY-CB-07). 마감이 지난 결제도 회복 뒤 마지막 조회 1회를
+ * 받는다.
  */
 @Service
 public class UnknownPaymentPoller {
@@ -27,6 +31,7 @@ public class UnknownPaymentPoller {
     private final TossPaymentsClient toss;
     private final TransactionTemplate tx;
     private final RecoveryProperties properties;
+    private final PgCircuit circuit;
 
     public UnknownPaymentPoller(
             PaymentRepository payments,
@@ -34,13 +39,15 @@ public class UnknownPaymentPoller {
             PaymentOutcomeService outcomes,
             TossPaymentsClient toss,
             TransactionTemplate tx,
-            RecoveryProperties properties) {
+            RecoveryProperties properties,
+            PgCircuit circuit) {
         this.payments = payments;
         this.pgCalls = pgCalls;
         this.outcomes = outcomes;
         this.toss = toss;
         this.tx = tx;
         this.properties = properties;
+        this.circuit = circuit;
     }
 
     /** 조회 차례가 된 UNKNOWN 결제를 한 묶음 처리한다. 한 결제의 실패가 나머지를 막지 않는다. */
@@ -48,7 +55,7 @@ public class UnknownPaymentPoller {
         List<Long> due = tx.execute(s -> payments.findDueChecks(properties.pollBatchSize()));
         for (long id : due) {
             try {
-                check(id);
+                circuit.runIfPermitted(() -> check(id));
             } catch (RuntimeException e) {
                 // 다음 조회 시각은 ①에서 이미 미뤘으므로 같은 결제를 곧바로 다시 집지 않는다
                 log.error("결과 불명 조회 실패: paymentId={}", id, e);

@@ -3,6 +3,7 @@ package com.shoppinglive.payment.refund.service.user;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shoppinglive.payment.client.PgCircuit;
 import com.shoppinglive.payment.client.toss.TossPayment;
 import com.shoppinglive.payment.client.toss.TossPaymentsClient;
 import com.shoppinglive.payment.client.toss.TossResult;
@@ -61,6 +62,7 @@ class TossUserRefundExecutor implements UserRefundExecutor {
     private final TossPaymentsClient toss;
     private final TransactionTemplate tx;
     private final RecoveryProperties recovery;
+    private final PgCircuit circuit;
 
     @Override
     public void execute(Refund refund) {
@@ -76,26 +78,33 @@ class TossUserRefundExecutor implements UserRefundExecutor {
         }
     }
 
-    /** 예외를 밖으로 내지 않는다. 선점 시각이 지나면 재처리가 다시 집는다. */
+    /**
+     * 예외를 밖으로 내지 않는다. 선점 시각이 지나면 재처리가 다시 집는다. 마감 검사·선점보다 먼저 PG 서킷 허가를 받고, 없으면 이번에 아무것도 바꾸지
+     * 않는다(PAY-CB-07). 접수 직후 실행도 같아서 건너뛴 PROCESSING은 재처리가 집는다.
+     */
     private void run(long id) {
         try {
-            Instant now = Instant.now();
-            Refund due = refunds.findById(id).orElseThrow();
-            if (refunds.claim(id, now, nextAttempt(due, now)) == 0) {
-                return;
-            }
-            Refund refund = refunds.findById(id).orElseThrow();
-            // 다시 읽기 전에 멈췄다면 다음 실행의 번호를 자기 증표로 쓰게 되므로 내가 올린 번호인지 확인한다
-            if (refund.getAttemptCount() != due.getAttemptCount() + 1) {
-                return;
-            }
-            if (refund.getStatus() == RefundStatus.PROCESSING) {
-                first(refund);
-            } else if (refund.getStatus() == RefundStatus.UNKNOWN) {
-                recover(refund);
-            }
+            circuit.runIfPermitted(() -> attempt(id));
         } catch (RuntimeException e) {
             log.error("고객 환불 실행 실패. 재처리가 다시 집는다: refundId={}", id, e);
+        }
+    }
+
+    private void attempt(long id) {
+        Instant now = Instant.now();
+        Refund due = refunds.findById(id).orElseThrow();
+        if (refunds.claim(id, now, nextAttempt(due, now)) == 0) {
+            return;
+        }
+        Refund refund = refunds.findById(id).orElseThrow();
+        // 다시 읽기 전에 멈췄다면 다음 실행의 번호를 자기 증표로 쓰게 되므로 내가 올린 번호인지 확인한다
+        if (refund.getAttemptCount() != due.getAttemptCount() + 1) {
+            return;
+        }
+        if (refund.getStatus() == RefundStatus.PROCESSING) {
+            first(refund);
+        } else if (refund.getStatus() == RefundStatus.UNKNOWN) {
+            recover(refund);
         }
     }
 

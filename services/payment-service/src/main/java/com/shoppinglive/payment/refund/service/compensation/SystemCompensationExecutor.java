@@ -1,5 +1,6 @@
 package com.shoppinglive.payment.refund.service.compensation;
 
+import com.shoppinglive.payment.client.PgCircuit;
 import com.shoppinglive.payment.client.toss.TossPayment;
 import com.shoppinglive.payment.client.toss.TossPaymentsClient;
 import com.shoppinglive.payment.client.toss.TossProperties;
@@ -55,30 +56,36 @@ class SystemCompensationExecutor implements CompensationExecutor {
     private final CompensationProperties properties;
     private final RecoveryProperties recovery;
     private final TransactionTemplate tx;
+    private final PgCircuit circuit;
 
     /** 이 실행. {@code claimed}의 attempt_count가 선점 증표라 다시 읽은 값으로 바꾸지 않는다. */
     private record Run(Refund claimed, Instant deadline) {}
 
     private record Admitted(Run run, boolean waitForOtherRefund) {}
 
+    /** 마감 검사·선점보다 먼저 PG 서킷 허가를 받고, 없으면 이번에 아무것도 바꾸지 않는다(PAY-CB-07). 재처리가 다음 주기에 다시 집는다. */
     @Override
     public void execute(Refund refund) {
         try {
-            Instant now = Instant.now();
-            Refund due = refunds.findById(refund.getId()).orElseThrow();
-            Instant lease = capped(now.plus(confirmWindow()), due.getCheckDeadlineAt(), now);
-            if (refunds.claim(refund.getId(), now, lease) == 0) {
-                return;
-            }
-            Refund claimed = refunds.findById(refund.getId()).orElseThrow();
-            if (claimed.getAttemptCount() != due.getAttemptCount() + 1) {
-                return; // 읽는 사이 다른 실행도 선점했다. 그 값을 내 증표로 쓰면 안 된다
-            }
-            alertIfOverdue(claimed); // 이번 실행이 예외로 끝나도 알림이 남게 먼저 한다
-            runGuarded(claimed);
+            circuit.runIfPermitted(() -> attempt(refund));
         } catch (RuntimeException e) {
             log.error("시스템 보상 실행 실패: refundRequestId={}", refund.getRefundRequestId(), e);
         }
+    }
+
+    private void attempt(Refund refund) {
+        Instant now = Instant.now();
+        Refund due = refunds.findById(refund.getId()).orElseThrow();
+        Instant lease = capped(now.plus(confirmWindow()), due.getCheckDeadlineAt(), now);
+        if (refunds.claim(refund.getId(), now, lease) == 0) {
+            return;
+        }
+        Refund claimed = refunds.findById(refund.getId()).orElseThrow();
+        if (claimed.getAttemptCount() != due.getAttemptCount() + 1) {
+            return; // 읽는 사이 다른 실행도 선점했다. 그 값을 내 증표로 쓰면 안 된다
+        }
+        alertIfOverdue(claimed); // 이번 실행이 예외로 끝나도 알림이 남게 먼저 한다
+        runGuarded(claimed);
     }
 
     /** 선점 시각이 지나면 재처리가 다시 집는다. 상한이 지났으면 예외가 반복돼도 멈추게 한다. */
