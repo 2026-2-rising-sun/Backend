@@ -16,6 +16,48 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 class Mock2ConfigurationTest {
+    @Test
+    @DisplayName("[PAY-ROUTE-03] MOCK_2 주소와 키가 빈 문자열이면 비활성으로 기동한다")
+    void blankConfigurationIsDisabled() {
+        context.withPropertyValues("payment.pg.mock2.base-url=", "payment.pg.mock2.secret-key=")
+                .run(
+                        c -> {
+                            assertThat(c).hasNotFailed();
+                            assertThatThrownBy(
+                                            () ->
+                                                    c.getBean(PgClients.class)
+                                                            .forProvider(PgProvider.MOCK_2))
+                                    .isInstanceOf(IllegalStateException.class);
+                        });
+    }
+
+    @Test
+    @DisplayName("[PAY-ROUTE-03] MOCK_2를 설정해도 토스 클라이언트 타입 주입은 토스 빈 하나로 정해진다")
+    void configuredMock2DoesNotShadowToss() {
+        context.withPropertyValues(
+                        "payment.pg.mock2.base-url=http://localhost:2",
+                        "payment.pg.mock2.secret-key=mock-test")
+                .run(
+                        c -> {
+                            assertThat(c).hasNotFailed();
+                            Object toss = c.getBean("tossPaymentsClient");
+                            Object mock2 = c.getBean("mock2PaymentsClient");
+                            assertThat(c.getBean(TossPaymentsClient.class)).isSameAs(toss);
+                            PgClients clients = c.getBean(PgClients.class);
+                            assertThat(clients.forProvider(PgProvider.TOSS)).isSameAs(toss);
+                            assertThat(clients.forProvider(PgProvider.MOCK_2))
+                                    .isSameAs(mock2)
+                                    .isNotSameAs(toss);
+                        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"payment.pg.mock2.base-url=http://localhost:2", "payment.pg.mock2.secret-key=key"})
+    @DisplayName("[PAY-ROUTE-03] MOCK_2 주소와 키 중 하나만 지정하면 기동하지 않는다")
+    void incompleteConfigurationFails(String property) {
+        context.withPropertyValues(property).run(c -> assertThat(c).hasFailed());
+    }
+
     private final ApplicationContextRunner context =
             new ApplicationContextRunner()
                     .withUserConfiguration(TossClientConfiguration.class)

@@ -7,6 +7,7 @@
 <ul>
 <li><a href="#변경">변경</a></li>
 <li><a href="#검증">검증</a></li>
+<li><a href="#pr-리뷰-반영">PR 리뷰 반영</a></li>
 <li><a href="#한계">한계</a></li>
 <li><a href="#남은-일">남은 일</a></li>
 </ul>
@@ -31,7 +32,7 @@
 </tr>
 <tr>
 <td><code>PgCircuit</code></td>
-<td>레지스트리에서 꺼낸 서킷을 감싼다. <code>call</code>은 어댑터용, <code>runIfPermitted</code>는 스케줄러용이다. 먼저 받은 허가는 같은 스레드의 그 서킷 첫 호출이 쓰고, 호출 없이 끝나면 반납한다. 상태 전이 로그(OPEN은 WARN)</td>
+<td>레지스트리에서 꺼낸 서킷을 감싼다. <code>call</code>은 어댑터용, <code>runIfPermitted</code>는 스케줄러용이다. 먼저 받은 허가는 같은 스레드의 그 서킷 첫 호출이 쓰고, 호출 없이 끝나면 반납한다. 먼저 받은 허가로 나간 호출은 <code>RuntimeException</code>·<code>Error</code> 모두 실패로 기록한다. 상태 전이 로그(OPEN은 WARN)</td>
 </tr>
 <tr>
 <td><code>PgFailurePredicate</code></td>
@@ -52,6 +53,14 @@
 <tr>
 <td>조회기·고객 환불·시스템 보상</td>
 <td>건마다 결제의 PG 서킷으로 <code>runIfPermitted</code>. 접수 직후 실행(<code>RefundIntakeService.execute</code>)도 같은 메서드를 지난다</td>
+</tr>
+<tr>
+<td>스케줄러 묶음 조회</td>
+<td>호출을 허용하는 PG(<code>PgCircuits.permittedProviders</code>, <code>PgCircuit.permitsCalls</code>)마다 <code>pg_provider</code> 조건과 기존 묶음 크기로 따로 조회한다. 막힌 PG(OPEN·FORCED_OPEN, HALF_OPEN 남은 허가 0)는 조회하지 않는다. 모르는 <code>pg_provider</code>(환불은 결제 없음 포함) 대상은 주기마다 1건 따로 집는다</td>
+</tr>
+<tr>
+<td><code>PgCircuits.forPayment</code></td>
+<td><code>pg_provider</code>를 해석할 수 없으면 늘 허가하는 서킷(DISABLED, 레지스트리 밖)을 돌려준다. 그런 결제는 #459의 PG 해석 실패 처리로 간다</td>
 </tr>
 <tr>
 <td><code>PaymentOutcomeService.compensate</code></td>
@@ -136,10 +145,37 @@
 <li>Red/Green은 세 번이다. 1차는 서킷·판정·시험 조회·스케줄러 선허가, 2차는 스펙 리뷰에서 확정된 보상 취소 규칙, 3차는 #452 병합 뒤 결제의 PG별 서킷 선택이다. PG별 서킷 분리(양방향) 테스트는 병합 때 MOCK_2 클라이언트에 <code>pgMock2</code>를 넣어 3차 Red에서 이미 통과했다.</li>
 <li>스펙(#458)이 Red 1 뒤에 확정되며 늘어난 문장은 테스트 보강 커밋으로 더했다(HALF_OPEN 허용 수 초과 차단, 지표 3종, 접수 직후 보상, 동시 실행 경합, 허가 수명). 구현을 바꾸지 않고 통과했고, 뮤테이션으로 실패를 확인했다.</li>
 </ul>
+<h2 id="pr-리뷰-반영">PR 리뷰 반영</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>지적</th>
+<th>반영</th>
+<th>테스트</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>스케줄러 3종이 PG 구분 없이 <code>LIMIT 50</code>을 집어, 토스 OPEN 중 토스 due가 50건 이상이면 MOCK_2 건이 토스 회복까지 밀린다</td>
+<td>PG별 조회와 막힌 PG 조회 생략. 모르는 PG 1건 별도 조회</td>
+<td><code>PgCircuitBatchPostgresTest</code>(묶음 크기 2, 토스 2건 뒤 MOCK_2 1건), <code>PgCircuitTest</code>의 <code>permitsCalls</code></td>
+</tr>
+<tr>
+<td>먼저 받은 허가로 나간 호출이 <code>Error</code>로 끝나면 기록되지 않아 HALF_OPEN 허가가 샌다</td>
+<td><code>RuntimeException</code>과 <code>Error</code>를 모두 잡아 <code>onError</code>로 기록하고 다시 던진다</td>
+<td><code>PgCircuitTest</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>새 테스트는 수정 전 커밋에서 단언 실패(컴파일 오류 0)였고, 수정 커밋의 테스트 diff는 0줄이다. 모르는 PG 대상 테스트는 처음에 기존 실패 로그를 회귀 방지로 확인했고, #459(65a2686b) 병합 뒤 그 행이 서킷에 막히지 않고 #459의 "PG를 정할 수 없는 시도" 처리(PG 호출 없음, 원인 값 ERROR)에 닿는지 보도록 병합 커밋에서 바꿨다.</li>
+<li>인덱스는 추가하지 않았다. 테스트 PostgreSQL에서 결제 20만·환불 10만 행(토스 due 2만)으로 <code>EXPLAIN ANALYZE</code>를 보니 PG별 조회는 기존 부분 인덱스(<code>ix_payment_check</code>, <code>ix_refund_due</code>)와 <code>uq_payment_pg_provider_key</code>로 1–5ms, 모르는 PG 조회는 due 행 전체를 걸러 결제 6ms·환불 20ms였다.</li>
+</ul>
 <h2 id="한계">한계</h2>
 <ul>
 <li>같은 실행의 두 번째 PG 호출(환불 <code>recover</code>의 조회 뒤 취소, 시스템 보상의 조회·취소)은 허가를 새로 받는다(PAY-CB-07). HALF_OPEN에서 막히면 그 호출은 NotSent로 기록되고 기존 재시도 규칙을 따른다.</li>
 <li>시험 조회의 3초는 응답 데드라인이다. 소켓 읽기 타임아웃은 60초 그대로라 끊긴 가상 스레드가 잠시 남을 수 있다.</li>
+<li>모르는 PG 대상은 주기마다 1건이다. 여러 건이면 처리 경로(#459)가 다음 시각을 미루는 동안 차례로 집힌다.</li>
 <li>시스템 보상은 CREATED 결제처럼 PG를 부르지 않는 경우도 허가를 먼저 받으므로, 서킷이 열린 동안에는 다음 주기로 미뤄진다.</li>
 <li>느린 호출로 열리는 경로와 HALF_OPEN 최대 대기(30초)는 시간이 필요해 동작 테스트 없이 설정 바인딩으로만 확인했다.</li>
 </ul>
@@ -147,6 +183,6 @@
 <ul>
 <li>이 PR만 머지된 동안 토스 장애 중 새 결제는 MOCK_2로 가지 못하고 503이다. #454(새 결제 라우팅)가 해소한다.</li>
 <li><code>PgFailoverScenarioPostgresTest</code>(#400 시나리오 PR).</li>
-</ul><p class="muted fingerprint">MD SHA-256: <code>8463d3c9da9e6059acd194953630ee74822c977042f5e050ae5d2b49a2993772</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+</ul><p class="muted fingerprint">MD SHA-256: <code>0faf7d19d2aa39900151f0e0802beaf0832e53a9aef83fcc68465ab65508dba7</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

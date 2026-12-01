@@ -182,13 +182,18 @@ public class ApprovalService {
             throw new PaymentException(
                     PaymentError.PAYMENT_CLOSED); // 여전히 CREATED면 만료(PAY-CONFIRM-03)
         }
-        // 이 트랜잭션이 행을 잡고 있어 결제창 재선택(PAY-ROUTE-06)이 끼어들 수 없다. 이때의 PG로 CONFIRM을 보낸다
-        PgProvider pg = pgClients.providerOf(payments.findById(id).orElseThrow());
+        Payment claimed = payments.findById(id).orElseThrow();
+        PgProvider provider = pgClients.providerForPayment(claimed);
         String key = confirmKey(command.pgOrderId());
         long callId =
                 pgCalls.save(new PgCall(id, PgCallKind.CONFIRM, command.pgOrderId(), key)).getId();
         return new Attempt(
-                id, command.paymentKey(), command.pgOrderId(), payment.getAmount(), callId, pg);
+                id,
+                command.paymentKey(),
+                command.pgOrderId(),
+                claimed.getAmount(),
+                callId,
+                provider);
     }
 
     /** 요구사항 순서(01 → 02 → 상태)로 검사한다. CREATED면 null(만료는 조건부 UPDATE가 DB 시각으로 본다). */
