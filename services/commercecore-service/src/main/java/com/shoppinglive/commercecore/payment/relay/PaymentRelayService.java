@@ -209,6 +209,7 @@ public class PaymentRelayService {
                             Set.of("CREATED", "APPROVING", "UNKNOWN", "APPROVED")
                                     .contains(result.status()),
                             "지원하지 않는 결제 준비 상태입니다.");
+                    require(isKnownPgProvider(result.pgProvider()), "지원하지 않는 결제 PG입니다.");
                     store.bindPreparedPayment(paymentGroupId, result);
                     group.setPaymentId(result.paymentId());
                     groups.saveAndFlush(group);
@@ -231,8 +232,10 @@ public class PaymentRelayService {
                             result != null
                                     && result.pgOrderId() != null
                                     && result.amount() == group.getPayableAmount()
+                                    && result.expiresAt() != null
                                     && result.expiresAt().equals(group.getExpiresAt()),
                             "Payment 결제창 결과가 주문과 다릅니다.");
+                    require(isKnownPgProvider(result.pgProvider()), "지원하지 않는 결제 PG입니다.");
                     store.updatePgOrderId(group.getId(), result.pgOrderId(), result.pgProvider());
                 });
     }

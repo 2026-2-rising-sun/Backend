@@ -5,10 +5,17 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 /** 팀원 Payment 생성 API와 승인·환불 목표 계약의 Core 측 사본이다. Payment 구현을 참조하지 않는다. */
 public final class PaymentRelayContract {
+    public static final Set<String> KNOWN_PG_PROVIDERS = Set.of("TOSS", "MOCK_2");
+
     private PaymentRelayContract() {}
+
+    public static boolean isKnownPgProvider(String pgProvider) {
+        return pgProvider != null && KNOWN_PG_PROVIDERS.contains(pgProvider);
+    }
 
     public record SellerAmount(
             String sellerOrderNumber, String sellerId, long amount, BigDecimal commissionRate) {}
