@@ -33,8 +33,8 @@ class PaymentSchemaMigrationTest {
                     + " VALUES (?, '5c2e8f1a-0000-4000-8000-6d4c0b9e7a13', ?, ?, ?,"
                     + " now() + interval '10 minutes', 'TOSS', now(), now())";
     static final String ENTRY_INSERT =
-            "INSERT INTO ledger_entry(journal_id, account, debit, credit, seller_id, pg_provider)"
-                    + " VALUES (?, ?, ?, ?, ?, 'TOSS')";
+            "WITH args AS (SELECT ? AS journal_id, CAST(? AS VARCHAR) AS account, ? AS debit, ? AS credit, CAST(? AS VARCHAR) AS seller_id) "
+                    + "INSERT INTO ledger_entry(journal_id, account, debit, credit, seller_id, pg_provider) SELECT journal_id, account, debit, credit, seller_id, CASE WHEN account = 'PG_CUSTODY' THEN 'TOSS' END FROM args";
 
     final String schema = "payment_schema_" + UUID.randomUUID().toString().replace("-", "");
     Flyway flyway;

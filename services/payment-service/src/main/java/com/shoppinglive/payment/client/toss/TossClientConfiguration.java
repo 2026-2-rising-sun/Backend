@@ -15,11 +15,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.util.StringUtils;
@@ -58,15 +56,15 @@ public class TossClientConfiguration {
         return new PgCircuits(Map.of(PgProvider.TOSS, toss, PgProvider.MOCK_2, mock2));
     }
 
-    @Bean
-    @Lazy
-    @ConditionalOnProperty(
-            prefix = "payment.pg.mock2",
-            name = {"base-url", "secret-key"})
+    // 구현이 TossPaymentsClient라 한정자 없는 타입 주입에서 빼야 토스 빈과 겹치지 않는다
+    @Bean(defaultCandidate = false)
     PgClient mock2PaymentsClient(
             Mock2Properties p,
             TossProperties toss,
             @Qualifier("pgMock2Circuit") PgCircuit circuit) {
+        if (!StringUtils.hasText(p.baseUrl()) && !StringUtils.hasText(p.secretKey())) {
+            return null;
+        }
         if (!StringUtils.hasText(p.baseUrl()) || !StringUtils.hasText(p.secretKey())) {
             throw new IllegalStateException("MOCK_2 PG의 base-url과 secret-key를 모두 설정해야 합니다");
         }
