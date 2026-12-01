@@ -25,3 +25,4 @@
 - [2026-11-27 결제 결과 불명·보상 대기·승인 거절의 주문 처리](2026-11-27-core-payment-retry.md): #416~#418 Spec·결정·검증·리뷰.
 
 - [2026-12-02 PG 장애 대응 스펙](2026-12-02-pg-failover-spec.md): #400 요구사항 ID·계약·ADR 0337-6 고정, 차단 플래그 API YAML은 #454로 미룬 이유.
+- [2026-12-02 CommerceCore 결제 PG(pgProvider) 전달](2026-12-02-commercecore-relay-pg-provider.md): #455 V120 백필·CHECK, 세 UPDATE 원자 갱신, checkout 503 전달, Red→Green 검증.

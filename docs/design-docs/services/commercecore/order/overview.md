@@ -16,7 +16,7 @@
 
 준비 PENDING_PAYMENT는 생성부터600초, 승인 진입 PAYMENT_CONFIRMING은 그 승인 시도의 접수부터 별도600초다. PREPARE/APPROVAL 원문·고정 전달ID와 상태는 같은 Core TX에 저장하고 승인 HTTP는 커밋 뒤 수행한다. 정상202 PENDING과 명시적 UNKNOWN은 처리 중 응답이며 보상 의도를 만들지 않는다(#416). 단순 조회 실패도 보상 접수 근거가 아니다. 복구 루프는 1초마다 `next_action_at, id` 순으로 미완료 전달을 집는다. 승인 전달은 먼저 Payment를 조회하고 승인 미접수면 승인을 다시 보낸다. 준비 전달은 주문이 PENDING일 때만 결제 생성을 다시 부르고, 아니면 `ORDER_CLOSED`로 닫는다.
 
-승인 거절(422 `DECLINED`, 또는 조회가 CREATED이고 결제창이 그 시도와 다름)은 주문을 PENDING_PAYMENT로 되돌리고 처리 기한을 비운다. 예약은 유지하고 Core 결제창(`pg_order_id`)과 송신 표시를 비운다. 원래 생성 기한 전까지 같은 주문에서 새 결제창·새 `X-Idempotency-Key`로 다시 승인한다. 승인 전달은 시도마다 한 건이고(V119) 진행·성공 시도는 주문당 하나다. 이미 끝난 시도의 늦은 거절·처리중 응답은 뒤 시도의 상태를 덮지 않는다. Payment CANCELED만 주문을 FAILED로 끝내고 PaymentFailed를 보낸다(#418).
+승인 거절(422 `DECLINED`, 또는 조회가 CREATED이고 결제창이 그 시도와 다름)은 주문을 PENDING_PAYMENT로 되돌리고 처리 기한을 비운다. 예약은 유지하고 Core 결제창(`pg_order_id`·`pg_provider`, V120)과 송신 표시를 같은 UPDATE로 비운다. 원래 생성 기한 전까지 같은 주문에서 새 결제창·새 `X-Idempotency-Key`로 다시 승인한다. 결제창 생성·재오픈·조회에서 받은 `pgProvider`는 허용값(`TOSS`, `MOCK_2`)만 받아 `pg_order_id`와 같은 UPDATE로 저장하고 `RelayPaymentState`로 그대로 전달한다(#455). 이미 준비된 결제의 재오픈에서 Payment가 503 `PG_UNAVAILABLE`을 돌려주면 409로 바꾸지 않고 503 `PG_UNAVAILABLE`로 그대로 전달하며 기존 결제창 정보는 유지한다. 승인 전달은 시도마다 한 건이고(V119) 진행·성공 시도는 주문당 하나다. 이미 끝난 시도의 늦은 거절·처리중 응답은 뒤 시도의 상태를 덮지 않는다. Payment CANCELED만 주문을 FAILED로 끝내고 PaymentFailed를 보낸다(#418).
 
 확정 승인은 구매 guard와 그룹 잠금 아래 원결제ID·금액·승인시각을 검증한다. 유효 주문은 PAID와 판매 수량 소비·쿠폰 사용·본인 구매 SKU Cart 정리를 같은 TX에 반영한다. Cart 출처 ID/version은 삭제 뒤에도 보존한다. 실패·취소·만료·보상 대상 늦은 승인에서는 Cart를 정리하지 않는다.
 
