@@ -3,8 +3,8 @@ package com.shoppinglive.payment.refund.service.user;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shoppinglive.payment.client.PgClients;
 import com.shoppinglive.payment.client.toss.TossPayment;
-import com.shoppinglive.payment.client.toss.TossPaymentsClient;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.payment.entity.Payment;
 import com.shoppinglive.payment.payment.entity.PaymentSellerAmount;
@@ -58,7 +58,7 @@ class TossUserRefundExecutor implements UserRefundExecutor {
     private final RefundSettlement settlement;
     private final PaymentOutcomeService calls;
     private final PgCallRepository pgCalls;
-    private final TossPaymentsClient toss;
+    private final PgClients pgClients;
     private final TransactionTemplate tx;
     private final RecoveryProperties recovery;
 
@@ -138,11 +138,13 @@ class TossUserRefundExecutor implements UserRefundExecutor {
             return;
         }
         TossResult result =
-                toss.cancel(
-                        call.paymentKey(),
-                        reason(refund),
-                        refund.getRefundRequestId(),
-                        call.cancelAmount());
+                pgClients
+                        .forPayment(payments.findById(refund.getPaymentId()).orElseThrow())
+                        .cancel(
+                                call.paymentKey(),
+                                reason(refund),
+                                refund.getRefundRequestId(),
+                                call.cancelAmount());
         calls.recordCall(call.callId(), result);
         switch (result) {
             case TossResult.Success success -> confirm(refund, success.payment());
@@ -272,7 +274,7 @@ class TossUserRefundExecutor implements UserRefundExecutor {
         Payment payment = payments.findById(refund.getPaymentId()).orElseThrow();
         long queryId =
                 calls.insertCall(payment.getId(), PgCallKind.QUERY, payment.getPgOrderId(), null);
-        TossResult query = toss.getPayment(payment.getPgPaymentKey());
+        TossResult query = pgClients.forPayment(payment).getPayment(payment.getPgPaymentKey());
         calls.recordCall(queryId, query);
         Instant now = Instant.now();
         boolean expired = !now.isBefore(refund.getCheckDeadlineAt());
@@ -322,11 +324,13 @@ class TossUserRefundExecutor implements UserRefundExecutor {
         Long cancelAmount =
                 refund.getAmount().equals(payment.getAmount()) ? null : refund.getAmount();
         TossResult result =
-                toss.cancel(
-                        payment.getPgPaymentKey(),
-                        reason(refund),
-                        refund.getRefundRequestId(),
-                        cancelAmount);
+                pgClients
+                        .forPayment(payment)
+                        .cancel(
+                                payment.getPgPaymentKey(),
+                                reason(refund),
+                                refund.getRefundRequestId(),
+                                cancelAmount);
         calls.recordCall(callId, result);
         if (result instanceof TossResult.Success success) {
             confirm(refund, success.payment());
