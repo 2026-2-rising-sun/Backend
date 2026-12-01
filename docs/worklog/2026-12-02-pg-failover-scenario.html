@@ -9,6 +9,7 @@
 <li><a href="#구성">구성</a></li>
 <li><a href="#시나리오">시나리오</a></li>
 <li><a href="#검증">검증</a></li>
+<li><a href="#리뷰-반영">리뷰 반영</a></li>
 <li><a href="#한계">한계</a></li>
 </ul>
 </li>
@@ -34,7 +35,7 @@
 </tr>
 <tr>
 <td>설정</td>
-<td>창 20·최소 10건·실패율 50%는 운영 값. OPEN 대기·HALF_OPEN 최대 대기 5초, 조회기·재처리·시험 조회 주기 100ms로 시간 값만 줄였다. 정체 정리·만료는 1시간으로 사실상 끈다</td>
+<td>창 20·최소 10건·실패율 50%는 운영 값. OPEN 대기·HALF_OPEN 최대 대기 10초, 조회기·재처리·시험 조회 주기 100ms로 시간 값만 줄였다. 정체 정리·만료는 1시간으로 사실상 끈다</td>
 </tr>
 <tr>
 <td>대기</td>
@@ -46,7 +47,7 @@
 </tr>
 <tr>
 <td>격리</td>
-<td>클래스 전용 스키마, <code>@DirtiesContext</code>로 클래스가 끝나면 스케줄러가 도는 컨텍스트를 버린다</td>
+<td>클래스 전용 스키마, <code>@DirtiesContext</code>로 클래스가 끝나면 스케줄러가 도는 컨텍스트를 버린다. 테스트 전후로 DB의 스케줄러 대상(UNKNOWN 결제 <code>next_check_at</code>, PROCESSING·UNKNOWN 환불 <code>next_attempt_at</code>)을 비우고, 서킷이 CLOSED가 아니면 <code>transitionToClosedState()</code>를 거친 뒤 <code>reset()</code>한다. resilience4j 2.4.0의 <code>reset()</code>은 OPEN·HALF_OPEN 자동 전이 예약을 취소하지 않아, 앞 테스트의 대기 타이머가 다음 테스트에서 전이를 일으키기 때문이다</td>
 </tr>
 </tbody>
 </table></div>
@@ -97,15 +98,15 @@
 </thead>
 <tbody>
 <tr>
-<td><code>./gradlew :services:payment-service:postgresTest --tests '*PgFailoverScenarioPostgresTest' --rerun</code> 10회 연속</td>
-<td>10/10 종료 0, 매회 3건 실행·실패 0·스킵 0, 약 11초</td>
+<td><code>./gradlew :services:payment-service:postgresTest --tests '*PgFailoverScenarioPostgresTest' --rerun</code> 20회 연속(리뷰 반영 뒤)</td>
+<td>20/20 종료 0, 매회 3건 실행·실패 0·스킵 0. 1~10회는 부하 없이 17~18초, 11~20회는 <code>--max-workers=2</code>와 <code>yes</code> 6개(8코어)로 CPU 부하를 준 상태에서 23~28초</td>
 </tr>
 <tr>
 <td>프로덕션 코드 diff(<code>git diff origin/feat/#454-pg-routing --stat -- '*/src/main/*'</code>)</td>
 <td>0줄</td>
 </tr>
 <tr>
-<td>뮤테이션 5종(커밋하지 않고 되돌림)</td>
+<td>뮤테이션 5종(커밋하지 않고 되돌림, 리뷰 반영 뒤 다시 실행)</td>
 <td>아래 표. 5종 모두 단언 실패</td>
 </tr>
 <tr>
@@ -140,14 +141,22 @@
 </tr>
 <tr>
 <td>환불을 결제 PG가 아닌 MOCK_2로 보냄</td>
-<td>5단계 환불 완료 대기 시간 초과, 수동 차단 테스트 환불 SUCCEEDED 기대 불충족(<code>attempt_count</code> 1)</td>
+<td>5단계 환불 완료 대기 시간 초과, 수동 차단 테스트 환불 SUCCEEDED 대기 시간 초과</td>
 </tr>
 </tbody>
 </table></div>
+<h2 id="리뷰-반영">리뷰 반영</h2>
+<ul>
+<li>서킷 <code>reset()</code>이 자동 전이 예약을 취소하지 않는 누수: 테스트 전후 정리(위 격리 항목)로 막았다.</li>
+<li>수동 차단 테스트의 100ms 재처리 스케줄러 경합: 취소 응답을 환불 접수 전에 걸고, SUCCEEDED를 기한 있는 폴링으로 기다린 뒤 호출 수·서킷 상태를 본다.</li>
+<li>OPEN 대기 벽시계 의존: 대기를 10초로 늘리고, 장애 스텁을 지운 직후에도 OPEN·전이 1번을 단언한다.</li>
+<li>이 PR은 <code>Refs #400</code>이다. #400은 배포 순서(Payment → Core)상 마지막인 #461에서 닫는다.</li>
+</ul>
 <h2 id="한계">한계</h2>
 <ul>
-<li>2~4단계가 OPEN 대기(5초) 안에 끝나야 한다. 늦으면 HALF_OPEN에서 환불이 토스로 나갈 수 있어, 4단계 끝에 서킷이 OPEN이고 전이가 CLOSED→OPEN 1번뿐인지 단언해 거짓 통과 대신 실패로 드러나게 했다.</li>
+<li>2~4단계(로컬 약 1초)가 OPEN 대기(10초) 안에 끝나야 한다. 늦으면 HALF_OPEN에서 환불이 토스로 나갈 수 있어, 4단계 끝과 장애 스텁을 지운 직후에 서킷이 OPEN이고 전이가 CLOSED→OPEN 1번뿐인지 단언해 거짓 통과 대신 실패로 드러나게 했다.</li>
+<li>장애로 결과 불명이 된 나머지 결제 4건은 시나리오 동안 조회를 1시간 뒤로 미룬다. 대기가 10초라 회복 시점에 첫 조회(10초)가 겹치면 그 조회가 HALF_OPEN 허용 수 5개를 채워 시험 조회 없이 CLOSED가 될 수 있다. 운영에서도 일어나는 정상 동작이지만, 이 테스트는 시험 조회 경로(PAY-CB-04)를 확인하려고 뺐다.</li>
 <li>Frontend의 MOCK_2 결제창 분기와 Infra#72(로컬 MOCK_2)는 이 테스트 밖이다.</li>
-</ul><p class="muted fingerprint">MD SHA-256: <code>462f596cc49fee199325b8e4e5e3c24874f2246b1d594eae1c8bc40125246558</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+</ul><p class="muted fingerprint">MD SHA-256: <code>c06217b609d04168fd14f1239ed66c91cca47c34581946c7b4d38ae46684594d</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

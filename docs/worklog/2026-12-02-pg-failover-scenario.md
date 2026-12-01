@@ -8,10 +8,10 @@
 |---|---|
 | PG | 토스·MOCK_2 자리에 인프로세스 WireMock 2개(`org.wiremock:wiremock-standalone:3.13.2`, live-service와 같은 버전을 payment-service 테스트 의존성으로 추가). JDK HttpClient의 h2c 업그레이드를 받지 않게 평문 HTTP/2를 끈다 |
 | 빈 | 운영 빈 배선 그대로(실제 `CircuitBreakerRegistry`, 토스·MOCK_2 클라이언트, 라우터, 조회기, 환불 재처리, 시험 조회 스케줄러). 재처리 주기만 세려고 `UserRefundExecutor`를 spy로 감싼다 |
-| 설정 | 창 20·최소 10건·실패율 50%는 운영 값. OPEN 대기·HALF_OPEN 최대 대기 5초, 조회기·재처리·시험 조회 주기 100ms로 시간 값만 줄였다. 정체 정리·만료는 1시간으로 사실상 끈다 |
+| 설정 | 창 20·최소 10건·실패율 50%는 운영 값. OPEN 대기·HALF_OPEN 최대 대기 10초, 조회기·재처리·시험 조회 주기 100ms로 시간 값만 줄였다. 정체 정리·만료는 1시간으로 사실상 끈다 |
 | 대기 | `Thread.sleep` 없이 Awaitility 기한 폴링으로 OPEN·CLOSED·환불 완료를 기다린다 |
 | 호출 수 | WireMock 요청 기록을 URL(`/v1/payments/confirm`, `/v1/payments/{key}/cancel`)별로 센다. 시험 조회·결과 불명 조회(GET)는 세지 않는다 |
-| 격리 | 클래스 전용 스키마, `@DirtiesContext`로 클래스가 끝나면 스케줄러가 도는 컨텍스트를 버린다 |
+| 격리 | 클래스 전용 스키마, `@DirtiesContext`로 클래스가 끝나면 스케줄러가 도는 컨텍스트를 버린다. 테스트 전후로 DB의 스케줄러 대상(UNKNOWN 결제 `next_check_at`, PROCESSING·UNKNOWN 환불 `next_attempt_at`)을 비우고, 서킷이 CLOSED가 아니면 `transitionToClosedState()`를 거친 뒤 `reset()`한다. resilience4j 2.4.0의 `reset()`은 OPEN·HALF_OPEN 자동 전이 예약을 취소하지 않아, 앞 테스트의 대기 타이머가 다음 테스트에서 전이를 일으키기 때문이다 |
 
 ## 시나리오
 
@@ -32,9 +32,9 @@
 
 | 명령 | 결과 |
 |---|---|
-| `./gradlew :services:payment-service:postgresTest --tests '*PgFailoverScenarioPostgresTest' --rerun` 10회 연속 | 10/10 종료 0, 매회 3건 실행·실패 0·스킵 0, 약 11초 |
+| `./gradlew :services:payment-service:postgresTest --tests '*PgFailoverScenarioPostgresTest' --rerun` 20회 연속(리뷰 반영 뒤) | 20/20 종료 0, 매회 3건 실행·실패 0·스킵 0. 1~10회는 부하 없이 17~18초, 11~20회는 `--max-workers=2`와 `yes` 6개(8코어)로 CPU 부하를 준 상태에서 23~28초 |
 | 프로덕션 코드 diff(`git diff origin/feat/#454-pg-routing --stat -- '*/src/main/*'`) | 0줄 |
-| 뮤테이션 5종(커밋하지 않고 되돌림) | 아래 표. 5종 모두 단언 실패 |
+| 뮤테이션 5종(커밋하지 않고 되돌림, 리뷰 반영 뒤 다시 실행) | 아래 표. 5종 모두 단언 실패 |
 | `scripts/check.sh --base origin/feat/#454-pg-routing --external` | 종료 코드와 선택된 검사는 PR 본문 |
 
 | 뮤테이션 | 실패한 단언 |
@@ -43,9 +43,17 @@
 | 스케줄러·최초 실행의 서킷 선허가 생략 | 4단계 환불 행 `attempt_count` 0 기대에 1 |
 | HALF_OPEN 시험 조회 안 함 | 5단계 CLOSED 대기 시간 초과 |
 | 조회 마감이 지난 결제를 마지막 조회 없이 멈춤 | 마감 결제의 토스 조회 1건 기대에 0건 |
-| 환불을 결제 PG가 아닌 MOCK_2로 보냄 | 5단계 환불 완료 대기 시간 초과, 수동 차단 테스트 환불 SUCCEEDED 기대 불충족(`attempt_count` 1) |
+| 환불을 결제 PG가 아닌 MOCK_2로 보냄 | 5단계 환불 완료 대기 시간 초과, 수동 차단 테스트 환불 SUCCEEDED 대기 시간 초과 |
+
+## 리뷰 반영
+
+- 서킷 `reset()`이 자동 전이 예약을 취소하지 않는 누수: 테스트 전후 정리(위 격리 항목)로 막았다.
+- 수동 차단 테스트의 100ms 재처리 스케줄러 경합: 취소 응답을 환불 접수 전에 걸고, SUCCEEDED를 기한 있는 폴링으로 기다린 뒤 호출 수·서킷 상태를 본다.
+- OPEN 대기 벽시계 의존: 대기를 10초로 늘리고, 장애 스텁을 지운 직후에도 OPEN·전이 1번을 단언한다.
+- 이 PR은 `Refs #400`이다. #400은 배포 순서(Payment → Core)상 마지막인 #461에서 닫는다.
 
 ## 한계
 
-- 2~4단계가 OPEN 대기(5초) 안에 끝나야 한다. 늦으면 HALF_OPEN에서 환불이 토스로 나갈 수 있어, 4단계 끝에 서킷이 OPEN이고 전이가 CLOSED→OPEN 1번뿐인지 단언해 거짓 통과 대신 실패로 드러나게 했다.
+- 2~4단계(로컬 약 1초)가 OPEN 대기(10초) 안에 끝나야 한다. 늦으면 HALF_OPEN에서 환불이 토스로 나갈 수 있어, 4단계 끝과 장애 스텁을 지운 직후에 서킷이 OPEN이고 전이가 CLOSED→OPEN 1번뿐인지 단언해 거짓 통과 대신 실패로 드러나게 했다.
+- 장애로 결과 불명이 된 나머지 결제 4건은 시나리오 동안 조회를 1시간 뒤로 미룬다. 대기가 10초라 회복 시점에 첫 조회(10초)가 겹치면 그 조회가 HALF_OPEN 허용 수 5개를 채워 시험 조회 없이 CLOSED가 될 수 있다. 운영에서도 일어나는 정상 동작이지만, 이 테스트는 시험 조회 경로(PAY-CB-04)를 확인하려고 뺐다.
 - Frontend의 MOCK_2 결제창 분기와 Infra#72(로컬 MOCK_2)는 이 테스트 밖이다.
