@@ -105,7 +105,8 @@ HALF_OPEN의 허용 5건은 먼저 들어온 실제 호출이 차지한다. 구�
 - 허가가 없어 보상 취소를 미룬 UNKNOWN 결제도 결과 불명 조회 마감(30분)이 지나 조회가 멈추면 재시도가 멈춘다. 기존 마감 ERROR 로그(`payment.recovery.deadline`)로 사람이 확인한다.
 - 2순위 PG는 평소 호출이 없어 건강한지 모른다. 2순위가 HALF_OPEN이면 고르지 않는다.
 - 다시 고를 수 없는 결제(PG에 닿았을 수 있는 CONFIRM 기록이 있는 CREATED 결제)는 저장된 PG에 남는다.
-- 확인하지 않은 것: 2.4.0의 OPEN 대기 지수 증가 프로퍼티 이름과 `recordResult` 조건을 yml로 연결하는 방법(안 되면 `CircuitBreakerConfigCustomizer`), 토스 조회 API의 404 오류 코드와 429 응답 형태, 토스 승인의 실제 지연 분포.
+- 확인한 것(#453): 2.4.0에서 OPEN 대기 지수 증가(`enable-exponential-backoff`·`exponential-backoff-multiplier`·`exponential-max-wait-duration-in-open-state`)와 `record-result-predicate`(`PgFailurePredicate`)는 yml만으로 운영 빈에 붙는다. `CircuitBreakerConfigCustomizer`는 필요 없다. 근거는 운영 설정으로 띄운 `PgCircuitWiringTest`(30초 → 60초 → 최대 5분)와 `PgCircuitConfigBindingTest`(판정 조건 클래스)다.
+- 확인하지 않은 것: 토스 조회 API의 404 오류 코드와 429 응답 형태, 토스 승인의 실제 지연 분포.
 
 ## 배포 순서와 기존 데이터
 
