@@ -78,7 +78,7 @@ PAY-PG-01–04는 2차 PG(`MOCK_2`)에도 같은 규칙으로 적용한다. MOCK
 새 결제(생성·checkout)만 PG를 고른다. 이미 PG가 정해진 결제의 이후 호출은 저장된 PG로만 간다. 토스 결제창에서 인증한 결제를 다른 PG로 옮기지 않는다. 서킷에 막힌 승인은 결제창을 비우므로, 구매자가 결제창을 다시 열 때 새 결제창으로 PG를 다시 고른다(아래 "막힌 승인의 흐름").
 
 - [ ] **PAY-ROUTE-01** 결제 생성과 checkout은 우선순위(`payment.pg.routing.order`, 기본 TOSS → MOCK_2)대로 **서킷이 CLOSED이고 새 결제 차단 플래그(PAY-ROUTE-05)가 꺼진** 첫 PG를 골라 `pg_provider`에 저장한다. HALF_OPEN·OPEN인 PG는 고르지 않는다. checkout은 PAY-ROUTE-06으로 다시 고를 수 있는 결제만 PG를 바꾸고, PG 변경은 `checkout_seq`·`pg_order_id` 회차 증가와 같은 UPDATE에서 한다. (#454)
-- [ ] **PAY-ROUTE-02** 고를 PG가 없으면 생성과 checkout은 503 `PG_UNAVAILABLE`이다. 결제 행을 만들거나 바꾸지 않는다(`checkout_seq`·`pg_order_id`·`pg_provider`·`updated_at` 그대로). (#454)
+- [ ] **PAY-ROUTE-02** PG를 골라야 하는데(새 orderRef의 결제 생성, PAY-ROUTE-06으로 다시 고를 수 있는 결제의 checkout) 고를 PG가 없으면 503 `PG_UNAVAILABLE`이고 결제 행을 만들거나 바꾸지 않는다(`checkout_seq`·`pg_order_id`·`pg_provider`·`updated_at` 그대로). 같은 orderRef의 재요청은 PG를 고르지 않고 PAY-CREATE-02·03·06대로 응답한다. 다시 고를 수 없는 결제의 checkout은 저장된 PG의 서킷·차단 플래그와 관계없이 저장된 PG로 결제창을 연다(201). (#454)
 - [ ] **PAY-ROUTE-03** 승인·결과 불명 조회·승인 응답 불일치 취소·고객 환불·시스템 보상의 PG 호출은 그 결제의 `pg_provider`가 가리키는 PG로만 보낸다. 모르는 값이면 어느 PG도 부르지 않고 실패하며, 토스를 기본값으로 쓰지 않는다. (#452)
 - [ ] **PAY-ROUTE-04** 결제 생성(201·200)·checkout(201)·조회(200) 응답에 `pgProvider`(`TOSS`·`MOCK_2`, null 없음)가 있고, 값은 응답을 만든 시점의 DB `pg_provider`와 같다. 동시 생성의 응답도 모두 DB 값과 같다. (#452, #454)
 - [ ] **PAY-ROUTE-05** 내부 API(`X-Service-Token`)로 PG별 새 결제 차단 플래그를 조회(`GET /v1/internal/pg-routing-blocks`)하고 켜고(`PUT …/{pgProvider}`) 끈다(`DELETE …/{pgProvider}`). 켜기·끄기는 멱등이다. 플래그는 Payment DB(V7)에 있어 모든 인스턴스에 적용되고 재시작해도 남는다. 켜진 PG는 PAY-ROUTE-01에서 고르지 않지만, 이미 그 PG로 정해진 결제의 승인·조회·취소·환불·보상은 막지 않는다. 토큰이 없거나 다르면 401, 모르는 PG 값은 400 `INVALID_REQUEST`. (#454)

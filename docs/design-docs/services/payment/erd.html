@@ -146,7 +146,7 @@
 <tbody>
 <tr>
 <td>V6 (#452)</td>
-<td><code>payment.pg_provider</code>(지금도 NOT NULL, 값은 항상 TOSS)에 <code>TOSS</code>·<code>MOCK_2</code>만 오게 한다. 인라인 UNIQUE <code>payment_pg_payment_key_key</code>를 지우고 <code>(pg_provider, pg_payment_key)</code> UNIQUE로 바꾼다. <code>ledger_entry.pg_provider</code>를 추가하고 기존 PG_CUSTODY 줄은 TOSS로 채운다(다른 계정 줄은 NULL). CHECK로 PG_CUSTODY 줄의 <code>pg_provider</code> NULL을 막는다</td>
+<td><code>payment.pg_provider</code>는 그대로 둔다(지금도 NOT NULL, 값은 코드 enum <code>TOSS</code>·<code>MOCK_2</code>가 정한다). 인라인 UNIQUE <code>payment_pg_payment_key_key</code>를 지우고 <code>(pg_provider, pg_payment_key)</code> UNIQUE로 바꾼다. <code>ledger_entry.pg_provider</code>를 추가하고 기존 PG_CUSTODY 줄은 TOSS로 채운다(다른 계정 줄은 NULL). CHECK로 PG_CUSTODY 줄의 <code>pg_provider</code> NULL을 막는다</td>
 <td>PAY-DATA-04, LED-06</td>
 </tr>
 <tr>
@@ -166,6 +166,6 @@
 <li><a href="../../../../services/payment-service/src/main/resources/db/payment-migration/V5__refund.sql">V5__refund.sql</a></li>
 </ul>
 <p>JPA 매핑: <a href="../../../../services/payment-service/src/main/java/com/shoppinglive/payment/payment/entity/">payment/entity</a>(<code>Payment</code>·<code>PaymentSellerAmount</code>·<code>PgCall</code>), <a href="../../../../services/payment-service/src/main/java/com/shoppinglive/payment/ledger/entity/">ledger/entity</a>(<code>LedgerJournal</code>·<code>LedgerEntry</code>). <code>ddl-auto: validate</code>라 매핑이 DDL과 다르면 기동이 실패한다. <code>event_outbox</code>는 common-module <code>OutboxMessage</code>(JPA)와 <code>OutboxLeaseStore</code>(JDBC)가 쓴다.</p>
-<p>상태·제약을 변경할 때 이 문서와 HTML을 재생성하고 실제 DB 검증 여부를 별도로 기록한다.</p><p class="muted fingerprint">MD SHA-256: <code>fd5efd619e86a541115fad09eea9f1d8c4ab7a4ec3d35ad2eb35dba4eb05d11c</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>상태·제약을 변경할 때 이 문서와 HTML을 재생성하고 실제 DB 검증 여부를 별도로 기록한다.</p><p class="muted fingerprint">MD SHA-256: <code>cacf302e927c6074169c52b9a216f39c328378db2f129fe76f61073f1d91072f</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

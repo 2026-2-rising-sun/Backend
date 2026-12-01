@@ -186,7 +186,7 @@ svg .amt { font-size: 15px; font-weight: 700; fill: currentColor; font-variant-n
   .flow-card { padding: 4px 14px 14px; }
 }
 </style>
-<!-- md-sha256: d6e4ded15a39e3ea879194742fea961cc774b0ac2bfdf6a6b22c2c40cee82fbf -->
+<!-- md-sha256: 1bf0b486702a0c3f6bb2eb4993edbcb31b1bcc46b8c247a9fa0a29006da1dbc1 -->
 </head>
 <body>
 <a href="design.md">MD 원본</a>
@@ -1757,7 +1757,7 @@ UPDATE settlement_item SET payout_id = :payoutId
 <tr><td><code>payment.status</code></td><td>VARCHAR</td><td>enum</td><td>우리 상태. CREATED, APPROVING, APPROVED, UNKNOWN, CANCELED, PARTIALLY_REFUNDED, REFUNDED. 돈이 안 나가고 닫히면 CANCELED, 나갔다 돌아오면 REFUNDED(보상 선점·승인 응답 불일치 취소·조회로 확인한 토스 전액 취소는 돈이 돌아가도 CANCELED). 거절은 상태가 아니라 <code>pg_call</code> 기록이다(흐름 3)</td></tr>
 <tr><td><code>payment.expires_at</code></td><td>TIMESTAMP</td><td>NOT NULL</td><td>이 시각 뒤에는 승인을 거절한다 (흐름 6)</td></tr>
 <tr><td><code>payment.partial_cancelable</code></td><td>BOOLEAN</td><td></td><td>승인 응답에서 저장. false면 부분 환불을 거절한다 (흐름 7)</td></tr>
-<tr><td><code>payment.pg_provider</code></td><td>VARCHAR</td><td>NOT NULL, TOSS·MOCK_2</td><td>결제 생성·결제창 열기 때 고른 PG. 승인·조회·취소·환불·보상을 이 PG로만 보낸다. 결제창을 다시 열 때 바꿀 수 있으면 <code>pg_order_id</code>와 같은 UPDATE에서 바꾼다 (흐름 8). 지금은 항상 TOSS</td></tr>
+<tr><td><code>payment.pg_provider</code></td><td>VARCHAR</td><td>NOT NULL(값은 코드 enum TOSS·MOCK_2)</td><td>결제 생성·결제창 열기 때 고른 PG. 승인·조회·취소·환불·보상을 이 PG로만 보낸다. 결제창을 다시 열 때 바꿀 수 있으면 <code>pg_order_id</code>와 같은 UPDATE에서 바꾼다 (흐름 8). 지금은 항상 TOSS</td></tr>
 <tr><td><code>payment.pg_payment_key</code></td><td>VARCHAR(200)</td><td>UNIQUE, nullable. 계획: <code>(pg_provider, pg_payment_key)</code> UNIQUE (V6, #452)</td><td>PG의 paymentKey. 키는 PG마다 따로 만들므로 PG와 함께 유일하다. <strong>APPROVING으로 바꾸는 UPDATE에서 함께 저장</strong>한다. 결과 불명 조회(위젯 키는 orderId 조회가 안 됨)와 취소에 쓴다. 거절 뒤 다시 시도하면 새 값으로 덮는다</td></tr>
 <tr><td><code>payment.pg_status</code></td><td>VARCHAR</td><td></td><td>토스 원본 상태. 대사와 디버깅용. 로직은 이 값을 보지 않는다</td></tr>
 <tr><td><code>payment.next_check_at</code></td><td>TIMESTAMP</td><td>nullable, 인덱스</td><td>UNKNOWN일 때 다음 조회 시각. 스케줄러가 이 값으로 찾는다 (흐름 4)</td></tr>
@@ -1847,7 +1847,7 @@ UPDATE settlement_item SET payout_id = :payoutId
 <tbody>
 <tr><td><code>V4__payment_core.sql</code></td><td>S1 결제 코어</td><td>payment, payment_seller_amount, pg_call, ledger_journal, ledger_entry</td><td>1~6, 9</td></tr>
 <tr><td><code>V5__refund.sql</code></td><td>S2 환불</td><td>refund, refund_item, refund_request_conflict</td><td>6, 7</td></tr>
-<tr><td>V6 (계획, #452)</td><td>PG 장애 대응</td><td>payment(pg_provider 값 제한, (pg_provider, pg_payment_key) UNIQUE), ledger_entry.pg_provider</td><td>8, 9</td></tr>
+<tr><td>V6 (계획, #452)</td><td>PG 장애 대응</td><td>payment((pg_provider, pg_payment_key) UNIQUE), ledger_entry.pg_provider</td><td>8, 9</td></tr>
 <tr><td>V7 (계획, #454)</td><td>PG 장애 대응</td><td>pg_routing_block</td><td>8</td></tr>
 <tr><td><code>V6__reconciliation.sql</code></td><td>S3 대사</td><td>reconciliation_run, reconciliation_mismatch</td><td>12</td></tr>
 <tr><td><code>V7__settlement_payout.sql</code></td><td>S5 정산 · S7 지급</td><td>seller_payout_account, payout, settlement_item</td><td>10, 11</td></tr>
