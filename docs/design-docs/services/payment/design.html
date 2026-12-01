@@ -186,7 +186,7 @@ svg .amt { font-size: 15px; font-weight: 700; fill: currentColor; font-variant-n
   .flow-card { padding: 4px 14px 14px; }
 }
 </style>
-<!-- md-sha256: 1bf0b486702a0c3f6bb2eb4993edbcb31b1bcc46b8c247a9fa0a29006da1dbc1 -->
+<!-- md-sha256: 007032b979ac59c6612084359fe376a12aac24bb4347207be945afb0bfed8365 -->
 </head>
 <body>
 <a href="design.md">MD 원본</a>
@@ -1377,6 +1377,7 @@ UPDATE orders SET status = 'CANCELLED'
   <dt>제약 2</dt><dd><strong>PG에 닿았을 수 있는 결제는 PG를 바꾸지 않습니다.</strong> 결제창을 다시 열 때 그 결제의 승인 호출 기록(CONFIRM <code>pg_call</code>)을 봅니다. 기록이 없거나, 응답 없는 NOT_SENT(서킷 차단·연결 실패)이거나, DECLINED면 다시 고릅니다. 응답이 있는 NOT_SENT(401 등)·UNKNOWN·SUCCESS가 하나라도 있으면 저장된 PG를 유지합니다(PAY-ROUTE-06).</dd>
   <dt>제약 3</dt><dd><strong>환불·보상·결과 불명 조회는 원래 PG로만 보냅니다.</strong> 그 PG의 서킷이 열려 있으면 그 주기를 건너뛰고 시도 횟수와 일정을 바꾸지 않습니다. 회복 뒤 원래 PG로 나갑니다.</dd>
   <dt>수동 전환</dt><dd>운영자는 PG별 "새 결제 차단" 플래그를 내부 API로 켜고 끕니다. 플래그는 DB에 있어 모든 파드에 적용됩니다. 점검 공지나 결제창만 죽은 장애처럼 서킷이 잡지 못하는 경우에 씁니다. 이미 그 PG로 정해진 결제의 호출은 막지 않습니다.</dd>
+  <dt>배포 주의</dt><dd>Payment(#452)를 먼저, CommerceCore(#455)를 나중에 배포합니다. #455 이후 Core는 <code>pgProvider</code>가 없는 Payment 응답을 계약 위반으로 거부하므로 역순이면 결제가 멈춥니다. Core 기존 행은 결제창(<code>pg_order_id</code>)이 있으면 <code>TOSS</code>로 채우고, 없으면 NULL로 둡니다. 자세한 내용은 <a href="../../../adr/0337-6-pg-circuit-breaker-routing.html#배포-순서와-기존-데이터">ADR 0337-6</a>에 있습니다.</dd>
   <dt>한계</dt><dd>Frontend가 <code>pgProvider</code>로 결제창을 나누기 전까지 2차 PG로 정해진 결제는 실제 화면에서 결제창을 열 수 없습니다. 장애가 조회 마감(30분)보다 길면 결과 불명 결제는 회복 뒤 마지막 조회를 1번 받고, 그래도 모르면 사람이 확인합니다.</dd>
   <dt>구현</dt><dd>2차 PG는 토스와 같은 API의 Mock(<code>MOCK_2</code>)입니다. Mock PG 두 개에 장애 주입(지연, 5xx, 응답 없음)을 넣어 확인합니다. 진행: 요구사항·계약·ADR을 먼저 정했고 코드는 #452–#455에서 만듭니다.</dd>
 </dl>

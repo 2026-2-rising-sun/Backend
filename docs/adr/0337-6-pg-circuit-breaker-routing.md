@@ -13,9 +13,9 @@
 1. **PG마다 서킷 하나.** Resilience4j(`resilience4j-spring-boot3` 2.4.0) 서킷을 PG마다 따로 둔다(`pgToss`, `pgMock2`). 한 PG의 장애가 다른 PG를 막지 않는다.
 2. **프로그래매틱으로 감싼다.** PG 어댑터의 공통 호출 지점 `call()` 한 곳을 `CircuitBreaker.decorateSupplier`로 감싸고, `CallNotPermittedException`만 "보내지 않음"으로 바꾼다. 서킷 인스턴스는 `CircuitBreakerRegistry`에서 꺼낸다. 서킷 없는 생성자와 레지스트리 폴백은 두지 않는다.
 3. **실패는 결과 값으로 센다(`recordResult`).** 어댑터는 실패를 예외가 아니라 결과 값으로 돌려주므로, 결과 판정 조건으로 실패를 알린다. "보내지 않음"은 항상 실패, "불명"은 HTTP 상태가 없거나 5xx·408·429일 때만 실패, 나머지는 성공이다(PAY-CB-01). 돈의 분류(PAY-PG-01–03)는 바꾸지 않는다.
-4. **PG는 새 결제(생성·checkout)에서만 고른다.** 우선순위(TOSS → MOCK_2)대로 서킷이 CLOSED이고 수동 차단이 꺼진 첫 PG다. 없으면 503 `PG_UNAVAILABLE`. 고른 PG는 `payment.pg_provider`에 저장하고 이후 승인·조회·취소·환불·보상은 저장된 PG로만 보낸다(PAY-ROUTE-01–03).
+4. **PG는 새 결제(생성·checkout)에서만 고른다.** 우선순위(TOSS → MOCK_2)대로 서킷이 CLOSED이고 수동 차단이 꺼진 첫 PG다. 없으면 503 `PG_UNAVAILABLE`. 고른 PG는 `payment.pg_provider`에 저장하고 이후 승인·조회·취소·환불·보상은 저장된 PG로만 보낸다(PAY-ROUTE-01–03). checkout의 PG 변경은 `pg_order_id` 회차 증가와 같은 조건부 UPDATE 한 번이고 재선택 판정 조건을 WHERE에 넣는다. 재선택과 승인 시작이 경합해도 CONFIRM을 보낸 PG와 그 시점 행의 `pg_provider`가 같다(PAY-ROUTE-06).
 5. **이미 인증된 결제는 옮기지 않는다.** 토스 결제창에서 인증한 결제는 토스에만 있다(`paymentKey`). 승인이 서킷에 막히면 기존 "보내지 않음" 처리대로 CREATED로 되돌리고 결제창(`pg_order_id`)을 비운 뒤 503이다. Commerce는 다음 전달에서 결제창이 바뀐 것을 보고 거절로 처리해 주문을 결제 대기로 되돌린다. 구매자가 결제창을 다시 열면 그 checkout이 PG를 다시 고르므로 MOCK_2로 갈 수 있다. 토스 쪽 인증은 승인되지 않은 채 만료되고 돈은 나가지 않는다. checkout의 재선택 여부는 CONFIRM `pg_call` 판정표로 정한다(PAY-ROUTE-06, 기준 `PgCallRepository.cancelMayHaveLanded`).
-6. **스케줄러는 막히면 건너뛴다.** 결과 불명 조회기·고객 환불·시스템 보상은 선점·마감 검사보다 먼저 서킷 허가를 확인하고, 허가가 없으면 그 건을 아무것도 바꾸지 않는다(PAY-CB-07). 시도 횟수와 일정을 잃지 않고 회복 뒤 원래 PG로 나간다.
+6. **스케줄러와 환불 최초 실행은 막히면 건너뛴다.** 결과 불명 조회기, 고객 환불·시스템 보상의 재처리와 접수 직후 최초 실행(`RefundIntakeService.execute`)은 선점·마감 검사보다 먼저 서킷 허가를 확인하고, 허가가 없으면 그 건을 아무것도 바꾸지 않는다(PAY-CB-07). 시도 횟수와 일정을 잃지 않고 회복 뒤 원래 PG로 나간다. 최초 실행에서 건너뛴 환불은 `next_attempt_at`이 접수 시각이라 다음 재처리 주기가 집는다. 허가는 건마다 한 번만 획득해 선점과 PG 호출까지 쓰고, 선점에 실패하면 반환한다. PG 호출에서 허가를 다시 얻으면 HALF_OPEN 허용 수(5건)를 한 건이 두 번 써서 시험 호출이 절반으로 준다.
 7. **수동 전환은 DB 플래그.** 운영자는 내부 API로 PG별 "새 결제 차단" 플래그를 켜고 끈다(PAY-ROUTE-05, Payment DB V7). 모든 파드에 적용되고 재시작해도 남는다. 라우팅만 막고 기존 결제의 호출은 막지 않는다. 서킷 강제 OPEN은 쓰지 않는다.
 8. **원장은 계정을 나누지 않고 차원 컬럼을 둔다.** `ledger_entry.pg_provider`를 두고 `PG_CUSTODY` 줄에는 필수다(LED-06, `seller_id`와 같은 방식). `pg_payment_key` UNIQUE는 `(pg_provider, pg_payment_key)`로 바꾼다(PAY-DATA-04, V6).
 9. **재시도(Retry)는 쓰지 않는다.** 결과 불명은 조회기가, 막힌 승인은 구매자의 재결제(새 결제창)가 다시 시도한다.
@@ -103,6 +103,12 @@ HALF_OPEN의 허용 5건은 먼저 들어온 실제 호출이 차지한다. 구�
 - 2순위 PG는 평소 호출이 없어 건강한지 모른다. 2순위가 HALF_OPEN이면 고르지 않는다.
 - 다시 고를 수 없는 결제(PG에 닿았을 수 있는 CONFIRM 기록이 있는 CREATED 결제)는 저장된 PG에 남는다.
 - 확인하지 않은 것: 2.4.0의 OPEN 대기 지수 증가 프로퍼티 이름과 `recordResult` 조건을 yml로 연결하는 방법(안 되면 `CircuitBreakerConfigCustomizer`), 토스 조회 API의 404 오류 코드와 429 응답 형태, 토스 승인의 실제 지연 분포.
+
+## 배포 순서와 기존 데이터
+
+- **배포 순서: Payment(#452) → CommerceCore(#455).** 계약에서 Payment 응답의 `pgProvider`는 필수이고, #455 이후 Core는 `pgProvider`가 없거나 모르는 값인 Payment 응답을 계약 위반으로 거부한다. Core를 먼저 배포하면 아직 `pgProvider`를 주지 않는 Payment의 생성·checkout·조회 응답을 모두 거부해 결제가 멈춘다. 역순 배포를 금지한다. Payment를 먼저 배포하면 지금 Core는 모르는 필드를 무시하므로 영향이 없다.
+- **Core 기존 행 백필(#455).** `order_payment_relay.pg_provider`를 추가할 때 결제창이 있는 기존 행(`pg_order_id` 있음)은 `TOSS`로 채운다. 지금까지 PG는 토스뿐이었다. 결제창이 없는 행(결제 준비 전, 승인 거절 뒤 결제창이 비워진 행)은 NULL이다. `RelayPaymentState`의 "`pgOrderId`가 null이면 `pgProvider`도 null" 규칙과 맞춘다. 결제 바인딩(`remote_payment_id`)만 있고 결제창이 비워진 행은 다음 checkout 응답의 `pgProvider`로 채워진다.
+- Payment 쪽 기존 결제(`payment.pg_provider`)는 이미 NOT NULL이고 모두 TOSS라 백필이 없다. 원장 PG_CUSTODY 줄은 V6가 TOSS로 채운다(LED-06).
 
 ## 영향
 

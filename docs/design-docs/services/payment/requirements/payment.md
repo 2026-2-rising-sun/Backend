@@ -82,7 +82,7 @@ PAY-PG-01–04는 2차 PG(`MOCK_2`)에도 같은 규칙으로 적용한다. MOCK
 - [ ] **PAY-ROUTE-03** 승인·결과 불명 조회·승인 응답 불일치 취소·고객 환불·시스템 보상의 PG 호출은 그 결제의 `pg_provider`가 가리키는 PG로만 보낸다. 모르는 값이면 어느 PG도 부르지 않고 실패하며, 토스를 기본값으로 쓰지 않는다. (#452)
 - [ ] **PAY-ROUTE-04** 결제 생성(201·200)·checkout(201)·조회(200) 응답에 `pgProvider`(`TOSS`·`MOCK_2`, null 없음)가 있고, 값은 응답을 만든 시점의 DB `pg_provider`와 같다. 동시 생성의 응답도 모두 DB 값과 같다. (#452, #454)
 - [ ] **PAY-ROUTE-05** 내부 API(`X-Service-Token`)로 PG별 새 결제 차단 플래그를 조회(`GET /v1/internal/pg-routing-blocks`)하고 켜고(`PUT …/{pgProvider}`) 끈다(`DELETE …/{pgProvider}`). 켜기·끄기는 멱등이다. 플래그는 Payment DB(V7)에 있어 모든 인스턴스에 적용되고 재시작해도 남는다. 켜진 PG는 PAY-ROUTE-01에서 고르지 않지만, 이미 그 PG로 정해진 결제의 승인·조회·취소·환불·보상은 막지 않는다. 토큰이 없거나 다르면 401, 모르는 PG 값은 400 `INVALID_REQUEST`. (#454)
-- [ ] **PAY-ROUTE-06** checkout에서 PG를 다시 고를 수 있는지는 그 결제의 CONFIRM `pg_call` 행 전체로 판단한다. 아래 표에서 "아니오"인 행이 하나라도 있으면 저장된 PG를 유지한다. 기준은 `PgCallRepository.cancelMayHaveLanded`와 같다(PG에 닿았을 수 있으면 바꾸지 않는다). 호출 전에 UNKNOWN으로 먼저 기록하므로 승인이 진행 중인 결제도 바꾸지 않는다. (#454)
+- [ ] **PAY-ROUTE-06** checkout에서 PG를 다시 고를 수 있는지는 그 결제의 CONFIRM `pg_call` 행 전체로 판단한다. 아래 표에서 "아니오"인 행이 하나라도 있으면 저장된 PG를 유지한다. 기준은 `PgCallRepository.cancelMayHaveLanded`와 같다(PG에 닿았을 수 있으면 바꾸지 않는다). 호출 전에 UNKNOWN으로 먼저 기록하므로 승인이 진행 중인 결제도 바꾸지 않는다. PG 변경은 `pg_order_id` 회차 증가와 같은 조건부 UPDATE에서 하며(판정 조건을 WHERE에 포함), 재선택과 승인 시작이 경합해도 CONFIRM을 보낸 PG와 그 시점 결제 행의 `pg_provider`가 같다. (#454)
 
 | CONFIRM `pg_call` | 다시 고를 수 있나 | 이유 |
 |---|---|---|
@@ -112,7 +112,7 @@ PAY-PG-01–04는 2차 PG(`MOCK_2`)에도 같은 규칙으로 적용한다. MOCK
 - [ ] **PAY-CB-04** HALF_OPEN일 때만 그 PG에 시험 조회를 서킷을 거쳐 주기적으로 보낸다. 없는 주문번호로 결제 조회를 부르고, 404 응답은 성공으로 센다. 시험 조회는 전용 읽기 타임아웃을 쓰고 PAY-PG-04의 60초는 바꾸지 않는다. CLOSED·OPEN에서는 보내지 않는다. (#453)
 - [ ] **PAY-CB-05** 서킷 정책 값(창 종류·크기, 최소 호출 수, 실패율, 느린 호출 기준·비율, OPEN 대기·증가 배수·최대값, HALF_OPEN 허용 수·최대 대기, 자동 전환)과 시험 조회 간격·타임아웃, PG 우선순위는 설정에서 읽는다. 코드에 숫자를 쓰지 않는다. 운영 설정에서 읽은 `pgToss`·`pgMock2`의 값이 ADR 0337-6의 표와 같다. (#453)
 - [ ] **PAY-CB-06** 상태가 바뀔 때마다 PG 이름과 이전·다음 상태를 로그로 남기고, PG별(`name` 태그) 서킷 지표 `resilience4j.circuitbreaker.state`·`failure.rate`·`slow.call.rate`·`calls`·`not.permitted.calls`를 지표 수집 경로에 낸다. 서킷 헬스 인디케이터는 켜지 않는다. (#453)
-- [ ] **PAY-CB-07** 결과 불명 조회기·고객 환불 재처리·시스템 보상 재처리는 건마다 그 결제 PG의 서킷 허가를 **마감 검사와 선점보다 먼저** 확인한다. 허가가 없으면(OPEN, HALF_OPEN 허용 수 초과) 그 건은 이번 주기에 아무것도 바꾸지 않는다. `attempt_count`·`next_check_at`·`next_attempt_at`·`pg_call`이 그대로이고 HTTP 호출은 0건이다. 회복 뒤 원래 PG로 이어서 처리한다. 장애 중에 조회 마감이 지난 UNKNOWN 결제는 회복 뒤 기존 `claimCheck`로 마지막 조회를 1번 받고, 그 조회도 불명이면 PAY-RECOVER-04대로 조회를 멈추고 ERROR 로그를 남긴다. (#453)
+- [ ] **PAY-CB-07** 결과 불명 조회기, 고객 환불·시스템 보상의 재처리, 그리고 환불 요청 접수 직후의 최초 실행(`RefundRequestListener`가 접수 커밋 뒤 `RefundIntakeService.execute`로 고객 환불·시스템 보상 실행기를 바로 부르는 경로)은 건마다 그 결제 PG의 서킷 허가를 **마감 검사와 선점보다 먼저** 확인한다. 허가가 없으면(OPEN, HALF_OPEN 허용 수 초과) 그 건은 이번에 아무것도 바꾸지 않는다. `attempt_count`·`next_check_at`·`next_attempt_at`·`pg_call`이 그대로이고 HTTP 호출은 0건이다. 접수한 환불은 `next_attempt_at`이 접수 시각이라, 최초 실행에서 건너뛴 건은 다음 재처리 주기가 집는다. 허가는 건마다 한 번만 획득해 선점과 PG 호출까지 그 허가를 쓰고(PG 호출에서 다시 획득하지 않는다), 선점에 실패하면(0행) 허가를 반환한다. 그래서 HALF_OPEN 허용 수를 이중으로 소비하지 않는다. 회복 뒤 원래 PG로 이어서 처리한다. 장애 중에 조회 마감이 지난 UNKNOWN 결제는 회복 뒤 기존 `claimCheck`로 마지막 조회를 1번 받고, 그 조회도 불명이면 PAY-RECOVER-04대로 조회를 멈추고 ERROR 로그를 남긴다. (#453)
 
 ## 결과 불명 복구 · 만료
 
