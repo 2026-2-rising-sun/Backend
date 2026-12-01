@@ -65,6 +65,40 @@ public interface RefundRepository extends JpaRepository<Refund, Long> {
     List<Refund> findDue(
             @Param("purpose") String purpose, @Param("now") Instant now, @Param("limit") int limit);
 
+    /** {@link #findDue}를 결제의 PG로 나눈 것. 스케줄러는 PG마다 따로 집어 막힌 PG의 환불이 한도를 채우지 않게 한다. */
+    @Query(
+            value =
+                    """
+                    SELECT r.* FROM refund r JOIN payment p ON p.id = r.payment_id
+                     WHERE r.purpose = :purpose AND r.status IN ('PROCESSING','UNKNOWN')
+                       AND r.next_attempt_at <= :now AND p.pg_provider = :pgProvider
+                     ORDER BY r.next_attempt_at, r.id
+                     LIMIT :limit
+                    """,
+            nativeQuery = true)
+    List<Refund> findDueOnPg(
+            @Param("purpose") String purpose,
+            @Param("pgProvider") String pgProvider,
+            @Param("now") Instant now,
+            @Param("limit") int limit);
+
+    /** 결제가 없거나 결제의 pg_provider를 모르는 재처리 대상 1건. 처리 실패 로그로 드러내기만 하면 되므로 주기마다 하나다. */
+    @Query(
+            value =
+                    """
+                    SELECT r.* FROM refund r LEFT JOIN payment p ON p.id = r.payment_id
+                     WHERE r.purpose = :purpose AND r.status IN ('PROCESSING','UNKNOWN')
+                       AND r.next_attempt_at <= :now
+                       AND (p.id IS NULL OR p.pg_provider NOT IN (:knownPgProviders))
+                     ORDER BY r.next_attempt_at, r.id
+                     LIMIT 1
+                    """,
+            nativeQuery = true)
+    List<Refund> findDueOnUnknownPg(
+            @Param("purpose") String purpose,
+            @Param("knownPgProviders") List<String> knownPgProviders,
+            @Param("now") Instant now);
+
     /**
      * 실행 선점. 다음 처리 시각이 지났을 때만 시도 횟수를 올리고 다음 처리 시각을 {@code leaseUntil}로 미룬다. 1이면 이 호출이 실행한다. 0이면 다른
      * 실행이 먼저 집었거나 이미 끝났다. 혼자 불리면 자기 트랜잭션으로 바로 커밋해, 토스 호출 전에 선점이 남는다.
