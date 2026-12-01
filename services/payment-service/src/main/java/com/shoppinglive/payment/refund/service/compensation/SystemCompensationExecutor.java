@@ -87,10 +87,6 @@ class SystemCompensationExecutor implements CompensationExecutor {
             return; // 읽는 사이 다른 실행도 선점했다. 그 값을 내 증표로 쓰면 안 된다
         }
         alertIfOverdue(claimed); // 이번 실행이 예외로 끝나도 알림이 남게 먼저 한다
-        if (claim.pgProvider() == null) {
-            notSent(claimed);
-            return;
-        }
         runGuarded(claimed, claim.pgProvider());
     }
 
@@ -98,7 +94,7 @@ class SystemCompensationExecutor implements CompensationExecutor {
         Instant now = Instant.now();
         Refund due = refunds.findById(refundId).orElseThrow();
         int previous = due.getAttemptCount();
-        // PG를 정할 수 없어도 선점은 남긴다. 한도 알림과 마감 정지가 이 횟수로 동작한다
+        // PG를 정할 수 없어도(null) 선점은 남긴다. PG가 필요 없는 결과는 그대로 끝나고, PG를 부르는 지점만 보내지 못한 시도가 된다
         PgProvider provider =
                 pgClients.providerOrNull(payments.findById(due.getPaymentId()).orElseThrow());
         Instant lease = capped(now.plus(confirmWindow()), due.getCheckDeadlineAt(), now);
@@ -106,14 +102,6 @@ class SystemCompensationExecutor implements CompensationExecutor {
             return null;
         }
         return new Claim(previous, provider);
-    }
-
-    /** PG를 정할 수 없는 시도. 결제·원장은 건드리지 않고 보내지 못한 조회처럼 한도를 잡은 채 미루며, 상한이 지나면 멈춘다. */
-    private void notSent(Refund claimed) {
-        Instant deadline = tx.execute(s -> reserve(claimed));
-        if (deadline != null) {
-            retryLater(new Run(claimed, deadline, null));
-        }
     }
 
     /** 선점 시각이 지나면 재처리가 다시 집는다. 상한이 지났으면 예외가 반복돼도 멈추게 한다. */
@@ -440,7 +428,7 @@ class SystemCompensationExecutor implements CompensationExecutor {
         }
         TossResult result =
                 pgClients
-                        .forProvider(provider)
+                        .forClaim(provider)
                         .cancel(
                                 payment.getPgPaymentKey(),
                                 PaymentOutcomeService.COMPENSATION_REASON,
@@ -453,7 +441,7 @@ class SystemCompensationExecutor implements CompensationExecutor {
         long callId =
                 outcomes.insertCall(
                         payment.getId(), PgCallKind.QUERY, attempt.getPgOrderId(), null);
-        TossResult result = pgClients.forProvider(provider).getPayment(payment.getPgPaymentKey());
+        TossResult result = pgClients.forClaim(provider).getPayment(payment.getPgPaymentKey());
         outcomes.recordCall(callId, result);
         return result;
     }
