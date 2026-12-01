@@ -98,12 +98,22 @@ class PgCircuitMetricsTest {
                                         && line.contains("name=\"pgMock2\"")
                                         && line.contains("state=\"closed\"")
                                         && line.endsWith(" 1.0"))
+                .anyMatch(line -> pgTossMetric(line, "resilience4j_circuitbreaker_failure_rate{"))
+                .anyMatch(line -> pgTossMetric(line, "resilience4j_circuitbreaker_slow_call_rate{"))
+                .anyMatch(
+                        line ->
+                                pgTossMetric(
+                                        line, "resilience4j_circuitbreaker_calls_seconds_count{"))
                 .anyMatch(
                         line ->
                                 line.startsWith(
                                                 "resilience4j_circuitbreaker_not_permitted_calls_total{")
                                         && line.contains("name=\"pgToss\"")
                                         && line.endsWith(" 1.0"));
+    }
+
+    static boolean pgTossMetric(String line, String prefix) {
+        return line.startsWith(prefix) && line.contains("name=\"pgToss\"");
     }
 
     @Test
