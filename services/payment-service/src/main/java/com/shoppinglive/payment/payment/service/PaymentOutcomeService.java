@@ -6,6 +6,7 @@ import static com.shoppinglive.payment.ledger.entity.LedgerAccount.PG_CUSTODY;
 import com.shoppinglive.common.outbox.EventOutbox;
 import com.shoppinglive.payment.client.PgCircuits;
 import com.shoppinglive.payment.client.PgClients;
+import com.shoppinglive.payment.client.PgProvider;
 import com.shoppinglive.payment.client.toss.TossPayment;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.ledger.entity.LedgerRefType;
@@ -35,6 +36,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 public class PaymentOutcomeService {
+    private record CancelAttempt(long callId, PgProvider pgProvider) {}
+
     private static final Logger log = LoggerFactory.getLogger(PaymentOutcomeService.class);
     public static final String COMPENSATION_REASON = "승인 응답 불일치";
     private static final String IDEMPOTENT_REQUEST_PROCESSING = "IDEMPOTENT_REQUEST_PROCESSING";
@@ -202,9 +205,11 @@ public class PaymentOutcomeService {
     private Compensation cancel(
             long paymentId, String attemptPgOrderId, String paymentKey, String storedPaymentKey) {
         String key = "cancel-" + attemptPgOrderId;
-        Long callId =
+        CancelAttempt attempt =
                 tx.execute(
                         s -> {
+                            Payment locked = payments.findForRefund(paymentId).orElseThrow();
+                            PgProvider provider = pgClients.providerForPayment(locked);
                             if (payments.markCanceled(paymentId) == 0) {
                                 PaymentStatus now =
                                         payments.findById(paymentId).orElseThrow().getStatus();
@@ -216,25 +221,27 @@ public class PaymentOutcomeService {
                                     return null;
                                 }
                             }
-                            return pgCalls.save(
-                                            new PgCall(
-                                                    paymentId,
-                                                    PgCallKind.CANCEL,
-                                                    attemptPgOrderId,
-                                                    key))
-                                    .getId();
+                            long callId =
+                                    pgCalls.save(
+                                                    new PgCall(
+                                                            paymentId,
+                                                            PgCallKind.CANCEL,
+                                                            attemptPgOrderId,
+                                                            key))
+                                            .getId();
+                            return new CancelAttempt(callId, provider);
                         });
-        if (callId == null) {
+        if (attempt == null) {
             return Compensation.ALREADY_APPROVED;
         }
         TossResult result =
                 pgClients
-                        .forPayment(payments.findById(paymentId).orElseThrow())
+                        .forProvider(attempt.pgProvider())
                         .cancel(paymentKey, COMPENSATION_REASON, key);
         Payment payment =
                 tx.execute(
                         s -> {
-                            record(callId, result);
+                            record(attempt.callId(), result);
                             return payments.findById(paymentId).orElseThrow();
                         });
         if (result instanceof TossResult.Unknown unknown
