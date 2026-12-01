@@ -349,6 +349,26 @@ class ExecutionTests(unittest.TestCase):
         self.assertEqual(results[1]["state"], "NO-SOURCE")
         self.assertEqual(results[1]["reports"], 0)
 
+    def test_elasticsearch_results_are_collected_for_external_check(self):
+        """검색 테스트의 실행 건수와 스킵을 외부 검사 판정에 반영한다."""
+        task = ":services:catalog-service:elasticsearchTest"
+        folder = self.root / "services/catalog-service/build/test-results/elasticsearchTest"
+        folder.mkdir(parents=True)
+        report = folder / "TEST-example.xml"
+        report.write_text('<testsuite tests="2" skipped="0"/>')
+        script = self.root / "gradlew"
+        script.write_text('#!/bin/sh\necho "> Task :services:catalog-service:elasticsearchTest"\n')
+        script.chmod(0o755)
+        check = {"name": task, "command": ["./gradlew", task], "external": task}
+        environment = {"CATALOG_TEST_ES_URL": "http://localhost:9200",
+                       "CATALOG_TEST_POSTGRES_URL": "jdbc:postgresql://localhost/catalog_test"}
+        with patch.dict(os.environ, environment, clear=True):
+            result = self.run_checks([check], True)[0]
+            self.assertEqual(result["status"], "passed")
+            self.assertEqual(result["tests"][0]["tests"], 2)
+            report.write_text('<testsuite tests="2" skipped="1"/>')
+            self.assertEqual(self.run_checks([check], True)[0]["status"], "incomplete")
+
     def test_skipped_xml_makes_successful_gradle_incomplete(self):
         """Gradle 종료 코드가 0이어도 스킵을 전체 성공으로 처리하지 않는다."""
         folder = self.root / "services/member-service/build/test-results/test"
