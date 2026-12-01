@@ -123,8 +123,9 @@ class PgCircuitBatchPostgresTest extends PgCircuitPostgresTestSupport {
     }
 
     @Test
-    @DisplayName("[PAY-CB-07] 알 수 없는 pg_provider 대상도 스케줄러 3종이 집어 기존 실패 로그로 드러난다")
-    void unknownPgRowsStillSurfaceFailures(CapturedOutput output) {
+    @DisplayName(
+            "[PAY-CB-07] 알 수 없는 pg_provider 대상도 스케줄러 3종이 따로 집어, 서킷에 막히지 않고 PG를 정할 수 없는 시도 처리로 넘긴다(PG 호출 없음)")
+    void unknownPgRowsReachUnresolvedPgPath(CapturedOutput output) {
         ApproveCommand unknown = onPg("PG_X", dueUnknown());
         ApproveCommand refunded = approved();
         Refund refund = receive(refunded, "USER_REFUND", 4000);
@@ -134,15 +135,20 @@ class PgCircuitBatchPostgresTest extends PgCircuitPostgresTestSupport {
         Refund compensation = receive(compensated, "SYSTEM_COMPENSATION", AMOUNT);
         makeDue(compensation);
         onPg("PG_X", compensated);
+        pgToss().transitionToOpenState();
+        pgMock2().transitionToOpenState();
 
         poller.poll();
         userRefunds.retryDue();
         compensationRetry.run();
 
-        assertThat(output)
-                .contains("결과 불명 조회 실패: paymentId=" + paymentId(unknown.orderRef()))
-                .contains("고객 환불 실행 실패. 재처리가 다시 집는다: refundId=" + refund.getId())
-                .contains("시스템 보상 실행 실패: refundRequestId=" + compensation.getRefundRequestId());
+        for (ApproveCommand c : List.of(unknown, refunded, compensated)) {
+            assertThat(output)
+                    .contains(
+                            "PG를 정할 수 없어 호출하지 않는다: paymentId="
+                                    + paymentId(c.orderRef())
+                                    + ", pgProvider=PG_X");
+        }
         assertThat(PG.requests()).isEmpty();
         assertThat(PG2.requests()).isEmpty();
     }

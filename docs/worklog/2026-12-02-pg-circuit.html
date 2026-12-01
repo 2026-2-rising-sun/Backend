@@ -168,7 +168,7 @@
 </tbody>
 </table></div>
 <ul>
-<li>새 테스트는 수정 전 커밋에서 단언 실패(컴파일 오류 0)였고, 수정 커밋의 테스트 diff는 0줄이다. 모르는 PG 대상의 실패 로그 테스트는 회귀 방지라 수정 전에도 통과한다.</li>
+<li>새 테스트는 수정 전 커밋에서 단언 실패(컴파일 오류 0)였고, 수정 커밋의 테스트 diff는 0줄이다. 모르는 PG 대상 테스트는 처음에 기존 실패 로그를 회귀 방지로 확인했고, #459(65a2686b) 병합 뒤 그 행이 서킷에 막히지 않고 #459의 "PG를 정할 수 없는 시도" 처리(PG 호출 없음, 원인 값 ERROR)에 닿는지 보도록 병합 커밋에서 바꿨다.</li>
 <li>인덱스는 추가하지 않았다. 테스트 PostgreSQL에서 결제 20만·환불 10만 행(토스 due 2만)으로 <code>EXPLAIN ANALYZE</code>를 보니 PG별 조회는 기존 부분 인덱스(<code>ix_payment_check</code>, <code>ix_refund_due</code>)와 <code>uq_payment_pg_provider_key</code>로 1–5ms, 모르는 PG 조회는 due 행 전체를 걸러 결제 6ms·환불 20ms였다.</li>
 </ul>
 <h2 id="한계">한계</h2>
@@ -183,6 +183,6 @@
 <ul>
 <li>이 PR만 머지된 동안 토스 장애 중 새 결제는 MOCK_2로 가지 못하고 503이다. #454(새 결제 라우팅)가 해소한다.</li>
 <li><code>PgFailoverScenarioPostgresTest</code>(#400 시나리오 PR).</li>
-</ul><p class="muted fingerprint">MD SHA-256: <code>ff381fa54d289e983bede856b26c2bae131fe35041d0ce07ec81c8085a140858</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+</ul><p class="muted fingerprint">MD SHA-256: <code>0faf7d19d2aa39900151f0e0802beaf0832e53a9aef83fcc68465ab65508dba7</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>
