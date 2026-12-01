@@ -7,7 +7,10 @@
 <ul>
 <li><a href="#변경">변경</a></li>
 <li><a href="#검증">검증</a></li>
-<li><a href="#리뷰-반영-expand--contract">리뷰 반영 (expand → contract)</a></li>
+<li><a href="#리뷰-반영-expand--contract">리뷰 반영 (expand → contract)</a><ul>
+<li><a href="#재리뷰-반영">재리뷰 반영</a></li>
+</ul>
+</li>
 <li><a href="#남은-과제">남은 과제</a></li>
 </ul>
 </div>
@@ -68,15 +71,22 @@
 <li><strong>원인</strong>: V120에 짝 CHECK(<code>ck_order_payment_relay_checkout_pg_pair</code>)를 바로 걸면 롤링 배포 중 구 Core 파드가 공존하거나 Core만 롤백(DB는 V120 유지)할 때 구 코드의 <code>closeDeclinedCheckout</code>(<code>pg_order_id=NULL</code>, <code>pg_provider='TOSS'</code> 잔존)과 <code>bindPreparedPayment</code>/<code>updatePgOrderId</code>(<code>pg_provider=NULL</code>)가 CHECK 위반으로 실패한다.</li>
 <li><strong>반영</strong>:</li>
 <li>V120에서 짝 CHECK를 제거하고 허용값 CHECK(<code>TOSS</code>, <code>MOCK_2</code> 또는 <code>NULL</code>)와 <code>TOSS</code> 백필만 유지했다.</li>
-<li><code>PaymentRelayService.viewLocked</code>에 읽기 방어를 추가했다: <code>pgOrderId == null</code>이면 <code>pgProvider = null</code>을 반환하고, <code>pgOrderId != null &amp;&amp; pgProvider == null</code>(구 파드가 #454 라우팅 전 토스 전용 경로에서 쓴 행)이면 <code>TOSS</code>로 보정해 <code>PENDING</code>·<code>PROCESSING</code>·<code>PAID</code> 전 상태에서 계약 위반 없이 반환한다.</li>
+<li><code>PaymentRelayService.viewLocked</code>에 읽기 방어를 추가했다: <code>pgOrderId == null</code>이면 <code>pgProvider = null</code>을 반환하고, <code>pgOrderId != null &amp;&amp; pgProvider == null</code>(구 파드가 MOCK_2 후보 활성화 전 토스 전용 경로에서 쓴 행)이면 <code>TOSS</code>로 보정해 <code>PENDING</code>·<code>PROCESSING</code>·<code>PAID</code> 전 상태에서 계약 위반 없이 반환한다.</li>
 <li>구 Core가 남길 수 있는 두 행 모양(<code>pg_order_id NULL + pg_provider 'TOSS'</code>, <code>pg_order_id 있음 + pg_provider NULL</code>)의 PostgreSQL 테스트 2건과 V120 expand 호환 테스트를 추가했다(<code>e86e4fbe</code> Red 단언 실패 → <code>0ff1d510</code> Green 통과).</li>
 <li>최종 검증: <code>scripts/check.sh --base origin/docs/#400-pg-failover-spec --external</code> 종료 코드 0, 스킵 0 (<code>test</code> 173, <code>integrationTest</code> 309, <code>migrationTest</code> 31, <code>postgresTest</code> 278).</li>
 </ul>
+<h3 id="재리뷰-반영">재리뷰 반영</h3>
+<ul>
+<li><a href="../adr/0337-6-pg-circuit-breaker-routing.html#배포-순서와-기존-데이터">ADR 0337-6</a>에 배포·활성화 순서(<code>Payment #452(~#454 코드 배포 가능) → 모든 Core 파드 #455 전환 → MOCK_2 후보 활성화(payment.pg.mock2 설정 + MOCK_2 새 결제 차단 플래그 해제) → 후속 contract 마이그레이션</code>)와 전제 조건을 명시했다. 모든 Core 파드가 #455가 되기 전 및 Core를 V120 이전으로 롤백하는 동안에는 MOCK_2가 라우팅 후보가 아니어야 한다(구 Core 파드가 <code>null</code>뿐 아니라 옛 <code>pg_provider</code> 비-null 값을 남길 수 있어 읽기 보정 전제가 깨짐).</li>
+<li><code>PaymentRelayService.viewLocked</code> 주석과 주문 개요의 <code>#454 라우팅 전</code> 표현을 <code>MOCK_2 후보 활성화 전</code>으로 정정했다.</li>
+<li>아래 남은 과제에 후속 contract 마이그레이션 시 짝 CHECK 추가 전 구 파드 잔여 행 2종 정리 단계를 명시했다.</li>
+</ul>
 <h2 id="남은-과제">남은 과제</h2>
 <ul>
-<li>배포 순서: Payment #452(응답에 <code>pgProvider</code> 포함) → CommerceCore #455(모든 파드 전환 완료) → Payment #454(2차 PG 라우팅 활성화) → 후속 contract 마이그레이션으로 <code>order_payment_relay</code> 짝 CHECK(<code>(pg_order_id IS NULL) = (pg_provider IS NULL)</code>) 추가.</li>
+<li>배포·활성화 순서: Payment #452(~#454 코드 배포 가능) → 모든 Core 파드 #455 전환 → <strong>MOCK_2 후보 활성화</strong>(<code>payment.pg.mock2</code> 설정 + MOCK_2 새 결제 차단 플래그 해제) → 후속 contract 마이그레이션. 모든 Core 파드가 #455가 되기 전, 그리고 Core를 V120 이전으로 롤백하는 동안에는 MOCK_2 후보 비활성(<code>payment.pg.mock2</code> 미설정 또는 MOCK_2 새 결제 차단 플래그 ON)을 유지한다.</li>
+<li>후속 contract 마이그레이션: 모든 Core 파드가 #455 이상이 된 뒤 짝 CHECK 추가 전에 구 파드 공존 기간에 남은 두 행 모양을 먼저 정리한다(<code>UPDATE order_payment_relay SET pg_provider = NULL WHERE pg_order_id IS NULL;</code>, <code>UPDATE order_payment_relay SET pg_provider = 'TOSS' WHERE pg_order_id IS NOT NULL AND pg_provider IS NULL;</code> — MOCK_2 미활성 기간에 생긴 행이므로 <code>TOSS</code>). 정리 뒤 <code>ck_order_payment_relay_checkout_pg_pair</code> CHECK 제약을 추가한다.</li>
 <li>Payment #452·#453·#454와 합쳐진 뒤 두 JVM을 띄운 S1·장애 전환 E2E 시나리오 확인.</li>
 <li>Frontend 결제창 SDK의 <code>pgProvider</code> 분기(별도 이슈).</li>
-</ul><p class="muted fingerprint">MD SHA-256: <code>c8186ab77592a4233a761c64a16da75280b85b57f70ff6ca235bb22f529ebfba</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+</ul><p class="muted fingerprint">MD SHA-256: <code>78d155f69bf2a0272cccdb24930cf2e47b1e67930dcc0285deefe39a10ebe745</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

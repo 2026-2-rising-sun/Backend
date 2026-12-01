@@ -34,12 +34,19 @@ PR #461 독립 리뷰 지적을 반영했다.
 - **원인**: V120에 짝 CHECK(`ck_order_payment_relay_checkout_pg_pair`)를 바로 걸면 롤링 배포 중 구 Core 파드가 공존하거나 Core만 롤백(DB는 V120 유지)할 때 구 코드의 `closeDeclinedCheckout`(`pg_order_id=NULL`, `pg_provider='TOSS'` 잔존)과 `bindPreparedPayment`/`updatePgOrderId`(`pg_provider=NULL`)가 CHECK 위반으로 실패한다.
 - **반영**:
   - V120에서 짝 CHECK를 제거하고 허용값 CHECK(`TOSS`, `MOCK_2` 또는 `NULL`)와 `TOSS` 백필만 유지했다.
-  - `PaymentRelayService.viewLocked`에 읽기 방어를 추가했다: `pgOrderId == null`이면 `pgProvider = null`을 반환하고, `pgOrderId != null && pgProvider == null`(구 파드가 #454 라우팅 전 토스 전용 경로에서 쓴 행)이면 `TOSS`로 보정해 `PENDING`·`PROCESSING`·`PAID` 전 상태에서 계약 위반 없이 반환한다.
+  - `PaymentRelayService.viewLocked`에 읽기 방어를 추가했다: `pgOrderId == null`이면 `pgProvider = null`을 반환하고, `pgOrderId != null && pgProvider == null`(구 파드가 MOCK_2 후보 활성화 전 토스 전용 경로에서 쓴 행)이면 `TOSS`로 보정해 `PENDING`·`PROCESSING`·`PAID` 전 상태에서 계약 위반 없이 반환한다.
   - 구 Core가 남길 수 있는 두 행 모양(`pg_order_id NULL + pg_provider 'TOSS'`, `pg_order_id 있음 + pg_provider NULL`)의 PostgreSQL 테스트 2건과 V120 expand 호환 테스트를 추가했다(`e86e4fbe` Red 단언 실패 → `0ff1d510` Green 통과).
   - 최종 검증: `scripts/check.sh --base origin/docs/#400-pg-failover-spec --external` 종료 코드 0, 스킵 0 (`test` 173, `integrationTest` 309, `migrationTest` 31, `postgresTest` 278).
 
+### 재리뷰 반영
+
+- [ADR 0337-6](../adr/0337-6-pg-circuit-breaker-routing.md#배포-순서와-기존-데이터)에 배포·활성화 순서(`Payment #452(~#454 코드 배포 가능) → 모든 Core 파드 #455 전환 → MOCK_2 후보 활성화(payment.pg.mock2 설정 + MOCK_2 새 결제 차단 플래그 해제) → 후속 contract 마이그레이션`)와 전제 조건을 명시했다. 모든 Core 파드가 #455가 되기 전 및 Core를 V120 이전으로 롤백하는 동안에는 MOCK_2가 라우팅 후보가 아니어야 한다(구 Core 파드가 `null`뿐 아니라 옛 `pg_provider` 비-null 값을 남길 수 있어 읽기 보정 전제가 깨짐).
+- `PaymentRelayService.viewLocked` 주석과 주문 개요의 `#454 라우팅 전` 표현을 `MOCK_2 후보 활성화 전`으로 정정했다.
+- 아래 남은 과제에 후속 contract 마이그레이션 시 짝 CHECK 추가 전 구 파드 잔여 행 2종 정리 단계를 명시했다.
+
 ## 남은 과제
 
-- 배포 순서: Payment #452(응답에 `pgProvider` 포함) → CommerceCore #455(모든 파드 전환 완료) → Payment #454(2차 PG 라우팅 활성화) → 후속 contract 마이그레이션으로 `order_payment_relay` 짝 CHECK(`(pg_order_id IS NULL) = (pg_provider IS NULL)`) 추가.
+- 배포·활성화 순서: Payment #452(~#454 코드 배포 가능) → 모든 Core 파드 #455 전환 → **MOCK_2 후보 활성화**(`payment.pg.mock2` 설정 + MOCK_2 새 결제 차단 플래그 해제) → 후속 contract 마이그레이션. 모든 Core 파드가 #455가 되기 전, 그리고 Core를 V120 이전으로 롤백하는 동안에는 MOCK_2 후보 비활성(`payment.pg.mock2` 미설정 또는 MOCK_2 새 결제 차단 플래그 ON)을 유지한다.
+- 후속 contract 마이그레이션: 모든 Core 파드가 #455 이상이 된 뒤 짝 CHECK 추가 전에 구 파드 공존 기간에 남은 두 행 모양을 먼저 정리한다(`UPDATE order_payment_relay SET pg_provider = NULL WHERE pg_order_id IS NULL;`, `UPDATE order_payment_relay SET pg_provider = 'TOSS' WHERE pg_order_id IS NOT NULL AND pg_provider IS NULL;` — MOCK_2 미활성 기간에 생긴 행이므로 `TOSS`). 정리 뒤 `ck_order_payment_relay_checkout_pg_pair` CHECK 제약을 추가한다.
 - Payment #452·#453·#454와 합쳐진 뒤 두 JVM을 띄운 S1·장애 전환 E2E 시나리오 확인.
 - Frontend 결제창 SDK의 `pgProvider` 분기(별도 이슈).

@@ -109,8 +109,10 @@ HALF_OPEN의 허용 5건은 먼저 들어온 실제 호출이 차지한다. 구�
 
 ## 배포 순서와 기존 데이터
 
-- **배포 순서: Payment(#452) → CommerceCore(#455).** 계약에서 Payment 응답의 `pgProvider`는 필수이고, #455 이후 Core는 `pgProvider`가 없거나 모르는 값인 Payment 응답을 계약 위반으로 거부한다. Core를 먼저 배포하면 아직 `pgProvider`를 주지 않는 Payment의 생성·checkout·조회 응답을 모두 거부해 결제가 멈춘다. 역순 배포를 금지한다. Payment를 먼저 배포하면 지금 Core는 모르는 필드를 무시하므로 영향이 없다.
-- **Core 기존 행 백필(#455).** `order_payment_relay.pg_provider`를 추가할 때 결제창이 있는 기존 행(`pg_order_id` 있음)은 `TOSS`로 채운다. 지금까지 PG는 토스뿐이었다. 결제창이 없는 행(결제 준비 전, 승인 거절 뒤 결제창이 비워진 행)은 NULL이다. `RelayPaymentState`의 "`pgOrderId`가 null이면 `pgProvider`도 null" 규칙과 맞춘다. 결제 바인딩(`remote_payment_id`)만 있고 결제창이 비워진 행은 다음 checkout 응답의 `pgProvider`로 채워진다.
+- **배포·활성화 순서: Payment(#452, #453–#454 코드 배포 가능) → 모든 CommerceCore 파드 #455 전환 → MOCK_2 후보 활성화(`payment.pg.mock2` 설정 + MOCK_2 새 결제 차단 플래그 해제) → 후속 contract 마이그레이션.**
+  - Payment(#452)를 먼저 배포해야 한다. 계약에서 Payment 응답의 `pgProvider`는 필수이고, #455 이후 Core는 `pgProvider`가 없거나 모르는 값인 Payment 응답을 계약 위반으로 거부한다. Core를 먼저 배포하면 아직 `pgProvider`를 주지 않는 Payment의 생성·checkout·조회 응답을 모두 거부해 결제가 멈춘다. 역순 배포를 금지한다. Payment를 먼저 배포하면 지금 Core는 모르는 필드를 무시하므로 영향이 없다.
+  - **MOCK_2 미활성 전제:** 모든 Core 파드가 #455가 되기 전, 그리고 Core를 V120 이전으로 롤백하는 동안에는 MOCK_2가 라우팅 후보가 아니어야 한다(`payment.pg.mock2` 미설정 또는 MOCK_2 새 결제 차단 플래그 ON). 구 Core 파드는 `pg_provider`를 쓰지 않거나(생성·재오픈 시 `null`) 이전 값을 그대로 남길 수 있어(신 파드가 저장한 행을 구 파드가 재오픈하면 `pg_order_id`만 바뀌고 옛 `pg_provider`가 남아 `null`뿐 아니라 틀린 비-null 값이 될 수 있음), 신 Core의 `pg_order_id 있음·pg_provider null → TOSS` 읽기 보정의 전제가 깨진다.
+- **Core 기존 행 백필과 expand → contract(#455).** V120(expand)은 `order_payment_relay.pg_provider`를 추가하고 결제창이 있는 기존 행(`pg_order_id` 있음)만 `TOSS`로 채우며 허용값 CHECK(`TOSS`, `MOCK_2`)만 건다. 결제창이 없는 행(결제 준비 전, 승인 거절 뒤 결제창이 비워진 행)은 NULL로 두어 `RelayPaymentState`의 "`pgOrderId`가 null이면 `pgProvider`도 null" 규칙과 맞춘다. 구·신 Core 공존과 Core 롤백 호환을 위해 `pg_order_id`·`pg_provider` 짝 CHECK는 모든 Core 파드가 #455 이상이 된 뒤 구 파드가 남긴 두 행 모양을 정리하고 후속 contract 마이그레이션으로 추가한다.
 - Payment 쪽 기존 결제(`payment.pg_provider`)는 이미 NOT NULL이고 모두 TOSS라 백필이 없다. 원장 PG_CUSTODY 줄은 V6가 TOSS로 채운다(LED-06).
 
 ## 영향
