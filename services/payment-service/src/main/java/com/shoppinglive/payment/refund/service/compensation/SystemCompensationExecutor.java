@@ -76,6 +76,10 @@ class SystemCompensationExecutor implements CompensationExecutor {
                 return;
             }
             alertIfOverdue(claimed); // 이번 실행이 예외로 끝나도 알림이 남게 먼저 한다
+            if (claim.pgProvider() == null) {
+                notSent(claimed);
+                return;
+            }
             runGuarded(claimed, claim.pgProvider());
         } catch (RuntimeException e) {
             log.error("시스템 보상 실행 실패: refundRequestId={}", refund.getRefundRequestId(), e);
@@ -86,13 +90,22 @@ class SystemCompensationExecutor implements CompensationExecutor {
         Instant now = Instant.now();
         Refund due = refunds.findById(refundId).orElseThrow();
         int previous = due.getAttemptCount();
+        // PG를 정할 수 없어도 선점은 남긴다. 한도 알림과 마감 정지가 이 횟수로 동작한다
         PgProvider provider =
-                pgClients.providerForPayment(payments.findById(due.getPaymentId()).orElseThrow());
+                pgClients.providerOrNull(payments.findById(due.getPaymentId()).orElseThrow());
         Instant lease = capped(now.plus(confirmWindow()), due.getCheckDeadlineAt(), now);
         if (refunds.claim(refundId, now, lease) == 0) {
             return null;
         }
         return new Claim(previous, provider);
+    }
+
+    /** PG를 정할 수 없는 시도. 결제·원장은 건드리지 않고 보내지 못한 조회처럼 한도를 잡은 채 미루며, 상한이 지나면 멈춘다. */
+    private void notSent(Refund claimed) {
+        Instant deadline = tx.execute(s -> reserve(claimed));
+        if (deadline != null) {
+            retryLater(new Run(claimed, deadline, null));
+        }
     }
 
     /** 선점 시각이 지나면 재처리가 다시 집는다. 상한이 지났으면 예외가 반복돼도 멈추게 한다. */
