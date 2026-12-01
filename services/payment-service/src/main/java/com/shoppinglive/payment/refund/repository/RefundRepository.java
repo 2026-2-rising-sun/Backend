@@ -82,7 +82,7 @@ public interface RefundRepository extends JpaRepository<Refund, Long> {
             @Param("now") Instant now,
             @Param("limit") int limit);
 
-    /** 결제가 없거나 결제의 pg_provider를 모르는 재처리 대상 1건. 처리 실패 로그로 드러내기만 하면 되므로 주기마다 하나다. */
+    /** 결제가 없거나 결제의 pg_provider를 모르는 재처리 대상 1건. 서킷 대상이 아니고 PG 해석 실패 처리 경로로 넘기기만 하므로 주기마다 하나다. */
     @Query(
             value =
                     """

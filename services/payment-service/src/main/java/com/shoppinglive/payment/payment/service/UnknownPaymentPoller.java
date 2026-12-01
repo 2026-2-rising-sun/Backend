@@ -52,8 +52,8 @@ public class UnknownPaymentPoller {
     }
 
     /**
-     * 조회 차례가 된 UNKNOWN 결제를 호출을 허용하는 PG마다 한 묶음씩 처리한다. 모르는 pg_provider 결제는 1건 집어 실패 로그로 드러낸다. 한 결제의
-     * 실패가 나머지를 막지 않는다.
+     * 조회 차례가 된 UNKNOWN 결제를 호출을 허용하는 PG마다 한 묶음씩 처리한다. 모르는 pg_provider 결제는 1건 집어 PG 해석 실패 처리 경로로 넘긴다.
+     * 한 결제의 실패가 나머지를 막지 않는다.
      */
     public void poll() {
         for (PgProvider provider : circuits.permittedProviders()) {
