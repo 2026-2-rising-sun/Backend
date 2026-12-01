@@ -959,6 +959,103 @@ class PaymentRelayPgProviderPostgresTest extends OrderSheetPostgresSupport {
         }
     }
 
+    @Test
+    @DisplayName(
+            "[#455] 구 Core가 pg_order_id만 비워 pg_provider가 남은 행을 읽어도 RelayPaymentState는 둘 다 null로 반환하고 재오픈으로 정상 갱신된다")
+    void readsNullPgProviderWhenLegacyRowHasNullPgOrderIdAndDanglingPgProvider() throws Exception {
+        String number = createRelayOrder("legacy-dangling-provider");
+        prepareOrderWithProvider(number, "TOSS");
+        var prepared = relay.state(MEMBER_A, number);
+
+        // 롤링 배포 중 구 Core의 closeDeclinedCheckout이 pg_order_id만 비우고 pg_provider를 남긴 상태
+        assertThatCode(
+                        () ->
+                                jdbc.update(
+                                        "UPDATE order_payment_relay SET payment_status='DECLINED', pg_order_id=NULL WHERE payment_group_id=?",
+                                        paymentGroupId(number)))
+                .doesNotThrowAnyException();
+
+        mvc.perform(
+                        get("/v1/order-sheets/{number}", number)
+                                .header("Authorization", bearer(MEMBER_A)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payment.paymentStatus").value("DECLINED"))
+                .andExpect(jsonPath("$.payment.pgOrderId").value(nullValue()))
+                .andExpect(jsonPath("$.payment.pgProvider").value(nullValue()));
+
+        when(remote.checkout(number))
+                .thenReturn(
+                        new Reply<>(
+                                201,
+                                true,
+                                new Checkout(
+                                        number + "-2",
+                                        "MOCK_2",
+                                        prepared.amount(),
+                                        prepared.expiresAt()),
+                                null,
+                                null));
+
+        mvc.perform(
+                        post("/v1/order-sheets/{number}/payment/checkouts", number)
+                                .header("Authorization", bearer(MEMBER_A)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pgOrderId").value(number + "-2"))
+                .andExpect(jsonPath("$.pgProvider").value("MOCK_2"));
+
+        var binding = relayStore.binding(paymentGroupId(number));
+        assertThat(binding.pgOrderId()).isEqualTo(number + "-2");
+        assertThat(binding.pgProvider()).isEqualTo("MOCK_2");
+    }
+
+    @Test
+    @DisplayName(
+            "[#455] 구 Core가 pg_order_id만 쓰고 pg_provider를 비워 둔 행을 읽으면 TOSS로 보정해 계약 위반 없이 반환하고 재오픈으로 실제 PG가 채워진다")
+    void readsTossFallbackWhenLegacyRowHasPgOrderIdWithoutPgProvider() throws Exception {
+        String number = createRelayOrder("legacy-missing-provider");
+        prepareOrderWithProvider(number, "TOSS");
+        var prepared = relay.state(MEMBER_A, number);
+
+        // 롤링 배포·롤백 중 구 Core의 bindPreparedPayment/updatePgOrderId가 pg_provider 없이 쓴 상태
+        assertThatCode(
+                        () ->
+                                jdbc.update(
+                                        "UPDATE order_payment_relay SET pg_provider=NULL WHERE payment_group_id=?",
+                                        paymentGroupId(number)))
+                .doesNotThrowAnyException();
+
+        mvc.perform(
+                        get("/v1/order-sheets/{number}", number)
+                                .header("Authorization", bearer(MEMBER_A)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payment.pgOrderId").value(number + "-1"))
+                .andExpect(jsonPath("$.payment.pgProvider").value("TOSS"));
+
+        when(remote.checkout(number))
+                .thenReturn(
+                        new Reply<>(
+                                201,
+                                true,
+                                new Checkout(
+                                        number + "-2",
+                                        "MOCK_2",
+                                        prepared.amount(),
+                                        prepared.expiresAt()),
+                                null,
+                                null));
+
+        mvc.perform(
+                        post("/v1/order-sheets/{number}/payment/checkouts", number)
+                                .header("Authorization", bearer(MEMBER_A)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pgOrderId").value(number + "-2"))
+                .andExpect(jsonPath("$.pgProvider").value("MOCK_2"));
+
+        var binding = relayStore.binding(paymentGroupId(number));
+        assertThat(binding.pgOrderId()).isEqualTo(number + "-2");
+        assertThat(binding.pgProvider()).isEqualTo("MOCK_2");
+    }
+
     private static void await(CyclicBarrier barrier) {
         try {
             barrier.await(10, TimeUnit.SECONDS);
