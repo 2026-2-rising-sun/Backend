@@ -1,7 +1,7 @@
 package com.shoppinglive.payment.payment.service;
 
 import com.shoppinglive.payment.client.PgCircuit;
-import com.shoppinglive.payment.client.toss.TossPaymentsClient;
+import com.shoppinglive.payment.client.PgClients;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.payment.entity.Payment;
 import com.shoppinglive.payment.payment.entity.PgCall;
@@ -28,7 +28,7 @@ public class UnknownPaymentPoller {
     private final PaymentRepository payments;
     private final PgCallRepository pgCalls;
     private final PaymentOutcomeService outcomes;
-    private final TossPaymentsClient toss;
+    private final PgClients pgClients;
     private final TransactionTemplate tx;
     private final RecoveryProperties properties;
     private final PgCircuit circuit;
@@ -37,14 +37,14 @@ public class UnknownPaymentPoller {
             PaymentRepository payments,
             PgCallRepository pgCalls,
             PaymentOutcomeService outcomes,
-            TossPaymentsClient toss,
+            PgClients pgClients,
             TransactionTemplate tx,
             RecoveryProperties properties,
             PgCircuit circuit) {
         this.payments = payments;
         this.pgCalls = pgCalls;
         this.outcomes = outcomes;
-        this.toss = toss;
+        this.pgClients = pgClients;
         this.tx = tx;
         this.properties = properties;
         this.circuit = circuit;
@@ -71,7 +71,10 @@ public class UnknownPaymentPoller {
         if (claim == null) {
             return;
         }
-        TossResult result = toss.getPayment(claim.paymentKey());
+        TossResult result =
+                pgClients
+                        .forPayment(payments.findById(id).orElseThrow())
+                        .getPayment(claim.paymentKey());
         if (result instanceof TossResult.Success success
                 && "DONE".equals(success.payment().status())) {
             if (!outcomes.applyDone(id, claim.pgCallId(), success.payment())) {

@@ -1,6 +1,8 @@
 package com.shoppinglive.payment.client.toss;
 
 import com.shoppinglive.payment.client.PgCircuit;
+import com.shoppinglive.payment.client.PgClient;
+import com.shoppinglive.payment.client.PgClients;
 import com.shoppinglive.payment.client.PgHealthProbeProperties;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.net.http.HttpClient;
@@ -8,9 +10,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.util.StringUtils;
@@ -22,7 +28,11 @@ import org.springframework.web.client.RestClient;
  * <p>테스트가 MockRestServiceServer를 연결할 수 있게 RestClient를 만들기 전의 Builder를 돌려준다.
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({TossProperties.class, PgHealthProbeProperties.class})
+@EnableConfigurationProperties({
+    TossProperties.class,
+    Mock2Properties.class,
+    PgHealthProbeProperties.class
+})
 public class TossClientConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(TossClientConfiguration.class);
@@ -31,6 +41,37 @@ public class TossClientConfiguration {
     @Bean
     PgCircuit pgTossCircuit(CircuitBreakerRegistry registry) {
         return new PgCircuit(registry.circuitBreaker("pgToss"));
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnProperty(
+            prefix = "payment.pg.mock2",
+            name = {"base-url", "secret-key"})
+    PgClient mock2PaymentsClient(
+            Mock2Properties p, TossProperties toss, CircuitBreakerRegistry registry) {
+        if (!StringUtils.hasText(p.baseUrl()) || !StringUtils.hasText(p.secretKey())) {
+            throw new IllegalStateException("MOCK_2 PG의 base-url과 secret-key를 모두 설정해야 합니다");
+        }
+        // 복구 대기시간이 토스 최대 호출 시간 기준이므로 2차 PG가 더 길면 진행 중 호출을 실패로 오판한다.
+        if (p.connectTimeout().compareTo(toss.connectTimeout()) > 0
+                || p.readTimeout().compareTo(toss.readTimeout()) > 0) {
+            throw new IllegalStateException("MOCK_2 타임아웃은 토스보다 길 수 없습니다");
+        }
+        TossProperties properties =
+                new TossProperties(p.baseUrl(), p.secretKey(), p.connectTimeout(), p.readTimeout());
+        return new TossPaymentsClient(
+                configure(RestClient.builder(), properties).build(),
+                p.connectTimeout().plus(p.readTimeout()),
+                // PG마다 서킷을 따로 둔다. 설정은 resilience4j.circuitbreaker.instances.pgMock2
+                new PgCircuit(registry.circuitBreaker("pgMock2")));
+    }
+
+    @Bean
+    PgClients pgClients(
+            TossPaymentsClient toss,
+            @Qualifier("mock2PaymentsClient") ObjectProvider<PgClient> mock2) {
+        return new PgClients(toss, mock2.getIfAvailable());
     }
 
     @Bean

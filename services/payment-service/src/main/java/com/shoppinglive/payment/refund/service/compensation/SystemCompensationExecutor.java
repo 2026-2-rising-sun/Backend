@@ -1,8 +1,8 @@
 package com.shoppinglive.payment.refund.service.compensation;
 
 import com.shoppinglive.payment.client.PgCircuit;
+import com.shoppinglive.payment.client.PgClients;
 import com.shoppinglive.payment.client.toss.TossPayment;
-import com.shoppinglive.payment.client.toss.TossPaymentsClient;
 import com.shoppinglive.payment.client.toss.TossProperties;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.payment.entity.Payment;
@@ -51,7 +51,7 @@ class SystemCompensationExecutor implements CompensationExecutor {
     private final PaymentOutcomeService outcomes;
     private final RefundResultService results;
     private final RefundSettlement settlement;
-    private final TossPaymentsClient toss;
+    private final PgClients pgClients;
     private final TossProperties tossProperties;
     private final CompensationProperties properties;
     private final RecoveryProperties recovery;
@@ -410,8 +410,12 @@ class SystemCompensationExecutor implements CompensationExecutor {
             return null;
         }
         TossResult result =
-                toss.cancel(
-                        payment.getPgPaymentKey(), PaymentOutcomeService.COMPENSATION_REASON, key);
+                pgClients
+                        .forPayment(payment)
+                        .cancel(
+                                payment.getPgPaymentKey(),
+                                PaymentOutcomeService.COMPENSATION_REASON,
+                                key);
         outcomes.recordCall(callId, result);
         return result;
     }
@@ -420,7 +424,7 @@ class SystemCompensationExecutor implements CompensationExecutor {
         long callId =
                 outcomes.insertCall(
                         payment.getId(), PgCallKind.QUERY, attempt.getPgOrderId(), null);
-        TossResult result = toss.getPayment(payment.getPgPaymentKey());
+        TossResult result = pgClients.forPayment(payment).getPayment(payment.getPgPaymentKey());
         outcomes.recordCall(callId, result);
         return result;
     }

@@ -1,6 +1,7 @@
 package com.shoppinglive.payment.payment.entity;
 
 import com.shoppinglive.common.persistence.AuditedEntity;
+import com.shoppinglive.payment.client.PgProvider;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -9,6 +10,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 
 /**
@@ -17,9 +19,13 @@ import java.time.Instant;
  * <p>상태·결제창·승인 값은 setter로 바꾸지 않는다. 이전 상태 조건부 UPDATE로만 바꾼다(0행이면 다시 읽어 판단).
  */
 @Entity
-@Table(name = "payment")
+@Table(
+        name = "payment",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uq_payment_pg_provider_key",
+                        columnNames = {"pg_provider", "pg_payment_key"}))
 public class Payment extends AuditedEntity {
-    static final String PG_PROVIDER = "TOSS";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -55,7 +61,7 @@ public class Payment extends AuditedEntity {
     @Column(name = "checkout_seq", nullable = false)
     private Integer checkoutSeq = 0;
 
-    @Column(name = "pg_payment_key", unique = true, length = 200)
+    @Column(name = "pg_payment_key", length = 200)
     private String pgPaymentKey;
 
     @Column(name = "pg_status", length = 32)
@@ -87,7 +93,7 @@ public class Payment extends AuditedEntity {
         this.amount = amount;
         this.expiresAt = expiresAt;
         this.status = PaymentStatus.CREATED;
-        this.pgProvider = PG_PROVIDER;
+        this.pgProvider = PgProvider.TOSS.name();
         this.checkoutSeq = 1;
         this.pgOrderId = orderRef + "-1";
     }

@@ -47,7 +47,8 @@ public class LedgerService {
                                                 l.account(),
                                                 l.debit(),
                                                 l.credit(),
-                                                l.sellerId()))
+                                                l.sellerId(),
+                                                l.pgProvider()))
                         .toList());
         return true;
     }

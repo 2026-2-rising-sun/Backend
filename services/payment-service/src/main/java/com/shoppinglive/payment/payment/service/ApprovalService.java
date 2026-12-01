@@ -1,7 +1,7 @@
 package com.shoppinglive.payment.payment.service;
 
+import com.shoppinglive.payment.client.PgClients;
 import com.shoppinglive.payment.client.toss.TossPayment;
-import com.shoppinglive.payment.client.toss.TossPaymentsClient;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.config.PaymentError;
 import com.shoppinglive.payment.config.PaymentException;
@@ -27,19 +27,19 @@ public class ApprovalService {
     private final PaymentRepository payments;
     private final PgCallRepository pgCalls;
     private final PaymentOutcomeService outcomes;
-    private final TossPaymentsClient toss;
+    private final PgClients pgClients;
     private final TransactionTemplate tx;
 
     public ApprovalService(
             PaymentRepository payments,
             PgCallRepository pgCalls,
             PaymentOutcomeService outcomes,
-            TossPaymentsClient toss,
+            PgClients pgClients,
             TransactionTemplate tx) {
         this.payments = payments;
         this.pgCalls = pgCalls;
         this.outcomes = outcomes;
-        this.toss = toss;
+        this.pgClients = pgClients;
         this.tx = tx;
     }
 
@@ -122,11 +122,13 @@ public class ApprovalService {
     }
 
     private TossResult confirm(Attempt attempt) {
-        return toss.confirm(
-                attempt.paymentKey(),
-                attempt.pgOrderId(),
-                attempt.amount(),
-                attempt.idempotencyKey());
+        return pgClients
+                .forPayment(payments.findById(attempt.paymentId()).orElseThrow())
+                .confirm(
+                        attempt.paymentKey(),
+                        attempt.pgOrderId(),
+                        attempt.amount(),
+                        attempt.idempotencyKey());
     }
 
     private ApprovalResult done(Attempt attempt, long callId, TossPayment response) {
