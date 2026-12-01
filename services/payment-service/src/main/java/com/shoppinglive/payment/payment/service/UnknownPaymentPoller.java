@@ -73,14 +73,15 @@ public class UnknownPaymentPoller {
                 circuits.forPayment(payments.findById(id).orElseThrow())
                         .runIfPermitted(() -> check(id));
             } catch (RuntimeException e) {
-                // 다음 조회 시각은 ①에서 이미 미뤘으므로 같은 결제를 곧바로 다시 집지 않는다
+                // 선점 전 설정 오류면 트랜잭션이 롤백되고 다음 주기에 다시 확인한다
                 log.error("결과 불명 조회 실패: paymentId={}", id, e);
             }
         }
     }
 
     /** ①에서 선점한 조회. 값은 모두 선점 시점의 DB 값이다. */
-    private record Claim(String paymentKey, String pgOrderId, long pgCallId) {}
+    private record Claim(
+            String paymentKey, String pgOrderId, long pgCallId, PgProvider pgProvider) {}
 
     private void check(long id) {
         Claim claim = tx.execute(s -> claim(id));
@@ -88,9 +89,7 @@ public class UnknownPaymentPoller {
             return;
         }
         TossResult result =
-                pgClients
-                        .forPayment(payments.findById(id).orElseThrow())
-                        .getPayment(claim.paymentKey());
+                pgClients.forProvider(claim.pgProvider()).getPayment(claim.paymentKey());
         if (result instanceof TossResult.Success success
                 && "DONE".equals(success.payment().status())) {
             if (!outcomes.applyDone(id, claim.pgCallId(), success.payment())) {
@@ -111,6 +110,7 @@ public class UnknownPaymentPoller {
      * 둘 다 조건부 UPDATE라 여러 인스턴스 중 한 곳만 1행이다. null이면 이번에 조회하지 않는다.
      */
     private Claim claim(long id) {
+        pgClients.providerForPayment(payments.findById(id).orElseThrow());
         if (payments.stopChecking(id) == 1) {
             Payment p = payments.findById(id).orElseThrow();
             // paymentKey는 남기지 않는다
@@ -126,8 +126,9 @@ public class UnknownPaymentPoller {
             return null; // UNKNOWN이 아니거나 다른 인스턴스가 먼저 집었다
         }
         Payment p = payments.findById(id).orElseThrow();
+        PgProvider provider = pgClients.providerForPayment(p);
         long callId =
                 pgCalls.save(new PgCall(id, PgCallKind.QUERY, p.getPgOrderId(), null)).getId();
-        return new Claim(p.getPgPaymentKey(), p.getPgOrderId(), callId);
+        return new Claim(p.getPgPaymentKey(), p.getPgOrderId(), callId, provider);
     }
 }

@@ -56,6 +56,42 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ExtendWith(OutputCaptureExtension.class)
 class CompensationPostgresTest extends RecoveryPostgresTestSupport {
     @Test
+    @DisplayName("[PAY-ROUTE-03] MOCK_2 시스템 보상의 조회와 취소는 해당 PG로만 간다")
+    void routesCompensationCancelToStoredPg() throws Exception {
+        ApproveCommand c = approving();
+        jdbc.update("UPDATE payment SET pg_provider='MOCK_2' WHERE order_ref=?", c.orderRef());
+        when(mock2.getPayment(c.paymentKey())).thenReturn(new TossResult.Success(done(c)));
+        when(mock2.cancel(anyString(), anyString(), anyString()))
+                .thenReturn(new TossResult.Success(withStatus(c, "CANCELED")));
+        Refund refund = receive(c);
+        intake.execute(refund);
+        verify(mock2).getPayment(c.paymentKey());
+        verify(mock2).cancel(eq(c.paymentKey()), anyString(), eq("cancel-" + c.pgOrderId()));
+        verify(toss, never()).getPayment(anyString());
+        verify(toss, never()).cancel(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("[PAY-ROUTE-03] 알 수 없는 PG의 시스템 보상은 선점과 결제 상태를 바꾸지 않는다")
+    void invalidProviderDoesNotClaimCompensation() throws Exception {
+        ApproveCommand c = approving();
+        jdbc.update("UPDATE payment SET pg_provider='UNKNOWN_PG' WHERE order_ref=?", c.orderRef());
+        Refund refund = receive(c);
+        var before =
+                jdbc.queryForMap(
+                        "SELECT attempt_count,next_attempt_at FROM refund WHERE id=?",
+                        refund.getId());
+        intake.execute(refund);
+        var after =
+                jdbc.queryForMap(
+                        "SELECT attempt_count,next_attempt_at FROM refund WHERE id=?",
+                        refund.getId());
+        assertThat(after).isEqualTo(before);
+        assertThat(status(c.orderRef())).isEqualTo("APPROVING");
+        assertThat(pgCalls(c.orderRef())).containsExactly("CONFIRM:UNKNOWN");
+    }
+
+    @Test
     @DisplayName("[PAY-ROUTE-03] MOCK_2 결제의 시스템 보상 조회는 MOCK_2로만 간다")
     void routesCompensationToStoredPg() throws Exception {
         ApproveCommand command = unknown(Duration.ofSeconds(1));

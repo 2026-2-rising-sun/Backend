@@ -28,9 +28,15 @@ public class PgClients {
     }
 
     public PgClient forPayment(Payment payment) {
+        return forProvider(providerForPayment(payment));
+    }
+
+    public PgProvider providerForPayment(Payment payment) {
         String stored = payment.getPgProvider();
         try {
-            return forProvider(PgProvider.valueOf(stored));
+            PgProvider provider = PgProvider.valueOf(stored);
+            forProvider(provider);
+            return provider;
         } catch (IllegalArgumentException | NullPointerException e) {
             log.error("알 수 없는 결제 PG: paymentId={}, pgProvider={}", payment.getId(), stored);
             throw new IllegalArgumentException("알 수 없는 결제 PG: " + stored, e);

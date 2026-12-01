@@ -1,5 +1,6 @@
 package com.shoppinglive.payment;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -12,6 +13,24 @@ import org.junit.jupiter.api.Test;
 
 class PgClientRoutingPostgresTest extends RecoveryPostgresTestSupport {
     @Test
+    @DisplayName("[PAY-ROUTE-03] 승인 선점 시점의 PG를 보존해 이후 변경된 값으로 보내지 않는다")
+    void approvalUsesClaimedProvider() {
+        ApproveCommand c = newPayment();
+        jdbc.update("UPDATE payment SET pg_provider='MOCK_2' WHERE order_ref=?", c.orderRef());
+        var attempt =
+                (com.shoppinglive.payment.payment.service.ApprovalService.Attempt)
+                        approvals.start(c);
+        jdbc.update("UPDATE payment SET pg_provider='TOSS' WHERE order_ref=?", c.orderRef());
+        when(toss.confirm(anyString(), anyString(), anyLong(), anyString()))
+                .thenReturn(new TossResult.NotSent("test"));
+        when(mock2.confirm(anyString(), anyString(), anyLong(), anyString()))
+                .thenReturn(new TossResult.NotSent("test"));
+        approvals.process(attempt);
+        verify(mock2).confirm(anyString(), anyString(), anyLong(), anyString());
+        verify(toss, never()).confirm(anyString(), anyString(), anyLong(), anyString());
+    }
+
+    @Test
     @DisplayName("[PAY-ROUTE-03] 모르는 저장 PG는 요청을 보내지 않고 실패한다")
     void unknownProviderNeverCallsPg() {
         ApproveCommand c = newPayment();
@@ -19,7 +38,51 @@ class PgClientRoutingPostgresTest extends RecoveryPostgresTestSupport {
         when(toss.confirm(anyString(), anyString(), anyLong(), anyString()))
                 .thenReturn(new TossResult.NotSent("test"));
         assertThatThrownBy(() -> approvals.approve(c)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(status(c.orderRef())).isEqualTo("CREATED");
+        assertThat(pgCalls(c.orderRef())).isEmpty();
         verify(toss, never()).confirm(anyString(), anyString(), anyLong(), anyString());
+        verifyNoInteractions(mock2);
+    }
+
+    @Test
+    @DisplayName("[PAY-ROUTE-03] 알 수 없는 PG의 보상 취소는 결제와 호출 기록을 바꾸지 않는다")
+    void invalidProviderDoesNotCancel() {
+        ApproveCommand c = approving();
+        long id = paymentId(c.orderRef());
+        jdbc.update("UPDATE payment SET pg_provider='UNKNOWN_PG' WHERE id=?", id);
+        assertThatThrownBy(() -> outcomes.compensate(id, c.pgOrderId(), c.paymentKey()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(status(c.orderRef())).isEqualTo("APPROVING");
+        assertThat(pgCalls(c.orderRef())).containsExactly("CONFIRM:UNKNOWN");
+        verifyNoInteractions(mock2);
+    }
+
+    @Test
+    @DisplayName("[LED-06] MOCK_2 승인 분개의 보관금에는 결제의 PG가 기록된다")
+    void approvalLedgerUsesStoredProvider() {
+        ApproveCommand c = newPayment();
+        jdbc.update("UPDATE payment SET pg_provider='MOCK_2' WHERE order_ref=?", c.orderRef());
+        when(mock2.confirm(anyString(), anyString(), anyLong(), anyString()))
+                .thenReturn(new TossResult.Success(done(c)));
+        approvals.approve(c);
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT e.pg_provider FROM ledger_entry e JOIN ledger_journal j ON j.id=e.journal_id WHERE j.ref_type='PAYMENT_APPROVED' AND j.ref_id=? AND e.account='PG_CUSTODY'",
+                                String.class,
+                                String.valueOf(paymentId(c.orderRef()))))
+                .isEqualTo("MOCK_2");
+        verify(toss, never()).confirm(anyString(), anyString(), anyLong(), anyString());
+    }
+
+    @Test
+    @DisplayName("[PAY-ROUTE-03] 알 수 없는 PG의 불명 조회는 선점과 호출 기록을 남기지 않는다")
+    void invalidProviderDoesNotClaimQuery() {
+        ApproveCommand c = unknown(Duration.ofSeconds(1));
+        jdbc.update("UPDATE payment SET pg_provider='UNKNOWN_PG' WHERE order_ref=?", c.orderRef());
+        Object before = payment(c.orderRef()).get("next_check_at");
+        poller.poll();
+        assertThat(payment(c.orderRef()).get("next_check_at")).isEqualTo(before);
+        assertThat(pgCalls(c.orderRef())).containsExactly("CONFIRM:UNKNOWN");
         verifyNoInteractions(mock2);
     }
 

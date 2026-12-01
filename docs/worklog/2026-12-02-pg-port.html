@@ -6,6 +6,7 @@
 </style></head><body><a class="skip" href="#content">본문으로 이동</a><div class="shell"><aside class="sidebar"><strong>ShoppingLive Backend</strong><nav aria-label="문서 이동"><a href="2026-12-02-pg-port.md">MD 원본</a><a href="../README.html">문서 지도</a></nav><div class="toc"><div class="toc">
 <ul>
 <li><a href="#검증">검증</a></li>
+<li><a href="#리뷰-반영">리뷰 반영</a></li>
 </ul>
 </div>
 </div></aside><main id="content"><h1>#452 PG 포트와 MOCK_2 연결</h1><p>결제 생성은 토스로 유지하고, 승인·결과 불명 조회·취소·환불·시스템 보상은 결제에 저장된 PG로 보낸다. 설정하지 않은 MOCK_2와 모르는 저장값은 토스로 대체하지 않는다. 생성·결제창·조회 응답은 저장한 PG를 반환한다. <a href="plans/active/337-payment-redesign/README.html">결제 재설계 계획</a>과 <a href="2026-12-02-pg-failover-spec.html">PG 장애 대응 스펙 작업</a>에 연결한다.</p>
@@ -19,6 +20,14 @@
 <li>실제 MOCK_2 빈 테스트에서 설정 누락 검사를 무력화하고 401을 UNKNOWN으로 분류하도록 바꾼 각각의 변이는 해당 테스트가 실패했다. 변이는 복구했다.</li>
 <li>타임아웃 경계 세 건은 별도 Red에서 같은 값만 통과하고 연결·읽기 한도 초과 두 건이 단언 실패했다. 검증 구현 뒤 세 건 모두 통과했다.</li>
 </ul>
-<p>스펙 브랜치의 API 계약에 <code>pgProvider</code>가 추가된다. 이벤트 계약은 바꾸지 않는다. 새 결제의 PG 선택과 서킷은 각각 #454와 #453 범위이며, 실제 외부 PG와 운영 환경은 실행하지 않았다.</p><p class="muted fingerprint">MD SHA-256: <code>0d189edce29fd0aa10ef257d59f2108c49159b8367b3436617e451f5f4a9ef32</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>스펙 브랜치의 API 계약에 <code>pgProvider</code>가 추가된다. 이벤트 계약은 바꾸지 않는다. 새 결제의 PG 선택과 서킷은 각각 #454와 #453 범위이며, 실제 외부 PG와 운영 환경은 실행하지 않았다.</p>
+<h2 id="리뷰-반영">리뷰 반영</h2>
+<ul>
+<li>승인·조회·환불·시스템 보상은 선점 트랜잭션에서 PG를 확인하고 그 값을 이후 호출에 전달한다. 모르는 PG 또는 비활성 MOCK_2는 상태와 호출 기록을 커밋하기 전에 실패한다. 기존 환불 선점 번호를 커밋 후 다시 확인하는 경합 처리는 유지했다.</li>
+<li>MOCK_2 주소와 키가 둘 다 비면 비활성으로 기동하고 하나만 있으면 설정 오류로 기동하지 않는다. MOCK_2 빈은 기본 주입 후보에서 빼(<code>@Bean(defaultCandidate = false)</code>) 토스 클라이언트 타입 주입이 빈 생성 순서와 관계없이 토스 빈 하나로 정해진다. 이 Red에서는 MOCK_2를 켠 컨텍스트의 타입 조회가 <code>NoUniqueBeanDefinitionException</code>으로 실패했다.</li>
+<li>V5 환불 분개를 포함한 V6 백필, SQLState와 제약 이름, MOCK_2 승인·환불 원장, 시스템 보상 취소 및 환불 복구의 PG를 검사했다. 기존 스키마 테스트 픽스처는 보관금에만 PG를 넣는다.</li>
+<li>변경 전 Red에서 설정 세 건과 PG 선점 일곱 건이 단언 실패했다(컴파일 오류 없음). 승인·환불 원장의 PG를 각각 TOSS로 바꾸는 변이 두 건은 각 원장 테스트를 실패시켰고, V6 환불 백필을 무효화한 변이는 마이그레이션을 실패시켰다. 변이는 모두 복구했다.</li>
+<li>환불 선점 중 결제 행을 먼저 잠그는 초기 구현은 기존 경합 테스트의 처리 순서와 충돌해 폐기했다. PG 조회와 환불 선점은 같은 트랜잭션에서 하되 기존 결제 행 잠금 순서와 선점 후 재조회는 유지한다.</li>
+</ul><p class="muted fingerprint">MD SHA-256: <code>d6daa11c698af2fa9814e1adaf22c0efe3713950ca1c0f6d44f83b66d603a136</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>
