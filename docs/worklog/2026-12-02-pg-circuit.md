@@ -51,7 +51,7 @@
 | 스케줄러 3종이 PG 구분 없이 `LIMIT 50`을 집어, 토스 OPEN 중 토스 due가 50건 이상이면 MOCK_2 건이 토스 회복까지 밀린다 | PG별 조회와 막힌 PG 조회 생략. 모르는 PG 1건 별도 조회 | `PgCircuitBatchPostgresTest`(묶음 크기 2, 토스 2건 뒤 MOCK_2 1건), `PgCircuitTest`의 `permitsCalls` |
 | 먼저 받은 허가로 나간 호출이 `Error`로 끝나면 기록되지 않아 HALF_OPEN 허가가 샌다 | `RuntimeException`과 `Error`를 모두 잡아 `onError`로 기록하고 다시 던진다 | `PgCircuitTest` |
 
-- 새 테스트는 수정 전 커밋에서 단언 실패(컴파일 오류 0)였고, 수정 커밋의 테스트 diff는 0줄이다. 모르는 PG 대상의 실패 로그 테스트는 회귀 방지라 수정 전에도 통과한다.
+- 새 테스트는 수정 전 커밋에서 단언 실패(컴파일 오류 0)였고, 수정 커밋의 테스트 diff는 0줄이다. 모르는 PG 대상 테스트는 처음에 기존 실패 로그를 회귀 방지로 확인했고, #459(65a2686b) 병합 뒤 그 행이 서킷에 막히지 않고 #459의 "PG를 정할 수 없는 시도" 처리(PG 호출 없음, 원인 값 ERROR)에 닿는지 보도록 병합 커밋에서 바꿨다.
 - 인덱스는 추가하지 않았다. 테스트 PostgreSQL에서 결제 20만·환불 10만 행(토스 due 2만)으로 `EXPLAIN ANALYZE`를 보니 PG별 조회는 기존 부분 인덱스(`ix_payment_check`, `ix_refund_due`)와 `uq_payment_pg_provider_key`로 1–5ms, 모르는 PG 조회는 due 행 전체를 걸러 결제 6ms·환불 20ms였다.
 
 ## 한계

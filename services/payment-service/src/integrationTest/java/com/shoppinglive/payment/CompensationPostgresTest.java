@@ -12,11 +12,13 @@ import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.shoppinglive.payment.client.PgClients;
 import com.shoppinglive.payment.client.toss.TossPayment;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.config.PaymentError;
@@ -71,24 +73,63 @@ class CompensationPostgresTest extends RecoveryPostgresTestSupport {
         verify(toss, never()).cancel(anyString(), anyString(), anyString());
     }
 
-    @Test
-    @DisplayName("[PAY-ROUTE-03] 알 수 없는 PG의 시스템 보상은 선점과 결제 상태를 바꾸지 않는다")
-    void invalidProviderDoesNotClaimCompensation() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"UNKNOWN_PG", "MOCK_2"})
+    @DisplayName(
+            "[PAY-ROUTE-03][REF-LATE-01] PG를 정할 수 없는 시스템 보상은 보내지 않은 시도로 선점·재예약하고 한도에서 사람 확인 알림을 남긴다(결제 상태 그대로)")
+    void unresolvedProviderRetriesAndAlerts(String provider, CapturedOutput output)
+            throws Exception {
         ApproveCommand c = approving();
-        jdbc.update("UPDATE payment SET pg_provider='UNKNOWN_PG' WHERE order_ref=?", c.orderRef());
+        long paymentId = paymentId(c.orderRef());
         Refund refund = receive(c);
-        var before =
-                jdbc.queryForMap(
-                        "SELECT attempt_count,next_attempt_at FROM refund WHERE id=?",
-                        refund.getId());
-        intake.execute(refund);
-        var after =
-                jdbc.queryForMap(
-                        "SELECT attempt_count,next_attempt_at FROM refund WHERE id=?",
-                        refund.getId());
-        assertThat(after).isEqualTo(before);
+        jdbc.update("UPDATE refund SET attempt_count = 9 WHERE id = ?", refund.getId());
+
+        try (var pg = UnresolvedPg.of(provider, paymentId, jdbc, pgClients)) {
+            intake.execute(refund);
+        }
+
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT attempt_count FROM refund WHERE id = ?",
+                                Integer.class,
+                                refund.getId()))
+                .isEqualTo(10);
+        assertThat(secondsToNextAttempt(refund)).isPositive();
+        assertThat(overdueAlerts(output, refund)).isEqualTo(1);
+        assertHeld(c, refund);
         assertThat(status(c.orderRef())).isEqualTo("APPROVING");
         assertThat(pgCalls(c.orderRef())).containsExactly("CONFIRM:UNKNOWN");
+        assertThat(UnresolvedPg.causeLogs(output.getAll(), paymentId, provider)).isPositive();
+        verify(toss, never()).getPayment(anyString());
+        verify(toss, never()).cancel(anyString(), anyString(), anyString());
+        verifyNoInteractions(mock2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UNKNOWN_PG", "MOCK_2"})
+    @DisplayName(
+            "[PAY-ROUTE-03][REF-EXEC-06] PG를 정할 수 없는 시스템 보상도 상한이 지나면 UNKNOWN으로 멈추고 사람 확인 ERROR를 한 번 남긴다")
+    void unresolvedProviderStopsAtGiveUp(String provider, CapturedOutput output) throws Exception {
+        ApproveCommand c = approving();
+        Refund refund = receive(c);
+
+        try (var pg = UnresolvedPg.of(provider, paymentId(c.orderRef()), jdbc, pgClients)) {
+            intake.execute(refund);
+            assertThat(secondsToDeadline(refund)).isBetween(23.9 * 3600, 24.1 * 3600);
+            expireDeadline(refund);
+            makeDue(refund);
+            retryJob.run();
+            retryJob.run();
+        }
+
+        assertThat(refundStatus(refund)).isEqualTo("UNKNOWN");
+        assertThat(secondsToNextAttempt(refund)).isNull();
+        assertThat(refundResults(c)).isEmpty();
+        assertThat(giveUpAlerts(output, refund)).isEqualTo(1);
+        assertThat(status(c.orderRef())).isEqualTo("APPROVING");
+        assertThat(pgCalls(c.orderRef())).containsExactly("CONFIRM:UNKNOWN");
+        verify(toss, never()).getPayment(anyString());
+        verifyNoInteractions(mock2);
     }
 
     @Test
@@ -113,6 +154,7 @@ class CompensationPostgresTest extends RecoveryPostgresTestSupport {
 
     @Autowired RefundIntakeService intake;
     @Autowired CompensationRetryJob retryJob;
+    @Autowired PgClients pgClients;
     @Autowired ApprovalService approvalService;
     @Autowired TransactionTemplate tx;
     @MockitoSpyBean RefundRepository refundRepository;

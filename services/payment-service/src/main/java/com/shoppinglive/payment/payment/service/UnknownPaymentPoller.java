@@ -73,7 +73,7 @@ public class UnknownPaymentPoller {
                 circuits.forPayment(payments.findById(id).orElseThrow())
                         .runIfPermitted(() -> check(id));
             } catch (RuntimeException e) {
-                // 선점 전 설정 오류면 트랜잭션이 롤백되고 다음 주기에 다시 확인한다
+                // 다음 조회 시각은 ①에서 이미 미뤘으므로 같은 결제를 곧바로 다시 집지 않는다
                 log.error("결과 불명 조회 실패: paymentId={}", id, e);
             }
         }
@@ -110,7 +110,6 @@ public class UnknownPaymentPoller {
      * 둘 다 조건부 UPDATE라 여러 인스턴스 중 한 곳만 1행이다. null이면 이번에 조회하지 않는다.
      */
     private Claim claim(long id) {
-        pgClients.providerForPayment(payments.findById(id).orElseThrow());
         if (payments.stopChecking(id) == 1) {
             Payment p = payments.findById(id).orElseThrow();
             // paymentKey는 남기지 않는다
@@ -126,7 +125,10 @@ public class UnknownPaymentPoller {
             return null; // UNKNOWN이 아니거나 다른 인스턴스가 먼저 집었다
         }
         Payment p = payments.findById(id).orElseThrow();
-        PgProvider provider = pgClients.providerForPayment(p);
+        PgProvider provider = pgClients.providerOrNull(p);
+        if (provider == null) {
+            return null; // 다음 조회 시각만 미뤘다. 보낼 PG가 없어 호출 기록도 남기지 않는다
+        }
         long callId =
                 pgCalls.save(new PgCall(id, PgCallKind.QUERY, p.getPgOrderId(), null)).getId();
         return new Claim(p.getPgPaymentKey(), p.getPgOrderId(), callId, provider);

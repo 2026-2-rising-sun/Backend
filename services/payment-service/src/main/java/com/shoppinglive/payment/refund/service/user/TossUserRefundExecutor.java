@@ -120,8 +120,9 @@ class TossUserRefundExecutor implements UserRefundExecutor {
         Instant now = Instant.now();
         Refund due = refunds.findById(id).orElseThrow();
         int previous = due.getAttemptCount();
+        // PG를 정할 수 없어도 선점은 남긴다. 보내지 못한 시도로 재시도·마감 규칙을 탄다
         PgProvider provider =
-                pgClients.providerForPayment(payments.findById(due.getPaymentId()).orElseThrow());
+                pgClients.providerOrNull(payments.findById(due.getPaymentId()).orElseThrow());
         if (refunds.claim(id, now, nextAttempt(due, now)) == 0) {
             return null;
         }
@@ -168,7 +169,7 @@ class TossUserRefundExecutor implements UserRefundExecutor {
         }
         TossResult result =
                 pgClients
-                        .forProvider(provider)
+                        .forClaim(provider)
                         .cancel(
                                 call.paymentKey(),
                                 reason(refund),
@@ -303,7 +304,7 @@ class TossUserRefundExecutor implements UserRefundExecutor {
         Payment payment = payments.findById(refund.getPaymentId()).orElseThrow();
         long queryId =
                 calls.insertCall(payment.getId(), PgCallKind.QUERY, payment.getPgOrderId(), null);
-        TossResult query = pgClients.forProvider(provider).getPayment(payment.getPgPaymentKey());
+        TossResult query = pgClients.forClaim(provider).getPayment(payment.getPgPaymentKey());
         calls.recordCall(queryId, query);
         Instant now = Instant.now();
         boolean expired = !now.isBefore(refund.getCheckDeadlineAt());
@@ -354,7 +355,7 @@ class TossUserRefundExecutor implements UserRefundExecutor {
                 refund.getAmount().equals(payment.getAmount()) ? null : refund.getAmount();
         TossResult result =
                 pgClients
-                        .forProvider(provider)
+                        .forClaim(provider)
                         .cancel(
                                 payment.getPgPaymentKey(),
                                 reason(refund),
