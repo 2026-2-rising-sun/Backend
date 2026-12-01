@@ -545,6 +545,15 @@ public class PaymentRelayService {
                     case PAYMENT_CONFIRMING -> "PROCESSING";
                     default -> groupStatus.name();
                 };
+        String pgProvider;
+        if (binding.pgOrderId() == null) {
+            pgProvider = null;
+        } else if (binding.pgProvider() == null) {
+            // #454 라우팅 전 구 Core 파드가 pg_provider 없이 쓴 행은 당시 유일한 PG인 TOSS로 간주한다.
+            pgProvider = "TOSS";
+        } else {
+            pgProvider = binding.pgProvider();
+        }
         var payment =
                 new PaymentState(
                         group.getGroupNumber(),
@@ -552,7 +561,7 @@ public class PaymentRelayService {
                         binding.paymentId(),
                         paymentStatus,
                         binding.pgOrderId(),
-                        binding.pgProvider(),
+                        pgProvider,
                         group.getPayableAmount(),
                         group.getExpiresAt(),
                         group.getProcessingExpiresAt(),
