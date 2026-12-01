@@ -8,6 +8,11 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker.State;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -94,6 +99,100 @@ class PgCircuitSchedulerSkipPostgresTest extends PgCircuitPostgresTestSupport {
             }
         }
         assertThat(untouched).hasSize(1);
+    }
+
+    /** 두 실행(다른 인스턴스 역할)을 동시에 출발시킨다. */
+    void race(Runnable run) {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch start = new CountDownLatch(1);
+            List<Future<?>> runs = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                runs.add(
+                        pool.submit(
+                                () -> {
+                                    start.await();
+                                    run.run();
+                                    return null;
+                                }));
+            }
+            start.countDown();
+            for (Future<?> f : runs) {
+                f.get(1, TimeUnit.MINUTES);
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** HALF_OPEN 허가는 실제 HTTP 호출에 한 번씩만 쓰이고, 선점에 진 실행의 허가는 돌아온다. */
+    void assertPermitsUsedOnlyByHttpCalls() {
+        assertThat(takeAllHalfOpenPermits() + PG.requests().size()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("[PAY-CB-07] HALF_OPEN에서 두 조회기가 같은 결과 불명 결제를 동시에 집으면 한쪽만 조회하고 진 쪽 허가는 돌아온다")
+    void concurrentPollersShareOnePermit() {
+        ApproveCommand c = dueUnknown();
+        halfOpen();
+
+        race(poller::poll);
+
+        assertThat(PG.count(PAYMENTS)).isEqualTo(1);
+        assertThat(pgCalls(c.orderRef())).containsExactly("CONFIRM:UNKNOWN", "QUERY:UNKNOWN");
+        assertPermitsUsedOnlyByHttpCalls();
+    }
+
+    @Test
+    @DisplayName("[PAY-CB-07] HALF_OPEN에서 같은 고객 환불을 동시에 실행하면 한쪽만 선점·취소하고 진 쪽 허가는 돌아온다")
+    void concurrentUserRefundsSharePermits() {
+        ApproveCommand payment = approved();
+        Refund refund = receive(payment, "USER_REFUND", 4000);
+        makeDue(refund);
+        halfOpen();
+
+        race(() -> userRefunds.execute(refund));
+
+        assertThat(PG.count("POST /v1/payments/" + payment.paymentKey() + "/cancel")).isEqualTo(1);
+        assertThat(refundRow(refund)).containsEntry("attempt_count", 1);
+        assertPermitsUsedOnlyByHttpCalls();
+    }
+
+    @Test
+    @DisplayName("[PAY-CB-07] HALF_OPEN에서 같은 시스템 보상을 동시에 실행하면 한쪽만 선점하고 진 쪽 허가는 돌아온다")
+    void concurrentCompensationsSharePermits() {
+        Refund compensation = receive(approved(), "SYSTEM_COMPENSATION", AMOUNT);
+        makeDue(compensation);
+        halfOpen();
+
+        race(() -> compensations.execute(compensation));
+
+        assertThat(PG.requests()).isNotEmpty();
+        assertThat(refundRow(compensation)).containsEntry("attempt_count", 1);
+        assertPermitsUsedOnlyByHttpCalls();
+    }
+
+    @Test
+    @DisplayName("[PAY-CB-07] OPEN 중 접수 직후 실행이 건너뛴 시스템 보상은 그대로 남고 회복 뒤 재처리가 보낸다")
+    void intakeCompensationSkippedWhileOpenIsRetriedAfterRecovery() {
+        ApproveCommand payment = approved();
+        Refund compensation = receive(payment, "SYSTEM_COMPENSATION", AMOUNT);
+        makeDue(compensation);
+        Map<String, Object> before = refundRow(compensation);
+        pgToss().transitionToOpenState();
+
+        intake.execute(compensation);
+
+        assertThat(refundRow(compensation)).isEqualTo(before);
+        assertThat(PG.requests()).isEmpty();
+
+        pgToss().transitionToClosedState();
+        compensationRetry.run();
+
+        assertThat(PG.count("POST /v1/payments/" + payment.paymentKey() + "/cancel")).isEqualTo(1);
+        assertThat(refundRow(compensation)).containsEntry("attempt_count", 1);
     }
 
     @Test
