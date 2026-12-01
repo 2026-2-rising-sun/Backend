@@ -35,8 +35,15 @@ public class PgCircuit {
         return circuitBreaker.getState();
     }
 
-    /** 허가를 받았으면 work를 실행하고 true, 못 받았으면 실행하지 않고 false다. */
+    /**
+     * 허가를 받았으면 work를 실행하고 true, 못 받았으면 실행하지 않고 false다. 바깥 작업이 받아 둔 허가가 아직 있으면 새로 받지 않고 그 허가로
+     * 실행한다(안쪽에서 덮어써 바깥 허가가 새지 않게).
+     */
     public boolean runIfPermitted(Runnable work) {
+        if (heldPermit.get() != null) {
+            work.run();
+            return true;
+        }
         if (!circuitBreaker.tryAcquirePermission()) {
             return false;
         }
