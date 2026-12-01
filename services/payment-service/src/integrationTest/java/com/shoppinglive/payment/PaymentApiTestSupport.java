@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,6 +38,12 @@ abstract class PaymentApiTestSupport {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
+
+    /** 차단 플래그는 같은 컨텍스트의 다른 테스트 결제 생성을 막으므로 테스트마다 지운다(PAY-ROUTE-05). */
+    @BeforeEach
+    void clearRoutingBlocks() {
+        jdbc.update("DELETE FROM pg_routing_block");
+    }
 
     static String newOrderRef() {
         return "OD-" + UUID.randomUUID().toString().substring(0, 13);

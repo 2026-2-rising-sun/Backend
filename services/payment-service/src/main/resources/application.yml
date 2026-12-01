@@ -31,6 +31,10 @@ payment:
     # commerce.refund.requests.v1 소비자. 끄면 요청이 쌓이기만 한다.
     consumer-enabled: ${PAYMENT_REFUND_CONSUMER_ENABLED:true}
   pg:
+    # 새 결제(생성·다시 고를 수 있는 결제창)는 이 순서에서 서킷이 CLOSED이고 차단 플래그가 꺼진 첫 PG로 간다(PAY-ROUTE-01).
+    # MOCK_2는 payment.pg.mock2 설정이 있어야 후보가 된다.
+    routing:
+      order: TOSS, MOCK_2
     # HALF_OPEN일 때만 없는 결제를 조회해 회복을 시험한다(PAY-CB-04). 읽기 타임아웃은 HALF_OPEN 최대 대기(30s)보다 짧아야 판정이 끝난다.
     health-probe:
       enabled: true
