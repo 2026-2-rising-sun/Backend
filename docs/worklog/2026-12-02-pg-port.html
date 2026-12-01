@@ -10,13 +10,15 @@
 </div>
 </div></aside><main id="content"><h1>#452 PG 포트와 MOCK_2 연결</h1><p>결제 생성은 토스로 유지하고, 승인·결과 불명 조회·취소·환불·시스템 보상은 결제에 저장된 PG로 보낸다. 설정하지 않은 MOCK_2와 모르는 저장값은 토스로 대체하지 않는다. 생성·결제창·조회 응답은 저장한 PG를 반환한다. <a href="plans/active/337-payment-redesign/README.html">결제 재설계 계획</a>과 <a href="2026-12-02-pg-failover-spec.html">PG 장애 대응 스펙 작업</a>에 연결한다.</p>
 <p>V6는 보관금 원장 줄에 PG를 추가하고 기존 승인·환불의 연결된 결제에서 값을 채운다. PG가 없는 보관금을 CHECK로 막고, 결제 키의 단일 UNIQUE를 <code>(pg_provider, pg_payment_key)</code>로 교체한다. 원장 분개도 보관금에 PG를 요구하며 나머지 계정에는 PG를 넣지 않는다.</p>
+<p>기존 복구·보상 대기는 토스 호출 시간에 맞춰져 있다. MOCK_2의 연결 또는 읽기 타임아웃이 토스보다 길면 진행 중인 호출을 잘못 판단할 수 있으므로 기동 시 설정을 거절한다. PG별 대기를 늘리는 방안은 복구가 지연되고 변경 범위가 넓어져 선택하지 않았다.</p>
 <h2 id="검증">검증</h2>
 <ul>
 <li>Java 21, 격리 PostgreSQL 16, Infra local Compose의 작업 전용 컨테이너에서 Payment 단위 137건, 일반 통합 76건, PostgreSQL 209건, 마이그레이션 10건이 통과했다. 실패·스킵은 각각 0건이다.</li>
 <li>Red에서 응답 누락, 선택자와 원장 검증, 다섯 호출 경로, 기존 데이터 V6 전환이 컴파일된 뒤 단언 실패하는 것을 확인했다. 결제창 상태 코드는 계약의 201에 맞춰 Red 이후 별도 테스트 커밋에서 정정했고, 원장 엔티티 픽스처에도 PG를 명시했다.</li>
 <li><code>scripts/check.sh --base origin/dev --external</code>은 스펙 병합 전 종료 코드 0으로 통과했다. 후속 스펙 기준 검사는 PR의 최종 검증 결과를 따른다.</li>
 <li>실제 MOCK_2 빈 테스트에서 설정 누락 검사를 무력화하고 401을 UNKNOWN으로 분류하도록 바꾼 각각의 변이는 해당 테스트가 실패했다. 변이는 복구했다.</li>
+<li>타임아웃 경계 세 건은 별도 Red에서 같은 값만 통과하고 연결·읽기 한도 초과 두 건이 단언 실패했다. 검증 구현 뒤 세 건 모두 통과했다.</li>
 </ul>
-<p>스펙 브랜치의 API 계약에 <code>pgProvider</code>가 추가된다. 이벤트 계약은 바꾸지 않는다. 새 결제의 PG 선택과 서킷은 각각 #454와 #453 범위이며, 실제 외부 PG와 운영 환경은 실행하지 않았다.</p><p class="muted fingerprint">MD SHA-256: <code>158bd3a9a249d39823e5144f93134105b6b99228c39b809cef32f8deb7c22916</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>스펙 브랜치의 API 계약에 <code>pgProvider</code>가 추가된다. 이벤트 계약은 바꾸지 않는다. 새 결제의 PG 선택과 서킷은 각각 #454와 #453 범위이며, 실제 외부 PG와 운영 환경은 실행하지 않았다.</p><p class="muted fingerprint">MD SHA-256: <code>0d189edce29fd0aa10ef257d59f2108c49159b8367b3436617e451f5f4a9ef32</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>
