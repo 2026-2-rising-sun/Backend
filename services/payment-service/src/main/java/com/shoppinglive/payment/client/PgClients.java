@@ -27,10 +27,23 @@ public class PgClients {
         };
     }
 
+    /** 새 결제의 후보가 될 수 있는지. MOCK_2는 설정이 있을 때만이다(PAY-ROUTE-01). */
+    public boolean isConfigured(PgProvider provider) {
+        return switch (provider) {
+            case TOSS -> true;
+            case MOCK_2 -> mock2 != null;
+        };
+    }
+
     public PgClient forPayment(Payment payment) {
+        return forProvider(providerOf(payment));
+    }
+
+    /** 결제에 저장된 PG. 모르는 값이면 토스로 대체하지 않고 예외다(PAY-ROUTE-03). */
+    public PgProvider providerOf(Payment payment) {
         String stored = payment.getPgProvider();
         try {
-            return forProvider(PgProvider.valueOf(stored));
+            return PgProvider.valueOf(stored);
         } catch (IllegalArgumentException | NullPointerException e) {
             log.error("알 수 없는 결제 PG: paymentId={}, pgProvider={}", payment.getId(), stored);
             throw new IllegalArgumentException("알 수 없는 결제 PG: " + stored, e);

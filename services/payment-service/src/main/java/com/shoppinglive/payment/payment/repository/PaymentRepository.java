@@ -26,7 +26,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
                                          expires_at, pg_provider, pg_order_id, checkout_seq,
                                          created_at, updated_at)
                     VALUES (:orderRef, :buyerId, :amount, 0, 'CREATED',
-                            :expiresAt, 'TOSS', :pgOrderId, 1, now(), now())
+                            :expiresAt, :pgProvider, :pgOrderId, 1, now(), now())
                     ON CONFLICT DO NOTHING
                     """,
             nativeQuery = true)
@@ -35,9 +35,42 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             @Param("buyerId") String buyerId,
             @Param("amount") long amount,
             @Param("expiresAt") Instant expiresAt,
+            @Param("pgProvider") String pgProvider,
             @Param("pgOrderId") String pgOrderId);
 
-    /** CREATED이고 만료 전일 때만 결제창 회차를 올린다. SET의 {@code checkout_seq}는 바뀌기 전 값이다. */
+    /**
+     * PG에 닿았을 수 있는 CONFIRM 기록이 있다(PAY-ROUTE-06). 기준은 {@link PgCallRepository#cancelMayHaveLanded}와
+     * 같다. 호출 전에 UNKNOWN으로 먼저 기록하므로 승인이 진행 중인 결제도 여기에 걸린다.
+     */
+    String CONFIRM_MAY_HAVE_LANDED =
+            " EXISTS (SELECT 1 FROM pg_call c"
+                    + " WHERE c.payment_id = payment.id AND c.kind = 'CONFIRM'"
+                    + " AND (c.outcome IN ('SUCCESS', 'UNKNOWN')"
+                    + " OR (c.outcome = 'NOT_SENT' AND c.http_status IS NOT NULL))) ";
+
+    /**
+     * CREATED이고 만료 전일 때만 결제창 회차를 올린다. PG를 다시 고를 수 있는 결제(PAY-ROUTE-06)면 같은 UPDATE에서 pg_provider를
+     * 바꾼다. 판정을 이 문장 안에 두어 승인 시작과 경합해도 CONFIRM이 나간 결제의 PG는 바뀌지 않는다. SET의 {@code checkout_seq}는 바뀌기 전
+     * 값이다.
+     */
+    @Modifying(clearAutomatically = true)
+    @Query(
+            value =
+                    """
+                    UPDATE payment
+                       SET checkout_seq = checkout_seq + 1,
+                           pg_order_id  = order_ref || '-' || (checkout_seq + 1),
+                           pg_provider  = CASE WHEN """
+                            + CONFIRM_MAY_HAVE_LANDED
+                            + """
+                               THEN pg_provider ELSE :pgProvider END,
+                           updated_at   = now()
+                     WHERE order_ref = :orderRef AND status = 'CREATED' AND expires_at > now()
+                    """,
+            nativeQuery = true)
+    int openCheckout(@Param("orderRef") String orderRef, @Param("pgProvider") String pgProvider);
+
+    /** 고를 PG가 없을 때: PG를 다시 고를 수 없는 결제만 저장된 PG로 결제창 회차를 올린다. 0이면 다시 고를 수 있는 결제이거나 닫혔다. */
     @Modifying(clearAutomatically = true)
     @Query(
             value =
@@ -47,9 +80,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
                            pg_order_id  = order_ref || '-' || (checkout_seq + 1),
                            updated_at   = now()
                      WHERE order_ref = :orderRef AND status = 'CREATED' AND expires_at > now()
-                    """,
+                       AND """
+                            + CONFIRM_MAY_HAVE_LANDED,
             nativeQuery = true)
-    int openCheckout(@Param("orderRef") String orderRef);
+    int openCheckoutKeepingPg(@Param("orderRef") String orderRef);
 
     /** ① 승인 시작. 검증 조건을 WHERE에 다시 걸어 동시 요청 중 한 건만 1행이 된다(PAY-CONFIRM-05). */
     @Modifying(clearAutomatically = true)
