@@ -35,6 +35,15 @@
 
 문서 검사는 링크·구조·생성 최신성만 본다. 계약과 실제 응답의 일치, 서킷 동작은 구현 PR의 테스트가 확인한다. API 문서 생성기는 입력 해시가 모든 계약을 포함해 바뀌지 않은 서비스의 `api.md`·`api.html`도 해시 줄이 갱신됐다.
 
+## 리뷰 반영
+
+PR #458 독립 리뷰 5건을 반영했다.
+
+- PAY-ROUTE-06: PG 변경은 판정 조건을 WHERE에 넣은 회차 증가 UPDATE 한 번이고, 재선택과 승인 시작이 경합해도 CONFIRM을 보낸 PG와 그 시점 행의 `pg_provider`가 같다.
+- PAY-CB-07: `origin/dev` 코드에서 `RefundRequestListener`가 접수 커밋 뒤 `RefundIntakeService.execute`로 실행기를 바로 부르고, 실행기가 같은 `claim`으로 선점하는 것을 확인했다. 이 최초 실행에도 선점 전 허가 확인을 적용하고, 접수 행의 `next_attempt_at`이 접수 시각이라 건너뛴 건은 다음 재처리 주기가 집는다고 적었다. 허가는 건마다 한 번만 얻어 선점과 PG 호출까지 쓰고 선점 실패 때 반환한다(HALF_OPEN 허용 수 이중 소비 방지).
+- 배포 순서(Payment #452 → CommerceCore #455, 역순 금지)와 Core 기존 행 백필을 ADR과 흐름 8에 적었다. 백필은 결제창(`pg_order_id`)이 있는 행만 TOSS로 했다. 결제 바인딩만 있고 결제창이 비워진 행까지 TOSS로 채우면 `RelayPaymentState`의 "`pgOrderId`가 null이면 `pgProvider`도 null" 규칙과 어긋나기 때문이다.
+- 승인 503 설명: 다시 열면 PAY-ROUTE-06 판정에 따라 PG를 다시 고르거나 기존 PG를 유지한다(응답이 있었던 보내지 않음은 유지). Payment·CommerceCore 계약과 주문·결제 흐름을 함께 고치고 API 문서를 다시 만들었다.
+
 ## 남은 일
 
 - #452 PG 포트와 MOCK_2, #453 PG별 서킷, #455 CommerceCore `pgProvider` 전달을 병렬로, 이어서 #454 라우팅과 차단 플래그(계약 YAML 포함).

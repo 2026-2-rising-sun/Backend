@@ -6962,4 +6962,4 @@ components:
       $ref: ./common.yaml#/components/securitySchemes/BearerAuth
 ```
 
-입력 SHA-256: `228aa8000764820daf6e953a815d8c51f6ffac44f1214c563c96446bdcbd4930`
+입력 SHA-256: `26ed29d4a80bde8a94679411d073a7cf784c691591ca4b89c2923ea633cbef98`
