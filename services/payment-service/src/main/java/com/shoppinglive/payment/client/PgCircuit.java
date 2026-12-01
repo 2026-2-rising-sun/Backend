@@ -36,6 +36,24 @@ public class PgCircuit {
     }
 
     /**
+     * 지금 호출을 허용하는지. 스케줄러가 막힌 PG의 대상을 조회하지 않을 때 쓴다. OPEN·FORCED_OPEN은 허가를 요청하지 않고 false다(대기가 끝나면 자동
+     * 전환한다). HALF_OPEN은 남은 허가가 있는지 받아 보고 바로 돌려준다.
+     */
+    public boolean permitsCalls() {
+        return switch (circuitBreaker.getState()) {
+            case OPEN, FORCED_OPEN -> false;
+            case HALF_OPEN -> {
+                if (!circuitBreaker.tryAcquirePermission()) {
+                    yield false;
+                }
+                circuitBreaker.releasePermission();
+                yield true;
+            }
+            default -> true;
+        };
+    }
+
+    /**
      * 허가를 받았으면 work를 실행하고 true, 못 받았으면 실행하지 않고 false다. 바깥 작업이 받아 둔 허가가 아직 있으면 새로 받지 않고 그 허가로
      * 실행한다(안쪽에서 덮어써 바깥 허가가 새지 않게).
      */
@@ -74,7 +92,8 @@ public class PgCircuit {
             T result = call.get();
             circuitBreaker.onResult(elapsed(start), circuitBreaker.getTimestampUnit(), result);
             return result;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
+            // 먼저 받은 허가는 기록해야 돌아온다. Error도 놓치면 HALF_OPEN 허용 수가 샌다
             circuitBreaker.onError(elapsed(start), circuitBreaker.getTimestampUnit(), e);
             throw e;
         }

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.payment.client.PgCircuits;
 import com.shoppinglive.payment.client.PgClients;
+import com.shoppinglive.payment.client.PgProvider;
 import com.shoppinglive.payment.client.toss.TossPayment;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.payment.entity.Payment;
@@ -72,10 +73,14 @@ class TossUserRefundExecutor implements UserRefundExecutor {
     @Override
     public void retryDue() {
         Instant now = Instant.now();
-        for (Refund refund :
-                refunds.findDue(RefundPurpose.USER_REFUND.name(), now, recovery.pollBatchSize())) {
-            run(refund.getId());
+        String purpose = RefundPurpose.USER_REFUND.name();
+        // 호출을 허용하는 PG마다 따로 집는다. 모르는 PG는 1건 집어 실패 로그로 드러낸다
+        for (PgProvider provider : circuits.permittedProviders()) {
+            refunds.findDueOnPg(purpose, provider.name(), now, recovery.pollBatchSize())
+                    .forEach(refund -> run(refund.getId()));
         }
+        refunds.findDueOnUnknownPg(purpose, PgProvider.names(), now)
+                .forEach(refund -> run(refund.getId()));
     }
 
     /**
