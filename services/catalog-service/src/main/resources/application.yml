@@ -115,7 +115,6 @@ resilience4j:
       commercecoreSales:
         max-attempts: 2
         wait-duration: 200ms
-        exponential-backoff-multiplier: 2
         # RestClient는 I/O 오류를 ResourceAccessException으로 감싼다.
         retry-exceptions:
           - java.io.IOException
