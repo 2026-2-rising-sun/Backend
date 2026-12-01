@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -76,9 +77,9 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
             "payment.pg.health-probe.enabled=true",
             "payment.pg.health-probe.interval=100ms",
             "payment.pg.health-probe.read-timeout=1s",
-            // 창·최소 호출 수·실패율은 운영 값 그대로 둔다. 2~4단계가 OPEN 안에서 끝나도록 대기만 줄인다
-            "resilience4j.circuitbreaker.configs.pg.wait-duration-in-open-state=5s",
-            "resilience4j.circuitbreaker.configs.pg.max-wait-duration-in-half-open-state=5s"
+            // 창·최소 호출 수·실패율은 운영 값 그대로 둔다. 대기는 2~4단계(로컬 약 1초)가 부하에서도 OPEN 안에 끝날 만큼만 줄인다
+            "resilience4j.circuitbreaker.configs.pg.wait-duration-in-open-state=10s",
+            "resilience4j.circuitbreaker.configs.pg.max-wait-duration-in-half-open-state=10s"
         })
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -153,12 +154,8 @@ class PgFailoverScenarioPostgresTest {
                     .onStateTransition(e -> TRANSITIONS.add(e.getStateTransition()));
             listening = true;
         }
-        registry.getAllCircuitBreakers().forEach(CircuitBreaker::reset);
+        quiesce();
         TRANSITIONS.clear();
-        // 앞 테스트가 남긴 결과 불명 결제·환불을 살아 있는 스케줄러가 집지 않게 한다
-        jdbc.update("UPDATE payment SET next_check_at = NULL WHERE status = 'UNKNOWN'");
-        jdbc.update(
-                "UPDATE refund SET next_attempt_at = NULL WHERE status IN ('PROCESSING', 'UNKNOWN')");
         jdbc.update("DELETE FROM pg_routing_block");
         for (WireMockServer pg : List.of(TOSS, MOCK2)) {
             pg.resetAll();
@@ -172,6 +169,28 @@ class PgFailoverScenarioPostgresTest {
                                             .withHeader("Content-Type", "application/json")
                                             .withBody(
                                                     "{\"code\":\"NOT_FOUND_PAYMENT\",\"message\":\"없음\"}")));
+        }
+    }
+
+    @AfterEach
+    void quiesceAfter() {
+        quiesce();
+    }
+
+    /**
+     * 살아 있는 스케줄러가 앞 테스트의 행을 집지 않게 먼저 DB의 작업 대상을 비우고, 서킷을 CLOSED로 되돌린다. resilience4j 2.4.0의 {@code
+     * reset()}은 OPEN·HALF_OPEN의 자동 전이 예약을 취소하지 않아 앞 테스트의 대기 타이머가 다음 테스트에서 전이를 일으키므로, CLOSED가 아니면 전이
+     * 훅(예약 취소)을 거친 뒤 reset한다.
+     */
+    void quiesce() {
+        jdbc.update("UPDATE payment SET next_check_at = NULL WHERE status = 'UNKNOWN'");
+        jdbc.update(
+                "UPDATE refund SET next_attempt_at = NULL WHERE status IN ('PROCESSING', 'UNKNOWN')");
+        for (CircuitBreaker circuit : registry.getAllCircuitBreakers()) {
+            if (circuit.getState() != State.CLOSED) {
+                circuit.transitionToClosedState();
+            }
+            circuit.reset();
         }
     }
 
@@ -216,6 +235,12 @@ class PgFailoverScenarioPostgresTest {
         // P1 성공 1 + 실패 9건으로 최소 호출 수 10을 채워 열린다. 다섯째 승인의 재시도는 보내지 않는다
         assertThat(tossConfirms).isEqualTo(1 + 9);
         assertThat(tossCancels).isZero();
+        // 나머지 결과 불명 결제의 조회(첫 조회 10초)가 HALF_OPEN 허용 수를 채우면 시험 조회가 끼지 못하므로 이 시나리오 동안 미룬다
+        for (Order o : failed.subList(1, failed.size())) {
+            jdbc.update(
+                    "UPDATE payment SET next_check_at = now() + INTERVAL '1' HOUR WHERE order_ref = ?",
+                    o.orderRef());
+        }
         // 결과 불명 조회 마감이 장애 중에 지난 결제(마지막 조회는 아직 하지 않았다)
         Order lapsed = failed.get(0);
         jdbc.update(
@@ -255,7 +280,7 @@ class PgFailoverScenarioPostgresTest {
         assertThat(custodyPgs(p2Mock2)).containsExactly("MOCK_2");
 
         // 4. P1 환불 요청: 접수 직후 실행과 재처리 주기 모두 건너뛰고 시도 수·일정을 그대로 둔다
-        Refund refund = receive(p1);
+        Refund refund = receive(p1, UUID.randomUUID().toString());
         intake.execute(refund);
         jdbc.update(
                 "UPDATE refund SET next_attempt_at = now() - INTERVAL '1' SECOND WHERE id = ?",
@@ -278,9 +303,12 @@ class PgFailoverScenarioPostgresTest {
         assertThat(TRANSITIONS).extracting(Enum::name).containsExactly("CLOSED_TO_OPEN");
 
         // 5. 장애를 지우면 대기 뒤 HALF_OPEN 시험 조회로 CLOSED가 되고, P1 환불은 토스 취소 1건으로 끝난다
-        stubCancel(TOSS, p1, refund);
+        stubCancel(TOSS, p1, refund.getRefundRequestId());
         stubQuery(TOSS, lapsed, "IN_PROGRESS");
         TOSS.removeStub(outage);
+        // 장애를 지우기 전에 HALF_OPEN이 끼었다면(토스가 아직 503) 여기서 드러난다
+        assertThat(pgToss().getState()).as("장애 제거 시점까지 OPEN").isEqualTo(State.OPEN);
+        assertThat(TRANSITIONS).extracting(Enum::name).containsExactly("CLOSED_TO_OPEN");
         await().atMost(Duration.ofSeconds(20)).until(() -> pgToss().getState() == State.CLOSED);
         assertThat(TRANSITIONS)
                 .extracting(Enum::name)
@@ -364,11 +392,14 @@ class PgFailoverScenarioPostgresTest {
         approve(onMock2).andExpect(status().isOk());
         assertThat(custodyPgs(onMock2)).containsExactly("MOCK_2");
 
-        Refund refund = receive(onToss);
-        stubCancel(TOSS, onToss, refund);
+        // 100ms 재처리 스케줄러가 접수 직후 먼저 집을 수 있어 취소 응답을 접수 전에 건다
+        String refundRequestId = UUID.randomUUID().toString();
+        stubCancel(TOSS, onToss, refundRequestId);
+        Refund refund = receive(onToss, refundRequestId);
         intake.execute(refund);
 
-        assertThat(refundRow(refund)).containsEntry("status", "SUCCEEDED");
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> "SUCCEEDED".equals(refundRow(refund).get("status")));
         assertThat(count(TOSS, "/v1/payments/" + onToss.paymentKey() + "/cancel")).isEqualTo(1);
         assertThat(count(MOCK2, CANCEL)).isZero();
         assertThat(pgToss().getState()).isEqualTo(State.CLOSED);
@@ -454,7 +485,7 @@ class PgFailoverScenarioPostgresTest {
     }
 
     /** 이 환불의 부분 취소에 취소 내역(사유·금액·DONE)을 담아 답한다. */
-    static void stubCancel(WireMockServer pg, Order o, Refund refund) {
+    static void stubCancel(WireMockServer pg, Order o, String refundRequestId) {
         pg.stubFor(
                 post(urlEqualTo("/v1/payments/" + o.paymentKey() + "/cancel"))
                         .willReturn(
@@ -469,8 +500,8 @@ class PgFailoverScenarioPostgresTest {
                                                         o.paymentKey(),
                                                         o.pgOrderId(),
                                                         AMOUNT,
-                                                        refund.getRefundRequestId(),
-                                                        refund.getRefundRequestId(),
+                                                        refundRequestId,
+                                                        refundRequestId,
                                                         REFUND))));
     }
 
@@ -503,12 +534,13 @@ class PgFailoverScenarioPostgresTest {
     }
 
     /** Core가 보낸 것처럼 고객 환불(4000원) 요청을 접수한다. 실행은 테스트가 부른다. */
-    Refund receive(Order o) {
+    Refund receive(Order o, String refundRequestId) {
         long paymentId =
                 jdbc.queryForObject(
                         "SELECT id FROM payment WHERE order_ref = ?", Long.class, o.orderRef());
         ObjectNode request =
                 RefundPostgresTestSupport.request(o.orderRef(), paymentId, "USER_REFUND");
+        request.put("refundRequestId", refundRequestId);
         try {
             return intake.receive(RefundPostgresTestSupport.copy(request)).orElseThrow();
         } catch (Exception e) {
