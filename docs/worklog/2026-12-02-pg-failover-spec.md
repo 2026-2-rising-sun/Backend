@@ -48,6 +48,10 @@ PR #458 독립 리뷰 5건을 반영했다.
 
 PAY-CB-07의 "허가를 한 번 얻어 PG 호출까지 재사용"은 한 주기에 PG를 두 번 이상 부르는 경로와 PG를 부르지 않고 끝나는 경로를 다루지 못했다. `origin/dev`에서 다중 호출 경로를 확인했다: 고객 환불 결과 불명 복구(`TossUserRefundExecutor.recover`, 조회 뒤 취소), 시스템 보상(`SystemCompensationExecutor`의 조회 뒤 취소·취소 뒤 조회, `refundApproved`), 결과 불명 조회 뒤 승인 응답 불일치 취소(`UnknownPaymentPoller` → `compensate`). 무호출 종료는 0원 환불, 검증 실패, 마감 멈춤, 선점·보류 0행 등이다. 선점 전 허가는 첫 PG 호출에만 한 번 쓰고, 추가 호출은 일반 경로로 허가를 받으며, PG를 부르지 않고 끝나는 모든 경로에서 허가를 반환하도록 요구사항과 ADR을 고쳤다.
 
+### 3차 리뷰 반영
+
+`PaymentOutcomeService.compensate`(승인 응답 불일치 보상 취소)는 취소 전에 결제를 CANCELED로 선점하고 실패를 재시도하지 않는다(`origin/dev` 확인). 그래서 "추가 호출이 막히면 다음 주기에 이어 처리"가 이 경로에는 성립하지 않았다. PAY-CB-07을 경로별로 나눠, 이 경로는 CANCELED 선점 전에 허가를 받고 없으면 결제를 바꾸지 않고 반환하도록 정했다. UNKNOWN은 다음 조회 주기, APPROVING은 정체 스위퍼 → UNKNOWN → 조회로 재시도된다. `ApprovalService.done`은 지금 `compensate`가 false면 200 APPROVED로 답하므로, 허가가 없을 때는 202로 답해야 한다고 함께 적었다. 허가를 받고 보낸 취소가 실패한 경우와 조회 마감 뒤 재시도가 멈추는 것은 ADR 한계에 적었다.
+
 ## 남은 일
 
 - #452 PG 포트와 MOCK_2, #453 PG별 서킷, #455 CommerceCore `pgProvider` 전달을 병렬로, 이어서 #454 라우팅과 차단 플래그(계약 YAML 포함).
