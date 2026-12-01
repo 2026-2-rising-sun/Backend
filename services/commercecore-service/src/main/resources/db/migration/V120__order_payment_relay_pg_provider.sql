@@ -1,4 +1,5 @@
 -- 결제창이 열려 있는 주문에 Payment가 고른 PG를 함께 저장한다.
+-- expand 단계: 구 Core 파드 공존·롤백 호환을 위해 pg_order_id와의 짝 CHECK는 모든 파드가 #455 이상이 된 뒤 후속 contract 마이그레이션으로 추가한다.
 ALTER TABLE order_payment_relay
     ADD COLUMN pg_provider VARCHAR(32);
 
@@ -9,7 +10,4 @@ WHERE pg_order_id IS NOT NULL;
 
 ALTER TABLE order_payment_relay
     ADD CONSTRAINT ck_order_payment_relay_pg_provider
-        CHECK (pg_provider IS NULL OR pg_provider IN ('TOSS', 'MOCK_2')),
-    ADD CONSTRAINT ck_order_payment_relay_checkout_pg_pair
-        CHECK ((pg_order_id IS NULL AND pg_provider IS NULL)
-            OR (pg_order_id IS NOT NULL AND pg_provider IS NOT NULL));
+        CHECK (pg_provider IS NULL OR pg_provider IN ('TOSS', 'MOCK_2'));
