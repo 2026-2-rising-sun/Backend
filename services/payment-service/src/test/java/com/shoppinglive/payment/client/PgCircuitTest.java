@@ -112,6 +112,25 @@ class PgCircuitTest {
     }
 
     @Test
+    @DisplayName("[PAY-CB-07] 먼저 받은 허가로 나간 호출이 Error로 끝나도 실패로 기록해 허가가 새지 않는다")
+    void heldPermitCallEndingWithErrorIsRecorded() {
+        halfOpen();
+
+        assertThatThrownBy(
+                        () ->
+                                circuit.runIfPermitted(
+                                        () ->
+                                                circuit.call(
+                                                        () -> {
+                                                            throw new StackOverflowError();
+                                                        })))
+                .isInstanceOf(StackOverflowError.class);
+
+        assertThat(breaker.getMetrics().getNumberOfFailedCalls()).isEqualTo(1);
+        assertThat(remainingPermits()).isEqualTo(HALF_OPEN_PERMITS - 1);
+    }
+
+    @Test
     @DisplayName("[PAY-CB-07] HALF_OPEN 마지막 허가 하나로도 작업의 첫 호출이 나간다(허가를 두 번 받지 않는다)")
     void lastPermitIsEnoughForFirstCall() {
         halfOpen();
