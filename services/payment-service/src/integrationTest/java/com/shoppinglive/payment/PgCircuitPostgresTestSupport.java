@@ -143,9 +143,10 @@ abstract class PgCircuitPostgresTestSupport {
         return unknown("now()", "now() + INTERVAL '30' MINUTE");
     }
 
-    /** 승인된 결제. 토스 결제 키는 승인 요청의 키다. */
+    /** 승인된 결제. 실제 승인처럼 승인 호출 기록(CONFIRM)이 있고 토스 결제 키는 승인 요청의 키다. */
     ApproveCommand approved() {
         ApproveCommand c = newPayment();
+        approvals.start(c);
         jdbc.update(
                 "UPDATE payment SET status = 'APPROVED', partial_cancelable = true,"
                         + " pg_payment_key = ? WHERE order_ref = ?",
