@@ -175,6 +175,74 @@ class PgCircuitSchedulerSkipPostgresTest extends PgCircuitPostgresTestSupport {
     }
 
     @Test
+    @DisplayName("[PAY-CB-07] HALF_OPEN 허가가 하나만 남아도 조회기는 그 허가로 선점과 조회를 끝낸다(허가를 두 번 받지 않는다)")
+    void lastPermitCoversClaimAndCall() {
+        ApproveCommand c = dueUnknown();
+        halfOpen();
+        for (int i = 0; i < 4; i++) {
+            pgToss().tryAcquirePermission();
+        }
+
+        poller.poll();
+
+        assertThat(PG.count(PAYMENTS)).isEqualTo(1);
+        assertThat(pgCalls(c.orderRef())).containsExactly("CONFIRM:UNKNOWN", "QUERY:UNKNOWN");
+        assertThat(takeAllHalfOpenPermits()).isZero();
+    }
+
+    @Test
+    @DisplayName(
+            "[PAY-CB-07] HALF_OPEN에서 PG를 부르지 않고 끝나는 경로(0원 환불·검증 실패·CREATED 보상·조회 마감 멈춤)는 허가를 모두 돌려준다")
+    void noCallPathsReturnPermits() {
+        Refund zero = receive(approved(), "USER_REFUND", 0);
+        Refund invalid = receive(newPayment(), "USER_REFUND", 4000); // CREATED 결제는 환불할 수 없다
+        Refund created = receive(newPayment(), "SYSTEM_COMPENSATION", AMOUNT);
+        ApproveCommand stopped =
+                unknown("now() - INTERVAL '5' SECOND", "now() - INTERVAL '10' SECOND");
+        halfOpen();
+
+        userRefunds.execute(zero);
+        userRefunds.execute(invalid);
+        compensations.execute(created);
+        poller.poll();
+
+        assertThat(refundRow(zero)).containsEntry("status", "SUCCEEDED");
+        assertThat(refundRow(invalid)).containsEntry("status", "FAILED");
+        assertThat(refundRow(created)).containsEntry("status", "NO_CHARGE");
+        assertThat(paymentRow(stopped.orderRef())).containsEntry("next_check_at", null);
+        assertThat(PG.requests()).isEmpty();
+        assertThat(takeAllHalfOpenPermits()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName(
+            "[PAY-CB-07] HALF_OPEN에서 한 실행이 PG를 두 번 부르면(불명 환불의 조회 뒤 재요청) 첫 호출은 먼저 받은 허가, 둘째는 새 허가를 쓴다")
+    void multiCallRunUsesOnePermitPerCall() {
+        ApproveCommand payment = approved();
+        Refund refund = receive(payment, "USER_REFUND", 4000);
+        makeDue(refund);
+        userRefunds.execute(refund); // CLOSED에서 503 → UNKNOWN
+        assertThat(refundRow(refund)).containsEntry("status", "UNKNOWN");
+        makeDue(refund);
+        PG.reset();
+        PG.respond(
+                200,
+                "{\"paymentKey\":\""
+                        + payment.paymentKey()
+                        + "\",\"orderId\":\"o\",\"status\":\"DONE\",\"totalAmount\":30000}");
+        halfOpen();
+
+        userRefunds.execute(refund);
+
+        assertThat(PG.requests())
+                .containsExactly(
+                        "GET /v1/payments/" + payment.paymentKey(),
+                        "POST /v1/payments/" + payment.paymentKey() + "/cancel");
+        assertThat(pgToss().getMetrics().getNumberOfBufferedCalls()).isEqualTo(2);
+        assertThat(takeAllHalfOpenPermits()).isEqualTo(3);
+    }
+
+    @Test
     @DisplayName("[PAY-CB-07] OPEN 중 접수 직후 실행이 건너뛴 시스템 보상은 그대로 남고 회복 뒤 재처리가 보낸다")
     void intakeCompensationSkippedWhileOpenIsRetriedAfterRecovery() {
         ApproveCommand payment = approved();
