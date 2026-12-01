@@ -18,7 +18,7 @@
 | Core 커밋 후 | Payment 조회/승인 | 먼저 조회, 유효한 미접수만 승인. 202·UNKNOWN·통신 예외는 실패가 아니다. 처리 기한까지 PAYMENT_CONFIRMING을 유지하고 1초마다 다시 조회한다(#416) |
 | Payment 확정 승인 | Core PAID | 1초 폴링의 HTTP 조회 또는 PaymentApproved 검증·멱등 반영·재고 소진/쿠폰 사용 |
 | 승인 거절(DECLINED) | Core PENDING_PAYMENT | 422 `DECLINED`. 예약을 유지하고 결제창(`pg_order_id`)·송신 표시를 비운다. 원래 만료 시각 전까지 같은 주문에서 새 결제창·새 `X-Idempotency-Key`로 재결제한다. PaymentFailed는 보내지 않는다(#418) |
-| 202 응답 뒤 거절 | Core PENDING_PAYMENT | 1초 폴링이 Payment 결제를 CREATED이고 결제창이 이 시도와 다르다고 보면 위 거절과 같이 처리한다. 503 `PG_UNAVAILABLE`(PG에 가지 않음. PG 서킷 차단 포함이고, 결제창을 다시 열면 Payment가 PG를 다시 고른다. [ADR 0337-6](../../adr/0337-6-pg-circuit-breaker-routing.md))과 UNKNOWN 뒤 토스 ABORTED·EXPIRED도 같은 판정으로 덮는다 |
+| 202 응답 뒤 거절 | Core PENDING_PAYMENT | 1초 폴링이 Payment 결제를 CREATED이고 결제창이 이 시도와 다르다고 보면 위 거절과 같이 처리한다. 503 `PG_UNAVAILABLE`(PG에 가지 않음. PG 서킷 차단 포함이고, 결제창을 다시 열면 Payment가 PG 호출 기록 판정(PAY-ROUTE-06)에 따라 PG를 다시 고르거나 기존 PG를 유지한다. [ADR 0337-6](../../adr/0337-6-pg-circuit-breaker-routing.md))과 UNKNOWN 뒤 토스 ABORTED·EXPIRED도 같은 판정으로 덮는다 |
 | Payment CANCELED | Core FAILED | 보상이 없는 주문에서 Payment가 결제를 CANCELED로 닫은 경우다(승인 응답 불일치 전액 취소, UNKNOWN 조회에서 토스 전액 취소 확인, Payment 만료 배치 등). 재결제 대상이 아니다. 예약을 해제하고 PaymentFailed(`REJECTED`)를 보낸다 |
 | 결제 대기 만료 | EXPIRED | PENDING_PAYMENT가 생성 기한에 닿으면 재고/쿠폰 선점을 한 번 해제한다 |
 | 처리 기한 도달 | COMPENSATION_PENDING | PAYMENT_CONFIRMING이 600초 처리 기한에 닿으면 같은 TX에서 재고·쿠폰 예약을 해제하고 시스템 보상(사유 `APPROVAL_UNKNOWN`)을 요청한다(#417). COMPENSATION_PENDING 전환은 기한 판정만 만든다 |
