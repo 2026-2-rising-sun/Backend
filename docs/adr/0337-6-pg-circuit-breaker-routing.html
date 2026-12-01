@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ADR 0337-6: PG별 서킷 브레이커와 2차 PG 라우팅</title><style>
+:root{color-scheme:light dark;--bg:#f7f9fc;--paper:#fff;--ink:#17283d;--muted:#53647a;--line:#cdd7e2;--accent:#245da8;--soft:#eaf1fa}
+@media(prefers-color-scheme:dark){:root{--bg:#111a25;--paper:#182536;--ink:#e8eff8;--muted:#afc0d3;--line:#3e5065;--accent:#94bfff;--soft:#22374f}}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 'Apple SD Gothic Neo','Malgun Gothic',sans-serif}a{color:var(--accent);overflow-wrap:anywhere}a:hover{text-decoration-thickness:2px}:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.skip{position:absolute;top:-100px;left:12px;background:var(--paper);padding:10px;z-index:4}.skip:focus{top:10px}.shell{max-width:1600px;margin:auto;display:grid;grid-template-columns:240px minmax(0,1fr);gap:36px;padding:32px}.sidebar{position:sticky;top:24px;max-height:calc(100vh - 48px);overflow:auto;align-self:start;font-size:14px;border-right:1px solid var(--line);padding-right:18px}.sidebar ul{list-style:none;padding-left:14px}.sidebar>div>ul{padding-left:0}.sidebar a{display:block;padding:4px 0}.sidebar strong{font-size:16px}main{min-width:0;background:var(--paper);padding:28px 36px;border:1px solid var(--line)}h1{font-size:30px;line-height:1.35;margin:12px 0 28px}h2{font-size:23px;margin:40px 0 16px;border-bottom:1px solid var(--line);padding-bottom:8px}h3{font-size:19px;margin-top:28px}p,li{max-width:80ch}p{margin:14px 0}nav,.controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center}nav{font-size:14px;margin-bottom:24px}code,pre{font:13px/1.65 ui-monospace,Menlo,monospace}code{overflow-wrap:anywhere}pre{padding:16px;background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}button,input,select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);padding:8px 12px;border-radius:5px}button,summary{cursor:pointer}button:hover{border-color:var(--accent);background:var(--soft)}input{width:min(100%,550px);min-width:0}select{max-width:100%}.muted,footer,.fingerprint{color:var(--muted);font-size:13px}footer{margin-top:36px;border-top:1px solid var(--line);padding-top:16px}.table-wrap{overflow:auto;max-width:100%;margin:18px 0}table{width:100%;border-collapse:collapse;min-width:500px}th,td{padding:12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th{background:var(--soft)}details{margin:14px 0;border-bottom:1px solid var(--line);padding:10px 0}summary{padding:8px;overflow-wrap:anywhere}summary:hover{background:var(--soft)}dl{margin:12px;border-left:2px solid var(--line);padding-left:16px}dt{font-weight:700}dd{margin:4px 0 14px 12px;overflow-wrap:anywhere}.badge{display:inline-block;background:var(--soft);padding:2px 8px;border-radius:4px;font:12px ui-monospace,monospace;margin-right:6px}.method-get{color:#247447}.method-post{color:#245da8}.method-delete{color:#b13d46}.method-patch,.method-put{color:#93600e}.operation[hidden]{display:none}.diagram{overflow:auto;max-width:100%;margin:16px 0;border:1px solid var(--line);background:var(--bg);overscroll-behavior-x:contain}.diagram svg{display:block;width:100%;min-width:740px;height:auto}.diagram rect{fill:var(--paper);stroke:var(--accent);stroke-width:1.5}.diagram text{fill:var(--ink);font:13px ui-monospace,monospace}.diagram .connector{fill:none;stroke:var(--muted);stroke-width:1.5}.diagram marker path{fill:var(--muted)}.diagram .edge-number{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round;fill:var(--accent);font-weight:700}.endpoint{scroll-margin-top:24px}.endpoint h2{font-size:19px}.api-json{max-height:420px;overflow:auto}.api-section{margin:20px 0}.fingerprint{overflow-wrap:anywhere}@media(max-width:900px){.shell{grid-template-columns:1fr;padding:14px;gap:16px}.sidebar{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:12px}.sidebar .toc{max-height:200px;overflow:auto}main{padding:20px}.sidebar strong{display:block}h1{font-size:25px}}@media(prefers-color-scheme:dark){.method-get{color:#86dba6}.method-post{color:#94bfff}.method-delete{color:#ff9ba6}.method-patch,.method-put{color:#f4cf85}}
+</style></head><body><a class="skip" href="#content">본문으로 이동</a><div class="shell"><aside class="sidebar"><strong>ShoppingLive Backend</strong><nav aria-label="문서 이동"><a href="0337-6-pg-circuit-breaker-routing.md">MD 원본</a><a href="../README.html">문서 지도</a></nav><div class="toc"><div class="toc">
+<ul>
+<li><a href="#문제">문제</a></li>
+<li><a href="#결정">결정</a><ul>
+<li><a href="#새-결제-차단-플래그-api-계획-454">새 결제 차단 플래그 API (계획, #454)</a></li>
+</ul>
+</li>
+<li><a href="#정책-값">정책 값</a><ul>
+<li><a href="#실패로-셀-결과">실패로 셀 결과</a></li>
+<li><a href="#창-크기-20">창 크기 20</a></li>
+<li><a href="#half_open-시험-호출">HALF_OPEN 시험 호출</a></li>
+</ul>
+</li>
+<li><a href="#대안과-감수한-비용">대안과 감수한 비용</a></li>
+<li><a href="#알려진-한계">알려진 한계</a></li>
+<li><a href="#영향">영향</a></li>
+</ul>
+</div>
+</div></aside><main id="content"><h1>ADR 0337-6: PG별 서킷 브레이커와 2차 PG 라우팅</h1><p>결정 상태: 채택
+구현 상태: <a href="../design-docs/services/payment/requirements/payment.html">결제 요구사항</a>의 PAY-ROUTE·PAY-CB·PAY-DATA-04, <a href="../design-docs/services/payment/requirements/ledger.html">원장 요구사항</a>의 LED-06에서 추적(구현 이슈 #452–#455)
+관련 자료: <a href="../design-docs/services/payment/design.html#f8">PG 장애 대응 흐름</a> · <a href="0337-5-pg-timeout-and-unknown.html">ADR 0337-5</a> · <a href="https://github.com/2026-2-rising-sun/Backend/issues/400">#400</a></p>
+<h2 id="문제">문제</h2>
+<p>토스가 장애 나면 새 결제가 모두 "보내지 않음"이나 결과 불명이 된다. 라이브 방송 중이면 그동안 매출이 0이다. 장애를 판단하는 장치가 없어서 장애 중에도 토스 호출을 계속 보내고, 새 결제를 다른 PG로 돌릴 근거도 없다. 반대로 PG를 잘못 바꾸면 한 결제가 두 PG에 걸려 이중 청구나 미환불이 생긴다.</p>
+<h2 id="결정">결정</h2>
+<ol>
+<li><strong>PG마다 서킷 하나.</strong> Resilience4j(<code>resilience4j-spring-boot3</code> 2.4.0) 서킷을 PG마다 따로 둔다(<code>pgToss</code>, <code>pgMock2</code>). 한 PG의 장애가 다른 PG를 막지 않는다.</li>
+<li><strong>프로그래매틱으로 감싼다.</strong> PG 어댑터의 공통 호출 지점 <code>call()</code> 한 곳을 <code>CircuitBreaker.decorateSupplier</code>로 감싸고, <code>CallNotPermittedException</code>만 "보내지 않음"으로 바꾼다. 서킷 인스턴스는 <code>CircuitBreakerRegistry</code>에서 꺼낸다. 서킷 없는 생성자와 레지스트리 폴백은 두지 않는다.</li>
+<li><strong>실패는 결과 값으로 센다(<code>recordResult</code>).</strong> 어댑터는 실패를 예외가 아니라 결과 값으로 돌려주므로, 결과 판정 조건으로 실패를 알린다. "보내지 않음"은 항상 실패, "불명"은 HTTP 상태가 없거나 5xx·408·429일 때만 실패, 나머지는 성공이다(PAY-CB-01). 돈의 분류(PAY-PG-01–03)는 바꾸지 않는다.</li>
+<li><strong>PG는 새 결제(생성·checkout)에서만 고른다.</strong> 우선순위(TOSS → MOCK_2)대로 서킷이 CLOSED이고 수동 차단이 꺼진 첫 PG다. 없으면 503 <code>PG_UNAVAILABLE</code>. 고른 PG는 <code>payment.pg_provider</code>에 저장하고 이후 승인·조회·취소·환불·보상은 저장된 PG로만 보낸다(PAY-ROUTE-01–03).</li>
+<li><strong>이미 인증된 결제는 옮기지 않는다.</strong> 토스 결제창에서 인증한 결제는 토스에만 있다(<code>paymentKey</code>). 승인이 서킷에 막히면 기존 "보내지 않음" 처리대로 CREATED로 되돌리고 결제창(<code>pg_order_id</code>)을 비운 뒤 503이다. Commerce는 다음 전달에서 결제창이 바뀐 것을 보고 거절로 처리해 주문을 결제 대기로 되돌린다. 구매자가 결제창을 다시 열면 그 checkout이 PG를 다시 고르므로 MOCK_2로 갈 수 있다. 토스 쪽 인증은 승인되지 않은 채 만료되고 돈은 나가지 않는다. checkout의 재선택 여부는 CONFIRM <code>pg_call</code> 판정표로 정한다(PAY-ROUTE-06, 기준 <code>PgCallRepository.cancelMayHaveLanded</code>).</li>
+<li><strong>스케줄러는 막히면 건너뛴다.</strong> 결과 불명 조회기·고객 환불·시스템 보상은 선점·마감 검사보다 먼저 서킷 허가를 확인하고, 허가가 없으면 그 건을 아무것도 바꾸지 않는다(PAY-CB-07). 시도 횟수와 일정을 잃지 않고 회복 뒤 원래 PG로 나간다.</li>
+<li><strong>수동 전환은 DB 플래그.</strong> 운영자는 내부 API로 PG별 "새 결제 차단" 플래그를 켜고 끈다(PAY-ROUTE-05, Payment DB V7). 모든 파드에 적용되고 재시작해도 남는다. 라우팅만 막고 기존 결제의 호출은 막지 않는다. 서킷 강제 OPEN은 쓰지 않는다.</li>
+<li><strong>원장은 계정을 나누지 않고 차원 컬럼을 둔다.</strong> <code>ledger_entry.pg_provider</code>를 두고 <code>PG_CUSTODY</code> 줄에는 필수다(LED-06, <code>seller_id</code>와 같은 방식). <code>pg_payment_key</code> UNIQUE는 <code>(pg_provider, pg_payment_key)</code>로 바꾼다(PAY-DATA-04, V6).</li>
+<li><strong>재시도(Retry)는 쓰지 않는다.</strong> 결과 불명은 조회기가, 막힌 승인은 구매자의 재결제(새 결제창)가 다시 시도한다.</li>
+<li><strong>헬스 인디케이터는 켜지 않는다.</strong> 켜면 PG가 OPEN일 때 파드 전체가 DOWN으로 보여 재시작되거나 트래픽에서 빠질 수 있다. 서킷 상태는 지표와 전이 로그로 본다(PAY-CB-06).</li>
+</ol>
+<h3 id="새-결제-차단-플래그-api-계획-454">새 결제 차단 플래그 API (계획, #454)</h3>
+<p><code>X-Service-Token</code> 내부 API다. 계약 YAML은 컨트롤러와 함께 #454에서 <code>contracts/api/payment-service.yaml</code>에 추가한다(경로 검사기가 코드에 없는 문서 경로를 거절한다). 아래 모양을 바꾸려면 이 ADR을 함께 고친다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>메서드·경로</th>
+<th>동작</th>
+<th>응답</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /v1/internal/pg-routing-blocks</code></td>
+<td>모든 PG의 차단 상태를 우선순위 순서로</td>
+<td>200 <code>[{pgProvider, blocked, updatedAt}]</code>. 바꾼 적 없는 PG는 <code>blocked=false</code>, <code>updatedAt=null</code></td>
+</tr>
+<tr>
+<td><code>PUT /v1/internal/pg-routing-blocks/{pgProvider}</code></td>
+<td>차단 켜기(멱등, 본문 없음)</td>
+<td>200 <code>{pgProvider, blocked: true, updatedAt}</code></td>
+</tr>
+<tr>
+<td><code>DELETE /v1/internal/pg-routing-blocks/{pgProvider}</code></td>
+<td>차단 끄기(멱등)</td>
+<td>200 <code>{pgProvider, blocked: false, updatedAt}</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>공통: 토큰이 없거나 다르면 401, 모르는 <code>pgProvider</code>는 400 <code>INVALID_REQUEST</code>. 응답 봉투는 기존 <code>ApiResponse</code>다. 경로는 Payment 보안 설정의 내부 API 허용 목록에 넣는다.</p>
+<h2 id="정책-값">정책 값</h2>
+<p>업계에 정해진 표준 수치는 없다. 라이브러리 기본값에서 출발해 바꾸는 값마다 이유를 남긴다. 모든 값은 <code>resilience4j.circuitbreaker.configs.pg</code>(두 인스턴스가 상속)와 <code>payment.pg.*</code>에 두고 코드에는 숫자를 쓰지 않는다(PAY-CB-05).</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>설정</th>
+<th>라이브러리 기본값</th>
+<th>값</th>
+<th>이유</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>창 종류</td>
+<td>호출 수</td>
+<td>호출 수</td>
+<td>시간 기준 창은 서킷이 파드별이라 한산한 시간에 최소 호출 수를 못 채워 토스가 완전히 죽어도 열리지 않는다</td>
+</tr>
+<tr>
+<td>창 크기</td>
+<td>100</td>
+<td>20</td>
+<td>아래 "창 크기 20"</td>
+</tr>
+<tr>
+<td>최소 호출 수</td>
+<td>100</td>
+<td>10</td>
+<td>1–2건의 우연한 실패로는 열리지 않게 한다</td>
+</tr>
+<tr>
+<td>실패율 기준</td>
+<td>50%</td>
+<td>50%</td>
+<td>카드 거절을 세지 않으므로 평소 실패율은 거의 0이다. 50%면 분명한 장애다</td>
+</tr>
+<tr>
+<td>느린 호출 기준</td>
+<td>60초</td>
+<td>8초</td>
+<td>응답은 오지만 느려진 상태를 잡는다. 승인 응답을 기다리다 202로 넘어가는 기준(8초)과 같다. 완전히 멈춘 PG는 타임아웃 실패로 잡힌다</td>
+</tr>
+<tr>
+<td>느린 호출 비율</td>
+<td>100%</td>
+<td>50%</td>
+<td>절반 이상이 8초를 넘으면 장애로 본다</td>
+</tr>
+<tr>
+<td>OPEN 대기</td>
+<td>60초</td>
+<td>30초</td>
+<td>처음 OPEN이 되면 30초 뒤 다시 시험한다</td>
+</tr>
+<tr>
+<td>OPEN 대기 증가</td>
+<td>끔</td>
+<td>켬, 2배, 최대 5분</td>
+<td>조회만 살고 승인은 실패하는 상태라면 OPEN과 HALF_OPEN이 반복된다(플래핑). 다시 열릴 때마다 대기를 늘린다(30초, 60초, …, 5분)</td>
+</tr>
+<tr>
+<td>OPEN → HALF_OPEN 자동 전환</td>
+<td>끔</td>
+<td>켬</td>
+<td>호출이 없어도 HALF_OPEN으로 넘어가 시험 조회를 시작한다</td>
+</tr>
+<tr>
+<td>HALF_OPEN 허용 수</td>
+<td>10</td>
+<td>5</td>
+<td>아래 "HALF_OPEN 시험 호출"</td>
+</tr>
+<tr>
+<td>HALF_OPEN 최대 대기</td>
+<td>0(무한)</td>
+<td>30초, 이후 OPEN</td>
+<td>시험 호출이 끝나지 않으면 HALF_OPEN에 갇힌다</td>
+</tr>
+<tr>
+<td>기록·무시 예외</td>
+<td>모두 기록 / 없음</td>
+<td>기본값</td>
+<td>어댑터가 결과를 값으로 돌려주므로 예외가 밖으로 나오지 않는다</td>
+</tr>
+<tr>
+<td>재시도</td>
+<td>—</td>
+<td>쓰지 않음</td>
+<td>결정 9</td>
+</tr>
+<tr>
+<td>헬스 인디케이터</td>
+<td>—</td>
+<td>끔</td>
+<td>결정 10</td>
+</tr>
+<tr>
+<td>시험 조회 간격 (<code>payment.pg.health-probe.interval</code>)</td>
+<td>—</td>
+<td>3초</td>
+<td>HALF_OPEN일 때만 보낸다</td>
+</tr>
+<tr>
+<td>시험 조회 읽기 타임아웃 (<code>payment.pg.health-probe.read-timeout</code>)</td>
+<td>—</td>
+<td>3초</td>
+<td>60초면 PG가 멈췄을 때 HALF_OPEN 최대 대기(30초)가 먼저 끝나 판정하지 못한다. 승인·조회·취소의 60초(PAY-PG-04)는 바꾸지 않는다</td>
+</tr>
+<tr>
+<td>PG 우선순위 (<code>payment.pg.routing.order</code>)</td>
+<td>—</td>
+<td>TOSS, MOCK_2</td>
+<td>평소에는 토스만 쓴다</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="실패로-셀-결과">실패로 셀 결과</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>결과</th>
+<th>HTTP 상태</th>
+<th>해당하는 경우</th>
+<th>집계</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>보내지 않음</td>
+<td>없음</td>
+<td>연결 실패·연결 타임아웃·시크릿 키 없음</td>
+<td>실패</td>
+</tr>
+<tr>
+<td>보내지 않음</td>
+<td>400·401·403</td>
+<td>우리 키 설정 오류</td>
+<td>실패. 키는 PG마다 따로라 2차 PG로 넘어가면 해결된다. 인증 오류 알림을 따로 둔다</td>
+</tr>
+<tr>
+<td>불명</td>
+<td>없음</td>
+<td>읽기 타임아웃·응답 중 끊김·분류하지 못한 예외</td>
+<td>실패</td>
+</tr>
+<tr>
+<td>불명</td>
+<td>5xx·408·429</td>
+<td>PG 장애·PG 쪽 시간 초과·호출 제한</td>
+<td>실패</td>
+</tr>
+<tr>
+<td>불명</td>
+<td>그 밖의 4xx(<code>ALREADY_*</code>, 409 멱등 처리 중 등)</td>
+<td>PG는 정상이고 같은 요청이 처리 중이거나 코드를 읽지 못함</td>
+<td>성공</td>
+</tr>
+<tr>
+<td>불명</td>
+<td>200</td>
+<td>결제 상태가 기대와 다름</td>
+<td>성공</td>
+</tr>
+<tr>
+<td>거절</td>
+<td>4xx</td>
+<td>카드 거절 등 업무 거절, 시험 조회의 404</td>
+<td>성공</td>
+</tr>
+<tr>
+<td>성공</td>
+<td>200</td>
+<td>정상</td>
+<td>성공</td>
+</tr>
+</tbody>
+</table></div>
+<p>판정은 결과 종류와 HTTP 상태만 본다. 3xx 같은 예외적인 응답은 성공으로 세는 한계가 있다.</p>
+<h3 id="창-크기-20">창 크기 20</h3>
+<p>창 크기는 "2차 PG로 넘어가기 전에 실패를 몇 건 감수할지"를 정한다. 정상이던 PG가 갑자기 죽으면 최근 20건은 성공으로 차 있어서, 실패율 50%에 닿으려면 실패가 10건 쌓여야 한다. 즉 파드 하나당 구매자 10명의 결제가 실패한 뒤 열린다. 기본값 100이면 50건이라 라이브 중에 받아들이기 어렵고, 10이면 실패 5건에 열려 짧은 네트워크 흔들림에도 평소 쓰지 않는 2차 PG로 넘어간다. 운영 지표에서 전환이 늦거나 잘못 전환되면 이 기준(감수할 실패 건수)으로 다시 정한다.</p>
+<h3 id="half_open-시험-호출">HALF_OPEN 시험 호출</h3>
+<p>HALF_OPEN의 허용 5건은 먼저 들어온 실제 호출이 차지한다. 구매자의 승인이나 스케줄러의 조회가 그대로 시험 호출이 되고, 6번째부터는 막힌다. Resilience4j는 시험 호출을 직접 보내 주지 않으므로, 실제 호출이 없을 때를 위해 HALF_OPEN일 때만 서킷을 거쳐 없는 주문번호로 결제 조회를 보낸다(PAY-CB-04). 404는 성공이다. OPEN에서는 어차피 막히므로 보내지 않는다. 회복까지는 OPEN 30초에 시험 5건(3초 간격 약 15초)을 더해 약 45초다.</p>
+<h2 id="대안과-감수한-비용">대안과 감수한 비용</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>대안</th>
+<th>택하지 않은 이유</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@CircuitBreaker</code> 애너테이션과 폴백 메서드</td>
+<td>공통 지점 <code>call()</code>은 private이라 프록시가 적용되지 않고 오류 없이 조용히 동작하지 않는다. public 메서드마다 애너테이션·폴백을 반복해야 하고, 폴백은 이름으로 찾아 시그니처 실수가 장애 때 드러난다. 폴백 예외 타입을 넓게 쓰면 PG에 승인을 보낸 뒤 생긴 예외까지 "보내지 않음"이 되어 이중 청구 위험이 생긴다</td>
+</tr>
+<tr>
+<td>실패 결과를 예외로 바꿔 던지고 바깥에서 값으로 되돌리기</td>
+<td>이미 있는 분류 코드를 둘로 쪼개야 한다</td>
+</tr>
+<tr>
+<td>서킷 하나를 모든 PG가 함께 쓰기</td>
+<td>한 PG의 장애로 다른 PG까지 막힌다</td>
+</tr>
+<tr>
+<td>운영자가 서킷을 강제 OPEN</td>
+<td>요청을 받은 파드 하나에만 걸리고 재시작하면 사라진다. 이미 그 PG에 있는 결제의 승인·환불까지 막는다</td>
+</tr>
+<tr>
+<td>서킷 상태를 파드 간 공유(Redis 등)</td>
+<td>공유 저장소 장애가 결제 경로에 들어온다. 파드별 서킷도 각자 실패를 보면 열리므로 지금은 감수한다</td>
+</tr>
+<tr>
+<td>승인이 막혀도 Core가 처리 기한까지 같은 승인을 다시 보냄</td>
+<td>코드상 막힌 승인은 결제창을 비우므로 Core는 다음 전달에서 거절로 처리한다. 이 경로를 그대로 쓰면 재결제 때 PG를 다시 고를 수 있어 별도 재전송 정책이 필요 없다</td>
+</tr>
+<tr>
+<td>원장 계정을 PG별로 나누기(<code>PG_CUSTODY_TOSS</code> 등)</td>
+<td>PG가 늘 때마다 계정과 분개 규칙이 늘어난다. 차원 컬럼이면 같은 분개 규칙에 PG별 잔액은 집계로 본다</td>
+</tr>
+<tr>
+<td>인증된 결제를 다른 PG로 옮기기</td>
+<td>인증은 PG 안에만 있어 옮길 수 없다</td>
+</tr>
+</tbody>
+</table></div>
+<p>감수한 비용: 2차 PG로 넘어가기 전 파드당 실패 약 10건, 막힌 승인을 한 구매자는 결제창을 다시 열어야 한다, 서킷이 승인·조회·취소를 함께 세므로 빠른 조회가 많으면 느린 승인의 비율이 묽어진다(이 서킷은 "이 PG에 닿을 수 있는가"를 보는 신호이고 승인 품질 지표가 아니다).</p>
+<h2 id="알려진-한계">알려진 한계</h2>
+<ul>
+<li>서킷 상태는 파드마다 메모리에 따로 있다. 파드마다 열리는 시점이 다르고, 지표 알림은 <code>max by (name)</code>으로 모은다.</li>
+<li>Frontend가 <code>pgProvider</code>로 결제창을 나누기 전까지 MOCK_2로 정해진 결제는 실제 화면에서 결제창을 열 수 없다(Frontend 별도 이슈).</li>
+<li>결과 불명 조회 간격·마감(30분)과 거래 대사는 바꾸거나 만들지 않는다. 장애가 마감보다 길면 UNKNOWN 결제는 회복 뒤 마지막 조회 1번을 받고, 그래도 불명이면 사람이 확인한다(PAY-CB-07).</li>
+<li>2순위 PG는 평소 호출이 없어 건강한지 모른다. 2순위가 HALF_OPEN이면 고르지 않는다.</li>
+<li>다시 고를 수 없는 결제(PG에 닿았을 수 있는 CONFIRM 기록이 있는 CREATED 결제)는 저장된 PG에 남는다.</li>
+<li>확인하지 않은 것: 2.4.0의 OPEN 대기 지수 증가 프로퍼티 이름과 <code>recordResult</code> 조건을 yml로 연결하는 방법(안 되면 <code>CircuitBreakerConfigCustomizer</code>), 토스 조회 API의 404 오류 코드와 429 응답 형태, 토스 승인의 실제 지연 분포.</li>
+</ul>
+<h2 id="영향">영향</h2>
+<ul>
+<li>Payment: PG 포트와 MOCK_2 어댑터(#452), PG별 서킷(#453), 라우팅과 차단 플래그(#454). V6(<code>ledger_entry.pg_provider</code>, 복합 UNIQUE), V7(차단 플래그 테이블).</li>
+<li>CommerceCore: 결제 생성·checkout·조회 응답의 <code>pgProvider</code>를 <code>pgOrderId</code>와 같은 UPDATE로 저장하고 <code>RelayPaymentState</code>로 전달한다. checkout 503은 그대로 전달한다(#455).</li>
+<li>Infra: MOCK_2 로컬 Mock과 장애 주입(Infra#72), 알림 규칙(OPEN 지속, 두 PG 모두 불가, 플래핑, PG 인증 오류, PG별 새 결제 비율).</li>
+</ul><p class="muted fingerprint">MD SHA-256: <code>03e4d66908353724e915f6e6618366836beab4a8d87c42cc61f859199c14438f</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
+</script></body></html>

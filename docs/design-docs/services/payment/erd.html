@@ -8,6 +8,7 @@
 <li><a href="#테이블">테이블</a></li>
 <li><a href="#관계">관계</a></li>
 <li><a href="#제약">제약</a></li>
+<li><a href="#계획-pg-장애-대응-452-454">계획: PG 장애 대응 (#452, #454)</a></li>
 <li><a href="#원본과-매핑">원본과 매핑</a></li>
 </ul>
 </div>
@@ -132,6 +133,30 @@
 <li>일반 인덱스: <code>ix_psa_payment</code>(payment_id), <code>ix_pg_call_payment</code>(payment_id, id), <code>ix_ledger_entry_journal</code>(journal_id), <code>ix_ledger_entry_account</code>(account, seller_id).</li>
 <li>상태 변경은 이전 상태 조건부 UPDATE로만 한다. 엔티티에는 상태 setter가 없다.</li>
 </ul>
+<h2 id="계획-pg-장애-대응-452-454">계획: PG 장애 대응 (#452, #454)</h2>
+<p>아래는 <a href="../../../adr/0337-6-pg-circuit-breaker-routing.html">ADR 0337-6</a>으로 정한 변경이고 <strong>아직 마이그레이션이 없다</strong>. 지금 DB는 위 V1–V5다. 구현 PR이 머지되면 위 표와 제약으로 옮긴다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>마이그레이션</th>
+<th>변경</th>
+<th>요구사항</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>V6 (#452)</td>
+<td><code>payment.pg_provider</code>(지금도 NOT NULL, 값은 항상 TOSS)에 <code>TOSS</code>·<code>MOCK_2</code>만 오게 한다. 인라인 UNIQUE <code>payment_pg_payment_key_key</code>를 지우고 <code>(pg_provider, pg_payment_key)</code> UNIQUE로 바꾼다. <code>ledger_entry.pg_provider</code>를 추가하고 기존 PG_CUSTODY 줄은 TOSS로 채운다(다른 계정 줄은 NULL). CHECK로 PG_CUSTODY 줄의 <code>pg_provider</code> NULL을 막는다</td>
+<td>PAY-DATA-04, LED-06</td>
+</tr>
+<tr>
+<td>V7 (#454)</td>
+<td>PG별 새 결제 차단 플래그 테이블(PG 값을 키로 차단 여부·마지막 변경 시각). 행이 없으면 차단이 꺼진 것으로 본다</td>
+<td>PAY-ROUTE-05</td>
+</tr>
+</tbody>
+</table></div>
+<p>checkout에서 PG를 다시 고르면 <code>pg_provider</code>는 <code>checkout_seq</code>·<code>pg_order_id</code>와 같은 조건부 UPDATE에서 바뀐다(PAY-ROUTE-01). 재선택 판정은 그 결제의 CONFIRM <code>pg_call</code> 행으로 한다(PAY-ROUTE-06).</p>
 <h2 id="원본과-매핑">원본과 매핑</h2>
 <ul>
 <li><a href="../../../../services/payment-service/src/main/resources/db/payment-migration/V1__payment_baseline.sql">V1__payment_baseline.sql</a>(V4가 지운 Mock 테이블)</li>
@@ -141,6 +166,6 @@
 <li><a href="../../../../services/payment-service/src/main/resources/db/payment-migration/V5__refund.sql">V5__refund.sql</a></li>
 </ul>
 <p>JPA 매핑: <a href="../../../../services/payment-service/src/main/java/com/shoppinglive/payment/payment/entity/">payment/entity</a>(<code>Payment</code>·<code>PaymentSellerAmount</code>·<code>PgCall</code>), <a href="../../../../services/payment-service/src/main/java/com/shoppinglive/payment/ledger/entity/">ledger/entity</a>(<code>LedgerJournal</code>·<code>LedgerEntry</code>). <code>ddl-auto: validate</code>라 매핑이 DDL과 다르면 기동이 실패한다. <code>event_outbox</code>는 common-module <code>OutboxMessage</code>(JPA)와 <code>OutboxLeaseStore</code>(JDBC)가 쓴다.</p>
-<p>상태·제약을 변경할 때 이 문서와 HTML을 재생성하고 실제 DB 검증 여부를 별도로 기록한다.</p><p class="muted fingerprint">MD SHA-256: <code>16725019bf07d8ccf411d3513d26a9ea1ee4e5c4b43ac268624d7290d7cdadc3</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>상태·제약을 변경할 때 이 문서와 HTML을 재생성하고 실제 DB 검증 여부를 별도로 기록한다.</p><p class="muted fingerprint">MD SHA-256: <code>fd5efd619e86a541115fad09eea9f1d8c4ab7a4ec3d35ad2eb35dba4eb05d11c</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>
