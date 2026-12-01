@@ -12,6 +12,22 @@ import org.junit.jupiter.api.Test;
 class PaymentQueryControllerTest extends PaymentApiTestSupport {
 
     @Test
+    @DisplayName("[PAY-ROUTE-04] 생성·결제창·조회 응답은 저장된 PG를 반환한다")
+    void responsesContainStoredProvider() throws Exception {
+        String orderRef = newOrderRef();
+        create(orderRef)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.pgProvider").value("TOSS"));
+        jdbc.update("UPDATE payment SET pg_provider='MOCK_2' WHERE order_ref=?", orderRef);
+        checkout(orderRef)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.pgProvider").value("MOCK_2"));
+        query(orderRef)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pgProvider").value("MOCK_2"));
+    }
+
+    @Test
     @DisplayName("[PAY-QUERY-01] orderRef로 상태·금액·환불액·pgOrderId를 조회하고 승인 전 승인 시각은 null이다")
     void queriesCreatedPayment() throws Exception {
         String orderRef = newOrderRef();

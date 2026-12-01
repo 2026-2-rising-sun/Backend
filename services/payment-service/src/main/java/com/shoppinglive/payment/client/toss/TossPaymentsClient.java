@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.io.JsonEOFException;
 import com.shoppinglive.payment.client.PgCircuit;
+import com.shoppinglive.payment.client.PgClient;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import java.io.IOException;
 import java.net.ConnectException;
@@ -31,7 +32,7 @@ import org.springframework.web.client.RestClientException;
  * 토스 승인·조회·취소를 호출하고 응답을 TossResult로 분류한다. 예외를 던지지 않는다. 모든 호출은 {@link #call} 한 곳에서 PG 서킷을 지난다. 서킷이
  * 막으면 요청을 보내지 않고 NotSent다(PAY-CB-02).
  */
-public class TossPaymentsClient {
+public class TossPaymentsClient implements PgClient {
     private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
     private static final Set<String> OUR_CONFIGURATION_FORBIDDEN_CODES =
             Set.of("INCORRECT_BASIC_AUTH_FORMAT", "API_KEY_ACCESS_DENIED");

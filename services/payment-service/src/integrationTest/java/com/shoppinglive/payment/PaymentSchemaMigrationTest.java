@@ -33,8 +33,8 @@ class PaymentSchemaMigrationTest {
                     + " VALUES (?, '5c2e8f1a-0000-4000-8000-6d4c0b9e7a13', ?, ?, ?,"
                     + " now() + interval '10 minutes', 'TOSS', now(), now())";
     static final String ENTRY_INSERT =
-            "INSERT INTO ledger_entry(journal_id, account, debit, credit, seller_id)"
-                    + " VALUES (?, ?, ?, ?, ?)";
+            "INSERT INTO ledger_entry(journal_id, account, debit, credit, seller_id, pg_provider)"
+                    + " VALUES (?, ?, ?, ?, ?, 'TOSS')";
 
     final String schema = "payment_schema_" + UUID.randomUUID().toString().replace("-", "");
     Flyway flyway;
@@ -340,7 +340,7 @@ class PaymentSchemaMigrationTest {
                 other);
         rejected(
                 UNIQUE_VIOLATION,
-                "payment_pg_payment_key_key",
+                "uq_payment_pg_provider_key",
                 update.formatted("pg_payment_key"),
                 "key-" + orderRef,
                 other);
