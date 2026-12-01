@@ -1,5 +1,8 @@
 package com.shoppinglive.payment.client.toss;
 
+import com.shoppinglive.payment.client.PgCircuit;
+import com.shoppinglive.payment.client.PgHealthProbeProperties;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -19,22 +22,29 @@ import org.springframework.web.client.RestClient;
  * <p>테스트가 MockRestServiceServer를 연결할 수 있게 RestClient를 만들기 전의 Builder를 돌려준다.
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(TossProperties.class)
+@EnableConfigurationProperties({TossProperties.class, PgHealthProbeProperties.class})
 public class TossClientConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(TossClientConfiguration.class);
 
+    /** 서킷 설정은 application.yml의 resilience4j.circuitbreaker.instances.pgToss에 있다. */
+    @Bean
+    PgCircuit pgTossCircuit(CircuitBreakerRegistry registry) {
+        return new PgCircuit(registry.circuitBreaker("pgToss"));
+    }
+
     @Bean
     // Boot의 RestClient.Builder는 공통 커스터마이저(내부 요청 ID 헤더)를 붙이므로 쓰지 않는다.
-    TossPaymentsClient tossPaymentsClient(TossProperties properties) {
+    TossPaymentsClient tossPaymentsClient(TossProperties properties, PgCircuit pgTossCircuit) {
         if (!StringUtils.hasText(properties.secretKey())) {
             log.warn(
                     "payment.toss.secret-key(PAYMENT_TOSS_SECRET_KEY)가 비어 있어 토스를 호출하지 않고 모든 호출을 NotSent로 돌려준다.");
-            return TossPaymentsClient.withoutSecretKey();
+            return TossPaymentsClient.withoutSecretKey(pgTossCircuit);
         }
         return new TossPaymentsClient(
                 configure(RestClient.builder(), properties).build(),
-                properties.connectTimeout().plus(properties.readTimeout()));
+                properties.connectTimeout().plus(properties.readTimeout()),
+                pgTossCircuit);
     }
 
     static RestClient.Builder configure(RestClient.Builder builder, TossProperties properties) {

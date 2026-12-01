@@ -3,6 +3,7 @@ package com.shoppinglive.payment.client.toss;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.io.JsonEOFException;
+import com.shoppinglive.payment.client.PgCircuit;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.http.HttpConnectTimeoutException;
@@ -51,16 +52,18 @@ public class TossPaymentsClient {
     private final RestClient restClient;
 
     private final Duration responseDeadline;
+    private final PgCircuit circuit;
 
     /** responseDeadline은 헤더와 본문을 합친 호출 전체 대기 한도다. 넘으면 Unknown이다. */
-    public TossPaymentsClient(RestClient restClient, Duration responseDeadline) {
+    public TossPaymentsClient(RestClient restClient, Duration responseDeadline, PgCircuit circuit) {
         this.restClient = restClient;
         this.responseDeadline = responseDeadline;
+        this.circuit = circuit;
     }
 
     /** 시크릿 키 없이 기동했을 때 쓴다. 모든 호출이 요청을 보내지 않고 NotSent다. */
-    static TossPaymentsClient withoutSecretKey() {
-        return new TossPaymentsClient(null, Duration.ZERO);
+    static TossPaymentsClient withoutSecretKey(PgCircuit circuit) {
+        return new TossPaymentsClient(null, Duration.ZERO, circuit);
     }
 
     /** orderId·amount는 요청 값이 아닌 DB에 저장한 값을 넘긴다. */
@@ -88,6 +91,11 @@ public class TossPaymentsClient {
         return call(
                 client -> client.get().uri("/v1/payments/{paymentKey}", paymentKey),
                 status -> true);
+    }
+
+    /** HALF_OPEN 시험 조회(PAY-CB-04). */
+    public TossResult probe(Duration deadline) {
+        return new TossResult.NotSent("미구현");
     }
 
     /** 금액을 보내지 않아 전액 취소한다. */

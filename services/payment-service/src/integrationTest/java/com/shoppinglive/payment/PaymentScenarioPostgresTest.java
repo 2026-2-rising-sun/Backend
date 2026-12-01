@@ -8,6 +8,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.shoppinglive.payment.client.PgCircuit;
 import com.shoppinglive.payment.client.toss.TossPaymentsClient;
 import com.shoppinglive.payment.payment.dto.CreatePaymentRequest;
 import com.shoppinglive.payment.payment.dto.SellerAmountRequest;
@@ -78,8 +79,8 @@ class PaymentScenarioPostgresTest {
 
         @Bean
         @Primary
-        TossPaymentsClient mockedToss() {
-            return new TossPaymentsClient(builder.build(), Duration.ofSeconds(5));
+        TossPaymentsClient mockedToss(PgCircuit pgTossCircuit) {
+            return new TossPaymentsClient(builder.build(), Duration.ofSeconds(5), pgTossCircuit);
         }
     }
 
