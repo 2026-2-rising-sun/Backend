@@ -78,8 +78,35 @@ class UserRefundExecutorPostgresTest extends RefundPostgresTestSupport {
 
     @Autowired UserRefundExecutor executor;
     @Autowired DataSource dataSource;
-    @MockitoBean TossPaymentsClient toss;
+
+    @MockitoBean(name = "tossPaymentsClient")
+    TossPaymentsClient toss;
+
+    @MockitoBean(name = "mock2PaymentsClient")
+    com.shoppinglive.payment.client.PgClient mock2;
+
     @MockitoSpyBean RefundRepository refundRepository;
+
+    @Test
+    @DisplayName("[PAY-ROUTE-03] MOCK_2 결제 환불은 MOCK_2로만 취소한다")
+    void routesRefundToStoredPg() throws Exception {
+        String order = "OD-" + UUID.randomUUID().toString().substring(0, 13);
+        long id = approved(order, true);
+        jdbc.update("UPDATE payment SET pg_provider='MOCK_2' WHERE id=?", id);
+        String seller =
+                jdbc.queryForObject(
+                        "SELECT seller_order_number FROM payment_seller_amount WHERE payment_id=? LIMIT 1",
+                        String.class,
+                        id);
+        Refund refund = receive(order, id, seller, 1000);
+        when(toss.cancel(anyString(), anyString(), anyString(), any()))
+                .thenReturn(new TossResult.NotSent("test"));
+        when(mock2.cancel(anyString(), anyString(), anyString(), any()))
+                .thenReturn(new TossResult.NotSent("test"));
+        executor.execute(refund);
+        verify(mock2).cancel(anyString(), anyString(), anyString(), any());
+        verify(toss, never()).cancel(anyString(), anyString(), anyString(), any());
+    }
 
     /** retryDue는 스키마 전체의 due 행을 집으므로 앞 테스트가 남긴 행을 대상에서 뺀다. */
     @BeforeEach

@@ -40,6 +40,19 @@ public record Journal(LedgerRefType refType, String refId, List<Line> lines) {
 
     /** 분개 한 줄. DB CHECK({@code ck_ledger_side}, {@code ck_ledger_seller})와 같은 조건을 저장 전에 검사한다. */
     public record Line(LedgerAccount account, long debit, long credit, String sellerId) {
+        public Line(
+                LedgerAccount account,
+                long debit,
+                long credit,
+                String sellerId,
+                com.shoppinglive.payment.client.PgProvider pgProvider) {
+            this(account, debit, credit, sellerId);
+        }
+
+        public com.shoppinglive.payment.client.PgProvider pgProvider() {
+            throw new UnsupportedOperationException();
+        }
+
         public Line {
             Objects.requireNonNull(account, "account");
             if (!((debit > 0 && credit == 0) || (credit > 0 && debit == 0))) {

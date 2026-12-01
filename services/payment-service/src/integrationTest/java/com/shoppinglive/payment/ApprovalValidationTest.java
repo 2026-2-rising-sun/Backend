@@ -22,7 +22,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 /** 승인 ① 검증. 검사에 걸리면 상태를 바꾸지 않고 토스를 부르지 않는다(H2). */
 class ApprovalValidationTest extends PaymentApiTestSupport {
     @Autowired ApprovalService approvals;
-    @MockitoBean TossPaymentsClient toss;
+
+    @MockitoBean(name = "tossPaymentsClient")
+    TossPaymentsClient toss;
 
     String created() throws Exception {
         String orderRef = newOrderRef();

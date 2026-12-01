@@ -55,6 +55,20 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** 시스템 보상(#386): 결제 상태별 처리와 토스 조회 결과별 처리. 토스는 테스트 대역이고 시각은 DB 값을 과거로 넣어 만든다. */
 @ExtendWith(OutputCaptureExtension.class)
 class CompensationPostgresTest extends RecoveryPostgresTestSupport {
+    @Test
+    @DisplayName("[PAY-ROUTE-03] MOCK_2 결제의 시스템 보상 조회는 MOCK_2로만 간다")
+    void routesCompensationToStoredPg() throws Exception {
+        ApproveCommand command = unknown(Duration.ofSeconds(1));
+        jdbc.update(
+                "UPDATE payment SET pg_provider='MOCK_2' WHERE order_ref=?", command.orderRef());
+        when(toss.getPayment(command.paymentKey())).thenReturn(NOT_FOUND);
+        when(mock2.getPayment(command.paymentKey())).thenReturn(NOT_FOUND);
+        Refund refund = receive(command);
+        intake.execute(refund);
+        verify(mock2).getPayment(command.paymentKey());
+        verify(toss, never()).getPayment(command.paymentKey());
+    }
+
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final TossResult NOT_FOUND =
             new TossResult.Declined("NOT_FOUND_PAYMENT", "없는 결제", 404);

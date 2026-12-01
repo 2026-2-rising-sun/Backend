@@ -29,7 +29,12 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 class TossPaymentsClientTest {
-    static final String BASE = "https://toss.test";
+    final String BASE = baseUrl();
+
+    String baseUrl() {
+        return "https://toss.test";
+    }
+
     static final String SECRET = "test_sk_unit_secret";
     static final String BASIC =
             "Basic "
