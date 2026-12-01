@@ -10,9 +10,10 @@
 | `application.yml` | `resilience4j.circuitbreaker.configs.pg`와 `instances.pgToss`·`pgMock2`(`base-config: pg`), `record-result-predicate`, 헬스 인디케이터 끔, `payment.pg.health-probe`(3초·3초), 스케줄 풀 6 → 7 |
 | `PgCircuit` | 레지스트리에서 꺼낸 서킷을 감싼다. `call`은 어댑터용, `runIfPermitted`는 스케줄러용이다. 먼저 받은 허가는 같은 스레드의 그 서킷 첫 호출이 쓰고, 호출 없이 끝나면 반납한다. 상태 전이 로그(OPEN은 WARN) |
 | `PgFailurePredicate` | 판정표: NotSent는 항상 실패, Unknown은 응답 없음·5xx·408·429만 실패 |
-| `TossPaymentsClient` | 공통 `call()`이 서킷을 지난다. `CallNotPermittedException` → `NotSent("PG 서킷 열림")`. 시험 조회 `probe(deadline)`. 서킷 없는 생성자 제거 |
-| `PgHealthProbe` | HALF_OPEN일 때만 없는 결제 키로 조회. 404는 성공 |
-| 조회기·고객 환불·시스템 보상 | 건마다 `runIfPermitted`로 감쌌다. 접수 직후 실행(`RefundIntakeService.execute`)도 같은 메서드를 지난다 |
+| `TossPaymentsClient` | 공통 `call()`이 서킷을 지난다. `CallNotPermittedException` → `NotSent("PG 서킷 열림")`. 시험 조회 `probe(deadline)`(`PgClient`에 추가). 서킷 없는 생성자 제거. 토스 빈은 `pgToss`, #452의 MOCK_2 빈은 `pgMock2` 서킷을 받는다 |
+| `PgCircuits` | `pgToss`·`pgMock2` 서킷 빈을 `pg_provider`로 고른다. 클라이언트와 같은 `PgCircuit` 인스턴스라 먼저 받은 허가를 그 PG의 첫 호출이 쓴다 |
+| `PgHealthProbe` | PG마다 HALF_OPEN일 때만 그 PG에 없는 결제 키로 조회. 404는 성공 |
+| 조회기·고객 환불·시스템 보상 | 건마다 결제의 PG 서킷으로 `runIfPermitted`. 접수 직후 실행(`RefundIntakeService.execute`)도 같은 메서드를 지난다 |
 | `PaymentOutcomeService.compensate` | 반환을 `Compensation`(CANCELED·ALREADY_APPROVED·DEFERRED)으로 바꿨다. 취소 대상이 저장 키이면 CANCELED 선점 전에 허가를 받고, 없으면 결제를 그대로 두고 DEFERRED. 대상 키가 다르면 기존대로 닫고 ERROR에 두 키(`paymentKey`, `storedPaymentKey`) |
 | `ApprovalService` | 보상이 DEFERRED이면 202 처리 중(Pending). 결제는 APPROVING이고 정체 스위퍼 → 조회기가 다시 보상한다 |
 
@@ -35,9 +36,10 @@
 | Red 커밋에서 새 테스트 실행 | 새 테스트가 모두 단언 실패(컴파일 오류 0). 기존 테스트 통과 |
 | `./gradlew :services:payment-service:test integrationTest postgresTest` | 종료 0, 실패·스킵 0. 건수는 PR 본문 |
 | Green 커밋의 테스트 파일 diff(Red 1 → Green 1, Red 2 → Green 2) | 둘 다 0줄 |
-| 뮤테이션(판정 항상 false, 인스턴스 이름 오타 코드·yml, 스케줄러 허가 확인 제거, 먼저 받은 허가 무시·미반납, 안쪽 허가 재사용 제거) | 모두 해당 테스트가 실패했다(PR 본문 표) |
+| 뮤테이션(판정 항상 false, 인스턴스 이름 오타 코드·yml, 스케줄러 허가 확인 제거, 결제 PG 무시, 먼저 받은 허가 무시·미반납, 보상 취소 허가 확인 제거, 안쪽 허가 재사용 제거) | 모두 해당 테스트가 실패했다(PR 본문 표) |
+| `scripts/check.sh --base origin/feat/#452-pg-port --external` | PR 본문에 종료 코드와 선택된 검사 |
 
-- Red/Green은 두 번이다. 1차는 서킷·판정·시험 조회·스케줄러 선허가, 2차는 스펙 리뷰에서 확정된 보상 취소 규칙이다.
+- Red/Green은 세 번이다. 1차는 서킷·판정·시험 조회·스케줄러 선허가, 2차는 스펙 리뷰에서 확정된 보상 취소 규칙, 3차는 #452 병합 뒤 결제의 PG별 서킷 선택이다. PG별 서킷 분리(양방향) 테스트는 병합 때 MOCK_2 클라이언트에 `pgMock2`를 넣어 3차 Red에서 이미 통과했다.
 - 스펙(#458)이 Red 1 뒤에 확정되며 늘어난 문장은 테스트 보강 커밋으로 더했다(HALF_OPEN 허용 수 초과 차단, 지표 3종, 접수 직후 보상, 동시 실행 경합, 허가 수명). 구현을 바꾸지 않고 통과했고, 뮤테이션으로 실패를 확인했다.
 
 ## 한계
@@ -49,4 +51,5 @@
 
 ## 남은 일
 
-- #452(PG 포트·MOCK_2 빈)를 병합한 뒤 MOCK_2 클라이언트에 `pgMock2` 서킷을 연결하고, 스케줄러가 결제의 `pg_provider` 서킷 허가를 받게 바꾼다. PG별 서킷 분리 테스트를 더한다.
+- 이 PR만 머지된 동안 토스 장애 중 새 결제는 MOCK_2로 가지 못하고 503이다. #454(새 결제 라우팅)가 해소한다.
+- `PgFailoverScenarioPostgresTest`(#400 시나리오 PR).
