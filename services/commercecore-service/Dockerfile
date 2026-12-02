@@ -30,6 +30,7 @@ RUN --mount=type=cache,target=/root/.gradle \
 FROM eclipse-temurin:21-jre AS runtime
 
 RUN groupadd --system spring && useradd --system --gid spring --home-dir /app spring
+RUN mkdir -p /app/data/images && chown spring:spring /app/data/images
 
 WORKDIR /app
 COPY --from=build --chown=spring:spring /workspace/services/commercecore-service/build/libs/*.jar app.jar
