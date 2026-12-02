@@ -1,0 +1,153 @@
+name: ${BACKEND_DOCKER_PROJECT:-shoppinglive-apps}
+
+x-app: &app
+  networks: [middleware]
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+
+x-environment: &environment
+  SPRING_PROFILES_ACTIVE: local
+  SERVER_PORT: "8080"
+  SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-shoppinglive}
+  SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-}
+
+x-jwt-environment: &jwt-environment
+  <<: *environment
+  MEMBER_JWT_PUBLIC_KEY_SET_LOCATION: file:/app/auth/member-public.jwks
+
+x-public-key: &public-key
+  type: bind
+  source: ../../build/local/docker-keys/public/member-public.jwks
+  target: /app/auth/member-public.jwks
+  read_only: true
+  bind:
+    create_host_path: false
+
+services:
+  member:
+    <<: *app
+    image: ${MEMBER_DOCKER_IMAGE:-shoppinglive-member:local}
+    build:
+      context: ../..
+      dockerfile: services/member-service/Dockerfile
+    ports: ["127.0.0.1:${MEMBER_DOCKER_PORT:-8081}:8080"]
+    environment:
+      <<: *jwt-environment
+      SPRING_DATASOURCE_URL: ${MEMBER_DOCKER_DATABASE_URL:-jdbc:postgresql://postgres:5432/member}
+      MEMBER_JWT_PRIVATE_KEY_LOCATION: file:/app/auth/member-private.pem
+      MEMBER_JWT_KEY_ID: ${MEMBER_JWT_KEY_ID:-}
+      MEMBER_ACCESS_TOKEN_TTL: ${MEMBER_ACCESS_TOKEN_TTL:-PT15M}
+      MEMBER_REFRESH_TOKEN_TTL: ${MEMBER_REFRESH_TOKEN_TTL:-P30D}
+      CATALOG_MEMBER_SERVICE_TOKEN: ${CATALOG_MEMBER_SERVICE_TOKEN:-}
+      COMMERCECORE_MEMBER_SERVICE_TOKEN: ${COMMERCECORE_MEMBER_SERVICE_TOKEN:-}
+      LIVE_MEMBER_SERVICE_TOKEN: ${LIVE_MEMBER_SERVICE_TOKEN:-}
+      NOTIFICATION_MEMBER_SERVICE_TOKEN: ${NOTIFICATION_MEMBER_SERVICE_TOKEN:-}
+    volumes:
+      - *public-key
+      - type: bind
+        source: ../../build/local/docker-keys/member/member-private.pem
+        target: /app/auth/member-private.pem
+        read_only: true
+        bind:
+          create_host_path: false
+
+  catalog:
+    <<: *app
+    image: ${CATALOG_DOCKER_IMAGE:-shoppinglive-catalog:local}
+    build:
+      context: ../..
+      dockerfile: services/catalog-service/Dockerfile
+    ports: ["127.0.0.1:${CATALOG_DOCKER_PORT:-8082}:8080"]
+    environment:
+      <<: *jwt-environment
+      SPRING_DATASOURCE_URL: ${CATALOG_DOCKER_DATABASE_URL:-jdbc:postgresql://postgres:5432/catalog}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MEMBER_SESSION_BASE_URL: ${CATALOG_DOCKER_MEMBER_BASE_URL:-http://member:8080}
+      CATALOG_MEMBER_SERVICE_TOKEN: ${CATALOG_MEMBER_SERVICE_TOKEN:-}
+      CATALOG_COMMERCECORE_SERVICE_TOKEN: ${CATALOG_COMMERCECORE_SERVICE_TOKEN:-}
+      CATALOG_SALES_CLIENT_BASE_URL: ${CATALOG_DOCKER_COMMERCECORE_BASE_URL:-http://commercecore:8080}
+      CATALOG_ELASTICSEARCH_URIS: ${CATALOG_ELASTICSEARCH_URIS:-http://host.docker.internal:9200}
+    volumes: [*public-key]
+
+  commercecore:
+    <<: *app
+    image: ${COMMERCECORE_DOCKER_IMAGE:-shoppinglive-commercecore:local}
+    build:
+      context: ../..
+      dockerfile: services/commercecore-service/Dockerfile
+    ports: ["127.0.0.1:${COMMERCECORE_DOCKER_PORT:-8083}:8080"]
+    environment:
+      <<: *jwt-environment
+      SPRING_DATASOURCE_URL: ${COMMERCECORE_DOCKER_DATABASE_URL:-jdbc:postgresql://postgres:5432/commercecore}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MEMBER_SESSION_BASE_URL: ${COMMERCECORE_DOCKER_MEMBER_BASE_URL:-http://member:8080}
+      COMMERCECORE_PAYMENT_BASE_URL: ${COMMERCECORE_DOCKER_PAYMENT_BASE_URL:-http://payment:8080}
+      COMMERCECORE_MEMBER_SERVICE_TOKEN: ${COMMERCECORE_MEMBER_SERVICE_TOKEN:-}
+      CATALOG_COMMERCECORE_SERVICE_TOKEN: ${CATALOG_COMMERCECORE_SERVICE_TOKEN:-}
+      LIVE_COMMERCECORE_SERVICE_TOKEN: ${LIVE_COMMERCECORE_SERVICE_TOKEN:-}
+      COMMERCECORE_PAYMENT_SERVICE_TOKEN: ${COMMERCECORE_PAYMENT_SERVICE_TOKEN:-}
+      COMMERCECORE_IMAGE_DIR: /app/data/images
+      COMMERCECORE_IMAGE_PUBLIC_BASE_URL: ${COMMERCECORE_IMAGE_PUBLIC_BASE_URL:-http://localhost:${COMMERCECORE_DOCKER_PORT:-8083}}
+      COMMERCE_COMMISSION_RATE: ${COMMERCE_COMMISSION_RATE:-0.1}
+    volumes:
+      - *public-key
+      - commercecore-images:/app/data/images
+
+  live:
+    <<: *app
+    image: ${LIVE_DOCKER_IMAGE:-shoppinglive-live:local}
+    build:
+      context: ../..
+      dockerfile: services/live-service/Dockerfile
+    ports: ["127.0.0.1:${LIVE_DOCKER_PORT:-8084}:8080"]
+    environment:
+      <<: *jwt-environment
+      SPRING_DATASOURCE_URL: ${LIVE_DOCKER_DATABASE_URL:-jdbc:postgresql://postgres:5432/live}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      MEMBER_SESSION_BASE_URL: ${LIVE_DOCKER_MEMBER_BASE_URL:-http://member:8080}
+      LIVE_MEMBER_SERVICE_TOKEN: ${LIVE_MEMBER_SERVICE_TOKEN:-}
+      LIVE_COMMERCECORE_SERVICE_TOKEN: ${LIVE_COMMERCECORE_SERVICE_TOKEN:-}
+      LIVE_PRODUCTS_COMMERCECORE_URL: ${LIVE_DOCKER_COMMERCECORE_BASE_URL:-http://commercecore:8080}
+    volumes: [*public-key]
+
+  notification:
+    <<: *app
+    image: ${NOTIFICATION_DOCKER_IMAGE:-shoppinglive-notification:local}
+    build:
+      context: ../..
+      dockerfile: services/notification-service/Dockerfile
+    ports: ["127.0.0.1:${NOTIFICATION_DOCKER_PORT:-8085}:8080"]
+    environment:
+      <<: *jwt-environment
+      SPRING_DATASOURCE_URL: ${NOTIFICATION_DOCKER_DATABASE_URL:-jdbc:postgresql://postgres:5432/notification}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MEMBER_SESSION_BASE_URL: ${NOTIFICATION_DOCKER_MEMBER_BASE_URL:-http://member:8080}
+      NOTIFICATION_MEMBER_SERVICE_TOKEN: ${NOTIFICATION_MEMBER_SERVICE_TOKEN:-}
+    volumes: [*public-key]
+
+  payment:
+    <<: *app
+    image: ${PAYMENT_DOCKER_IMAGE:-shoppinglive-payment:local}
+    build:
+      context: ../..
+      dockerfile: services/payment-service/Dockerfile
+    ports: ["127.0.0.1:${PAYMENT_DOCKER_PORT:-8086}:8080"]
+    environment:
+      <<: *environment
+      SPRING_DATASOURCE_URL: ${PAYMENT_DOCKER_DATABASE_URL:-jdbc:postgresql://postgres:5432/payment}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      COMMERCECORE_PAYMENT_SERVICE_TOKEN: ${COMMERCECORE_PAYMENT_SERVICE_TOKEN:-}
+    # local 프로필의 토스 주소는 고정값이므로 실행 인자로 덮어쓴다.
+    command: ["--payment.toss.base-url=${PAYMENT_DOCKER_TOSS_BASE_URL:-http://toss-mock:8080}"]
+
+volumes:
+  commercecore-images:
+    external: true
+    name: ${COMMERCECORE_DOCKER_IMAGE_VOLUME:-shoppinglive-commercecore_images}
+
+networks:
+  middleware:
+    external: true
+    name: ${BACKEND_DOCKER_NETWORK:-shoppinglive-local_default}

@@ -8,6 +8,7 @@
 |---|---|---|
 | Backend 서비스 앱 | Infra PostgreSQL | localhost:5432, 서비스별 업무 DB |
 | Backend 이벤트 생산자·소비자 | Infra Kafka | localhost:29092, 같은 브로커 사용 |
+| Backend Docker 앱 6개 | Infra 미들웨어 | 기존 외부 네트워크에서 postgres:5432·kafka:9092·redis:6379 사용, 앱 공개 포트 8081~8086 |
 | Live 앱 | Infra Redis | localhost:6379 |
 | Payment local 앱 | Infra 가짜 토스 | localhost:59080, 실제 PG 호출 검증 아님 |
 | Core Outbox | Infra CDC Connect | 별도 cdc 프로필·DB 준비·connector 등록 필요 |
@@ -16,6 +17,8 @@
 | Redis 회귀 테스트 | Infra 테스트 Redis | localhost:56379, tests 프로필 |
 
 Compose를 하나로 관리해도 서비스 DB는 `member`, `catalog`, `commercecore`, `payment`, `live`, `notification`으로 분리한다. PostgreSQL 인스턴스를 함께 사용하는 로컬 구성이 서비스 간 테이블 접근이나 교차 DB 조인을 허용하는 것은 아니다. 계정·비밀번호와 사용자 지정 포트는 Infra `local/.env`에 맞춰 앱 실행 환경에도 전달한다.
+
+6개 서비스는 [공통 Docker 실행](../../../scripts/local/DOCKER.md)에서 전체 또는 선택 기동할 수 있다. 기존 서비스별 Dockerfile과 Infra 외부 네트워크를 사용한다. 인증정보는 실행 시 서비스별로 전달하고 공개키는 JWT 검증 앱에, 개인키는 Member에만 읽기 전용으로 마운트한다. Core 상품 이미지는 기존 외부 named volume에 보존한다. 같은 DB 또는 Kafka 소비자 그룹을 사용하는 호스트 앱과 동시에 실행하지 않는다. Payment는 Infra 가짜 토스에 연결하며 Catalog의 Elasticsearch·CDC는 기존 별도 준비 조건을 유지한다.
 
 ## 테스트 격리
 
