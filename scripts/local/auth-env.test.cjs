@@ -9,6 +9,29 @@ const command = path.join(__dirname, 'auth-env.cjs');
 const run = (args, env = process.env) =>
   spawnSync(process.execPath, [command, ...args], { env, encoding: 'utf8' });
 
+test('전체 앱 실행은 인증 묶음을 전달하고 무관한 토큰 제거와 종료 코드를 유지한다', () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'apps-auth-env-test-'));
+  const dest = path.join(temp, 'keys');
+  try {
+    assert.equal(run(['create', '--access-ttl', 'PT15M', '--refresh-ttl', 'P1D', '--out', dest]).status, 0);
+    const envPath = path.join(dest, 'env.json');
+    const child = run([
+      'exec', 'apps', '--env', envPath, '--', process.execPath, '-e', `
+      const a = require('node:assert/strict');
+      const expected = JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8')).env;
+      for (const [name, value] of Object.entries(expected)) a.ok(process.env[name] === value, name);
+      a.equal(process.env.UNRELATED_SERVICE_TOKEN, undefined);
+      a.ok(process.env.POSTGRES_PASSWORD === 'fixture-db-password');
+      `, envPath,
+    ], { ...process.env, UNRELATED_SERVICE_TOKEN: 'ambient-other-token', POSTGRES_PASSWORD: 'fixture-db-password' });
+    assert.equal(child.status, 0, child.stderr);
+    assert.equal(child.stdout, '');
+    assert.equal(run(['exec', 'apps', '--env', envPath, '--', process.execPath, '-e', 'process.exit(23)']).status, 23);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test('로컬 키가 일치하고 TTL 누락·오류와 인증정보 덮어쓰기는 거부한다', () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'p2-auth-env-test-'));
   const dest = path.join(temp, 'keys');
