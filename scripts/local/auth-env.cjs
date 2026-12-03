@@ -117,9 +117,12 @@ function create(args) {
 }
 function execute(args) {
   const [service, option, envPath, separator, command, ...commandArgs] = args;
-  if (!serviceKeys[service] || option !== '--env' || !envPath || separator !== '--' || !command) {
+  const keys = service === 'apps'
+    ? [...new Set(Object.values(serviceKeys).flat())]
+    : serviceKeys[service];
+  if (!keys || option !== '--env' || !envPath || separator !== '--' || !command) {
     throw new Error(
-      '사용법: auth-env.cjs exec <member|catalog|commercecore|payment|live|notification> --env <env.json> -- <command> [args]',
+      '사용법: auth-env.cjs exec <member|catalog|commercecore|payment|live|notification|apps> --env <env.json> -- <command> [args]',
     );
   }
   let record;
@@ -133,7 +136,7 @@ function execute(args) {
   const env = { ...process.env };
   for (const name of new Set([...publicKeys, ...Object.values(serviceKeys).flat(), ...Object.keys(env).filter((key) => key.endsWith('_SERVICE_TOKEN'))]))
     delete env[name];
-  for (const name of [...publicKeys, ...serviceKeys[service]]) {
+  for (const name of [...publicKeys, ...keys]) {
     if (typeof record.env?.[name] !== 'string' || !record.env[name])
       throw new Error(`${name} 값이 없습니다`);
     env[name] = record.env[name];
