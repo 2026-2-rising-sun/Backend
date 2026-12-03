@@ -14,6 +14,8 @@ docker compose --env-file local/.env -f local/docker-compose.yml up -d --wait
 
 이후 명령은 Backend 저장소 루트에서 실행한다. 앱 포트는 Member8081, Catalog8082, CommerceCore8083, Live8084, Notification8085, Payment8086이다.
 
+6개 서비스 앱을 호스트 Java 대신 컨테이너로 전체 또는 선택 실행하려면 [공통 Docker 실행 안내](DOCKER.md)를 따른다.
+
 ```sh
 node scripts/local/auth-env.cjs create --access-ttl PT4H --refresh-ttl P1D --out build/local/msa-auth
 ./gradlew :services:member-service:bootJar :services:catalog-service:bootJar :services:commercecore-service:bootJar :services:payment-service:bootJar :services:live-service:bootJar :services:notification-service:bootJar
