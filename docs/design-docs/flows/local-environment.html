@@ -33,6 +33,11 @@
 <td>localhost:29092, 같은 브로커 사용</td>
 </tr>
 <tr>
+<td>Backend Docker 앱 6개</td>
+<td>Infra 미들웨어</td>
+<td>기존 외부 네트워크에서 postgres:5432·kafka:9092·redis:6379 사용, 앱 공개 포트 8081~8086</td>
+</tr>
+<tr>
 <td>Live 앱</td>
 <td>Infra Redis</td>
 <td>localhost:6379</td>
@@ -65,6 +70,7 @@
 </tbody>
 </table></div>
 <p>Compose를 하나로 관리해도 서비스 DB는 <code>member</code>, <code>catalog</code>, <code>commercecore</code>, <code>payment</code>, <code>live</code>, <code>notification</code>으로 분리한다. PostgreSQL 인스턴스를 함께 사용하는 로컬 구성이 서비스 간 테이블 접근이나 교차 DB 조인을 허용하는 것은 아니다. 계정·비밀번호와 사용자 지정 포트는 Infra <code>local/.env</code>에 맞춰 앱 실행 환경에도 전달한다.</p>
+<p>6개 서비스는 <a href="../../../scripts/local/DOCKER.md">공통 Docker 실행</a>에서 전체 또는 선택 기동할 수 있다. 기존 서비스별 Dockerfile과 Infra 외부 네트워크를 사용한다. 인증정보는 실행 시 서비스별로 전달하고 공개키는 JWT 검증 앱에, 개인키는 Member에만 읽기 전용으로 마운트한다. Core 상품 이미지는 기존 외부 named volume에 보존한다. 같은 DB 또는 Kafka 소비자 그룹을 사용하는 호스트 앱과 동시에 실행하지 않는다. Payment는 Infra 가짜 토스에 연결하며 Catalog의 Elasticsearch·CDC는 기존 별도 준비 조건을 유지한다.</p>
 <h2 id="테스트-격리">테스트 격리</h2>
 <p>테스트 DB 목록·초기화 스크립트와 테스트 Redis는 Infra가 관리한다. PostgreSQL 회귀는 테스트 전용 DB를 초기화할 수 있으므로 업무 DB 주소를 넘기지 않는다. 같은 DB를 쓰는 테스트 실행을 동시에 시작하지 않고, 병렬 작업에는 별도 테스트 DB를 지정한다.</p>
 <p>Kafka 외부 회귀는 업무 토픽에 메시지를 보낼 수 있다. 공용 로컬 앱이 사용하는 브로커 대신 Infra 구성을 바탕으로 준비한 독립 project·브로커를 지정한다. <a href="https://github.com/2026-2-rising-sun/Infra/blob/main/local/cdc/README.md">CDC 독립 검증</a>의 테스트용 DB와 fixture 브로커도 실제 서비스 종단 검증 환경과 구분한다. 환경변수로 테스트 주소를 지정한 사실만으로 실제 실행·전달 성공을 판단하지 않는다.</p>
@@ -79,6 +85,6 @@
 </ol>
 <p>이전 Backend 볼륨의 데이터는 자동 이전하지 않는다. 새 DB의 초기화 성공은 기존 업무 데이터의 이전·복원 성공이 아니다. 기존 볼륨을 삭제하거나 Kubernetes·운영 환경을 변경하는 작업은 이 전환에 포함하지 않는다.</p>
 <h2 id="관련-작업">관련 작업</h2>
-<p><a href="https://github.com/2026-2-rising-sun/Backend/issues/388">Backend #388</a> · <a href="https://github.com/2026-2-rising-sun/Infra/issues/62">Infra #62</a> · <a href="../../worklog/2026-11-22-local-middleware.html">작업 기록</a></p><p class="muted fingerprint">MD SHA-256: <code>1e74debf33586296ceec24aafb691a0625d6c0c1bb2a40bf43b4793d19e4f8a8</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p><a href="https://github.com/2026-2-rising-sun/Backend/issues/388">Backend #388</a> · <a href="https://github.com/2026-2-rising-sun/Infra/issues/62">Infra #62</a> · <a href="../../worklog/2026-11-22-local-middleware.html">작업 기록</a></p><p class="muted fingerprint">MD SHA-256: <code>61fed9554f3c137a92d6698158d03dd64bf3ed66f7cd7116508204f7064ac2f8</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>
