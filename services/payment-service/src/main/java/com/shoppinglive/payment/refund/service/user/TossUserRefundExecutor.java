@@ -3,6 +3,7 @@ package com.shoppinglive.payment.refund.service.user;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shoppinglive.payment.client.PgCircuits;
 import com.shoppinglive.payment.client.PgClients;
 import com.shoppinglive.payment.client.PgProvider;
 import com.shoppinglive.payment.client.toss.TossPayment;
@@ -64,6 +65,7 @@ class TossUserRefundExecutor implements UserRefundExecutor {
     private final PgClients pgClients;
     private final TransactionTemplate tx;
     private final RecoveryProperties recovery;
+    private final PgCircuits circuits;
 
     @Override
     public void execute(Refund refund) {
@@ -73,30 +75,44 @@ class TossUserRefundExecutor implements UserRefundExecutor {
     @Override
     public void retryDue() {
         Instant now = Instant.now();
-        for (Refund refund :
-                refunds.findDue(RefundPurpose.USER_REFUND.name(), now, recovery.pollBatchSize())) {
-            run(refund.getId());
+        String purpose = RefundPurpose.USER_REFUND.name();
+        // 호출을 허용하는 PG마다 따로 집는다. 모르는 PG는 1건 집어 PG 해석 실패 처리 경로로 넘긴다
+        for (PgProvider provider : circuits.permittedProviders()) {
+            refunds.findDueOnPg(purpose, provider.name(), now, recovery.pollBatchSize())
+                    .forEach(refund -> run(refund.getId()));
+        }
+        refunds.findDueOnUnknownPg(purpose, PgProvider.names(), now)
+                .forEach(refund -> run(refund.getId()));
+    }
+
+    /**
+     * 예외를 밖으로 내지 않는다. 선점 시각이 지나면 재처리가 다시 집는다. 마감 검사·선점보다 먼저 PG 서킷 허가를 받고, 없으면 이번에 아무것도 바꾸지
+     * 않는다(PAY-CB-07). 접수 직후 실행도 같아서 건너뛴 PROCESSING은 재처리가 집는다.
+     */
+    private void run(long id) {
+        try {
+            long paymentId = refunds.findById(id).orElseThrow().getPaymentId();
+            circuits.forPayment(payments.findById(paymentId).orElseThrow())
+                    .runIfPermitted(() -> attempt(id));
+        } catch (RuntimeException e) {
+            log.error("고객 환불 실행 실패. 재처리가 다시 집는다: refundId={}", id, e);
         }
     }
 
-    /** 예외를 밖으로 내지 않는다. 선점 시각이 지나면 재처리가 다시 집는다. */
-    private void run(long id) {
-        try {
-            Claim claim = tx.execute(s -> claim(id));
-            if (claim == null) {
-                return;
-            }
-            Refund refund = refunds.findById(id).orElseThrow();
-            if (refund.getAttemptCount() != claim.previousAttemptCount() + 1) {
-                return;
-            }
-            if (refund.getStatus() == RefundStatus.PROCESSING) {
-                first(refund, claim.pgProvider());
-            } else if (refund.getStatus() == RefundStatus.UNKNOWN) {
-                recover(refund, claim.pgProvider());
-            }
-        } catch (RuntimeException e) {
-            log.error("고객 환불 실행 실패. 재처리가 다시 집는다: refundId={}", id, e);
+    private void attempt(long id) {
+        Claim claim = tx.execute(s -> claim(id));
+        if (claim == null) {
+            return;
+        }
+        Refund refund = refunds.findById(id).orElseThrow();
+        // 다시 읽기 전에 멈췄다면 다음 실행의 번호를 자기 증표로 쓰게 되므로 내가 올린 번호인지 확인한다
+        if (refund.getAttemptCount() != claim.previousAttemptCount() + 1) {
+            return;
+        }
+        if (refund.getStatus() == RefundStatus.PROCESSING) {
+            first(refund, claim.pgProvider());
+        } else if (refund.getStatus() == RefundStatus.UNKNOWN) {
+            recover(refund, claim.pgProvider());
         }
     }
 

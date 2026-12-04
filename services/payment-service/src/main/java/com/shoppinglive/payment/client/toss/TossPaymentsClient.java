@@ -3,7 +3,9 @@ package com.shoppinglive.payment.client.toss;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.io.JsonEOFException;
+import com.shoppinglive.payment.client.PgCircuit;
 import com.shoppinglive.payment.client.PgClient;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.http.HttpConnectTimeoutException;
@@ -26,7 +28,10 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse;
 import org.springframework.web.client.RestClientException;
 
-/** 토스 승인·조회·취소를 호출하고 응답을 TossResult로 분류한다. 예외를 던지지 않는다. */
+/**
+ * 토스 승인·조회·취소를 호출하고 응답을 TossResult로 분류한다. 예외를 던지지 않는다. 모든 호출은 {@link #call} 한 곳에서 PG 서킷을 지난다. 서킷이
+ * 막으면 요청을 보내지 않고 NotSent다(PAY-CB-02).
+ */
 public class TossPaymentsClient implements PgClient {
     private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
     private static final Set<String> OUR_CONFIGURATION_FORBIDDEN_CODES =
@@ -42,6 +47,9 @@ public class TossPaymentsClient implements PgClient {
     private static final String IDEMPOTENT_REQUEST_PROCESSING_CODE =
             "IDEMPOTENT_REQUEST_PROCESSING";
 
+    /** 시험 조회용으로 없는 결제 키. 토스는 404로 답한다. */
+    private static final String HEALTH_PROBE_PAYMENT_KEY = "pg-health-probe";
+
     private static final Logger log = LoggerFactory.getLogger(TossPaymentsClient.class);
     private static final Set<String> OUR_KEY_BAD_REQUEST_CODES = Set.of("INVALID_API_KEY");
 
@@ -52,16 +60,18 @@ public class TossPaymentsClient implements PgClient {
     private final RestClient restClient;
 
     private final Duration responseDeadline;
+    private final PgCircuit circuit;
 
     /** responseDeadline은 헤더와 본문을 합친 호출 전체 대기 한도다. 넘으면 Unknown이다. */
-    public TossPaymentsClient(RestClient restClient, Duration responseDeadline) {
+    public TossPaymentsClient(RestClient restClient, Duration responseDeadline, PgCircuit circuit) {
         this.restClient = restClient;
         this.responseDeadline = responseDeadline;
+        this.circuit = circuit;
     }
 
     /** 시크릿 키 없이 기동했을 때 쓴다. 모든 호출이 요청을 보내지 않고 NotSent다. */
-    static TossPaymentsClient withoutSecretKey() {
-        return new TossPaymentsClient(null, Duration.ZERO);
+    static TossPaymentsClient withoutSecretKey(PgCircuit circuit) {
+        return new TossPaymentsClient(null, Duration.ZERO, circuit);
     }
 
     /** orderId·amount는 요청 값이 아닌 DB에 저장한 값을 넘긴다. */
@@ -89,6 +99,18 @@ public class TossPaymentsClient implements PgClient {
         return call(
                 client -> client.get().uri("/v1/payments/{paymentKey}", paymentKey),
                 status -> true);
+    }
+
+    /**
+     * HALF_OPEN 시험 조회(PAY-CB-04). 없는 결제를 조회하고 deadline에서 끊는다. 60초 읽기 타임아웃을 쓰면 HALF_OPEN 최대 대기(30초)가
+     * 먼저 끝나 판정을 못 한다.
+     */
+    @Override
+    public TossResult probe(Duration deadline) {
+        return call(
+                client -> client.get().uri("/v1/payments/{paymentKey}", HEALTH_PROBE_PAYMENT_KEY),
+                status -> true,
+                deadline);
     }
 
     /** 금액을 보내지 않아 전액 취소한다. */
@@ -123,12 +145,31 @@ public class TossPaymentsClient implements PgClient {
     private TossResult call(
             Function<RestClient, RestClient.RequestHeadersSpec<?>> request,
             Predicate<String> isExpectedStatus) {
+        return call(request, isExpectedStatus, responseDeadline);
+    }
+
+    /** 결과는 서킷의 recordResult(PgFailurePredicate)가 센다. 아래 호출은 예외를 결과 값으로 바꾸므로 서킷에 예외가 가지 않는다. */
+    private TossResult call(
+            Function<RestClient, RestClient.RequestHeadersSpec<?>> request,
+            Predicate<String> isExpectedStatus,
+            Duration deadline) {
+        try {
+            return circuit.call(() -> callWithDeadline(request, isExpectedStatus, deadline));
+        } catch (CallNotPermittedException blocked) {
+            return new TossResult.NotSent("PG 서킷 열림");
+        }
+    }
+
+    private TossResult callWithDeadline(
+            Function<RestClient, RestClient.RequestHeadersSpec<?>> request,
+            Predicate<String> isExpectedStatus,
+            Duration deadline) {
         if (restClient == null) {
             return new TossResult.NotSent("payment.toss.secret-key 미설정");
         }
         Future<TossResult> call = CALLS.submit(() -> send(request, isExpectedStatus));
         try {
-            return call.get(responseDeadline.toMillis(), TimeUnit.MILLISECONDS);
+            return call.get(deadline.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException exception) {
             call.cancel(true);
             return new TossResult.Unknown("응답 데드라인 초과");

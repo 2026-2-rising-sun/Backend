@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 
+import com.shoppinglive.payment.client.PgCircuit;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.time.Duration;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -59,7 +61,10 @@ class PgClassificationTest {
         server.expect(requestTo(base + "/v1/payments/confirm"))
                 .andRespond(withStatus(status).contentType(MediaType.APPLICATION_JSON).body(body));
         assertThat(
-                        new TossPaymentsClient(builder.build(), Duration.ofSeconds(3))
+                        new TossPaymentsClient(
+                                        builder.build(),
+                                        Duration.ofSeconds(3),
+                                        new PgCircuit(CircuitBreaker.ofDefaults("pgTest")))
                                 .confirm("pk", "order", 100, "key"))
                 .isInstanceOf(expected);
         server.verify();

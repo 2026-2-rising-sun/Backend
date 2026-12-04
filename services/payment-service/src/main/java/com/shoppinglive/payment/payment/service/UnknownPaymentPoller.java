@@ -1,5 +1,6 @@
 package com.shoppinglive.payment.payment.service;
 
+import com.shoppinglive.payment.client.PgCircuits;
 import com.shoppinglive.payment.client.PgClients;
 import com.shoppinglive.payment.client.PgProvider;
 import com.shoppinglive.payment.client.toss.TossResult;
@@ -17,6 +18,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 결과 불명(UNKNOWN) 결제를 토스에 조회해 확정한다(PAY-RECOVER-02–04). 결제마다 ① 마감 확인·조회 차례 선점·호출 기록(트랜잭션) → ② 토스
  * 조회(트랜잭션 밖) → ③ 반영({@link PaymentOutcomeService}, 트랜잭션). 클래스에 {@code @Transactional}을 달지 않는다.
+ *
+ * <p>①보다 먼저 PG 서킷 허가를 받는다. 허가가 없으면 그 결제는 이번 주기에 아무것도 바꾸지 않는다(PAY-CB-07). 마감이 지난 결제도 회복 뒤 마지막 조회 1회를
+ * 받는다.
  */
 @Service
 public class UnknownPaymentPoller {
@@ -28,6 +32,7 @@ public class UnknownPaymentPoller {
     private final PgClients pgClients;
     private final TransactionTemplate tx;
     private final RecoveryProperties properties;
+    private final PgCircuits circuits;
 
     public UnknownPaymentPoller(
             PaymentRepository payments,
@@ -35,21 +40,38 @@ public class UnknownPaymentPoller {
             PaymentOutcomeService outcomes,
             PgClients pgClients,
             TransactionTemplate tx,
-            RecoveryProperties properties) {
+            RecoveryProperties properties,
+            PgCircuits circuits) {
         this.payments = payments;
         this.pgCalls = pgCalls;
         this.outcomes = outcomes;
         this.pgClients = pgClients;
         this.tx = tx;
         this.properties = properties;
+        this.circuits = circuits;
     }
 
-    /** 조회 차례가 된 UNKNOWN 결제를 한 묶음 처리한다. 한 결제의 실패가 나머지를 막지 않는다. */
+    /**
+     * 조회 차례가 된 UNKNOWN 결제를 호출을 허용하는 PG마다 한 묶음씩 처리한다. 모르는 pg_provider 결제는 1건 집어 PG 해석 실패 처리 경로로 넘긴다.
+     * 한 결제의 실패가 나머지를 막지 않는다.
+     */
     public void poll() {
-        List<Long> due = tx.execute(s -> payments.findDueChecks(properties.pollBatchSize()));
+        for (PgProvider provider : circuits.permittedProviders()) {
+            check(
+                    tx.execute(
+                            s ->
+                                    payments.findDueChecks(
+                                            provider.name(), properties.pollBatchSize())));
+        }
+        check(tx.execute(s -> payments.findDueChecksOnUnknownPg(PgProvider.names())));
+    }
+
+    private void check(List<Long> due) {
         for (long id : due) {
             try {
-                check(id);
+                // 결제의 PG 서킷을 본다. 읽기만 하므로 허가가 없으면 아무것도 바꾸지 않는다
+                circuits.forPayment(payments.findById(id).orElseThrow())
+                        .runIfPermitted(() -> check(id));
             } catch (RuntimeException e) {
                 // 다음 조회 시각은 ①에서 이미 미뤘으므로 같은 결제를 곧바로 다시 집지 않는다
                 log.error("결과 불명 조회 실패: paymentId={}", id, e);
