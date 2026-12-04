@@ -55,7 +55,13 @@ class LedgerServicePostgresTest {
 
     static List<Line> approval(long amount) {
         return List.of(
-                new Line(PG_CUSTODY, amount, 0, null), new Line(BUYER_DEPOSIT, 0, amount, null));
+                new Line(
+                        PG_CUSTODY,
+                        amount,
+                        0,
+                        null,
+                        com.shoppinglive.payment.client.PgProvider.TOSS),
+                new Line(BUYER_DEPOSIT, 0, amount, null));
     }
 
     int journalCount(String refId) {

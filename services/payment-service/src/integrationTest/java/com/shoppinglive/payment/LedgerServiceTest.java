@@ -36,7 +36,13 @@ class LedgerServiceTest extends PaymentApiTestSupport {
 
     static List<Line> approval(long amount) {
         return List.of(
-                new Line(PG_CUSTODY, amount, 0, null), new Line(BUYER_DEPOSIT, 0, amount, null));
+                new Line(
+                        PG_CUSTODY,
+                        amount,
+                        0,
+                        null,
+                        com.shoppinglive.payment.client.PgProvider.TOSS),
+                new Line(BUYER_DEPOSIT, 0, amount, null));
     }
 
     int journalCount(String refId) {
@@ -108,7 +114,12 @@ class LedgerServiceTest extends PaymentApiTestSupport {
         String refId = newRefId();
         List<Line> unbalanced =
                 List.of(
-                        new Line(PG_CUSTODY, 30000, 0, null),
+                        new Line(
+                                PG_CUSTODY,
+                                30000,
+                                0,
+                                null,
+                                com.shoppinglive.payment.client.PgProvider.TOSS),
                         new Line(BUYER_DEPOSIT, 0, 29999, null));
 
         assertThatIllegalArgumentException()
@@ -164,7 +175,13 @@ class LedgerServiceTest extends PaymentApiTestSupport {
                                         refId,
                                         List.of(
                                                 new Line(BUYER_DEPOSIT, 30000, 0, null),
-                                                new Line(PG_CUSTODY, 0, 30000, null))));
+                                                new Line(
+                                                        PG_CUSTODY,
+                                                        0,
+                                                        30000,
+                                                        null,
+                                                        com.shoppinglive.payment.client.PgProvider
+                                                                .TOSS))));
 
         assertThat(refund).isTrue();
         assertThat(journalCount(refId)).isEqualTo(2);

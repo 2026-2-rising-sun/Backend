@@ -1,5 +1,6 @@
 # 작업 기록
 
+- [2026-12-02 PG 포트와 MOCK_2 연결](2026-12-02-pg-port.md)
 - [2026-12-01 Backend 6개 앱 Docker 실행 통합](2026-12-01-backend-docker.md)
 
 - [2026-11-23 결제 재설계 서비스 소유 정리](2026-11-23-payment-service-ownership.md)

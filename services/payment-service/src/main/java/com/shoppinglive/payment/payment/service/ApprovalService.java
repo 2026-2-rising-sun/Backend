@@ -1,7 +1,8 @@
 package com.shoppinglive.payment.payment.service;
 
+import com.shoppinglive.payment.client.PgClients;
+import com.shoppinglive.payment.client.PgProvider;
 import com.shoppinglive.payment.client.toss.TossPayment;
-import com.shoppinglive.payment.client.toss.TossPaymentsClient;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.config.PaymentError;
 import com.shoppinglive.payment.config.PaymentException;
@@ -27,19 +28,19 @@ public class ApprovalService {
     private final PaymentRepository payments;
     private final PgCallRepository pgCalls;
     private final PaymentOutcomeService outcomes;
-    private final TossPaymentsClient toss;
+    private final PgClients pgClients;
     private final TransactionTemplate tx;
 
     public ApprovalService(
             PaymentRepository payments,
             PgCallRepository pgCalls,
             PaymentOutcomeService outcomes,
-            TossPaymentsClient toss,
+            PgClients pgClients,
             TransactionTemplate tx) {
         this.payments = payments;
         this.pgCalls = pgCalls;
         this.outcomes = outcomes;
-        this.toss = toss;
+        this.pgClients = pgClients;
         this.tx = tx;
     }
 
@@ -54,7 +55,12 @@ public class ApprovalService {
 
     /** APPROVING으로 바꾸고 CONFIRM 호출 기록을 커밋한 시도. 값은 모두 DB 값이고, pgOrderId는 시도 시점 값이다. */
     public record Attempt(
-            long paymentId, String paymentKey, String pgOrderId, long amount, long pgCallId)
+            long paymentId,
+            String paymentKey,
+            String pgOrderId,
+            long amount,
+            long pgCallId,
+            PgProvider pgProvider)
             implements Start {
         String idempotencyKey() {
             return confirmKey(pgOrderId);
@@ -122,11 +128,13 @@ public class ApprovalService {
     }
 
     private TossResult confirm(Attempt attempt) {
-        return toss.confirm(
-                attempt.paymentKey(),
-                attempt.pgOrderId(),
-                attempt.amount(),
-                attempt.idempotencyKey());
+        return pgClients
+                .forProvider(attempt.pgProvider())
+                .confirm(
+                        attempt.paymentKey(),
+                        attempt.pgOrderId(),
+                        attempt.amount(),
+                        attempt.idempotencyKey());
     }
 
     private ApprovalResult done(Attempt attempt, long callId, TossPayment response) {
@@ -168,11 +176,18 @@ public class ApprovalService {
             throw new PaymentException(
                     PaymentError.PAYMENT_CLOSED); // 여전히 CREATED면 만료(PAY-CONFIRM-03)
         }
+        Payment claimed = payments.findById(id).orElseThrow();
+        PgProvider provider = pgClients.providerForPayment(claimed);
         String key = confirmKey(command.pgOrderId());
         long callId =
                 pgCalls.save(new PgCall(id, PgCallKind.CONFIRM, command.pgOrderId(), key)).getId();
         return new Attempt(
-                id, command.paymentKey(), command.pgOrderId(), payment.getAmount(), callId);
+                id,
+                command.paymentKey(),
+                command.pgOrderId(),
+                claimed.getAmount(),
+                callId,
+                provider);
     }
 
     /** 요구사항 순서(01 → 02 → 상태)로 검사한다. CREATED면 null(만료는 조건부 UPDATE가 DB 시각으로 본다). */

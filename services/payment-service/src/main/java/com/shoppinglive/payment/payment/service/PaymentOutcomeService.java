@@ -4,8 +4,9 @@ import static com.shoppinglive.payment.ledger.entity.LedgerAccount.BUYER_DEPOSIT
 import static com.shoppinglive.payment.ledger.entity.LedgerAccount.PG_CUSTODY;
 
 import com.shoppinglive.common.outbox.EventOutbox;
+import com.shoppinglive.payment.client.PgClients;
+import com.shoppinglive.payment.client.PgProvider;
 import com.shoppinglive.payment.client.toss.TossPayment;
-import com.shoppinglive.payment.client.toss.TossPaymentsClient;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.ledger.entity.LedgerRefType;
 import com.shoppinglive.payment.ledger.service.Journal;
@@ -33,6 +34,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 public class PaymentOutcomeService {
+    private record CancelAttempt(long callId, PgProvider pgProvider) {}
+
     private static final Logger log = LoggerFactory.getLogger(PaymentOutcomeService.class);
     public static final String COMPENSATION_REASON = "승인 응답 불일치";
     private static final String IDEMPOTENT_REQUEST_PROCESSING = "IDEMPOTENT_REQUEST_PROCESSING";
@@ -41,7 +44,7 @@ public class PaymentOutcomeService {
     private final PgCallRepository pgCalls;
     private final LedgerService ledger;
     private final EventOutbox outbox;
-    private final TossPaymentsClient toss;
+    private final PgClients pgClients;
     private final TransactionTemplate tx;
     private final RecoveryProperties recovery;
 
@@ -50,14 +53,14 @@ public class PaymentOutcomeService {
             PgCallRepository pgCalls,
             LedgerService ledger,
             EventOutbox outbox,
-            TossPaymentsClient toss,
+            PgClients pgClients,
             TransactionTemplate tx,
             RecoveryProperties recovery) {
         this.payments = payments;
         this.pgCalls = pgCalls;
         this.ledger = ledger;
         this.outbox = outbox;
-        this.toss = toss;
+        this.pgClients = pgClients;
         this.tx = tx;
         this.recovery = recovery;
     }
@@ -117,7 +120,13 @@ public class PaymentOutcomeService {
                 LedgerRefType.PAYMENT_APPROVED,
                 String.valueOf(paymentId),
                 List.of(
-                        new Journal.Line(PG_CUSTODY, amount, 0, null),
+                        new Journal.Line(
+                                PG_CUSTODY,
+                                amount,
+                                0,
+                                null,
+                                com.shoppinglive.payment.client.PgProvider.valueOf(
+                                        approved.getPgProvider())),
                         new Journal.Line(BUYER_DEPOSIT, 0, amount, null)));
         outbox.append(
                 PaymentApproved.TOPIC,
@@ -161,9 +170,11 @@ public class PaymentOutcomeService {
      */
     public boolean compensate(long paymentId, String attemptPgOrderId, String paymentKey) {
         String key = "cancel-" + attemptPgOrderId;
-        Long callId =
+        CancelAttempt attempt =
                 tx.execute(
                         s -> {
+                            Payment locked = payments.findForRefund(paymentId).orElseThrow();
+                            PgProvider provider = pgClients.providerForPayment(locked);
                             if (payments.markCanceled(paymentId) == 0) {
                                 PaymentStatus now =
                                         payments.findById(paymentId).orElseThrow().getStatus();
@@ -175,22 +186,27 @@ public class PaymentOutcomeService {
                                     return null;
                                 }
                             }
-                            return pgCalls.save(
-                                            new PgCall(
-                                                    paymentId,
-                                                    PgCallKind.CANCEL,
-                                                    attemptPgOrderId,
-                                                    key))
-                                    .getId();
+                            long callId =
+                                    pgCalls.save(
+                                                    new PgCall(
+                                                            paymentId,
+                                                            PgCallKind.CANCEL,
+                                                            attemptPgOrderId,
+                                                            key))
+                                            .getId();
+                            return new CancelAttempt(callId, provider);
                         });
-        if (callId == null) {
+        if (attempt == null) {
             return false;
         }
-        TossResult result = toss.cancel(paymentKey, COMPENSATION_REASON, key);
+        TossResult result =
+                pgClients
+                        .forProvider(attempt.pgProvider())
+                        .cancel(paymentKey, COMPENSATION_REASON, key);
         Payment payment =
                 tx.execute(
                         s -> {
-                            record(callId, result);
+                            record(attempt.callId(), result);
                             return payments.findById(paymentId).orElseThrow();
                         });
         if (result instanceof TossResult.Unknown unknown

@@ -11,7 +11,7 @@
 - 결제 1차(PR #352–#359)에서 구현했다. 자동 테스트(`@DisplayName`의 ID)와 실제 토스 테스트 키 확인(#366)이 검증이다. Commerce 쪽 기준은 [주문·결제](../../../flows/requirements/order-payment.md)에 있다([ADR 0337-2](../../../../adr/0337-2-payment-replacement.md)).
 - ID는 바꾸지 않는다. 테스트 `@DisplayName`에 ID를 넣는다. 예: `"[PAY-CREATE-03] 같은 orderRef에 금액이 다르면 거절한다"`.
 - `(제안)` 표시 오류 코드는 원본에 없어 새로 정한 값이다.
-- `PAY-ROUTE-*`·`PAY-CB-*`·`PAY-DATA-04`는 PG 장애 대응(#400)의 수용 기준이다. 구현 전이라 체크하지 않았고, 각 ID 끝의 괄호가 구현 이슈다. 결정과 정책 값은 [ADR 0337-6](../../../../adr/0337-6-pg-circuit-breaker-routing.md)에 있다.
+- `PAY-ROUTE-*`·`PAY-CB-*`·`PAY-DATA-04`는 PG 장애 대응(#400)의 수용 기준이다. 미완료 항목은 체크하지 않았고, 각 ID 끝의 괄호가 구현 이슈다. 결정과 정책 값은 [ADR 0337-6](../../../../adr/0337-6-pg-circuit-breaker-routing.md)에 있다.
 
 ## API
 
@@ -32,7 +32,7 @@
 - [x] **PAY-DATA-01** order_ref는 6–50자이고 결제 1건에 하나다(UNIQUE).
 - [x] **PAY-DATA-02** refunded_amount는 0 이상 amount 이하다.
 - [x] **PAY-DATA-03** 상태는 CREATED·APPROVING·APPROVED·UNKNOWN·CANCELED·PARTIALLY_REFUNDED·REFUNDED 중 하나다.
-- [ ] **PAY-DATA-04** `pg_payment_key`는 `(pg_provider, pg_payment_key)` 단위로 UNIQUE다. 같은 키라도 PG가 다르면 저장되고, 같은 PG면 DB가 거절한다. V6가 기존 단일 컬럼 UNIQUE(`payment_pg_payment_key_key`)를 지우고 이 제약으로 바꾸며, 기존 데이터가 있는 상태에서 적용된다. (#452)
+- [x] **PAY-DATA-04** `pg_payment_key`는 `(pg_provider, pg_payment_key)` 단위로 UNIQUE다. 같은 키라도 PG가 다르면 저장되고, 같은 PG면 DB가 거절한다. V6가 기존 단일 컬럼 UNIQUE(`payment_pg_payment_key_key`)를 지우고 이 제약으로 바꾸며, 기존 데이터가 있는 상태에서 적용된다. (#452)
 
 ## 생성 · 결제창 · 조회
 
@@ -71,7 +71,7 @@
 - [x] **PAY-PG-03** 읽기 타임아웃·응답 중 끊김·5xx·분류하지 못한 예외는 "불명"이다(애매하면 불명).
 - [x] **PAY-PG-04** 승인·조회·취소 모두 Basic 인증과 `Idempotency-Key`(승인·취소)를 보내고, 읽기 타임아웃은 60초다.
 
-PAY-PG-01–04는 2차 PG(`MOCK_2`)에도 같은 규칙으로 적용한다. MOCK_2는 토스와 같은 API·오류 코드를 쓰고, 설정 키 `payment.pg.mock2.base-url`·`secret-key`만 다르다. PG별 매개변수화 테스트로 확인한다(#452, 아직 미검증).
+PAY-PG-01–04는 2차 PG(`MOCK_2`)에도 같은 규칙으로 적용한다. MOCK_2는 토스와 같은 API·오류 코드를 쓰고, 설정 키 `payment.pg.mock2.base-url`·`secret-key`만 다르다. PG별 매개변수화 테스트로 확인했다(#452).
 
 ## PG 라우팅
 
@@ -79,8 +79,10 @@ PAY-PG-01–04는 2차 PG(`MOCK_2`)에도 같은 규칙으로 적용한다. MOCK
 
 - [ ] **PAY-ROUTE-01** 결제 생성과 checkout은 우선순위(`payment.pg.routing.order`, 기본 TOSS → MOCK_2)대로 **서킷이 CLOSED이고 새 결제 차단 플래그(PAY-ROUTE-05)가 꺼진** 첫 PG를 골라 `pg_provider`에 저장한다. HALF_OPEN·OPEN인 PG는 고르지 않는다. checkout은 PAY-ROUTE-06으로 다시 고를 수 있는 결제만 PG를 바꾸고, PG 변경은 `checkout_seq`·`pg_order_id` 회차 증가와 같은 UPDATE에서 한다. (#454)
 - [ ] **PAY-ROUTE-02** PG를 골라야 하는데(새 orderRef의 결제 생성, PAY-ROUTE-06으로 다시 고를 수 있는 결제의 checkout) 고를 PG가 없으면 503 `PG_UNAVAILABLE`이고 결제 행을 만들거나 바꾸지 않는다(`checkout_seq`·`pg_order_id`·`pg_provider`·`updated_at` 그대로). 같은 orderRef의 재요청은 PG를 고르지 않고 PAY-CREATE-02·03·06대로 응답한다. 다시 고를 수 없는 결제의 checkout은 저장된 PG의 서킷·차단 플래그와 관계없이 저장된 PG로 결제창을 연다(201). (#454)
-- [ ] **PAY-ROUTE-03** 승인·결과 불명 조회·승인 응답 불일치 취소·고객 환불·시스템 보상의 PG 호출은 그 결제의 `pg_provider`가 가리키는 PG로만 보낸다. 모르는 값이면 어느 PG도 부르지 않고 실패하며, 토스를 기본값으로 쓰지 않는다. (#452)
+- [x] **PAY-ROUTE-03** 승인·결과 불명 조회·승인 응답 불일치 취소·고객 환불·시스템 보상의 PG 호출은 그 결제의 `pg_provider`가 가리키는 PG로만 보낸다. 모르는 값이거나 설정되지 않은 PG면 어느 PG도 부르지 않으며, 토스를 기본값으로 쓰지 않는다. 승인과 승인 응답 불일치 취소는 상태를 바꾸기 전에 실패한다. 결과 불명 조회·고객 환불·시스템 보상은 PG를 부르는 지점만 보내지 못한 시도로 보고 기존 재시도·사람 확인 알림·마감 정지 규칙을 따른다. PG가 필요 없는 처리(결제 막기, NO_CHARGE, 검증 실패 FAILED)는 그대로 하고, 보내지 못한 시도를 근거로 승인·환불을 확정하거나 원장에 기록하지 않는다. (#452)
 - [ ] **PAY-ROUTE-04** 결제 생성(201·200)·checkout(201)·조회(200) 응답에 `pgProvider`(`TOSS`·`MOCK_2`, null 없음)가 있고, 값은 응답을 만든 시점의 DB `pg_provider`와 같다. 동시 생성의 응답도 모두 DB 값과 같다. (#452, #454)
+  - [x] 생성·checkout·조회 응답에 저장된 PG를 반환한다. (#452)
+  - [ ] PG 재선택과 동시 생성 경로에서 응답과 저장값이 같은지 확인한다. (#454)
 - [ ] **PAY-ROUTE-05** 내부 API(`X-Service-Token`)로 PG별 새 결제 차단 플래그를 조회(`GET /v1/internal/pg-routing-blocks`)하고 켜고(`PUT …/{pgProvider}`) 끈다(`DELETE …/{pgProvider}`). 켜기·끄기는 멱등이다. 플래그는 Payment DB(V7)에 있어 모든 인스턴스에 적용되고 재시작해도 남는다. 켜진 PG는 PAY-ROUTE-01에서 고르지 않지만, 이미 그 PG로 정해진 결제의 승인·조회·취소·환불·보상은 막지 않는다. 토큰이 없거나 다르면 401, 모르는 PG 값은 400 `INVALID_REQUEST`. (#454)
 - [ ] **PAY-ROUTE-06** checkout에서 PG를 다시 고를 수 있는지는 그 결제의 CONFIRM `pg_call` 행 전체로 판단한다. 아래 표에서 "아니오"인 행이 하나라도 있으면 저장된 PG를 유지한다. 기준은 `PgCallRepository.cancelMayHaveLanded`와 같다(PG에 닿았을 수 있으면 바꾸지 않는다). 호출 전에 UNKNOWN으로 먼저 기록하므로 승인이 진행 중인 결제도 바꾸지 않는다. PG 변경은 `pg_order_id` 회차 증가와 같은 조건부 UPDATE에서 하며(판정 조건을 WHERE에 포함), 재선택과 승인 시작이 경합해도 CONFIRM을 보낸 PG와 그 시점 결제 행의 `pg_provider`가 같다. (#454)
 

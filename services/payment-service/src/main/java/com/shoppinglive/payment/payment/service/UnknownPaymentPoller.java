@@ -1,6 +1,7 @@
 package com.shoppinglive.payment.payment.service;
 
-import com.shoppinglive.payment.client.toss.TossPaymentsClient;
+import com.shoppinglive.payment.client.PgClients;
+import com.shoppinglive.payment.client.PgProvider;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.payment.entity.Payment;
 import com.shoppinglive.payment.payment.entity.PgCall;
@@ -24,7 +25,7 @@ public class UnknownPaymentPoller {
     private final PaymentRepository payments;
     private final PgCallRepository pgCalls;
     private final PaymentOutcomeService outcomes;
-    private final TossPaymentsClient toss;
+    private final PgClients pgClients;
     private final TransactionTemplate tx;
     private final RecoveryProperties properties;
 
@@ -32,13 +33,13 @@ public class UnknownPaymentPoller {
             PaymentRepository payments,
             PgCallRepository pgCalls,
             PaymentOutcomeService outcomes,
-            TossPaymentsClient toss,
+            PgClients pgClients,
             TransactionTemplate tx,
             RecoveryProperties properties) {
         this.payments = payments;
         this.pgCalls = pgCalls;
         this.outcomes = outcomes;
-        this.toss = toss;
+        this.pgClients = pgClients;
         this.tx = tx;
         this.properties = properties;
     }
@@ -57,14 +58,16 @@ public class UnknownPaymentPoller {
     }
 
     /** ①에서 선점한 조회. 값은 모두 선점 시점의 DB 값이다. */
-    private record Claim(String paymentKey, String pgOrderId, long pgCallId) {}
+    private record Claim(
+            String paymentKey, String pgOrderId, long pgCallId, PgProvider pgProvider) {}
 
     private void check(long id) {
         Claim claim = tx.execute(s -> claim(id));
         if (claim == null) {
             return;
         }
-        TossResult result = toss.getPayment(claim.paymentKey());
+        TossResult result =
+                pgClients.forProvider(claim.pgProvider()).getPayment(claim.paymentKey());
         if (result instanceof TossResult.Success success
                 && "DONE".equals(success.payment().status())) {
             if (!outcomes.applyDone(id, claim.pgCallId(), success.payment())) {
@@ -100,8 +103,12 @@ public class UnknownPaymentPoller {
             return null; // UNKNOWN이 아니거나 다른 인스턴스가 먼저 집었다
         }
         Payment p = payments.findById(id).orElseThrow();
+        PgProvider provider = pgClients.providerOrNull(p);
+        if (provider == null) {
+            return null; // 다음 조회 시각만 미뤘다. 보낼 PG가 없어 호출 기록도 남기지 않는다
+        }
         long callId =
                 pgCalls.save(new PgCall(id, PgCallKind.QUERY, p.getPgOrderId(), null)).getId();
-        return new Claim(p.getPgPaymentKey(), p.getPgOrderId(), callId);
+        return new Claim(p.getPgPaymentKey(), p.getPgOrderId(), callId, provider);
     }
 }
