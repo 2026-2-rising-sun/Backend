@@ -70,6 +70,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                                             paymentId,
                                             remoteStatus,
                                             body.orderRef() + "-1",
+                                            "TOSS",
                                             body.amount(),
                                             body.expiresAt()),
                                     null,
@@ -87,6 +88,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                                                 remoteCreate.amount(),
                                                 0,
                                                 remotePgOrderId,
+                                                "TOSS",
                                                 approvedAt),
                                         null,
                                         null));
@@ -692,6 +694,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                                     true,
                                     new Checkout(
                                             pgOrderId,
+                                            "TOSS",
                                             remoteCreate.amount(),
                                             remoteCreate.expiresAt()),
                                     null,
@@ -1266,6 +1269,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                                             paymentId,
                                             "CREATED",
                                             remotePgOrderId,
+                                            "TOSS",
                                             body.amount(),
                                             body.expiresAt()),
                                     null,
@@ -1298,6 +1302,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                                     true,
                                     new Checkout(
                                             remotePgOrderId,
+                                            "TOSS",
                                             remoteCreate.amount(),
                                             remoteCreate.expiresAt()),
                                     null,
@@ -1332,6 +1337,7 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                                             remoteCreate.amount(),
                                             0,
                                             remotePgOrderId,
+                                            "TOSS",
                                             null),
                                     null,
                                     null);
@@ -1445,12 +1451,14 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
                         paymentId,
                         "CREATED",
                         remotePgOrderId,
+                        "TOSS",
                         remoteCreate.amount(),
                         remoteCreate.expiresAt());
         relay.checkout(
                 MEMBER_A,
                 number,
-                new Checkout(number + "-2", remoteCreate.amount(), remoteCreate.expiresAt()));
+                new Checkout(
+                        number + "-2", "TOSS", remoteCreate.amount(), remoteCreate.expiresAt()));
         relay.recordPreparedPayment(delivery, original);
         assertThat(relay.state(MEMBER_A, number).pgOrderId()).isEqualTo(number + "-2");
         assertThat(relay.state(MEMBER_A, number).orderStatus()).isEqualTo("PENDING");

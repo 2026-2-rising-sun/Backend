@@ -310,8 +310,10 @@
 </ul>
 <h2 id="배포-순서와-기존-데이터">배포 순서와 기존 데이터</h2>
 <ul>
-<li><strong>배포 순서: Payment(#452) → CommerceCore(#455).</strong> 계약에서 Payment 응답의 <code>pgProvider</code>는 필수이고, #455 이후 Core는 <code>pgProvider</code>가 없거나 모르는 값인 Payment 응답을 계약 위반으로 거부한다. Core를 먼저 배포하면 아직 <code>pgProvider</code>를 주지 않는 Payment의 생성·checkout·조회 응답을 모두 거부해 결제가 멈춘다. 역순 배포를 금지한다. Payment를 먼저 배포하면 지금 Core는 모르는 필드를 무시하므로 영향이 없다.</li>
-<li><strong>Core 기존 행 백필(#455).</strong> <code>order_payment_relay.pg_provider</code>를 추가할 때 결제창이 있는 기존 행(<code>pg_order_id</code> 있음)은 <code>TOSS</code>로 채운다. 지금까지 PG는 토스뿐이었다. 결제창이 없는 행(결제 준비 전, 승인 거절 뒤 결제창이 비워진 행)은 NULL이다. <code>RelayPaymentState</code>의 "<code>pgOrderId</code>가 null이면 <code>pgProvider</code>도 null" 규칙과 맞춘다. 결제 바인딩(<code>remote_payment_id</code>)만 있고 결제창이 비워진 행은 다음 checkout 응답의 <code>pgProvider</code>로 채워진다.</li>
+<li><strong>배포·활성화 순서: Payment(#452, #453–#454 코드 배포 가능) → 모든 CommerceCore 파드 #455 전환 → MOCK_2 후보 활성화(<code>payment.pg.mock2</code> 설정 + MOCK_2 새 결제 차단 플래그 해제) → 후속 contract 마이그레이션.</strong></li>
+<li>Payment(#452)를 먼저 배포해야 한다. 계약에서 Payment 응답의 <code>pgProvider</code>는 필수이고, #455 이후 Core는 <code>pgProvider</code>가 없거나 모르는 값인 Payment 응답을 계약 위반으로 거부한다. Core를 먼저 배포하면 아직 <code>pgProvider</code>를 주지 않는 Payment의 생성·checkout·조회 응답을 모두 거부해 결제가 멈춘다. 역순 배포를 금지한다. Payment를 먼저 배포하면 지금 Core는 모르는 필드를 무시하므로 영향이 없다.</li>
+<li><strong>MOCK_2 미활성 전제:</strong> 모든 Core 파드가 #455가 되기 전, 그리고 Core를 V120 이전으로 롤백하는 동안에는 MOCK_2가 라우팅 후보가 아니어야 한다(<code>payment.pg.mock2</code> 미설정 또는 MOCK_2 새 결제 차단 플래그 ON). 구 Core 파드는 <code>pg_provider</code>를 쓰지 않거나(생성·재오픈 시 <code>null</code>) 이전 값을 그대로 남길 수 있어(신 파드가 저장한 행을 구 파드가 재오픈하면 <code>pg_order_id</code>만 바뀌고 옛 <code>pg_provider</code>가 남아 <code>null</code>뿐 아니라 틀린 비-null 값이 될 수 있음), 신 Core의 <code>pg_order_id 있음·pg_provider null → TOSS</code> 읽기 보정의 전제가 깨진다.</li>
+<li><strong>Core 기존 행 백필과 expand → contract(#455).</strong> V120(expand)은 <code>order_payment_relay.pg_provider</code>를 추가하고 결제창이 있는 기존 행(<code>pg_order_id</code> 있음)만 <code>TOSS</code>로 채우며 허용값 CHECK(<code>TOSS</code>, <code>MOCK_2</code>)만 건다. 결제창이 없는 행(결제 준비 전, 승인 거절 뒤 결제창이 비워진 행)은 NULL로 두어 <code>RelayPaymentState</code>의 "<code>pgOrderId</code>가 null이면 <code>pgProvider</code>도 null" 규칙과 맞춘다. 구·신 Core 공존과 Core 롤백 호환을 위해 <code>pg_order_id</code>·<code>pg_provider</code> 짝 CHECK는 모든 Core 파드가 #455 이상이 된 뒤 구 파드가 남긴 두 행 모양을 정리하고 후속 contract 마이그레이션으로 추가한다.</li>
 <li>Payment 쪽 기존 결제(<code>payment.pg_provider</code>)는 이미 NOT NULL이고 모두 TOSS라 백필이 없다. 원장 PG_CUSTODY 줄은 V6가 TOSS로 채운다(LED-06).</li>
 </ul>
 <h2 id="영향">영향</h2>
@@ -319,6 +321,6 @@
 <li>Payment: PG 포트와 MOCK_2 어댑터(#452), PG별 서킷(#453), 라우팅과 차단 플래그(#454). V6(<code>ledger_entry.pg_provider</code>, 복합 UNIQUE), V7(차단 플래그 테이블).</li>
 <li>CommerceCore: 결제 생성·checkout·조회 응답의 <code>pgProvider</code>를 <code>pgOrderId</code>와 같은 UPDATE로 저장하고 <code>RelayPaymentState</code>로 전달한다. checkout 503은 그대로 전달한다(#455).</li>
 <li>Infra: MOCK_2 로컬 Mock과 장애 주입(Infra#72), 알림 규칙(OPEN 지속, 두 PG 모두 불가, 플래핑, PG 인증 오류, PG별 새 결제 비율).</li>
-</ul><p class="muted fingerprint">MD SHA-256: <code>a4e51d84e7774abe13b677ff166870818e210ced717c69905251bfd7a1474bad</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+</ul><p class="muted fingerprint">MD SHA-256: <code>752f9a4ccd9c83f0900fc7faa1a7084b525f7cf950f4adfdec002afedcd55d37</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

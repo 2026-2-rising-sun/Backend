@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CommerceCore 결제창 응답에 결제 PG(pgProvider) 전달 (#455)</title><style>
+:root{color-scheme:light dark;--bg:#f7f9fc;--paper:#fff;--ink:#17283d;--muted:#53647a;--line:#cdd7e2;--accent:#245da8;--soft:#eaf1fa}
+@media(prefers-color-scheme:dark){:root{--bg:#111a25;--paper:#182536;--ink:#e8eff8;--muted:#afc0d3;--line:#3e5065;--accent:#94bfff;--soft:#22374f}}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 'Apple SD Gothic Neo','Malgun Gothic',sans-serif}a{color:var(--accent);overflow-wrap:anywhere}a:hover{text-decoration-thickness:2px}:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.skip{position:absolute;top:-100px;left:12px;background:var(--paper);padding:10px;z-index:4}.skip:focus{top:10px}.shell{max-width:1600px;margin:auto;display:grid;grid-template-columns:240px minmax(0,1fr);gap:36px;padding:32px}.sidebar{position:sticky;top:24px;max-height:calc(100vh - 48px);overflow:auto;align-self:start;font-size:14px;border-right:1px solid var(--line);padding-right:18px}.sidebar ul{list-style:none;padding-left:14px}.sidebar>div>ul{padding-left:0}.sidebar a{display:block;padding:4px 0}.sidebar strong{font-size:16px}main{min-width:0;background:var(--paper);padding:28px 36px;border:1px solid var(--line)}h1{font-size:30px;line-height:1.35;margin:12px 0 28px}h2{font-size:23px;margin:40px 0 16px;border-bottom:1px solid var(--line);padding-bottom:8px}h3{font-size:19px;margin-top:28px}p,li{max-width:80ch}p{margin:14px 0}nav,.controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center}nav{font-size:14px;margin-bottom:24px}code,pre{font:13px/1.65 ui-monospace,Menlo,monospace}code{overflow-wrap:anywhere}pre{padding:16px;background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}button,input,select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);padding:8px 12px;border-radius:5px}button,summary{cursor:pointer}button:hover{border-color:var(--accent);background:var(--soft)}input{width:min(100%,550px);min-width:0}select{max-width:100%}.muted,footer,.fingerprint{color:var(--muted);font-size:13px}footer{margin-top:36px;border-top:1px solid var(--line);padding-top:16px}.table-wrap{overflow:auto;max-width:100%;margin:18px 0}table{width:100%;border-collapse:collapse;min-width:500px}th,td{padding:12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th{background:var(--soft)}details{margin:14px 0;border-bottom:1px solid var(--line);padding:10px 0}summary{padding:8px;overflow-wrap:anywhere}summary:hover{background:var(--soft)}dl{margin:12px;border-left:2px solid var(--line);padding-left:16px}dt{font-weight:700}dd{margin:4px 0 14px 12px;overflow-wrap:anywhere}.badge{display:inline-block;background:var(--soft);padding:2px 8px;border-radius:4px;font:12px ui-monospace,monospace;margin-right:6px}.method-get{color:#247447}.method-post{color:#245da8}.method-delete{color:#b13d46}.method-patch,.method-put{color:#93600e}.operation[hidden]{display:none}.diagram{overflow:auto;max-width:100%;margin:16px 0;border:1px solid var(--line);background:var(--bg);overscroll-behavior-x:contain}.diagram svg{display:block;width:100%;min-width:740px;height:auto}.diagram rect{fill:var(--paper);stroke:var(--accent);stroke-width:1.5}.diagram text{fill:var(--ink);font:13px ui-monospace,monospace}.diagram .connector{fill:none;stroke:var(--muted);stroke-width:1.5}.diagram marker path{fill:var(--muted)}.diagram .edge-number{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round;fill:var(--accent);font-weight:700}.endpoint{scroll-margin-top:24px}.endpoint h2{font-size:19px}.api-json{max-height:420px;overflow:auto}.api-section{margin:20px 0}.fingerprint{overflow-wrap:anywhere}@media(max-width:900px){.shell{grid-template-columns:1fr;padding:14px;gap:16px}.sidebar{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:12px}.sidebar .toc{max-height:200px;overflow:auto}main{padding:20px}.sidebar strong{display:block}h1{font-size:25px}}@media(prefers-color-scheme:dark){.method-get{color:#86dba6}.method-post{color:#94bfff}.method-delete{color:#ff9ba6}.method-patch,.method-put{color:#f4cf85}}
+</style></head><body><a class="skip" href="#content">본문으로 이동</a><div class="shell"><aside class="sidebar"><strong>ShoppingLive Backend</strong><nav aria-label="문서 이동"><a href="2026-12-02-commercecore-relay-pg-provider.md">MD 원본</a><a href="../README.html">문서 지도</a></nav><div class="toc"><div class="toc">
+<ul>
+<li><a href="#변경">변경</a></li>
+<li><a href="#검증">검증</a></li>
+<li><a href="#리뷰-반영-expand--contract">리뷰 반영 (expand → contract)</a><ul>
+<li><a href="#재리뷰-반영">재리뷰 반영</a></li>
+</ul>
+</li>
+<li><a href="#남은-과제">남은 과제</a></li>
+</ul>
+</div>
+</div></aside><main id="content"><h1>CommerceCore 결제창 응답에 결제 PG(pgProvider) 전달 (#455)</h1><p>Payment가 결제 생성·재오픈 시 고른 PG(<code>pgProvider</code>)를 CommerceCore가 저장하고 <code>RelayPaymentState</code>로 그대로 전달하며, 재오픈 시 Payment의 <code>503 PG_UNAVAILABLE</code>을 409로 바꾸지 않고 503으로 전달하도록 구현했다. Core는 PG를 고르지 않고 허용된 값(<code>TOSS</code>, <code>MOCK_2</code>)만 검증해 중계한다(<a href="../adr/0337-6-pg-circuit-breaker-routing.html">ADR 0337-6</a>, <a href="https://github.com/2026-2-rising-sun/Backend/issues/455">#455</a>, 상위 <a href="https://github.com/2026-2-rising-sun/Backend/issues/400">#400</a>).</p>
+<h2 id="변경">변경</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>대상</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PaymentRelayContract</code></td>
+<td><code>Created</code>, <code>Checkout</code>, <code>Lookup</code> 레코드에 <code>pgProvider</code> 추가 및 허용값(<code>TOSS</code>, <code>MOCK_2</code>) 검사(<code>isKnownPgProvider</code>) 추가</td>
+</tr>
+<tr>
+<td><code>V120__order_payment_relay_pg_provider.sql</code></td>
+<td><code>order_payment_relay.pg_provider VARCHAR(32)</code> 추가. <code>pg_order_id IS NOT NULL</code>인 기존 행만 <code>TOSS</code>로 백필하고 미준비·거절 행(<code>pg_order_id IS NULL</code>)은 <code>NULL</code> 유지. 허용 PG(<code>TOSS</code>, <code>MOCK_2</code>) CHECK 제약 추가(짝 CHECK는 expand→contract 정책에 따라 후속 contract 마이그레이션으로 이연)</td>
+</tr>
+<tr>
+<td><code>OrderPaymentRelay</code> · <code>PaymentRelayStore</code></td>
+<td><code>pg_order_id</code>를 갱신하는 세 UPDATE(<code>bindPreparedPayment</code>, <code>updatePgOrderId</code>, <code>closeDeclinedCheckout</code>)가 각각 단일 SQL UPDATE에서 <code>pg_provider</code>를 함께 저장·교체·비움</td>
+</tr>
+<tr>
+<td><code>PaymentRelayService</code> · <code>PaymentRelayDispatcher</code></td>
+<td><code>PaymentState</code>에 <code>pgProvider</code> 포함. 생성·결제창·조회(승인 전·후 모두) 응답에서 <code>pgProvider</code> 누락·미허용 값이면 기존 데이터 불변으로 거부. 이미 준비된 결제의 재오픈에서 Payment <code>503 PG_UNAVAILABLE</code>은 <code>PgUnavailableException</code>으로 전달하고, 첫 결제창 생성의 503은 기존처럼 재전달(<code>UNKNOWN</code>) 기록 유지</td>
+</tr>
+<tr>
+<td><code>PgUnavailableException</code> · <code>CommerceCoreExceptionHandler</code></td>
+<td><code>common-module</code> 변경 없이 <code>CommerceCoreExceptionHandler</code>(<code>@Order(HIGHEST_PRECEDENCE)</code>)에서 503과 <code>{"success":false,"data":null,"error":{"code":"PG_UNAVAILABLE","message":"지금 결제를 받을 수 있는 PG가 없습니다.","requestId":"..."}}</code> 응답 반환</td>
+</tr>
+<tr>
+<td><a href="../design-docs/services/commercecore/order/overview.html">주문 개요</a> · <a href="../design-docs/services/commercecore/order/erd.html">주문 ERD</a></td>
+<td><code>order_payment_relay.pg_provider</code>(V120), 단일 UPDATE 갱신·비움, checkout 503 <code>PG_UNAVAILABLE</code> 전달 반영</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="검증">검증</h2>
+<p>로컬 macOS, 격리 PostgreSQL 16(<code>127.0.0.1:55455/commercecore_test</code>)과 격리 Kafka 4.0.0(<code>127.0.0.1:59092</code>), 이 worktree의 <code>.venv-api</code>에서 실행했다.</p>
+<ul>
+<li><strong>Red 확인(<code>1490efce</code>)</strong>: <code>OrderPaymentRelayPgProviderMigrationPostgresTest</code>(1건)와 <code>PaymentRelayPgProviderPostgresTest</code>(22건) 모두 컴파일 오류 없이 단언 실패(<code>AssertionFailedError</code>/<code>AssertionError</code>)로 실패 확인. 이후 Green 커밋에서 테스트 파일 diff 0줄 유지.</li>
+<li><strong>Green + 문서 최종 검증</strong>:</li>
+<li><code>scripts/check.sh --base origin/docs/#400-pg-failover-spec --external</code>: 종료 코드 0, 스킵 0건<ul>
+<li><code>docs</code>, <code>api-docs</code>, <code>design-docs</code>, <code>events</code>, <code>event-samples</code>: 모두 통과</li>
+<li><code>:services:commercecore-service:test</code>: 173건 통과, 실패 0, 스킵 0</li>
+<li><code>:services:commercecore-service:integrationTest</code>: 309건 통과, 실패 0, 스킵 0</li>
+<li><code>:services:commercecore-service:migrationTest</code>: 31건 통과, 실패 0, 스킵 0</li>
+<li><code>:services:commercecore-service:postgresTest</code>: 276건 통과, 실패 0, 스킵 0</li>
+</ul>
+</li>
+<li><code>.venv-api/bin/python .github/scripts/api/check_structure.py</code>: 종료 코드 0 (<code>commercecore-service</code> 60개 매핑 일치)</li>
+</ul>
+<h2 id="리뷰-반영-expand--contract">리뷰 반영 (expand → contract)</h2>
+<p>PR #461 독립 리뷰 지적을 반영했다.</p>
+<ul>
+<li><strong>원인</strong>: V120에 짝 CHECK(<code>ck_order_payment_relay_checkout_pg_pair</code>)를 바로 걸면 롤링 배포 중 구 Core 파드가 공존하거나 Core만 롤백(DB는 V120 유지)할 때 구 코드의 <code>closeDeclinedCheckout</code>(<code>pg_order_id=NULL</code>, <code>pg_provider='TOSS'</code> 잔존)과 <code>bindPreparedPayment</code>/<code>updatePgOrderId</code>(<code>pg_provider=NULL</code>)가 CHECK 위반으로 실패한다.</li>
+<li><strong>반영</strong>:</li>
+<li>V120에서 짝 CHECK를 제거하고 허용값 CHECK(<code>TOSS</code>, <code>MOCK_2</code> 또는 <code>NULL</code>)와 <code>TOSS</code> 백필만 유지했다.</li>
+<li><code>PaymentRelayService.viewLocked</code>에 읽기 방어를 추가했다: <code>pgOrderId == null</code>이면 <code>pgProvider = null</code>을 반환하고, <code>pgOrderId != null &amp;&amp; pgProvider == null</code>(구 파드가 MOCK_2 후보 활성화 전 토스 전용 경로에서 쓴 행)이면 <code>TOSS</code>로 보정해 <code>PENDING</code>·<code>PROCESSING</code>·<code>PAID</code> 전 상태에서 계약 위반 없이 반환한다.</li>
+<li>구 Core가 남길 수 있는 두 행 모양(<code>pg_order_id NULL + pg_provider 'TOSS'</code>, <code>pg_order_id 있음 + pg_provider NULL</code>)의 PostgreSQL 테스트 2건과 V120 expand 호환 테스트를 추가했다(<code>e86e4fbe</code> Red 단언 실패 → <code>0ff1d510</code> Green 통과).</li>
+<li>최종 검증: <code>scripts/check.sh --base origin/docs/#400-pg-failover-spec --external</code> 종료 코드 0, 스킵 0 (<code>test</code> 173, <code>integrationTest</code> 309, <code>migrationTest</code> 31, <code>postgresTest</code> 278).</li>
+</ul>
+<h3 id="재리뷰-반영">재리뷰 반영</h3>
+<ul>
+<li><a href="../adr/0337-6-pg-circuit-breaker-routing.html#배포-순서와-기존-데이터">ADR 0337-6</a>에 배포·활성화 순서(<code>Payment #452(~#454 코드 배포 가능) → 모든 Core 파드 #455 전환 → MOCK_2 후보 활성화(payment.pg.mock2 설정 + MOCK_2 새 결제 차단 플래그 해제) → 후속 contract 마이그레이션</code>)와 전제 조건을 명시했다. 모든 Core 파드가 #455가 되기 전 및 Core를 V120 이전으로 롤백하는 동안에는 MOCK_2가 라우팅 후보가 아니어야 한다(구 Core 파드가 <code>null</code>뿐 아니라 옛 <code>pg_provider</code> 비-null 값을 남길 수 있어 읽기 보정 전제가 깨짐).</li>
+<li><code>PaymentRelayService.viewLocked</code> 주석과 주문 개요의 <code>#454 라우팅 전</code> 표현을 <code>MOCK_2 후보 활성화 전</code>으로 정정했다.</li>
+<li>아래 남은 과제에 후속 contract 마이그레이션 시 짝 CHECK 추가 전 구 파드 잔여 행 2종 정리 단계를 명시했다.</li>
+</ul>
+<h2 id="남은-과제">남은 과제</h2>
+<ul>
+<li>배포·활성화 순서: Payment #452(~#454 코드 배포 가능) → 모든 Core 파드 #455 전환 → <strong>MOCK_2 후보 활성화</strong>(<code>payment.pg.mock2</code> 설정 + MOCK_2 새 결제 차단 플래그 해제) → 후속 contract 마이그레이션. 모든 Core 파드가 #455가 되기 전, 그리고 Core를 V120 이전으로 롤백하는 동안에는 MOCK_2 후보 비활성(<code>payment.pg.mock2</code> 미설정 또는 MOCK_2 새 결제 차단 플래그 ON)을 유지한다.</li>
+<li>후속 contract 마이그레이션: 모든 Core 파드가 #455 이상이 된 뒤 짝 CHECK 추가 전에 구 파드 공존 기간에 남은 두 행 모양을 먼저 정리한다(<code>UPDATE order_payment_relay SET pg_provider = NULL WHERE pg_order_id IS NULL;</code>, <code>UPDATE order_payment_relay SET pg_provider = 'TOSS' WHERE pg_order_id IS NOT NULL AND pg_provider IS NULL;</code> — MOCK_2 미활성 기간에 생긴 행이므로 <code>TOSS</code>). 정리 뒤 <code>ck_order_payment_relay_checkout_pg_pair</code> CHECK 제약을 추가한다.</li>
+<li>Payment #452·#453·#454와 합쳐진 뒤 두 JVM을 띄운 S1·장애 전환 E2E 시나리오 확인.</li>
+<li>Frontend 결제창 SDK의 <code>pgProvider</code> 분기(별도 이슈).</li>
+</ul><p class="muted fingerprint">MD SHA-256: <code>78d155f69bf2a0272cccdb24930cf2e47b1e67930dcc0285deefe39a10ebe745</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
+</script></body></html>
