@@ -66,6 +66,14 @@ public class PgClients {
         };
     }
 
+    /** 새 결제의 후보가 될 수 있는지. MOCK_2는 설정이 있을 때만이다(PAY-ROUTE-01). */
+    public boolean isConfigured(PgProvider provider) {
+        return switch (provider) {
+            case TOSS -> true;
+            case MOCK_2 -> mock2 != null;
+        };
+    }
+
     /** 선점 때 PG를 정하지 못했으면(null) 아무것도 보내지 않고 NotSent를 돌려주는 클라이언트다. */
     public PgClient forClaim(PgProvider provider) {
         return provider == null ? NOT_SENT : forProvider(provider);

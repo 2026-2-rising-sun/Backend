@@ -53,7 +53,10 @@ public class ApprovalService {
 
     public record Answered(ApprovalResult result) implements Start {}
 
-    /** APPROVING으로 바꾸고 CONFIRM 호출 기록을 커밋한 시도. 값은 모두 DB 값이고, pgOrderId는 시도 시점 값이다. */
+    /**
+     * APPROVING으로 바꾸고 CONFIRM 호출 기록을 커밋한 시도. 값은 모두 DB 값이고, pgOrderId·pgProvider는 APPROVING으로 바꾼
+     * 트랜잭션의 값이다. CONFIRM은 이 pgProvider로만 보낸다(재시도 포함).
+     */
     public record Attempt(
             long paymentId,
             String paymentKey,

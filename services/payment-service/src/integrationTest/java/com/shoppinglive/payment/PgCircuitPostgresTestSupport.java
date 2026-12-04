@@ -86,6 +86,7 @@ abstract class PgCircuitPostgresTestSupport {
         jdbc.update("UPDATE payment SET next_check_at = NULL WHERE status = 'UNKNOWN'");
         jdbc.update(
                 "UPDATE refund SET next_attempt_at = NULL WHERE status IN ('PROCESSING', 'UNKNOWN')");
+        jdbc.update("DELETE FROM pg_routing_block");
     }
 
     CircuitBreaker pgToss() {
