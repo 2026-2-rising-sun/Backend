@@ -874,6 +874,283 @@ responses:
 - url: http://localhost:8086
 ```
 
+## GET /v1/internal/pg-routing-blocks
+
+PG별 새 결제 차단 플래그 조회
+
+모든 PG(TOSS, MOCK_2)의 새 결제 차단 상태를 우선순위 순서로 준다. 한 번도 켠 적 없는 PG는 blocked=false, updatedAt=null이다. 플래그는 Payment DB에 있어 모든 인스턴스에 같은 값이 적용된다.
+
+**인증:** `[{"ServiceToken": []}]`
+**태그:** 없음
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | PG별 차단 상태 |
+| 401 | UNAUTHORIZED. X-Service-Token이 없거나 다르다. |
+
+#### 200 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | array | 필수 |  | — |
+| data&#91;&#93;.pgProvider | string | 필수 | 결제를 보내는 PG. TOSS는 토스페이먼츠, MOCK_2는 2차 PG(토스와 같은 API의 Mock)다. 프론트는 이 PG의 결제창을 연다. | {&quot;enum&quot;: &#91;&quot;TOSS&quot;, &quot;MOCK_2&quot;&#93;} |
+| data&#91;&#93;.blocked | boolean | 필수 | true면 새 결제에 이 PG를 고르지 않는다 | — |
+| data&#91;&#93;.updatedAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 마지막으로 켜거나 끈 시각. 한 번도 바꾼 적 없으면 null이다. | {&quot;format&quot;: &quot;date-time&quot;} |
+| error | null | 필수 |  | — |
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "pgProvider": "TOSS",
+      "blocked": true,
+      "updatedAt": "2026-12-02T05:00:00Z"
+    },
+    {
+      "pgProvider": "MOCK_2",
+      "blocked": false,
+      "updatedAt": null
+    }
+  ],
+  "error": null
+}
+```
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+operationId: listPgRoutingBlocks
+summary: PG별 새 결제 차단 플래그 조회
+description: 모든 PG(TOSS, MOCK_2)의 새 결제 차단 상태를 우선순위 순서로 준다. 한 번도 켠 적 없는 PG는 blocked=false,
+  updatedAt=null이다. 플래그는 Payment DB에 있어 모든 인스턴스에 같은 값이 적용된다.
+responses:
+  '200':
+    description: PG별 차단 상태
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/PgRoutingBlockListEnvelope'
+        example:
+          success: true
+          data:
+          - pgProvider: TOSS
+            blocked: true
+            updatedAt: '2026-12-02T05:00:00Z'
+          - pgProvider: MOCK_2
+            blocked: false
+            updatedAt: null
+          error: null
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8086
+```
+
+## PUT /v1/internal/pg-routing-blocks/{pgProvider}
+
+PG 새 결제 차단 켜기
+
+이 PG를 새 결제(결제 생성·결제창 열기)의 PG 선택에서 뺀다. 이미 이 PG로 정해진 결제의 승인·조회·취소·환불·보상은 막지 않는다. 서킷 상태는 바꾸지 않는다. 이미 켜져 있으면 바꾸지 않고 현재 상태를 준다(멱등). 요청 본문은 없다.
+
+**인증:** `[{"ServiceToken": []}]`
+**태그:** 없음
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| pgProvider | path | 필수 | string |  |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | 켠 뒤의 상태 |
+| 400 | INVALID_REQUEST. 모르는 PG 값이다. |
+| 401 | UNAUTHORIZED. X-Service-Token이 없거나 다르다. |
+
+#### 200 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.pgProvider | string | 필수 | 결제를 보내는 PG. TOSS는 토스페이먼츠, MOCK_2는 2차 PG(토스와 같은 API의 Mock)다. 프론트는 이 PG의 결제창을 연다. | {&quot;enum&quot;: &#91;&quot;TOSS&quot;, &quot;MOCK_2&quot;&#93;} |
+| data.blocked | boolean | 필수 | true면 새 결제에 이 PG를 고르지 않는다 | — |
+| data.updatedAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 마지막으로 켜거나 끈 시각. 한 번도 바꾼 적 없으면 null이다. | {&quot;format&quot;: &quot;date-time&quot;} |
+| error | null | 필수 |  | — |
+
+```json
+{
+  "success": true,
+  "data": {
+    "pgProvider": "TOSS",
+    "blocked": true,
+    "updatedAt": "2026-12-02T05:00:00Z"
+  },
+  "error": null
+}
+```
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+operationId: blockPgRouting
+summary: PG 새 결제 차단 켜기
+description: 이 PG를 새 결제(결제 생성·결제창 열기)의 PG 선택에서 뺀다. 이미 이 PG로 정해진 결제의 승인·조회·취소·환불·보상은
+  막지 않는다. 서킷 상태는 바꾸지 않는다. 이미 켜져 있으면 바꾸지 않고 현재 상태를 준다(멱등). 요청 본문은 없다.
+parameters:
+- $ref: '#/components/parameters/PgProviderPath'
+responses:
+  '200':
+    description: 켠 뒤의 상태
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/PgRoutingBlockEnvelope'
+        example:
+          success: true
+          data:
+            pgProvider: TOSS
+            blocked: true
+            updatedAt: '2026-12-02T05:00:00Z'
+          error: null
+  '400':
+    description: INVALID_REQUEST. 모르는 PG 값이다.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorEnvelope'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8086
+```
+
+## DELETE /v1/internal/pg-routing-blocks/{pgProvider}
+
+PG 새 결제 차단 끄기
+
+이 PG를 다시 새 결제의 PG 선택에 넣는다. 실제로 고르려면 서킷도 CLOSED여야 한다. 이미 꺼져 있으면 바꾸지 않고 현재 상태를 준다(멱등).
+
+**인증:** `[{"ServiceToken": []}]`
+**태그:** 없음
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| pgProvider | path | 필수 | string |  |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | 끈 뒤의 상태 |
+| 400 | INVALID_REQUEST. 모르는 PG 값이다. |
+| 401 | UNAUTHORIZED. X-Service-Token이 없거나 다르다. |
+
+#### 200 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.pgProvider | string | 필수 | 결제를 보내는 PG. TOSS는 토스페이먼츠, MOCK_2는 2차 PG(토스와 같은 API의 Mock)다. 프론트는 이 PG의 결제창을 연다. | {&quot;enum&quot;: &#91;&quot;TOSS&quot;, &quot;MOCK_2&quot;&#93;} |
+| data.blocked | boolean | 필수 | true면 새 결제에 이 PG를 고르지 않는다 | — |
+| data.updatedAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 마지막으로 켜거나 끈 시각. 한 번도 바꾼 적 없으면 null이다. | {&quot;format&quot;: &quot;date-time&quot;} |
+| error | null | 필수 |  | — |
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+operationId: unblockPgRouting
+summary: PG 새 결제 차단 끄기
+description: 이 PG를 다시 새 결제의 PG 선택에 넣는다. 실제로 고르려면 서킷도 CLOSED여야 한다. 이미 꺼져 있으면 바꾸지 않고
+  현재 상태를 준다(멱등).
+parameters:
+- $ref: '#/components/parameters/PgProviderPath'
+responses:
+  '200':
+    description: 끈 뒤의 상태
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/PgRoutingBlockEnvelope'
+  '400':
+    description: INVALID_REQUEST. 모르는 PG 값이다.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorEnvelope'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8086
+```
+
 ## 전체 스키마 원본
 
 공통·순환 참조는 계약의 components 정의를 따릅니다.
@@ -1200,6 +1477,54 @@ components:
         message:
           type: string
           description: 토스 오류 메시지
+    PgRoutingBlockListEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PgRoutingBlock'
+        error:
+          type: 'null'
+    PgRoutingBlock:
+      type: object
+      required:
+      - pgProvider
+      - blocked
+      - updatedAt
+      properties:
+        pgProvider:
+          $ref: '#/components/schemas/PgProvider'
+        blocked:
+          type: boolean
+          description: true면 새 결제에 이 PG를 고르지 않는다
+        updatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 마지막으로 켜거나 끈 시각. 한 번도 바꾼 적 없으면 null이다.
+    PgRoutingBlockEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/PgRoutingBlock'
+        error:
+          type: 'null'
   responses:
     Unauthorized:
       description: UNAUTHORIZED. X-Service-Token이 없거나 다르다.
@@ -1229,6 +1554,12 @@ components:
       description: 결제 생성 때 준 주문 참조
       schema:
         type: string
+    PgProviderPath:
+      name: pgProvider
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/PgProvider'
   securitySchemes:
     ServiceToken:
       type: apiKey
@@ -1238,4 +1569,4 @@ components:
         허용 목록 밖의 /v1/internal 경로는 토큰이 맞아도 403이다.
 ```
 
-입력 SHA-256: `67d907757beeb9012c1f61a4b07eb79d82c19ae5f79802445012e3e2b93a646b`
+입력 SHA-256: `9e5ecc7d6b1d57e8bb331dce3e828eda2bdb80f1287230a7bc14d73372901d28`

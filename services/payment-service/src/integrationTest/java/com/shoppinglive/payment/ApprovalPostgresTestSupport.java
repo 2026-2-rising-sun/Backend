@@ -55,7 +55,12 @@ abstract class ApprovalPostgresTestSupport {
     @Autowired ApprovalService approvals;
     @Autowired PaymentOutcomeService outcomes;
     @Autowired JdbcTemplate jdbc;
+
     @MockitoBean TossPaymentsClient toss;
+
+    @MockitoBean(name = "mock2PaymentsClient")
+    com.shoppinglive.payment.client.PgClient mock2;
+
     @MockitoSpyBean EventOutbox outbox;
 
     /** CREATED 결제(30000원, 결제창 1회차)를 만들고 승인 요청을 돌려준다. */

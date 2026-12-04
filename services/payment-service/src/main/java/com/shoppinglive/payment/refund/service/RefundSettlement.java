@@ -79,7 +79,15 @@ public class RefundSettlement {
                 String.valueOf(refundId),
                 List.of(
                         new Journal.Line(BUYER_DEPOSIT, amount, 0, null),
-                        new Journal.Line(PG_CUSTODY, 0, amount, null)))) {
+                        new Journal.Line(
+                                PG_CUSTODY,
+                                0,
+                                amount,
+                                null,
+                                com.shoppinglive.payment.client.PgProvider.valueOf(
+                                        payments.findById(paymentId)
+                                                .orElseThrow()
+                                                .getPgProvider()))))) {
             throw new IllegalStateException("진행 중 환불에 분개가 이미 있다: " + refundRequestId);
         }
         return true;
