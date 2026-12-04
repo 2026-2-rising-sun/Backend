@@ -29,6 +29,7 @@
 
 - [2026-12-02 서비스별 resilience 설정 정리](2026-12-02-resilience-config.md): 설정 기준선과 검증 실행기 결과.
 - [2026-12-02 PG 장애 대응 스펙](2026-12-02-pg-failover-spec.md): #400 요구사항 ID·계약·ADR 0337-6 고정, 차단 플래그 API YAML은 #454로 미룬 이유.
+- [2026-12-02 CommerceCore 결제 PG(pgProvider) 전달](2026-12-02-commercecore-relay-pg-provider.md): #455 V120 백필·CHECK, 세 UPDATE 원자 갱신, checkout 503 전달, Red→Green 검증.
 
 - [2026-12-02 PG별 서킷 브레이커](2026-12-02-pg-circuit.md): #453 서킷 적용 지점, 스케줄러 선허가, 호출부 5곳 결과, 검증과 한계.
 

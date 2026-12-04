@@ -51,6 +51,7 @@ abstract class PaymentResultKafkaPostgresSupport extends OrderSheetPostgresSuppo
                                             7001L,
                                             "CREATED",
                                             request.orderRef() + "-1",
+                                            "TOSS",
                                             request.amount(),
                                             request.expiresAt()),
                                     null,
