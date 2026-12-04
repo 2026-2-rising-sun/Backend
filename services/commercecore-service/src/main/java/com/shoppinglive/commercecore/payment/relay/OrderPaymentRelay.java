@@ -17,6 +17,9 @@ class OrderPaymentRelay {
     @Column(name = "pg_order_id", length = 64)
     private String pgOrderId;
 
+    @Column(name = "pg_provider", length = 32)
+    private String pgProvider;
+
     @Column(name = "payment_status", nullable = false, length = 32)
     private String paymentStatus;
 

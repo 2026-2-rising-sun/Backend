@@ -63,7 +63,7 @@ class HttpPaymentRelayClientTest {
                         withStatus(HttpStatus.CREATED)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .body(
-                                        "{\"success\":true,\"data\":{\"paymentId\":5,\"status\":\"CREATED\",\"pgOrderId\":\"ORDER-123-1\",\"amount\":5000,\"expiresAt\":\"2026-11-16T10:10:00+09:00\"},\"error\":null}"));
+                                        "{\"success\":true,\"data\":{\"paymentId\":5,\"status\":\"CREATED\",\"pgOrderId\":\"ORDER-123-1\",\"pgProvider\":\"TOSS\",\"amount\":5000,\"expiresAt\":\"2026-11-16T10:10:00+09:00\"},\"error\":null}"));
         var result =
                 client.create(
                         new Create(
@@ -100,7 +100,7 @@ class HttpPaymentRelayClientTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .body(
                                         """
-                                        {"success":true,"data":{"pgOrderId":"ORDER-123-2","amount":5000,"expiresAt":"2026-11-16T10:10:00+09:00"},"error":null}
+                                        {"success":true,"data":{"pgOrderId":"ORDER-123-2","pgProvider":"TOSS","amount":5000,"expiresAt":"2026-11-16T10:10:00+09:00"},"error":null}
                                         """));
 
         var result = client.checkout("ORDER-123");
@@ -109,7 +109,11 @@ class HttpPaymentRelayClientTest {
         assertThat(result.success()).isTrue();
         assertThat(result.data())
                 .isEqualTo(
-                        new Checkout("ORDER-123-2", 5000, Instant.parse("2026-11-16T01:10:00Z")));
+                        new Checkout(
+                                "ORDER-123-2",
+                                "TOSS",
+                                5000,
+                                Instant.parse("2026-11-16T01:10:00Z")));
         server.verify();
     }
 
@@ -129,7 +133,7 @@ class HttpPaymentRelayClientTest {
                 .andRespond(
                         withSuccess(
                                 """
-                                {"success":true,"data":{"paymentId":4000000005,"status":"%s","amount":3000000000,"refundedAmount":0,"pgOrderId":"ORDER-123-2","approvedAt":%s},"error":null}
+                                {"success":true,"data":{"paymentId":4000000005,"status":"%s","amount":3000000000,"refundedAmount":0,"pgOrderId":"ORDER-123-2","pgProvider":"TOSS","approvedAt":%s},"error":null}
                                 """
                                         .formatted(status, approvedAtJson),
                                 MediaType.APPLICATION_JSON));
@@ -152,6 +156,7 @@ class HttpPaymentRelayClientTest {
                                 3_000_000_000L,
                                 0,
                                 "ORDER-123-2",
+                                "TOSS",
                                 expectedApprovedAt));
         server.verify();
     }
@@ -272,5 +277,144 @@ class HttpPaymentRelayClientTest {
         } finally {
             TransactionSynchronizationManager.setActualTransactionActive(false);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TOSS", "MOCK_2"})
+    @DisplayName("[#455] Payment 계약 예시 JSON의 생성·결제창·조회 응답에서 pgProvider를 읽는다")
+    void readsPgProviderFromPaymentContractJsonExamples(String pgProvider) {
+        server.expect(requestTo("http://payment-contract/v1/internal/payments"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(
+                        withStatus(HttpStatus.CREATED)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .body(
+                                        """
+                                        {
+                                          "success": true,
+                                          "data": {
+                                            "paymentId": 1001,
+                                            "status": "CREATED",
+                                            "pgOrderId": "OD-20261110-K7Q2M9XA-1",
+                                            "pgProvider": "%s",
+                                            "amount": 30000,
+                                            "expiresAt": "2026-11-10T05:10:00Z"
+                                          },
+                                          "error": null
+                                        }
+                                        """
+                                                .formatted(pgProvider)));
+        server.expect(
+                        requestTo(
+                                "http://payment-contract/v1/internal/payments/OD-20261110-K7Q2M9XA/checkouts"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(
+                        withStatus(HttpStatus.CREATED)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .body(
+                                        """
+                                        {
+                                          "success": true,
+                                          "data": {
+                                            "pgOrderId": "OD-20261110-K7Q2M9XA-2",
+                                            "pgProvider": "%s",
+                                            "amount": 30000,
+                                            "expiresAt": "2026-11-10T05:10:00Z"
+                                          },
+                                          "error": null
+                                        }
+                                        """
+                                                .formatted(pgProvider)));
+        server.expect(
+                        requestTo(
+                                "http://payment-contract/v1/internal/payments/OD-20261110-K7Q2M9XA"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(
+                        withSuccess(
+                                """
+                                {
+                                  "success": true,
+                                  "data": {
+                                    "paymentId": 1001,
+                                    "status": "CREATED",
+                                    "amount": 30000,
+                                    "refundedAmount": 0,
+                                    "pgOrderId": null,
+                                    "pgProvider": "%s",
+                                    "approvedAt": null
+                                  },
+                                  "error": null
+                                }
+                                """
+                                        .formatted(pgProvider),
+                                MediaType.APPLICATION_JSON));
+
+        var created =
+                client.create(
+                        new Create(
+                                "OD-20261110-K7Q2M9XA",
+                                "11111111-1111-4111-8111-111111111111",
+                                30000,
+                                Instant.parse("2026-11-10T05:10:00Z"),
+                                List.of(
+                                        new SellerAmount(
+                                                "OD-20261110-K7Q2M9XA-S1",
+                                                "33333333-3333-4333-8333-333333333333",
+                                                30000,
+                                                new BigDecimal("0.1250")))));
+        var checkout = client.checkout("OD-20261110-K7Q2M9XA");
+        var lookup = client.get("OD-20261110-K7Q2M9XA");
+
+        assertThat(created.data())
+                .isEqualTo(
+                        new Created(
+                                1001L,
+                                "CREATED",
+                                "OD-20261110-K7Q2M9XA-1",
+                                pgProvider,
+                                30000,
+                                Instant.parse("2026-11-10T05:10:00Z")));
+        assertThat(checkout.data())
+                .isEqualTo(
+                        new Checkout(
+                                "OD-20261110-K7Q2M9XA-2",
+                                pgProvider,
+                                30000,
+                                Instant.parse("2026-11-10T05:10:00Z")));
+        assertThat(lookup.data())
+                .isEqualTo(new Lookup(1001L, "CREATED", 30000, 0, null, pgProvider, null));
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("[#455] Payment checkout 503 PG_UNAVAILABLE 계약 예시 JSON을 상태 503과 오류 코드로 읽는다")
+    void readsCheckoutPgUnavailable503Response() {
+        server.expect(
+                        requestTo(
+                                "http://payment-contract/v1/internal/payments/OD-20261110-K7Q2M9XA/checkouts"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(
+                        withStatus(HttpStatus.SERVICE_UNAVAILABLE)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .body(
+                                        """
+                                        {
+                                          "success": false,
+                                          "data": null,
+                                          "error": {
+                                            "code": "PG_UNAVAILABLE",
+                                            "message": "지금 결제를 받을 수 있는 PG가 없습니다.",
+                                            "requestId": "7f1c2b3a-0000-4000-8000-000000000001"
+                                          }
+                                        }
+                                        """));
+
+        var reply = client.checkout("OD-20261110-K7Q2M9XA");
+
+        assertThat(reply.httpStatus()).isEqualTo(503);
+        assertThat(reply.success()).isFalse();
+        assertThat(reply.data()).isNull();
+        assertThat(reply.errorCode()).isEqualTo("PG_UNAVAILABLE");
+        server.verify();
     }
 }
