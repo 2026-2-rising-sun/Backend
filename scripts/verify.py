@@ -155,7 +155,7 @@ def configured_test_database(command, environment):
 
 def test_results(root, output):
     results = []
-    for match in re.finditer(r"^> Task (:(?:[\w-]+:)*)(test|integrationTest|migrationTest|postgresTest|redisTest)(?=\s|$)([^\n]*)", output, re.M):
+    for match in re.finditer(r"^> Task (:(?:[\w-]+:)*)(test|integrationTest|migrationTest|postgresTest|redisTest|elasticsearchTest)(?=\s|$)([^\n]*)", output, re.M):
         module, task, state = match.groups()
         folder = root.joinpath(*module.strip(":").split(":"), "build", "test-results", task)
         counts = dict(tests=0, failures=0, errors=0, skipped=0)
