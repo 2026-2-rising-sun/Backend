@@ -145,10 +145,13 @@ public class ApprovalService {
         // 응답에 키가 없으면 보낸 키로 취소한다(돈이 움직인 뒤 예외로 끝내지 않는다)
         String target =
                 response.paymentKey() != null ? response.paymentKey() : attempt.paymentKey();
-        if (!outcomes.compensate(attempt.paymentId(), attempt.pgOrderId(), target)) {
-            return new ApprovalResult.Approved(attempt.paymentId()); // 다른 반영이 먼저 승인했다
-        }
-        return new ApprovalResult.Closed(attempt.paymentId());
+        return switch (outcomes.compensate(attempt.paymentId(), attempt.pgOrderId(), target)) {
+            case CANCELED -> new ApprovalResult.Closed(attempt.paymentId());
+            // 다른 반영이 먼저 승인했다
+            case ALREADY_APPROVED -> new ApprovalResult.Approved(attempt.paymentId());
+            // 서킷이 막아 APPROVING으로 남았다. 정체 스위퍼 → 조회기가 다시 보상하므로 처리 중으로 답한다
+            case DEFERRED -> new ApprovalResult.Pending(attempt.paymentId());
+        };
     }
 
     private Start begin(ApproveCommand command) {

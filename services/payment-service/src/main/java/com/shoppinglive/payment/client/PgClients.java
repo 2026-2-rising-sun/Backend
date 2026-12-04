@@ -2,6 +2,7 @@ package com.shoppinglive.payment.client;
 
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.payment.entity.Payment;
+import java.time.Duration;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 
@@ -35,6 +36,11 @@ public class PgClients {
                         String cancelReason,
                         String idempotencyKey,
                         Long cancelAmount) {
+                    return result;
+                }
+
+                @Override
+                public TossResult probe(Duration deadline) {
                     return result;
                 }
             };

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.shoppinglive.payment.client.PgClients;
 import com.shoppinglive.payment.client.PgProvider;
 import com.sun.net.httpserver.HttpServer;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.DisplayName;
@@ -60,6 +61,8 @@ class Mock2ConfigurationTest {
     private final ApplicationContextRunner context =
             new ApplicationContextRunner()
                     .withUserConfiguration(TossClientConfiguration.class)
+                    // 운영에서는 resilience4j 자동 설정이 만든다
+                    .withBean(CircuitBreakerRegistry.class, CircuitBreakerRegistry::ofDefaults)
                     .withPropertyValues(
                             "payment.toss.base-url=http://localhost:1",
                             "payment.toss.secret-key=toss-test");

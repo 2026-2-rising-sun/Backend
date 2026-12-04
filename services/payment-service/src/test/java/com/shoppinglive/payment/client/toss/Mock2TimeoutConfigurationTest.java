@@ -2,6 +2,7 @@ package com.shoppinglive.payment.client.toss;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -10,6 +11,8 @@ class Mock2TimeoutConfigurationTest {
     private final ApplicationContextRunner context =
             new ApplicationContextRunner()
                     .withUserConfiguration(TossClientConfiguration.class)
+                    // 운영에서는 resilience4j 자동 설정이 만든다
+                    .withBean(CircuitBreakerRegistry.class, CircuitBreakerRegistry::ofDefaults)
                     .withPropertyValues(
                             "payment.toss.base-url=http://localhost:1",
                             "payment.toss.secret-key=toss-test",

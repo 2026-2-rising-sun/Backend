@@ -186,16 +186,31 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             @Param("deadlineSeconds") long deadlineSeconds,
             @Param("limit") int limit);
 
-    /** 조회 차례가 된 UNKNOWN 결제. 마감이 지난 결제도 여기서 골라 조회기가 멈춘다. */
+    /**
+     * 이 PG에서 조회 차례가 된 UNKNOWN 결제. 마감이 지난 결제도 여기서 골라 조회기가 멈춘다. PG마다 따로 집어 막힌 PG의 결제가 한도를 채우지 않게 한다.
+     */
     @Query(
             value =
                     """
                     SELECT id FROM payment
                      WHERE status = 'UNKNOWN' AND next_check_at <= now()
+                       AND pg_provider = :pgProvider
                      ORDER BY next_check_at LIMIT :limit
                     """,
             nativeQuery = true)
-    List<Long> findDueChecks(@Param("limit") int limit);
+    List<Long> findDueChecks(@Param("pgProvider") String pgProvider, @Param("limit") int limit);
+
+    /** 모르는 pg_provider의 조회 차례 결제 1건. 서킷 대상이 아니고 PG 해석 실패 처리 경로로 넘기기만 하므로 주기마다 하나다. */
+    @Query(
+            value =
+                    """
+                    SELECT id FROM payment
+                     WHERE status = 'UNKNOWN' AND next_check_at <= now()
+                       AND pg_provider NOT IN (:knownPgProviders)
+                     ORDER BY next_check_at LIMIT 1
+                    """,
+            nativeQuery = true)
+    List<Long> findDueChecksOnUnknownPg(@Param("knownPgProviders") List<String> knownPgProviders);
 
     /**
      * 마감 시각의 마지막 조회까지 끝났으면({@code next_check_at > check_deadline_at}, {@link #claimCheck} 참고) 조회
