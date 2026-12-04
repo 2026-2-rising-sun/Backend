@@ -7,7 +7,9 @@ info:
   description: >-
     브라우저 공개 경로가 없는 결제 실행 서비스. Commerce(commercecore)만 X-Service-Token으로 부른다.
     결제 1건의 업무 키는 Commerce가 준 orderRef이고, 토스 결제창 orderId는 `{orderRef}-{결제창 회차}`인
-    pgOrderId다. 토스를 부르는 API는 승인 API 하나다. 시간 판단(만료)은 Payment DB 시각으로 한다.
+    pgOrderId다. PG를 부르는 API는 승인 API 하나다. 시간 판단(만료)은 Payment DB 시각으로 한다.
+    PG(pgProvider)는 결제 생성과 결제창 열기 때 Payment가 고른다. 우선순위(TOSS → MOCK_2)대로 서킷이 CLOSED이고
+    새 결제 차단 플래그가 꺼진 PG이며, 이후 승인·조회·취소는 그 결제에 저장된 PG로만 보낸다.
 servers:
 - url: http://localhost:8086
 security:
@@ -27,6 +29,8 @@ paths:
         검증 순서는 Bean Validation(INVALID_REQUEST) → orderRef 형식 → 판매자 금액 합 → 요청 안 판매자
         주문 번호 중복 → (같은 orderRef가 없을 때만) expiresAt이다. 같은 orderRef가 있으면 요청의 expiresAt이
         지났어도 검사하지 않고 위 규칙으로 응답한다.
+        새 결제는 PG를 골라 pgProvider로 저장한다. 고를 PG가 없으면 결제를 만들지 않고 503 PG_UNAVAILABLE이다.
+        기존 결제의 응답(200)은 저장된 pgProvider를 준다.
       requestBody:
         required: true
         content:
@@ -60,6 +64,7 @@ paths:
                   paymentId: 1001
                   status: CREATED
                   pgOrderId: OD-20261110-K7Q2M9XA-1
+                  pgProvider: TOSS
                   amount: 30000
                   expiresAt: '2026-11-10T05:10:00Z'
                 error: null
@@ -91,6 +96,8 @@ paths:
                   code: AMOUNT_CONFLICT
                   message: 같은 주문 참조에 금액이나 구매자가 다른 결제가 있습니다.
                   requestId: 7f1c2b3a-0000-4000-8000-000000000001
+        '503':
+          $ref: '#/components/responses/PgUnavailable'
   /v1/internal/payments/{orderRef}:
     get:
       operationId: getPayment
@@ -112,6 +119,7 @@ paths:
                   amount: 30000
                   refundedAmount: 0
                   pgOrderId: OD-20261110-K7Q2M9XA-2
+                  pgProvider: TOSS
                   approvedAt: '2026-11-10T05:03:11Z'
                 error: null
         '401':
@@ -129,6 +137,10 @@ paths:
       description: >-
         CREATED이고 만료 전이면 결제창 회차를 1 올리고 새 pgOrderId(`{orderRef}-{회차}`)를 준다. 부를 때마다 새
         결제창이 생긴다(멱등 아님). 요청 본문은 없다.
+        PG를 다시 고를 수 있는 결제(그 결제의 CONFIRM PG 호출 기록이 없거나, 모두 PG에 닿지 않은 NOT_SENT이거나 DECLINED)는
+        결제 생성과 같은 규칙으로 PG를 다시 골라 회차 증가와 같은 UPDATE에서 pgProvider를 바꾼다. PG에 닿았을 수 있는 기록이
+        하나라도 있으면 저장된 PG를 유지한다. 서킷에 막힌 승인 뒤 다시 열면 이 규칙으로 2차 PG(MOCK_2)가 될 수 있다.
+        다시 고를 PG가 없으면 결제를 바꾸지 않고 503 PG_UNAVAILABLE이다.
       parameters:
       - $ref: '#/components/parameters/OrderRef'
       responses:
@@ -142,6 +154,7 @@ paths:
                 success: true
                 data:
                   pgOrderId: OD-20261110-K7Q2M9XA-2
+                  pgProvider: MOCK_2
                   amount: 30000
                   expiresAt: '2026-11-10T05:10:00Z'
                 error: null
@@ -160,6 +173,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          $ref: '#/components/responses/PgUnavailable'
   /v1/internal/payments/{orderRef}/approval:
     post:
       operationId: approvePayment
@@ -270,8 +285,9 @@ paths:
                   message: 카드사에서 결제를 거절했습니다.
                   requestId: 7f1c2b3a-0000-4000-8000-000000000001
         '503':
-          description: PG_UNAVAILABLE. 요청이 토스에 가지 않았다(연결 실패, 우리 키·설정 문제). 결제는 CREATED로
-            돌아가고 결제창이 비워진다. 토스의 429(호출 제한)·408은 처리 여부를 알 수 없어 503이 아니라 202 처리 중(UNKNOWN)이다.
+          description: PG_UNAVAILABLE. 요청이 PG에 가지 않았다(연결 실패, 우리 키·설정 문제, 그 PG의 서킷이 열려 호출을
+            막음). 결제는 CREATED로 돌아가고 결제창이 비워진다. 결제창을 다시 열면 PG 호출 기록 판정(PAY-ROUTE-06)에 따라 PG를 다시 고르거나
+            기존 PG를 유지한다. 응답이 있었던 보내지 않음(401 등)은 기존 PG를 유지한다. 토스의 429(호출 제한)·408은 처리 여부를 알 수 없어 503이 아니라 202 처리 중(UNKNOWN)이다.
           content:
             application/json:
               schema:
@@ -293,6 +309,20 @@ components:
       schema:
         type: string
   responses:
+    PgUnavailable:
+      description: PG_UNAVAILABLE. 새 결제를 받을 수 있는 PG가 없다(모든 PG의 서킷이 CLOSED가 아니거나 새 결제 차단
+        플래그가 켜짐). 결제 행을 만들거나 바꾸지 않는다.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            success: false
+            data: null
+            error:
+              code: PG_UNAVAILABLE
+              message: 지금 결제를 받을 수 있는 PG가 없습니다.
+              requestId: 7f1c2b3a-0000-4000-8000-000000000001
     Unauthorized:
       description: UNAUTHORIZED. X-Service-Token이 없거나 다르다.
       content:
@@ -310,6 +340,13 @@ components:
       - CANCELED
       - PARTIALLY_REFUNDED
       - REFUNDED
+    PgProvider:
+      type: string
+      enum:
+      - TOSS
+      - MOCK_2
+      description: 결제를 보내는 PG. TOSS는 토스페이먼츠, MOCK_2는 2차 PG(토스와 같은 API의 Mock)다. 프론트는 이 PG의
+        결제창을 연다.
     CreatePaymentRequest:
       type: object
       required:
@@ -371,6 +408,7 @@ components:
       - paymentId
       - status
       - pgOrderId
+      - pgProvider
       - amount
       - expiresAt
       properties:
@@ -384,6 +422,8 @@ components:
           - string
           - 'null'
           description: 현재 결제창의 토스 orderId. 승인 거절 뒤에는 null이며 결제창 API로 다시 연다.
+        pgProvider:
+          $ref: '#/components/schemas/PgProvider'
         amount:
           type: integer
           format: int64
@@ -394,11 +434,14 @@ components:
       type: object
       required:
       - pgOrderId
+      - pgProvider
       - amount
       - expiresAt
       properties:
         pgOrderId:
           type: string
+        pgProvider:
+          $ref: '#/components/schemas/PgProvider'
         amount:
           type: integer
           format: int64
@@ -413,6 +456,7 @@ components:
       - amount
       - refundedAmount
       - pgOrderId
+      - pgProvider
       - approvedAt
       properties:
         paymentId:
@@ -430,6 +474,8 @@ components:
           type:
           - string
           - 'null'
+        pgProvider:
+          $ref: '#/components/schemas/PgProvider'
         approvedAt:
           type:
           - string
