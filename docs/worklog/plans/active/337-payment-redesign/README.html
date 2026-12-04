@@ -6,7 +6,7 @@
 </style></head><body><a class="skip" href="#content">본문으로 이동</a><div class="shell"><aside class="sidebar"><strong>ShoppingLive Backend</strong><nav aria-label="문서 이동"><a href="README.md">MD 원본</a><a href="../../../../README.html">문서 지도</a></nav><div class="toc"><div class="toc">
 <ul>
 <li><a href="#처음-읽는-사람을-위한-요약">처음 읽는 사람을 위한 요약</a></li>
-<li><a href="#400-payment-서킷-브레이커와-mock-2차-pg-라우팅-다음-범위다">400 Payment: 서킷 브레이커와 Mock 2차 PG 라우팅. 다음 범위다.</a><ul>
+<li><a href="#400-payment-서킷-브레이커와-mock-2차-pg-라우팅-진행-중이다-스펙458payment-하위-pr459460462시나리오-테스트463core-전달461이-리뷰-중이고-배포-순서payment--core상-마지막인-461-머지로-닫는다-infra72로컬-mock_2는-별도-확인이다">400 Payment: 서킷 브레이커와 Mock 2차 PG 라우팅. 진행 중이다. 스펙(#458)·Payment 하위 PR(#459·#460·#462)·시나리오 테스트(#463)·Core 전달(#461)이 리뷰 중이고, 배포 순서(Payment → Core)상 마지막인 #461 머지로 닫는다. Infra#72(로컬 MOCK_2)는 별도 확인이다.</a><ul>
 <li><a href="#용어">용어</a></li>
 <li><a href="#팀별로-시작할-곳">팀별로 시작할 곳</a></li>
 <li><a href="#이번-범위에서-정한-것">이번 범위에서 정한 것</a></li>
@@ -75,7 +75,7 @@ Phase 1 구현 기록: <a href="phase1-payment.html">결제 1차</a>
 <p>다음 Phase 후보:</p>
 <ul>
 <li>
-<h1 id="400-payment-서킷-브레이커와-mock-2차-pg-라우팅-다음-범위다">400 Payment: 서킷 브레이커와 Mock 2차 PG 라우팅. 다음 범위다.</h1>
+<h1 id="400-payment-서킷-브레이커와-mock-2차-pg-라우팅-진행-중이다-스펙458payment-하위-pr459460462시나리오-테스트463core-전달461이-리뷰-중이고-배포-순서payment--core상-마지막인-461-머지로-닫는다-infra72로컬-mock_2는-별도-확인이다">400 Payment: 서킷 브레이커와 Mock 2차 PG 라우팅. 진행 중이다. 스펙(#458)·Payment 하위 PR(#459·#460·#462)·시나리오 테스트(#463)·Core 전달(#461)이 리뷰 중이고, 배포 순서(Payment → Core)상 마지막인 #461 머지로 닫는다. Infra#72(로컬 MOCK_2)는 별도 확인이다.</h1>
 </li>
 <li>그 뒤 후순위: 대사 → 정산 → 지급 → 웹훅(선택). 대사는 불일치를 기록·알림만 하고 자동 보정하지 않는다.</li>
 </ul>
@@ -244,9 +244,9 @@ Phase 1 구현 기록: <a href="phase1-payment.html">결제 1차</a>
 <tr>
 <td>다음 범위</td>
 <td>토스 장애 때 새 결제를 Mock 2차 PG로 보낸다</td>
-<td>#400</td>
-<td>착수 때 요구사항 갱신</td>
-<td>대기</td>
+<td>#400 (스펙 PR #458, 하위 #459·#460·#462·#461, 시나리오 #463)</td>
+<td>PAY-ROUTE-01–06, PAY-CB-01–07, PAY-DATA-04, LED-06</td>
+<td>진행 중: 하위·시나리오 PR 리뷰 중, #461(Core) 머지로 닫음</td>
 </tr>
 <tr>
 <td>후순위</td>
@@ -530,6 +530,6 @@ Phase 1 구현 기록: <a href="phase1-payment.html">결제 1차</a>
 <li>완료: 목표 설계, 요구사항, ADR, Phase 1 구현과 토스 샌드박스 확인, Core 결제 중계, Payment 환불 실행(#385·#370·#386), Phase 2·3의 Backend 코드 작업(위 표의 닫힌 이슈).</li>
 <li>남은 일: 위 <a href="#phase-23의-남은-일">Phase 2·3의 남은 일</a>의 열린 이슈와 <a href="#처음-읽는-사람을-위한-요약">다음 Phase 후보</a>.</li>
 <li>결제 재설계가 끝나면 <code>design-docs/services/payment/design.html</code> 상단의 "구현 전 목표" 안내를 지우고 모듈 문서의 현재 코드 설명과 맞춘다.</li>
-</ul><p class="muted fingerprint">MD SHA-256: <code>5596f728186341f7fcf98df91cf6de72ad1b4d7a7f8a88378b9a6c0db2e68b41</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+</ul><p class="muted fingerprint">MD SHA-256: <code>6e49a7d8ab81339a03247a1f2ff4bd3d2405d128da109c7fcc46536772c8ffc2</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>
