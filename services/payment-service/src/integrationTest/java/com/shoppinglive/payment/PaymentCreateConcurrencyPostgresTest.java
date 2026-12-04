@@ -22,6 +22,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -55,7 +56,8 @@ class PaymentCreateConcurrencyPostgresTest {
     @Autowired JdbcTemplate jdbc;
 
     @Test
-    @DisplayName("[PAY-CREATE-02] 같은 orderRef 생성 요청 8개가 동시에 와도 결제 1건이고 201은 하나, 나머지는 같은 결제의 200이다")
+    @DisplayName(
+            "[PAY-CREATE-02][PAY-ROUTE-04] 같은 orderRef 생성 요청 8개가 동시에 와도 결제 1건이고 201은 하나, 나머지는 같은 결제의 200이며 모든 응답의 pgProvider가 DB 값과 같다")
     void concurrentCreateMakesOnePayment() throws Exception {
         String orderRef = "OD-" + UUID.randomUUID().toString().substring(0, 13);
         String expiresAt =
@@ -73,7 +75,8 @@ class PaymentCreateConcurrencyPostgresTest {
 
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(THREADS);
-        List<Future<Integer>> results = new ArrayList<>();
+        List<Future<MockHttpServletResponse>> results = new ArrayList<>();
+        List<String> pgProviders = new ArrayList<>();
         try {
             for (int i = 0; i < THREADS; i++) {
                 results.add(
@@ -86,14 +89,17 @@ class PaymentCreateConcurrencyPostgresTest {
                                                             .contentType(MediaType.APPLICATION_JSON)
                                                             .content(body))
                                             .andReturn()
-                                            .getResponse()
-                                            .getStatus();
+                                            .getResponse();
                                 }));
             }
             start.countDown();
             List<Integer> statuses = new ArrayList<>();
-            for (Future<Integer> result : results) {
-                statuses.add(result.get(30, TimeUnit.SECONDS));
+            for (Future<MockHttpServletResponse> result : results) {
+                MockHttpServletResponse response = result.get(30, TimeUnit.SECONDS);
+                statuses.add(response.getStatus());
+                pgProviders.add(
+                        com.jayway.jsonpath.JsonPath.read(
+                                response.getContentAsString(), "$.data.pgProvider"));
             }
 
             assertThat(statuses).containsOnly(201, 200);
@@ -108,6 +114,14 @@ class PaymentCreateConcurrencyPostgresTest {
                                 Integer.class,
                                 orderRef))
                 .isEqualTo(1);
+        // PAY-ROUTE-04: 201·200 응답 모두 응답 시점의 DB pg_provider를 준다
+        assertThat(pgProviders)
+                .hasSize(THREADS)
+                .containsOnly(
+                        jdbc.queryForObject(
+                                "SELECT pg_provider FROM payment WHERE order_ref = ?",
+                                String.class,
+                                orderRef));
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM payment_seller_amount s"

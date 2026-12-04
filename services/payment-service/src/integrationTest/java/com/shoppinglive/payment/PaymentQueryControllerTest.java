@@ -19,6 +19,12 @@ class PaymentQueryControllerTest extends PaymentApiTestSupport {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.pgProvider").value("TOSS"));
         jdbc.update("UPDATE payment SET pg_provider='MOCK_2' WHERE order_ref=?", orderRef);
+        // PG에 닿았을 수 있는 CONFIRM 기록이 있으면 결제창이 PG를 다시 고르지 않고 저장된 PG를 준다(PAY-ROUTE-06)
+        jdbc.update(
+                "INSERT INTO pg_call (payment_id, kind, pg_order_id, idempotency_key, outcome,"
+                        + " requested_at) SELECT id, 'CONFIRM', pg_order_id, 'confirm-' || pg_order_id,"
+                        + " 'UNKNOWN', now() FROM payment WHERE order_ref = ?",
+                orderRef);
         checkout(orderRef)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.pgProvider").value("MOCK_2"));

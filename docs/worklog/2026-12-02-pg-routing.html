@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>새 결제 PG 라우팅과 수동 차단 (#454)</title><style>
+:root{color-scheme:light dark;--bg:#f7f9fc;--paper:#fff;--ink:#17283d;--muted:#53647a;--line:#cdd7e2;--accent:#245da8;--soft:#eaf1fa}
+@media(prefers-color-scheme:dark){:root{--bg:#111a25;--paper:#182536;--ink:#e8eff8;--muted:#afc0d3;--line:#3e5065;--accent:#94bfff;--soft:#22374f}}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 'Apple SD Gothic Neo','Malgun Gothic',sans-serif}a{color:var(--accent);overflow-wrap:anywhere}a:hover{text-decoration-thickness:2px}:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.skip{position:absolute;top:-100px;left:12px;background:var(--paper);padding:10px;z-index:4}.skip:focus{top:10px}.shell{max-width:1600px;margin:auto;display:grid;grid-template-columns:240px minmax(0,1fr);gap:36px;padding:32px}.sidebar{position:sticky;top:24px;max-height:calc(100vh - 48px);overflow:auto;align-self:start;font-size:14px;border-right:1px solid var(--line);padding-right:18px}.sidebar ul{list-style:none;padding-left:14px}.sidebar>div>ul{padding-left:0}.sidebar a{display:block;padding:4px 0}.sidebar strong{font-size:16px}main{min-width:0;background:var(--paper);padding:28px 36px;border:1px solid var(--line)}h1{font-size:30px;line-height:1.35;margin:12px 0 28px}h2{font-size:23px;margin:40px 0 16px;border-bottom:1px solid var(--line);padding-bottom:8px}h3{font-size:19px;margin-top:28px}p,li{max-width:80ch}p{margin:14px 0}nav,.controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center}nav{font-size:14px;margin-bottom:24px}code,pre{font:13px/1.65 ui-monospace,Menlo,monospace}code{overflow-wrap:anywhere}pre{padding:16px;background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}button,input,select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);padding:8px 12px;border-radius:5px}button,summary{cursor:pointer}button:hover{border-color:var(--accent);background:var(--soft)}input{width:min(100%,550px);min-width:0}select{max-width:100%}.muted,footer,.fingerprint{color:var(--muted);font-size:13px}footer{margin-top:36px;border-top:1px solid var(--line);padding-top:16px}.table-wrap{overflow:auto;max-width:100%;margin:18px 0}table{width:100%;border-collapse:collapse;min-width:500px}th,td{padding:12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th{background:var(--soft)}details{margin:14px 0;border-bottom:1px solid var(--line);padding:10px 0}summary{padding:8px;overflow-wrap:anywhere}summary:hover{background:var(--soft)}dl{margin:12px;border-left:2px solid var(--line);padding-left:16px}dt{font-weight:700}dd{margin:4px 0 14px 12px;overflow-wrap:anywhere}.badge{display:inline-block;background:var(--soft);padding:2px 8px;border-radius:4px;font:12px ui-monospace,monospace;margin-right:6px}.method-get{color:#247447}.method-post{color:#245da8}.method-delete{color:#b13d46}.method-patch,.method-put{color:#93600e}.operation[hidden]{display:none}.diagram{overflow:auto;max-width:100%;margin:16px 0;border:1px solid var(--line);background:var(--bg);overscroll-behavior-x:contain}.diagram svg{display:block;width:100%;min-width:740px;height:auto}.diagram rect{fill:var(--paper);stroke:var(--accent);stroke-width:1.5}.diagram text{fill:var(--ink);font:13px ui-monospace,monospace}.diagram .connector{fill:none;stroke:var(--muted);stroke-width:1.5}.diagram marker path{fill:var(--muted)}.diagram .edge-number{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round;fill:var(--accent);font-weight:700}.endpoint{scroll-margin-top:24px}.endpoint h2{font-size:19px}.api-json{max-height:420px;overflow:auto}.api-section{margin:20px 0}.fingerprint{overflow-wrap:anywhere}@media(max-width:900px){.shell{grid-template-columns:1fr;padding:14px;gap:16px}.sidebar{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:12px}.sidebar .toc{max-height:200px;overflow:auto}main{padding:20px}.sidebar strong{display:block}h1{font-size:25px}}@media(prefers-color-scheme:dark){.method-get{color:#86dba6}.method-post{color:#94bfff}.method-delete{color:#ff9ba6}.method-patch,.method-put{color:#f4cf85}}
+</style></head><body><a class="skip" href="#content">본문으로 이동</a><div class="shell"><aside class="sidebar"><strong>ShoppingLive Backend</strong><nav aria-label="문서 이동"><a href="2026-12-02-pg-routing.md">MD 원본</a><a href="../README.html">문서 지도</a></nav><div class="toc"><div class="toc">
+<ul>
+<li><a href="#변경">변경</a></li>
+<li><a href="#검증">검증</a></li>
+<li><a href="#한계">한계</a></li>
+<li><a href="#남은-일">남은 일</a></li>
+</ul>
+</div>
+</div></aside><main id="content"><h1>새 결제 PG 라우팅과 수동 차단 (#454)</h1><p>결제 생성과 결제창 열기(checkout)가 PG를 고르게 했다. 우선순위(TOSS → MOCK_2)에서 설정이 있고 서킷이 CLOSED이며 새 결제 차단 플래그가 꺼진 첫 PG다. 고를 PG가 없으면 결제 행을 바꾸지 않고 503 <code>PG_UNAVAILABLE</code>이다. 운영자는 내부 API로 PG별 차단 플래그를 켜고 끈다. 요구사항은 <a href="../design-docs/services/payment/requirements/payment.html">결제 요구사항</a>의 <code>PAY-ROUTE-01·02·04·05·06</code>, 결정은 <a href="../adr/0337-6-pg-circuit-breaker-routing.html">ADR 0337-6</a>이다.</p>
+<h2 id="변경">변경</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>대상</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PgRouter</code></td>
+<td><code>pick()</code>은 <code>payment.pg.routing.order</code> 순서로 <code>PgClients.isConfigured</code>(MOCK_2는 설정이 있을 때만), 차단 플래그 꺼짐, 서킷 CLOSED를 모두 만족하는 첫 PG다. HALF_OPEN·OPEN·FORCED_OPEN은 고르지 않는다. 차단 플래그는 캐시 없이 고를 때마다 DB에서 읽는다</td>
+</tr>
+<tr>
+<td>V7 <code>pg_routing_block</code></td>
+<td>PG당 1행(<code>pg_provider</code> PK, <code>blocked</code>, <code>updated_at</code>). 행이 없으면 꺼진 것이다. 켜기는 <code>INSERT … ON CONFLICT DO NOTHING</code> 뒤 값이 다를 때만 UPDATE라 멱등이고 변경 시각은 처음 켠 시각 그대로다</td>
+</tr>
+<tr>
+<td>차단 API</td>
+<td><code>GET /v1/internal/pg-routing-blocks</code>, <code>PUT</code>·<code>DELETE …/{pgProvider}</code>. <code>X-Service-Token</code>(commercecore 권한), 모르는 PG는 400 <code>INVALID_REQUEST</code>. 계약 YAML은 스펙 PR 초안 그대로다</td>
+</tr>
+<tr>
+<td>결제 생성</td>
+<td>새 orderRef만 PG를 고르고 <code>insertIfAbsent</code>에 넣는다. 같은 orderRef 재요청은 고르지 않는다</td>
+</tr>
+<tr>
+<td>결제창</td>
+<td>고른 PG가 있으면 회차 증가 UPDATE 한 문장에서 <code>pg_provider = CASE WHEN &lt;PG에 닿았을 수 있는 CONFIRM 기록&gt; THEN pg_provider ELSE :pg END</code>. 없으면 다시 고를 수 없는 결제만 회차를 올리고, 0행이면 다시 읽어 CREATED·만료 전일 때만 503이다</td>
+</tr>
+<tr>
+<td>승인 시작</td>
+<td>APPROVING으로 바꾼 트랜잭션에서 결제를 다시 읽은 PG를 <code>Attempt.pgProvider</code>에 담고, CONFIRM과 재시도는 그 PG로만 보낸다. 전에는 호출 때마다 결제를 다시 읽었다</td>
+</tr>
+</tbody>
+</table></div>
+<p>재선택 판정(<code>PaymentRepository.CONFIRM_MAY_HAVE_LANDED</code>)은 <code>PgCallRepository.cancelMayHaveLanded</code>와 같은 기준이다. CONFIRM 행 중 SUCCESS·UNKNOWN, 또는 NOT_SENT이면서 <code>http_status</code>가 있는 행이 하나라도 있으면 저장된 PG를 유지한다. 기록 없음, NOT_SENT·응답 없음, DECLINED만 있으면 다시 고른다.</p>
+<h2 id="검증">검증</h2>
+<p>로컬 macOS, JDK 21, 테스트 전용 PostgreSQL 16 컨테이너(<code>PAYMENT_TEST_POSTGRES_URL</code>)에서 실행했다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>명령</th>
+<th>결과</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Red 커밋에서 새 테스트 실행</td>
+<td>단위 8, H2 5, PostgreSQL 36건이 모두 단언 실패(컴파일 오류·예외 0). 현재 동작을 지키는 회귀 테스트(판정표의 "유지" 행, 승인 먼저 경합, 401·400 등)는 Red에서도 통과</td>
+</tr>
+<tr>
+<td><code>./gradlew :services:payment-service:test integrationTest postgresTest migrationTest</code></td>
+<td>종료 0, 실패 0</td>
+</tr>
+<tr>
+<td>Green 커밋의 테스트 파일 diff(Red → Green)</td>
+<td>0줄</td>
+</tr>
+<tr>
+<td>뮤테이션 5종</td>
+<td>아래 표. 4종은 테스트가 실패했고, 동작이 같은 1종(같은 트랜잭션 안 분리)은 통과</td>
+</tr>
+<tr>
+<td><code>scripts/check.sh --base origin/feat/#453-pg-circuit --external</code></td>
+<td>종료 코드와 선택된 검사는 PR 본문</td>
+</tr>
+</tbody>
+</table></div>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>뮤테이션</th>
+<th>결과</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PG 변경을 회차 증가와 별도 커밋 UPDATE로 분리</td>
+<td><code>PgReselectConcurrencyPostgresTest</code> 재선택 먼저 5/5, 순서 없는 경합 20/20 실패(결제창 -1의 CONFIRM이 MOCK_2로 감)</td>
+</tr>
+<tr>
+<td>같은 트랜잭션에서 회차 증가 뒤 PG 변경 UPDATE를 따로 실행</td>
+<td>통과. 첫 UPDATE가 행 잠금을 잡아 승인 시작이 끼어들 수 없으므로 동작이 같다</td>
+</tr>
+<tr>
+<td>판정표 SUCCESS 행 뒤집기</td>
+<td><code>SUCCESS → TOSS</code> 1건 실패</td>
+</tr>
+<tr>
+<td>판정표 NOT_SENT·응답 있음 조건 제거</td>
+<td>401 관련 행 2건과 H2 차단 API 테스트 1건 실패</td>
+</tr>
+<tr>
+<td>라우터가 OPEN만 제외</td>
+<td>HALF_OPEN·FORCED_OPEN 단위 3건, PostgreSQL HALF_OPEN 1건 실패</td>
+</tr>
+</tbody>
+</table></div>
+<p>경합 테스트는 테스트가 결제 행을 <code>FOR UPDATE</code>로 잡고 두 요청이 행 잠금을 기다리는 것을 <code>pg_blocking_pids</code>로 확인한 뒤 놓는다. 먼저 기다린 쪽이 먼저 행을 얻으므로 "승인 먼저"와 "재선택 먼저"를 각각 정해 반복하고, 순서를 정하지 않은 경합도 20번 돌린다.</p>
+<h2 id="한계">한계</h2>
+<ul>
+<li>서킷 상태는 파드마다 다르다. 같은 순간 두 파드가 다른 PG를 고를 수 있지만 결제마다 저장된 PG로만 이어서 호출하므로 돈의 흐름은 맞다.</li>
+<li>차단 API는 commercecore 서비스 토큰을 쓴다. 운영자 전용 토큰·감사 메모는 두지 않았다.</li>
+<li>같은 orderRef의 동시 생성 중 늦게 들어온 요청은 먼저 넣은 요청이 커밋되기 전에 PG를 고르므로, 그 순간 고를 PG가 없으면 503을 받을 수 있다. 재시도는 기존 결제로 200이다.</li>
+</ul>
+<h2 id="남은-일">남은 일</h2>
+<ul>
+<li><code>PgFailoverScenarioPostgresTest</code>(#400 시나리오 PR).</li>
+<li>Frontend의 MOCK_2 결제창 분기(범위 밖).</li>
+</ul><p class="muted fingerprint">MD SHA-256: <code>3f3d6effb503820ae97746ea9896067f61c38885b10ba7d05fff8d3fa30bb594</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
+</script></body></html>

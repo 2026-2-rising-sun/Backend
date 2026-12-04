@@ -40,7 +40,9 @@ public class PaymentSecurityConfiguration {
                                                 "/v1/internal/payments",
                                                 "/v1/internal/payments/*",
                                                 "/v1/internal/payments/*/checkouts",
-                                                "/v1/internal/payments/*/approval")
+                                                "/v1/internal/payments/*/approval",
+                                                "/v1/internal/pg-routing-blocks",
+                                                "/v1/internal/pg-routing-blocks/*")
                                         .hasAuthority("SERVICE_commercecore")
                                         .anyRequest()
                                         .denyAll())

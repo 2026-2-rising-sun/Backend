@@ -33,12 +33,14 @@ class PaymentV6MigrationPostgresTest {
                         .target("5")
                         .cleanDisabled(false)
                         .load();
+        // V6까지만 올려 V6 업그레이드를 본다. 이후 버전(V7 차단 플래그 등)은 이 검사와 무관하다
         Flyway latest =
                 Flyway.configure()
                         .dataSource(source)
                         .locations("classpath:db/payment-migration")
                         .schemas(schema)
                         .defaultSchema(schema)
+                        .target("6")
                         .cleanDisabled(false)
                         .load();
         try {

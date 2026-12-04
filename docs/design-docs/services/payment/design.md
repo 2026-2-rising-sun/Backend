@@ -1406,7 +1406,7 @@ ledger\_journal.ref\_type·ref\_id는 결제·환불·
 | `payment.checkout_seq` | INTEGER | 기본 0 | 결제창 시도 번호. `pg_order_id = 주문번호-시도번호`를 만든다 |
 | `payment_seller_amount.seller_order_number` | VARCHAR | UNIQUE | 결제 1건 안의 판매자별 금액. 판매자 주문마다 한 행. 정산과 부분 환불의 기준이 된다 |
 | `payment_seller_amount.commission_rate` | DECIMAL(5,4\) |  | 주문 시점 수수료율 복사. 나중에 요율이 바뀌어도 정산 금액이 안 바뀐다 |
-| `pg_routing_block` (계획, V7 #454\) |  | PG당 1행 | PG별 새 결제 차단 플래그. 운영자가 내부 API로 켜고 끈다. 모든 파드가 라우팅할 때 읽는다. 행이 없으면 꺼진 것이다 (흐름 8\) |
+| `pg_routing_block` (V7 #454\) |  | PG당 1행 | PG별 새 결제 차단 플래그. 운영자가 내부 API로 켜고 끈다. 모든 파드가 라우팅할 때 읽는다. 행이 없으면 꺼진 것이다 (흐름 8\) |
 | `pg_call.*` |  | 추가만 | 토스 호출 기록(승인, 조회, 취소). 결과 불명을 조사할 때 "언제 무엇을 보냈나"를 본다. 권장 |
 
 
@@ -1508,7 +1508,7 @@ ledger\_journal.ref\_type·ref\_id는 결제·환불·
 | `V4__payment_core.sql` | S1 결제 코어 | payment, payment\_seller\_amount, pg\_call, ledger\_journal, ledger\_entry | 1\~6, 9 |
 | `V5__refund.sql` | S2 환불 | refund, refund\_item, refund\_request\_conflict | 6, 7 |
 | V6 (계획, #452\) | PG 장애 대응 | payment((pg\_provider, pg\_payment\_key) UNIQUE), ledger\_entry.pg\_provider | 8, 9 |
-| V7 (계획, #454\) | PG 장애 대응 | pg\_routing\_block | 8 |
+| `V7__pg_routing_block.sql` (#454\) | PG 장애 대응 | pg\_routing\_block | 8 |
 | `V6__reconciliation.sql` | S3 대사 | reconciliation\_run, reconciliation\_mismatch | 12 |
 | `V7__settlement_payout.sql` | S5 정산 · S7 지급 | seller\_payout\_account, payout, settlement\_item | 10, 11 |
 | (기존) V2·V3 | \- | event\_outbox (claim/lease) | 5 |

@@ -90,7 +90,8 @@ class PaymentSchemaMigrationTest {
                         "ledger_entry",
                         "refund",
                         "refund_item",
-                        "refund_request_conflict");
+                        "refund_request_conflict",
+                        "pg_routing_block");
     }
 
     @Test
