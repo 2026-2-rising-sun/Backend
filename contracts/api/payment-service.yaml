@@ -292,6 +292,86 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+  /v1/internal/pg-routing-blocks:
+    get:
+      operationId: listPgRoutingBlocks
+      summary: PG별 새 결제 차단 플래그 조회
+      description: >-
+        모든 PG(TOSS, MOCK_2)의 새 결제 차단 상태를 우선순위 순서로 준다. 한 번도 켠 적 없는 PG는 blocked=false,
+        updatedAt=null이다. 플래그는 Payment DB에 있어 모든 인스턴스에 같은 값이 적용된다.
+      responses:
+        '200':
+          description: PG별 차단 상태
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PgRoutingBlockListEnvelope'
+              example:
+                success: true
+                data:
+                - pgProvider: TOSS
+                  blocked: true
+                  updatedAt: '2026-12-02T05:00:00Z'
+                - pgProvider: MOCK_2
+                  blocked: false
+                  updatedAt: null
+                error: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/internal/pg-routing-blocks/{pgProvider}:
+    put:
+      operationId: blockPgRouting
+      summary: PG 새 결제 차단 켜기
+      description: >-
+        이 PG를 새 결제(결제 생성·결제창 열기)의 PG 선택에서 뺀다. 이미 이 PG로 정해진 결제의 승인·조회·취소·환불·보상은
+        막지 않는다. 서킷 상태는 바꾸지 않는다. 이미 켜져 있으면 바꾸지 않고 현재 상태를 준다(멱등). 요청 본문은 없다.
+      parameters:
+      - $ref: '#/components/parameters/PgProviderPath'
+      responses:
+        '200':
+          description: 켠 뒤의 상태
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PgRoutingBlockEnvelope'
+              example:
+                success: true
+                data:
+                  pgProvider: TOSS
+                  blocked: true
+                  updatedAt: '2026-12-02T05:00:00Z'
+                error: null
+        '400':
+          description: INVALID_REQUEST. 모르는 PG 값이다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    delete:
+      operationId: unblockPgRouting
+      summary: PG 새 결제 차단 끄기
+      description: >-
+        이 PG를 다시 새 결제의 PG 선택에 넣는다. 실제로 고르려면 서킷도 CLOSED여야 한다. 이미 꺼져 있으면 바꾸지 않고
+        현재 상태를 준다(멱등).
+      parameters:
+      - $ref: '#/components/parameters/PgProviderPath'
+      responses:
+        '200':
+          description: 끈 뒤의 상태
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PgRoutingBlockEnvelope'
+        '400':
+          description: INVALID_REQUEST. 모르는 PG 값이다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 components:
   securitySchemes:
     ServiceToken:
@@ -308,6 +388,12 @@ components:
       description: 결제 생성 때 준 주문 참조
       schema:
         type: string
+    PgProviderPath:
+      name: pgProvider
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/PgProvider'
   responses:
     PgUnavailable:
       description: PG_UNAVAILABLE. 새 결제를 받을 수 있는 PG가 없다(모든 PG의 서킷이 CLOSED가 아니거나 새 결제 차단
@@ -624,3 +710,51 @@ components:
           $ref: '#/components/schemas/Declined'
         error:
           $ref: '#/components/schemas/ApiError'
+    PgRoutingBlock:
+      type: object
+      required:
+      - pgProvider
+      - blocked
+      - updatedAt
+      properties:
+        pgProvider:
+          $ref: '#/components/schemas/PgProvider'
+        blocked:
+          type: boolean
+          description: true면 새 결제에 이 PG를 고르지 않는다
+        updatedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 마지막으로 켜거나 끈 시각. 한 번도 바꾼 적 없으면 null이다.
+    PgRoutingBlockEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/PgRoutingBlock'
+        error:
+          type: 'null'
+    PgRoutingBlockListEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PgRoutingBlock'
+        error:
+          type: 'null'

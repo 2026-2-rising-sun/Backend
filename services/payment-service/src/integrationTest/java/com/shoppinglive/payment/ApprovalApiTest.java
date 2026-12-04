@@ -38,6 +38,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
         })
 class ApprovalApiTest extends PaymentApiTestSupport {
     @MockitoBean TossPaymentsClient toss;
+
     @Autowired DataSource dataSource;
 
     /** 토스 대역을 멈춰 둔 테스트가 끝나면 풀어 준다(뒤 작업이 다음 테스트에 남지 않게). */

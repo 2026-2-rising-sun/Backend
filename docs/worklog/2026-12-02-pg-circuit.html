@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PG별 서킷 브레이커 (#453)</title><style>
+:root{color-scheme:light dark;--bg:#f7f9fc;--paper:#fff;--ink:#17283d;--muted:#53647a;--line:#cdd7e2;--accent:#245da8;--soft:#eaf1fa}
+@media(prefers-color-scheme:dark){:root{--bg:#111a25;--paper:#182536;--ink:#e8eff8;--muted:#afc0d3;--line:#3e5065;--accent:#94bfff;--soft:#22374f}}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 'Apple SD Gothic Neo','Malgun Gothic',sans-serif}a{color:var(--accent);overflow-wrap:anywhere}a:hover{text-decoration-thickness:2px}:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.skip{position:absolute;top:-100px;left:12px;background:var(--paper);padding:10px;z-index:4}.skip:focus{top:10px}.shell{max-width:1600px;margin:auto;display:grid;grid-template-columns:240px minmax(0,1fr);gap:36px;padding:32px}.sidebar{position:sticky;top:24px;max-height:calc(100vh - 48px);overflow:auto;align-self:start;font-size:14px;border-right:1px solid var(--line);padding-right:18px}.sidebar ul{list-style:none;padding-left:14px}.sidebar>div>ul{padding-left:0}.sidebar a{display:block;padding:4px 0}.sidebar strong{font-size:16px}main{min-width:0;background:var(--paper);padding:28px 36px;border:1px solid var(--line)}h1{font-size:30px;line-height:1.35;margin:12px 0 28px}h2{font-size:23px;margin:40px 0 16px;border-bottom:1px solid var(--line);padding-bottom:8px}h3{font-size:19px;margin-top:28px}p,li{max-width:80ch}p{margin:14px 0}nav,.controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center}nav{font-size:14px;margin-bottom:24px}code,pre{font:13px/1.65 ui-monospace,Menlo,monospace}code{overflow-wrap:anywhere}pre{padding:16px;background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}button,input,select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);padding:8px 12px;border-radius:5px}button,summary{cursor:pointer}button:hover{border-color:var(--accent);background:var(--soft)}input{width:min(100%,550px);min-width:0}select{max-width:100%}.muted,footer,.fingerprint{color:var(--muted);font-size:13px}footer{margin-top:36px;border-top:1px solid var(--line);padding-top:16px}.table-wrap{overflow:auto;max-width:100%;margin:18px 0}table{width:100%;border-collapse:collapse;min-width:500px}th,td{padding:12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th{background:var(--soft)}details{margin:14px 0;border-bottom:1px solid var(--line);padding:10px 0}summary{padding:8px;overflow-wrap:anywhere}summary:hover{background:var(--soft)}dl{margin:12px;border-left:2px solid var(--line);padding-left:16px}dt{font-weight:700}dd{margin:4px 0 14px 12px;overflow-wrap:anywhere}.badge{display:inline-block;background:var(--soft);padding:2px 8px;border-radius:4px;font:12px ui-monospace,monospace;margin-right:6px}.method-get{color:#247447}.method-post{color:#245da8}.method-delete{color:#b13d46}.method-patch,.method-put{color:#93600e}.operation[hidden]{display:none}.diagram{overflow:auto;max-width:100%;margin:16px 0;border:1px solid var(--line);background:var(--bg);overscroll-behavior-x:contain}.diagram svg{display:block;width:100%;min-width:740px;height:auto}.diagram rect{fill:var(--paper);stroke:var(--accent);stroke-width:1.5}.diagram text{fill:var(--ink);font:13px ui-monospace,monospace}.diagram .connector{fill:none;stroke:var(--muted);stroke-width:1.5}.diagram marker path{fill:var(--muted)}.diagram .edge-number{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round;fill:var(--accent);font-weight:700}.endpoint{scroll-margin-top:24px}.endpoint h2{font-size:19px}.api-json{max-height:420px;overflow:auto}.api-section{margin:20px 0}.fingerprint{overflow-wrap:anywhere}@media(max-width:900px){.shell{grid-template-columns:1fr;padding:14px;gap:16px}.sidebar{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:12px}.sidebar .toc{max-height:200px;overflow:auto}main{padding:20px}.sidebar strong{display:block}h1{font-size:25px}}@media(prefers-color-scheme:dark){.method-get{color:#86dba6}.method-post{color:#94bfff}.method-delete{color:#ff9ba6}.method-patch,.method-put{color:#f4cf85}}
+</style></head><body><a class="skip" href="#content">본문으로 이동</a><div class="shell"><aside class="sidebar"><strong>ShoppingLive Backend</strong><nav aria-label="문서 이동"><a href="2026-12-02-pg-circuit.md">MD 원본</a><a href="../README.html">문서 지도</a></nav><div class="toc"><div class="toc">
+<ul>
+<li><a href="#변경">변경</a></li>
+<li><a href="#검증">검증</a></li>
+<li><a href="#pr-리뷰-반영">PR 리뷰 반영</a></li>
+<li><a href="#한계">한계</a></li>
+<li><a href="#남은-일">남은 일</a></li>
+</ul>
+</div>
+</div></aside><main id="content"><h1>PG별 서킷 브레이커 (#453)</h1><p>토스 호출이 PG별 서킷(<code>pgToss</code>, <code>pgMock2</code>)을 지나게 했다. 서킷이 막으면 요청을 보내지 않고 "보내지 않음"(NotSent)을 돌려준다. 결과 불명 조회기·고객 환불·시스템 보상은 마감 검사·선점 전에 서킷 허가를 받는다. 요구사항은 <a href="../design-docs/services/payment/requirements/payment.html">결제 요구사항</a>의 <code>PAY-CB-01–07</code>, 정책 값과 이유는 <a href="../adr/0337-6-pg-circuit-breaker-routing.html">ADR 0337-6</a>이다.</p>
+<h2 id="변경">변경</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>대상</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>build.gradle.kts</code></td>
+<td><code>resilience4j-spring-boot3</code> 2.4.0. 애너테이션(<code>@CircuitBreaker</code>)은 쓰지 않는다</td>
+</tr>
+<tr>
+<td><code>application.yml</code></td>
+<td><code>resilience4j.circuitbreaker.configs.pg</code>와 <code>instances.pgToss</code>·<code>pgMock2</code>(<code>base-config: pg</code>), <code>record-result-predicate</code>, 헬스 인디케이터 끔, <code>payment.pg.health-probe</code>(3초·3초), 스케줄 풀 6 → 7</td>
+</tr>
+<tr>
+<td><code>PgCircuit</code></td>
+<td>레지스트리에서 꺼낸 서킷을 감싼다. <code>call</code>은 어댑터용, <code>runIfPermitted</code>는 스케줄러용이다. 먼저 받은 허가는 같은 스레드의 그 서킷 첫 호출이 쓰고, 호출 없이 끝나면 반납한다. 먼저 받은 허가로 나간 호출은 <code>RuntimeException</code>·<code>Error</code> 모두 실패로 기록한다. 상태 전이 로그(OPEN은 WARN)</td>
+</tr>
+<tr>
+<td><code>PgFailurePredicate</code></td>
+<td>판정표: NotSent는 항상 실패, Unknown은 응답 없음·5xx·408·429만 실패</td>
+</tr>
+<tr>
+<td><code>TossPaymentsClient</code></td>
+<td>공통 <code>call()</code>이 서킷을 지난다. <code>CallNotPermittedException</code> → <code>NotSent("PG 서킷 열림")</code>. 시험 조회 <code>probe(deadline)</code>(<code>PgClient</code>에 추가). 서킷 없는 생성자 제거. 토스 빈은 <code>pgToss</code>, #452의 MOCK_2 빈은 <code>pgMock2</code> 서킷을 받는다</td>
+</tr>
+<tr>
+<td><code>PgCircuits</code></td>
+<td><code>pgToss</code>·<code>pgMock2</code> 서킷 빈을 <code>pg_provider</code>로 고른다. 클라이언트와 같은 <code>PgCircuit</code> 인스턴스라 먼저 받은 허가를 그 PG의 첫 호출이 쓴다</td>
+</tr>
+<tr>
+<td><code>PgHealthProbe</code></td>
+<td>PG마다 HALF_OPEN일 때만 그 PG에 없는 결제 키로 조회. 404는 성공</td>
+</tr>
+<tr>
+<td>조회기·고객 환불·시스템 보상</td>
+<td>건마다 결제의 PG 서킷으로 <code>runIfPermitted</code>. 접수 직후 실행(<code>RefundIntakeService.execute</code>)도 같은 메서드를 지난다</td>
+</tr>
+<tr>
+<td>스케줄러 묶음 조회</td>
+<td>호출을 허용하는 PG(<code>PgCircuits.permittedProviders</code>, <code>PgCircuit.permitsCalls</code>)마다 <code>pg_provider</code> 조건과 기존 묶음 크기로 따로 조회한다. 막힌 PG(OPEN·FORCED_OPEN, HALF_OPEN 남은 허가 0)는 조회하지 않는다. 모르는 <code>pg_provider</code>(환불은 결제 없음 포함) 대상은 주기마다 1건 따로 집는다</td>
+</tr>
+<tr>
+<td><code>PgCircuits.forPayment</code></td>
+<td><code>pg_provider</code>를 해석할 수 없으면 늘 허가하는 서킷(DISABLED, 레지스트리 밖)을 돌려준다. 그런 결제는 #459의 PG 해석 실패 처리로 간다</td>
+</tr>
+<tr>
+<td><code>PaymentOutcomeService.compensate</code></td>
+<td>반환을 <code>Compensation</code>(CANCELED·ALREADY_APPROVED·DEFERRED)으로 바꿨다. 취소 대상이 저장 키이면 CANCELED 선점 전에 허가를 받고, 없으면 결제를 그대로 두고 DEFERRED. 대상 키가 다르면 기존대로 닫고 ERROR에 두 키(<code>paymentKey</code>, <code>storedPaymentKey</code>)</td>
+</tr>
+<tr>
+<td><code>ApprovalService</code></td>
+<td>보상이 DEFERRED이면 202 처리 중(Pending). 결제는 APPROVING이고 정체 스위퍼 → 조회기가 다시 보상한다</td>
+</tr>
+</tbody>
+</table></div>
+<p>호출부 5곳이 서킷에 막혔을 때:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>호출부</th>
+<th>막혔을 때</th>
+<th>테스트</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>승인(<code>ApprovalService</code>)</td>
+<td>기존 NotSent 처리. CREATED로 되돌리고 <code>pg_order_id</code> NULL, <code>PgUnavailable</code>(503)</td>
+<td><code>PgCircuitCallSitesPostgresTest</code></td>
+</tr>
+<tr>
+<td>승인·조회 뒤 보상 취소(<code>PaymentOutcomeService.compensate</code>)</td>
+<td>대상이 저장 키면 결제·<code>pg_call</code> 그대로, WARN, 승인 API 202, 다음 주기에 다시 보상. 대상 키가 다르면 CANCELED, CANCEL:NOT_SENT, 두 키 ERROR, 승인 API 409</td>
+<td><code>PgCircuitCallSitesPostgresTest</code></td>
+</tr>
+<tr>
+<td>결과 불명 조회기</td>
+<td>허가가 없으면 그 건을 바꾸지 않는다</td>
+<td><code>PgCircuitSchedulerSkipPostgresTest</code></td>
+</tr>
+<tr>
+<td>고객 환불(접수 직후·재처리)</td>
+<td>같음</td>
+<td><code>PgCircuitSchedulerSkipPostgresTest</code></td>
+</tr>
+<tr>
+<td>시스템 보상(접수 직후·재처리)</td>
+<td>같음</td>
+<td><code>PgCircuitSchedulerSkipPostgresTest</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="검증">검증</h2>
+<p>로컬 macOS, JDK 21, 테스트 전용 PostgreSQL 16 컨테이너(<code>PAYMENT_TEST_POSTGRES_URL</code>)에서 실행했다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>명령</th>
+<th>결과</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Red 커밋에서 새 테스트 실행</td>
+<td>새 테스트가 모두 단언 실패(컴파일 오류 0). 기존 테스트 통과</td>
+</tr>
+<tr>
+<td><code>./gradlew :services:payment-service:test integrationTest postgresTest</code></td>
+<td>종료 0, 실패·스킵 0. 건수는 PR 본문</td>
+</tr>
+<tr>
+<td>Green 커밋의 테스트 파일 diff(Red 1 → Green 1, Red 2 → Green 2)</td>
+<td>둘 다 0줄</td>
+</tr>
+<tr>
+<td>뮤테이션(판정 항상 false, 인스턴스 이름 오타 코드·yml, 스케줄러 허가 확인 제거, 결제 PG 무시, 먼저 받은 허가 무시·미반납, 보상 취소 허가 확인 제거, 안쪽 허가 재사용 제거)</td>
+<td>모두 해당 테스트가 실패했다(PR 본문 표)</td>
+</tr>
+<tr>
+<td><code>scripts/check.sh --base origin/feat/#452-pg-port --external</code></td>
+<td>PR 본문에 종료 코드와 선택된 검사</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Red/Green은 세 번이다. 1차는 서킷·판정·시험 조회·스케줄러 선허가, 2차는 스펙 리뷰에서 확정된 보상 취소 규칙, 3차는 #452 병합 뒤 결제의 PG별 서킷 선택이다. PG별 서킷 분리(양방향) 테스트는 병합 때 MOCK_2 클라이언트에 <code>pgMock2</code>를 넣어 3차 Red에서 이미 통과했다.</li>
+<li>스펙(#458)이 Red 1 뒤에 확정되며 늘어난 문장은 테스트 보강 커밋으로 더했다(HALF_OPEN 허용 수 초과 차단, 지표 3종, 접수 직후 보상, 동시 실행 경합, 허가 수명). 구현을 바꾸지 않고 통과했고, 뮤테이션으로 실패를 확인했다.</li>
+</ul>
+<h2 id="pr-리뷰-반영">PR 리뷰 반영</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>지적</th>
+<th>반영</th>
+<th>테스트</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>스케줄러 3종이 PG 구분 없이 <code>LIMIT 50</code>을 집어, 토스 OPEN 중 토스 due가 50건 이상이면 MOCK_2 건이 토스 회복까지 밀린다</td>
+<td>PG별 조회와 막힌 PG 조회 생략. 모르는 PG 1건 별도 조회</td>
+<td><code>PgCircuitBatchPostgresTest</code>(묶음 크기 2, 토스 2건 뒤 MOCK_2 1건), <code>PgCircuitTest</code>의 <code>permitsCalls</code></td>
+</tr>
+<tr>
+<td>먼저 받은 허가로 나간 호출이 <code>Error</code>로 끝나면 기록되지 않아 HALF_OPEN 허가가 샌다</td>
+<td><code>RuntimeException</code>과 <code>Error</code>를 모두 잡아 <code>onError</code>로 기록하고 다시 던진다</td>
+<td><code>PgCircuitTest</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>새 테스트는 수정 전 커밋에서 단언 실패(컴파일 오류 0)였고, 수정 커밋의 테스트 diff는 0줄이다. 모르는 PG 대상 테스트는 처음에 기존 실패 로그를 회귀 방지로 확인했고, #459(65a2686b) 병합 뒤 그 행이 서킷에 막히지 않고 #459의 "PG를 정할 수 없는 시도" 처리(PG 호출 없음, 원인 값 ERROR)에 닿는지 보도록 병합 커밋에서 바꿨다.</li>
+<li>인덱스는 추가하지 않았다. 테스트 PostgreSQL에서 결제 20만·환불 10만 행(토스 due 2만)으로 <code>EXPLAIN ANALYZE</code>를 보니 PG별 조회는 기존 부분 인덱스(<code>ix_payment_check</code>, <code>ix_refund_due</code>)와 <code>uq_payment_pg_provider_key</code>로 1–5ms, 모르는 PG 조회는 due 행 전체를 걸러 결제 6ms·환불 20ms였다.</li>
+</ul>
+<h2 id="한계">한계</h2>
+<ul>
+<li>같은 실행의 두 번째 PG 호출(환불 <code>recover</code>의 조회 뒤 취소, 시스템 보상의 조회·취소)은 허가를 새로 받는다(PAY-CB-07). HALF_OPEN에서 막히면 그 호출은 NotSent로 기록되고 기존 재시도 규칙을 따른다.</li>
+<li>시험 조회의 3초는 응답 데드라인이다. 소켓 읽기 타임아웃은 60초 그대로라 끊긴 가상 스레드가 잠시 남을 수 있다.</li>
+<li>모르는 PG 대상은 주기마다 1건이다. 여러 건이면 처리 경로(#459)가 다음 시각을 미루는 동안 차례로 집힌다.</li>
+<li>시스템 보상은 CREATED 결제처럼 PG를 부르지 않는 경우도 허가를 먼저 받으므로, 서킷이 열린 동안에는 다음 주기로 미뤄진다.</li>
+<li>느린 호출로 열리는 경로와 HALF_OPEN 최대 대기(30초)는 시간이 필요해 동작 테스트 없이 설정 바인딩으로만 확인했다.</li>
+</ul>
+<h2 id="남은-일">남은 일</h2>
+<ul>
+<li>이 PR만 머지된 동안 토스 장애 중 새 결제는 MOCK_2로 가지 못하고 503이다. #454(새 결제 라우팅)가 해소한다.</li>
+<li><code>PgFailoverScenarioPostgresTest</code>(#400 시나리오 PR).</li>
+</ul><p class="muted fingerprint">MD SHA-256: <code>0faf7d19d2aa39900151f0e0802beaf0832e53a9aef83fcc68465ab65508dba7</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
+</script></body></html>

@@ -16,6 +16,7 @@ import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.payment.entity.PgCallKind;
 import com.shoppinglive.payment.payment.service.ApprovalResult;
 import com.shoppinglive.payment.payment.service.ApprovalService.ApproveCommand;
+import com.shoppinglive.payment.payment.service.PaymentOutcomeService;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -191,7 +192,8 @@ class ApprovalOutcomePostgresTest extends ApprovalPostgresTestSupport {
         approvals.approve(c);
         long id = paymentId(c.orderRef());
 
-        assertThat(outcomes.compensate(id, c.pgOrderId(), c.paymentKey())).isFalse();
+        assertThat(outcomes.compensate(id, c.pgOrderId(), c.paymentKey()))
+                .isEqualTo(PaymentOutcomeService.Compensation.ALREADY_APPROVED);
 
         assertThat(status(c.orderRef())).isEqualTo("APPROVED");
         assertThat(pgCalls(c.orderRef())).containsExactly("CONFIRM:SUCCESS");
@@ -401,7 +403,8 @@ class ApprovalOutcomePostgresTest extends ApprovalPostgresTestSupport {
         assertThat(outboxRows(c.orderRef())).isEmpty();
 
         when(toss.cancel(anyString(), anyString(), anyString())).thenReturn(unknown());
-        assertThat(outcomes.compensate(id, c.pgOrderId(), c.paymentKey())).isTrue();
+        assertThat(outcomes.compensate(id, c.pgOrderId(), c.paymentKey()))
+                .isEqualTo(PaymentOutcomeService.Compensation.CANCELED);
         verify(toss)
                 .cancel(
                         org.mockito.ArgumentMatchers.eq(c.paymentKey()),

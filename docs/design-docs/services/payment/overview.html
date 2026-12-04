@@ -197,7 +197,7 @@
 <li>결제 생성과 checkout에서 우선순위(TOSS → MOCK_2)대로 서킷이 CLOSED이고 수동 차단이 꺼진 PG를 고른다. 없으면 503 <code>PG_UNAVAILABLE</code>이고 결제 행을 바꾸지 않는다. 이후 호출은 저장된 PG로만 간다.</li>
 <li>전이는 위 표와 같다. 서킷에 막힌 승인은 "토스에 가지 않음"과 같은 APPROVING → CREATED(<code>pg_order_id</code> 비움, 503)이고, 결제창 다시 열기(CREATED → CREATED)가 PAY-ROUTE-06 판정표로 PG를 바꿀 수 있다는 점만 달라진다.</li>
 <li>서킷이 열린 동안 결과 불명 조회기·고객 환불·시스템 보상은 그 건을 건너뛰고 시도 횟수와 일정을 바꾸지 않는다.</li>
-<li>DB 변경(V6, V7)은 <a href="erd.html#계획-pg-장애-대응-452-454">ERD 계획</a>에 있다.</li>
-</ul><p class="muted fingerprint">MD SHA-256: <code>13a152fae4c819df87a34170071aabb54369f7adcc0a7b4c062f04b84957609e</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<li>DB 변경(V6, V7)은 <a href="erd.html#pg-장애-대응-452-454">ERD</a>에 있다.</li>
+</ul><p class="muted fingerprint">MD SHA-256: <code>200c60cfd864df8b1bc61fe93fa76804d9354097faa995d46d0fe8eef34f4183</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

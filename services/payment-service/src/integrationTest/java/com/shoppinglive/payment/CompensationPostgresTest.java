@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -55,6 +56,167 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** 시스템 보상(#386): 결제 상태별 처리와 토스 조회 결과별 처리. 토스는 테스트 대역이고 시각은 DB 값을 과거로 넣어 만든다. */
 @ExtendWith(OutputCaptureExtension.class)
 class CompensationPostgresTest extends RecoveryPostgresTestSupport {
+    @Test
+    @DisplayName("[PAY-ROUTE-03] MOCK_2 시스템 보상의 조회와 취소는 해당 PG로만 간다")
+    void routesCompensationCancelToStoredPg() throws Exception {
+        ApproveCommand c = approving();
+        jdbc.update("UPDATE payment SET pg_provider='MOCK_2' WHERE order_ref=?", c.orderRef());
+        when(mock2.getPayment(c.paymentKey())).thenReturn(new TossResult.Success(done(c)));
+        when(mock2.cancel(anyString(), anyString(), anyString()))
+                .thenReturn(new TossResult.Success(withStatus(c, "CANCELED")));
+        Refund refund = receive(c);
+        intake.execute(refund);
+        verify(mock2).getPayment(c.paymentKey());
+        verify(mock2).cancel(eq(c.paymentKey()), anyString(), eq("cancel-" + c.pgOrderId()));
+        verify(toss, never()).getPayment(anyString());
+        verify(toss, never()).cancel(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName(
+            "[PAY-ROUTE-03][REF-LATE-01] PG를 정할 수 없는 시스템 보상은 막힌 결제를 막은 뒤 PG가 필요한 조회만 보내지 않은 시도로 재예약하고 한도에서 사람 확인 알림을 남긴다")
+    void unresolvedProviderRetriesAndAlerts(CapturedOutput output) throws Exception {
+        ApproveCommand c = approving();
+        long paymentId = paymentId(c.orderRef());
+        Refund refund = receive(c);
+        jdbc.update("UPDATE refund SET attempt_count = 9 WHERE id = ?", refund.getId());
+
+        UnresolvedPg.set(jdbc, paymentId);
+        intake.execute(refund);
+
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT attempt_count FROM refund WHERE id = ?",
+                                Integer.class,
+                                refund.getId()))
+                .isEqualTo(10);
+        assertThat(secondsToNextAttempt(refund)).isPositive();
+        assertThat(overdueAlerts(output, refund)).isEqualTo(1);
+        assertHeld(c, refund);
+        // 결제를 막는 것은 PG가 필요 없고, 돈의 위치를 묻는 조회만 보내지 못한다
+        assertThat(status(c.orderRef())).isEqualTo("CANCELED");
+        assertThat(pgCalls(c.orderRef())).containsExactly("CONFIRM:UNKNOWN", "QUERY:NOT_SENT");
+        assertThat(UnresolvedPg.causeLogs(output.getAll(), paymentId)).isPositive();
+        verify(toss, never()).getPayment(anyString());
+        verify(toss, never()).cancel(anyString(), anyString(), anyString());
+        verifyNoInteractions(mock2);
+    }
+
+    @Test
+    @DisplayName(
+            "[PAY-ROUTE-03][REF-EXEC-06] PG를 정할 수 없는 시스템 보상도 상한이 지나면 UNKNOWN으로 멈추고 사람 확인 ERROR를 한 번 남긴다")
+    void unresolvedProviderStopsAtGiveUp(CapturedOutput output) throws Exception {
+        ApproveCommand c = approving();
+        Refund refund = receive(c);
+
+        UnresolvedPg.set(jdbc, paymentId(c.orderRef()));
+        intake.execute(refund);
+        assertThat(secondsToDeadline(refund)).isBetween(23.9 * 3600, 24.1 * 3600);
+        expireDeadline(refund);
+        makeDue(refund);
+        retryJob.run();
+        retryJob.run();
+
+        assertThat(refundStatus(refund)).isEqualTo("UNKNOWN");
+        assertThat(secondsToNextAttempt(refund)).isNull();
+        assertThat(refundResults(c)).isEmpty();
+        assertThat(giveUpAlerts(output, refund)).isEqualTo(1);
+        assertThat(status(c.orderRef())).isEqualTo("CANCELED");
+        assertThat(pgCalls(c.orderRef()))
+                .startsWith("CONFIRM:UNKNOWN")
+                .filteredOn(call -> !call.startsWith("CONFIRM"))
+                .isNotEmpty()
+                .containsOnly("QUERY:NOT_SENT");
+        verify(toss, never()).getPayment(anyString());
+        verifyNoInteractions(mock2);
+    }
+
+    @Test
+    @DisplayName("[PAY-ROUTE-03][REF-LATE-02] PG를 정할 수 없어도 CREATED 결제의 보상은 PG 없이 막고 NO_CHARGE")
+    void unresolvedProviderCreatedIsNoCharge() throws Exception {
+        ApproveCommand c = approving();
+        jdbc.update(
+                "UPDATE payment SET status = 'CREATED', pg_order_id = NULL WHERE order_ref = ?",
+                c.orderRef());
+        UnresolvedPg.set(jdbc, paymentId(c.orderRef()));
+
+        Refund refund = receive(c);
+        intake.execute(refund);
+
+        assertThat(status(c.orderRef())).isEqualTo("CANCELED");
+        assertResolved(c, refund, "NO_CHARGE", 0);
+        assertNoPgCall();
+    }
+
+    @Test
+    @DisplayName(
+            "[PAY-ROUTE-03][REF-LATE-02] PG를 정할 수 없어도 paymentKey 없는 CANCELED 결제의 보상은 PG 없이 NO_CHARGE")
+    void unresolvedProviderCanceledWithoutKeyIsNoCharge() throws Exception {
+        ApproveCommand c = newPayment();
+        jdbc.update("UPDATE payment SET status = 'CANCELED' WHERE order_ref = ?", c.orderRef());
+        UnresolvedPg.set(jdbc, paymentId(c.orderRef()));
+
+        Refund refund = receive(c);
+        intake.execute(refund);
+
+        assertResolved(c, refund, "NO_CHARGE", 0);
+        assertNoPgCall();
+    }
+
+    @Test
+    @DisplayName(
+            "[PAY-ROUTE-03][REF-LATE-02] PG를 정할 수 없어도 금액이 다른 보상은 PG 없이 FAILED(PAYMENT_MISMATCH)")
+    void unresolvedProviderAmountMismatchFails() throws Exception {
+        ApproveCommand c = approving();
+        UnresolvedPg.set(jdbc, paymentId(c.orderRef()));
+
+        Refund refund = receive(c, AMOUNT - 1);
+        intake.execute(refund);
+
+        assertFailed(c, refund, "PAYMENT_MISMATCH");
+        assertThat(status(c.orderRef())).isEqualTo("APPROVING");
+        assertNoPgCall();
+    }
+
+    @Test
+    @DisplayName(
+            "[PAY-ROUTE-03][REF-LATE-02] PG를 정할 수 없어도 이미 환불된 결제의 보상은 PG 없이 FAILED(NOT_REFUNDABLE)")
+    void unresolvedProviderAlreadyRefundedFails() throws Exception {
+        ApproveCommand c = approved();
+        jdbc.update(
+                "UPDATE payment SET status = 'REFUNDED', refunded_amount = ? WHERE order_ref = ?",
+                AMOUNT,
+                c.orderRef());
+        UnresolvedPg.set(jdbc, paymentId(c.orderRef()));
+
+        Refund refund = receive(c);
+        intake.execute(refund);
+
+        assertFailed(c, refund, "NOT_REFUNDABLE");
+        assertThat(status(c.orderRef())).isEqualTo("REFUNDED");
+        assertNoPgCall();
+    }
+
+    private void assertNoPgCall() {
+        verify(toss, never()).getPayment(anyString());
+        verify(toss, never()).cancel(anyString(), anyString(), anyString());
+        verifyNoInteractions(mock2);
+    }
+
+    @Test
+    @DisplayName("[PAY-ROUTE-03] MOCK_2 결제의 시스템 보상 조회는 MOCK_2로만 간다")
+    void routesCompensationToStoredPg() throws Exception {
+        ApproveCommand command = unknown(Duration.ofSeconds(1));
+        jdbc.update(
+                "UPDATE payment SET pg_provider='MOCK_2' WHERE order_ref=?", command.orderRef());
+        when(toss.getPayment(command.paymentKey())).thenReturn(NOT_FOUND);
+        when(mock2.getPayment(command.paymentKey())).thenReturn(NOT_FOUND);
+        Refund refund = receive(command);
+        intake.execute(refund);
+        verify(mock2).getPayment(command.paymentKey());
+        verify(toss, never()).getPayment(command.paymentKey());
+    }
+
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final TossResult NOT_FOUND =
             new TossResult.Declined("NOT_FOUND_PAYMENT", "없는 결제", 404);

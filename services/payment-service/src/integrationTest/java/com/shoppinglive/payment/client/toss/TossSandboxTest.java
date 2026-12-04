@@ -3,6 +3,8 @@ package com.shoppinglive.payment.client.toss;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.shoppinglive.payment.client.PgCircuit;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -65,7 +67,8 @@ class TossSandboxTest {
         return new TossClientConfiguration()
                 .tossPaymentsClient(
                         new TossProperties(
-                                TOSS, secretKey, Duration.ofSeconds(3), Duration.ofSeconds(10)));
+                                TOSS, secretKey, Duration.ofSeconds(3), Duration.ofSeconds(10)),
+                        new PgCircuit(CircuitBreaker.ofDefaults("pgToss")));
     }
 
     private static String key() {

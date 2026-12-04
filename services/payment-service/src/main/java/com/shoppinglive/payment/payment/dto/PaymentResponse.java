@@ -10,7 +10,8 @@ public record PaymentResponse(
         Long amount,
         Long refundedAmount,
         String pgOrderId,
-        Instant approvedAt) {
+        Instant approvedAt,
+        String pgProvider) {
     public static PaymentResponse from(Payment p) {
         return new PaymentResponse(
                 p.getId(),
@@ -18,6 +19,7 @@ public record PaymentResponse(
                 p.getAmount(),
                 p.getRefundedAmount(),
                 p.getPgOrderId(),
-                p.getApprovedAt());
+                p.getApprovedAt(),
+                p.getPgProvider());
     }
 }

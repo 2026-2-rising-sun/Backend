@@ -17,8 +17,8 @@ spring:
   task:
     scheduling:
       pool:
-        # @Scheduled 작업 6개(outbox 릴레이·스위퍼·조회기·만료·고객 환불 재처리·시스템 보상 재처리)마다 스레드가 있어야 토스를 기다리는 작업이 나머지를 굶기지 않는다.
-        size: 6
+        # @Scheduled 작업 7개(outbox 릴레이·스위퍼·조회기·만료·고객 환불 재처리·시스템 보상 재처리·PG 시험 조회)마다 스레드가 있어야 토스를 기다리는 작업이 나머지를 굶기지 않는다.
+        size: 7
 server:
   port: 8086
 payment:
@@ -30,12 +30,56 @@ payment:
   refunds:
     # commerce.refund.requests.v1 소비자. 끄면 요청이 쌓이기만 한다.
     consumer-enabled: ${PAYMENT_REFUND_CONSUMER_ENABLED:true}
+  pg:
+    # 새 결제(생성·다시 고를 수 있는 결제창)는 이 순서에서 서킷이 CLOSED이고 차단 플래그가 꺼진 첫 PG로 간다(PAY-ROUTE-01).
+    # MOCK_2는 payment.pg.mock2 설정이 있어야 후보가 된다.
+    routing:
+      order: TOSS, MOCK_2
+    # HALF_OPEN일 때만 없는 결제를 조회해 회복을 시험한다(PAY-CB-04). 읽기 타임아웃은 HALF_OPEN 최대 대기(30s)보다 짧아야 판정이 끝난다.
+    health-probe:
+      enabled: true
+      interval: 3s
+      read-timeout: 3s
+# PG별 서킷(PAY-CB-01~07). 값의 이유는 ADR 0337-6. 서킷 상태는 파드마다 메모리에 따로 있다.
+resilience4j:
+  circuitbreaker:
+    configs:
+      pg:
+        sliding-window-type: COUNT_BASED
+        # 갑자기 죽은 PG에서 서킷이 열리기 전까지 감수하는 실패는 파드당 창 × 실패율 = 10건이다
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        # 승인 응답 대기(8s)와 같다. 완전히 멈춘 PG는 느림이 아니라 타임아웃 실패로 잡힌다
+        slow-call-duration-threshold: 8s
+        slow-call-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        # 다시 열릴 때마다 대기를 2배로 늘려(최대 5m) OPEN·HALF_OPEN 반복을 막는다
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        exponential-max-wait-duration-in-open-state: 5m
+        automatic-transition-from-open-to-half-open-enabled: true
+        # 먼저 들어온 실제 호출(재전송 승인·스케줄러)과 시험 조회가 함께 쓴다
+        permitted-number-of-calls-in-half-open-state: 5
+        max-wait-duration-in-half-open-state: 30s
+        # 어댑터는 실패를 예외가 아닌 TossResult 값으로 돌려주므로 결과로 판정한다
+        record-result-predicate: com.shoppinglive.payment.client.PgFailurePredicate
+        # 켜면 PG가 OPEN일 때 파드 전체가 DOWN으로 보여 재시작될 수 있다
+        register-health-indicator: false
+    instances:
+      pgToss:
+        base-config: pg
+      pgMock2:
+        base-config: pg
 shoppinglive:
   outbox:
     relay:
       claim:
         enabled: true
 management:
+  health:
+    circuitbreakers:
+      enabled: false
   endpoints:
     web:
       exposure:

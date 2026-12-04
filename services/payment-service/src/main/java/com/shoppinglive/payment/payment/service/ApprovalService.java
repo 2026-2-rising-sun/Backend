@@ -1,7 +1,8 @@
 package com.shoppinglive.payment.payment.service;
 
+import com.shoppinglive.payment.client.PgClients;
+import com.shoppinglive.payment.client.PgProvider;
 import com.shoppinglive.payment.client.toss.TossPayment;
-import com.shoppinglive.payment.client.toss.TossPaymentsClient;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.config.PaymentError;
 import com.shoppinglive.payment.config.PaymentException;
@@ -27,19 +28,19 @@ public class ApprovalService {
     private final PaymentRepository payments;
     private final PgCallRepository pgCalls;
     private final PaymentOutcomeService outcomes;
-    private final TossPaymentsClient toss;
+    private final PgClients pgClients;
     private final TransactionTemplate tx;
 
     public ApprovalService(
             PaymentRepository payments,
             PgCallRepository pgCalls,
             PaymentOutcomeService outcomes,
-            TossPaymentsClient toss,
+            PgClients pgClients,
             TransactionTemplate tx) {
         this.payments = payments;
         this.pgCalls = pgCalls;
         this.outcomes = outcomes;
-        this.toss = toss;
+        this.pgClients = pgClients;
         this.tx = tx;
     }
 
@@ -52,9 +53,17 @@ public class ApprovalService {
 
     public record Answered(ApprovalResult result) implements Start {}
 
-    /** APPROVING으로 바꾸고 CONFIRM 호출 기록을 커밋한 시도. 값은 모두 DB 값이고, pgOrderId는 시도 시점 값이다. */
+    /**
+     * APPROVING으로 바꾸고 CONFIRM 호출 기록을 커밋한 시도. 값은 모두 DB 값이고, pgOrderId·pgProvider는 APPROVING으로 바꾼
+     * 트랜잭션의 값이다. CONFIRM은 이 pgProvider로만 보낸다(재시도 포함).
+     */
     public record Attempt(
-            long paymentId, String paymentKey, String pgOrderId, long amount, long pgCallId)
+            long paymentId,
+            String paymentKey,
+            String pgOrderId,
+            long amount,
+            long pgCallId,
+            PgProvider pgProvider)
             implements Start {
         String idempotencyKey() {
             return confirmKey(pgOrderId);
@@ -122,11 +131,13 @@ public class ApprovalService {
     }
 
     private TossResult confirm(Attempt attempt) {
-        return toss.confirm(
-                attempt.paymentKey(),
-                attempt.pgOrderId(),
-                attempt.amount(),
-                attempt.idempotencyKey());
+        return pgClients
+                .forProvider(attempt.pgProvider())
+                .confirm(
+                        attempt.paymentKey(),
+                        attempt.pgOrderId(),
+                        attempt.amount(),
+                        attempt.idempotencyKey());
     }
 
     private ApprovalResult done(Attempt attempt, long callId, TossPayment response) {
@@ -137,10 +148,13 @@ public class ApprovalService {
         // 응답에 키가 없으면 보낸 키로 취소한다(돈이 움직인 뒤 예외로 끝내지 않는다)
         String target =
                 response.paymentKey() != null ? response.paymentKey() : attempt.paymentKey();
-        if (!outcomes.compensate(attempt.paymentId(), attempt.pgOrderId(), target)) {
-            return new ApprovalResult.Approved(attempt.paymentId()); // 다른 반영이 먼저 승인했다
-        }
-        return new ApprovalResult.Closed(attempt.paymentId());
+        return switch (outcomes.compensate(attempt.paymentId(), attempt.pgOrderId(), target)) {
+            case CANCELED -> new ApprovalResult.Closed(attempt.paymentId());
+            // 다른 반영이 먼저 승인했다
+            case ALREADY_APPROVED -> new ApprovalResult.Approved(attempt.paymentId());
+            // 서킷이 막아 APPROVING으로 남았다. 정체 스위퍼 → 조회기가 다시 보상하므로 처리 중으로 답한다
+            case DEFERRED -> new ApprovalResult.Pending(attempt.paymentId());
+        };
     }
 
     private Start begin(ApproveCommand command) {
@@ -168,11 +182,18 @@ public class ApprovalService {
             throw new PaymentException(
                     PaymentError.PAYMENT_CLOSED); // 여전히 CREATED면 만료(PAY-CONFIRM-03)
         }
+        Payment claimed = payments.findById(id).orElseThrow();
+        PgProvider provider = pgClients.providerForPayment(claimed);
         String key = confirmKey(command.pgOrderId());
         long callId =
                 pgCalls.save(new PgCall(id, PgCallKind.CONFIRM, command.pgOrderId(), key)).getId();
         return new Attempt(
-                id, command.paymentKey(), command.pgOrderId(), payment.getAmount(), callId);
+                id,
+                command.paymentKey(),
+                command.pgOrderId(),
+                claimed.getAmount(),
+                callId,
+                provider);
     }
 
     /** 요구사항 순서(01 → 02 → 상태)로 검사한다. CREATED면 null(만료는 조건부 UPDATE가 DB 시각으로 본다). */
