@@ -1,7 +1,8 @@
 package com.shoppinglive.payment.refund.service.compensation;
 
+import com.shoppinglive.payment.client.PgClients;
+import com.shoppinglive.payment.client.PgProvider;
 import com.shoppinglive.payment.client.toss.TossPayment;
-import com.shoppinglive.payment.client.toss.TossPaymentsClient;
 import com.shoppinglive.payment.client.toss.TossProperties;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.payment.entity.Payment;
@@ -50,41 +51,55 @@ class SystemCompensationExecutor implements CompensationExecutor {
     private final PaymentOutcomeService outcomes;
     private final RefundResultService results;
     private final RefundSettlement settlement;
-    private final TossPaymentsClient toss;
+    private final PgClients pgClients;
     private final TossProperties tossProperties;
     private final CompensationProperties properties;
     private final RecoveryProperties recovery;
     private final TransactionTemplate tx;
 
     /** 이 실행. {@code claimed}의 attempt_count가 선점 증표라 다시 읽은 값으로 바꾸지 않는다. */
-    private record Run(Refund claimed, Instant deadline) {}
+    private record Run(Refund claimed, Instant deadline, PgProvider pgProvider) {}
+
+    private record Claim(int previousAttemptCount, PgProvider pgProvider) {}
 
     private record Admitted(Run run, boolean waitForOtherRefund) {}
 
     @Override
     public void execute(Refund refund) {
         try {
-            Instant now = Instant.now();
-            Refund due = refunds.findById(refund.getId()).orElseThrow();
-            Instant lease = capped(now.plus(confirmWindow()), due.getCheckDeadlineAt(), now);
-            if (refunds.claim(refund.getId(), now, lease) == 0) {
+            Claim claim = tx.execute(s -> claim(refund.getId()));
+            if (claim == null) {
                 return;
             }
             Refund claimed = refunds.findById(refund.getId()).orElseThrow();
-            if (claimed.getAttemptCount() != due.getAttemptCount() + 1) {
-                return; // 읽는 사이 다른 실행도 선점했다. 그 값을 내 증표로 쓰면 안 된다
+            if (claimed.getAttemptCount() != claim.previousAttemptCount() + 1) {
+                return;
             }
             alertIfOverdue(claimed); // 이번 실행이 예외로 끝나도 알림이 남게 먼저 한다
-            runGuarded(claimed);
+            runGuarded(claimed, claim.pgProvider());
         } catch (RuntimeException e) {
             log.error("시스템 보상 실행 실패: refundRequestId={}", refund.getRefundRequestId(), e);
         }
     }
 
+    private Claim claim(long refundId) {
+        Instant now = Instant.now();
+        Refund due = refunds.findById(refundId).orElseThrow();
+        int previous = due.getAttemptCount();
+        // PG를 정할 수 없어도(null) 선점은 남긴다. PG가 필요 없는 결과는 그대로 끝나고, PG를 부르는 지점만 보내지 못한 시도가 된다
+        PgProvider provider =
+                pgClients.providerOrNull(payments.findById(due.getPaymentId()).orElseThrow());
+        Instant lease = capped(now.plus(confirmWindow()), due.getCheckDeadlineAt(), now);
+        if (refunds.claim(refundId, now, lease) == 0) {
+            return null;
+        }
+        return new Claim(previous, provider);
+    }
+
     /** 선점 시각이 지나면 재처리가 다시 집는다. 상한이 지났으면 예외가 반복돼도 멈추게 한다. */
-    private void runGuarded(Refund claimed) {
+    private void runGuarded(Refund claimed, PgProvider provider) {
         try {
-            run(claimed);
+            run(claimed, provider);
         } catch (RuntimeException e) {
             log.error("시스템 보상 실행 실패: refundRequestId={}", claimed.getRefundRequestId(), e);
             Refund current = refunds.findById(claimed.getId()).orElseThrow();
@@ -94,7 +109,7 @@ class SystemCompensationExecutor implements CompensationExecutor {
         }
     }
 
-    private void run(Refund claimed) {
+    private void run(Refund claimed, PgProvider provider) {
         for (int i = 0; i < BLOCK_ATTEMPTS; i++) {
             Payment payment = payments.findById(claimed.getPaymentId()).orElseThrow();
             long id = payment.getId();
@@ -121,13 +136,13 @@ class SystemCompensationExecutor implements CompensationExecutor {
                     } else {
                         Instant deadline = tx.execute(s -> reserve(claimed));
                         if (deadline != null) {
-                            resolve(new Run(claimed, deadline), payment);
+                            resolve(new Run(claimed, deadline, provider), payment);
                         }
                     }
                     return;
                 }
                 case APPROVED -> {
-                    refundApproved(claimed, payment);
+                    refundApproved(claimed, payment, provider);
                     return;
                 }
                 case PARTIALLY_REFUNDED, REFUNDED -> {
@@ -142,7 +157,7 @@ class SystemCompensationExecutor implements CompensationExecutor {
                 }
             }
         }
-        retryLater(new Run(claimed, claimed.getCheckDeadlineAt()));
+        retryLater(new Run(claimed, claimed.getCheckDeadlineAt(), provider));
     }
 
     /**
@@ -185,7 +200,7 @@ class SystemCompensationExecutor implements CompensationExecutor {
     private void resolve(Run run, Payment payment) {
         ConfirmAttempt attempt = pgCalls.findLatestConfirmAttempt(payment.getId()).orElseThrow();
         Instant asked = Instant.now();
-        TossResult result = query(payment, attempt);
+        TossResult result = query(payment, attempt, run.pgProvider());
 
         Instant waitUntil = attempt.getFirstRequestedAt().plus(confirmWindow());
         if (result instanceof TossResult.Declined declined
@@ -230,7 +245,7 @@ class SystemCompensationExecutor implements CompensationExecutor {
             return;
         }
         Refund claimed = run.claimed();
-        TossResult result = requestCancel(claimed, payment, attempt);
+        TossResult result = requestCancel(claimed, payment, attempt, run.pgProvider());
         if (result == null) {
             return;
         }
@@ -242,7 +257,7 @@ class SystemCompensationExecutor implements CompensationExecutor {
             // 돈은 이미 돌아갔다. 조회가 실패해도 결과를 미루지 않고 거래 키만 비운다
             succeed(
                     claimed,
-                    query(payment, attempt) instanceof TossResult.Success success
+                    query(payment, attempt, run.pgProvider()) instanceof TossResult.Success success
                             ? success.payment()
                             : null);
         } else {
@@ -267,8 +282,8 @@ class SystemCompensationExecutor implements CompensationExecutor {
      * 반영한다. 이전 취소가 토스에 닿았을 수 있으면 먼저 조회해 취소 내역이 없을 때만 같은 키로 다시 보낸다. 토스가 이미 취소됐다는데 내 취소 내역이 없으면 우리가
      * 모르는 돈이므로 사람에게 넘긴다.
      */
-    private void refundApproved(Refund claimed, Payment payment) {
-        Admitted admitted = tx.execute(s -> admit(claimed));
+    private void refundApproved(Refund claimed, Payment payment, PgProvider provider) {
+        Admitted admitted = tx.execute(s -> admit(claimed, provider));
         if (admitted == null) {
             return;
         }
@@ -279,7 +294,7 @@ class SystemCompensationExecutor implements CompensationExecutor {
         }
         ConfirmAttempt attempt = pgCalls.findLatestConfirmAttempt(payment.getId()).orElseThrow();
         if (pgCalls.cancelMayHaveLanded(payment.getId(), cancelKey(attempt))) {
-            TossResult found = query(payment, attempt);
+            TossResult found = query(payment, attempt, run.pgProvider());
             if (!(found instanceof TossResult.Success success)) {
                 retryLater(run);
                 return;
@@ -298,7 +313,7 @@ class SystemCompensationExecutor implements CompensationExecutor {
             retryLater(run); // 멱등 키 만료 전에 멈춘다. 새 취소를 보내지 않는다
             return;
         }
-        TossResult result = requestCancel(claimed, payment, attempt);
+        TossResult result = requestCancel(claimed, payment, attempt, run.pgProvider());
         if (result == null) {
             return;
         }
@@ -308,7 +323,7 @@ class SystemCompensationExecutor implements CompensationExecutor {
         }
         boolean alreadyCanceled = isAlreadyCanceled(result);
         if (alreadyCanceled) {
-            result = query(payment, attempt);
+            result = query(payment, attempt, run.pgProvider());
         }
         String transactionKey =
                 result instanceof TossResult.Success success
@@ -329,7 +344,7 @@ class SystemCompensationExecutor implements CompensationExecutor {
      *
      * @return 선점을 잃었거나 여기서 끝났으면 null
      */
-    private Admitted admit(Refund claimed) {
+    private Admitted admit(Refund claimed, PgProvider provider) {
         Payment locked = payments.findForRefund(claimed.getPaymentId()).orElseThrow();
         if (!holdsRun(claimed)) {
             return null;
@@ -343,7 +358,7 @@ class SystemCompensationExecutor implements CompensationExecutor {
         boolean wait =
                 refunds.findHoldingLimit(claimed.getPaymentId(), claimed.getId()).stream()
                         .anyMatch(other -> other.getStatus() == RefundStatus.UNKNOWN);
-        return new Admitted(new Run(claimed, deadline), wait);
+        return new Admitted(new Run(claimed, deadline, provider), wait);
     }
 
     private void settle(Refund claimed, String transactionKey) {
@@ -387,7 +402,8 @@ class SystemCompensationExecutor implements CompensationExecutor {
      *
      * @return 다른 실행이 선점했거나 확정됐으면 null
      */
-    private TossResult requestCancel(Refund claimed, Payment payment, ConfirmAttempt attempt) {
+    private TossResult requestCancel(
+            Refund claimed, Payment payment, ConfirmAttempt attempt, PgProvider provider) {
         String key = cancelKey(attempt);
         Long callId =
                 tx.execute(
@@ -403,17 +419,21 @@ class SystemCompensationExecutor implements CompensationExecutor {
             return null;
         }
         TossResult result =
-                toss.cancel(
-                        payment.getPgPaymentKey(), PaymentOutcomeService.COMPENSATION_REASON, key);
+                pgClients
+                        .forClaim(provider)
+                        .cancel(
+                                payment.getPgPaymentKey(),
+                                PaymentOutcomeService.COMPENSATION_REASON,
+                                key);
         outcomes.recordCall(callId, result);
         return result;
     }
 
-    private TossResult query(Payment payment, ConfirmAttempt attempt) {
+    private TossResult query(Payment payment, ConfirmAttempt attempt, PgProvider provider) {
         long callId =
                 outcomes.insertCall(
                         payment.getId(), PgCallKind.QUERY, attempt.getPgOrderId(), null);
-        TossResult result = toss.getPayment(payment.getPgPaymentKey());
+        TossResult result = pgClients.forClaim(provider).getPayment(payment.getPgPaymentKey());
         outcomes.recordCall(callId, result);
         return result;
     }

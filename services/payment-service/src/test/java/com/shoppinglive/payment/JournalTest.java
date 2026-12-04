@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.shoppinglive.payment.client.PgProvider;
 import com.shoppinglive.payment.ledger.entity.LedgerRefType;
 import com.shoppinglive.payment.ledger.service.Journal;
 import com.shoppinglive.payment.ledger.service.Journal.Line;
@@ -15,6 +16,16 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class JournalTest {
+    @Test
+    @DisplayName("[LED-06] PG 보관금에는 PG가 필수이고 다른 계정에는 없어도 된다")
+    void custodyNeedsProvider() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new Line(PG_CUSTODY, 1, 0, null, null));
+        assertThat(new Line(PG_CUSTODY, 1, 0, null, PgProvider.MOCK_2).pgProvider())
+                .isEqualTo(PgProvider.MOCK_2);
+        assertThat(new Line(BUYER_DEPOSIT, 0, 1, null, null).pgProvider()).isNull();
+    }
+
     static final String SELLER = "7a1c0000-0000-4000-8000-000000000001";
 
     static Journal journal(Line... lines) {
@@ -26,7 +37,12 @@ class JournalTest {
     void balancedJournal() {
         Journal journal =
                 journal(
-                        new Line(PG_CUSTODY, 30000, 0, null),
+                        new Line(
+                                PG_CUSTODY,
+                                30000,
+                                0,
+                                null,
+                                com.shoppinglive.payment.client.PgProvider.TOSS),
                         new Line(BUYER_DEPOSIT, 0, 20000, null),
                         new Line(BUYER_DEPOSIT, 0, 10000, null));
 
@@ -40,7 +56,12 @@ class JournalTest {
                 .isThrownBy(
                         () ->
                                 journal(
-                                        new Line(PG_CUSTODY, 30000, 0, null),
+                                        new Line(
+                                                PG_CUSTODY,
+                                                30000,
+                                                0,
+                                                null,
+                                                com.shoppinglive.payment.client.PgProvider.TOSS),
                                         new Line(BUYER_DEPOSIT, 0, 29999, null)));
     }
 
@@ -49,7 +70,15 @@ class JournalTest {
     void tooFewLines() {
         assertThatIllegalArgumentException().isThrownBy(() -> journal());
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> journal(new Line(PG_CUSTODY, 30000, 0, null)));
+                .isThrownBy(
+                        () ->
+                                journal(
+                                        new Line(
+                                                PG_CUSTODY,
+                                                30000,
+                                                0,
+                                                null,
+                                                com.shoppinglive.payment.client.PgProvider.TOSS)));
     }
 
     @Test
@@ -59,8 +88,18 @@ class JournalTest {
         assertThatThrownBy(
                         () ->
                                 journal(
-                                        new Line(PG_CUSTODY, Long.MAX_VALUE, 0, null),
-                                        new Line(PG_CUSTODY, Long.MAX_VALUE, 0, null),
+                                        new Line(
+                                                PG_CUSTODY,
+                                                Long.MAX_VALUE,
+                                                0,
+                                                null,
+                                                com.shoppinglive.payment.client.PgProvider.TOSS),
+                                        new Line(
+                                                PG_CUSTODY,
+                                                Long.MAX_VALUE,
+                                                0,
+                                                null,
+                                                com.shoppinglive.payment.client.PgProvider.TOSS),
                                         new Line(BUYER_DEPOSIT, 0, 1, null)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
@@ -72,13 +111,23 @@ class JournalTest {
                 .isThrownBy(
                         () ->
                                 journal(
-                                        new Line(PG_CUSTODY, 100, 100, null),
+                                        new Line(
+                                                PG_CUSTODY,
+                                                100,
+                                                100,
+                                                null,
+                                                com.shoppinglive.payment.client.PgProvider.TOSS),
                                         new Line(BUYER_DEPOSIT, 0, 0, null)));
         assertThatIllegalArgumentException()
                 .isThrownBy(
                         () ->
                                 journal(
-                                        new Line(PG_CUSTODY, 30000, 0, null),
+                                        new Line(
+                                                PG_CUSTODY,
+                                                30000,
+                                                0,
+                                                null,
+                                                com.shoppinglive.payment.client.PgProvider.TOSS),
                                         new Line(BUYER_DEPOSIT, 0, 30000, null),
                                         new Line(BUYER_DEPOSIT, 0, 0, null)));
     }
@@ -90,7 +139,12 @@ class JournalTest {
                 .isThrownBy(
                         () ->
                                 journal(
-                                        new Line(PG_CUSTODY, -30000, 0, null),
+                                        new Line(
+                                                PG_CUSTODY,
+                                                -30000,
+                                                0,
+                                                null,
+                                                com.shoppinglive.payment.client.PgProvider.TOSS),
                                         new Line(BUYER_DEPOSIT, -30000, 0, null)));
     }
 
@@ -116,7 +170,14 @@ class JournalTest {
     @DisplayName("[LED-01] 사건 종류·ID와 계정이 없으면 거절한다")
     void requiredFields() {
         List<Line> lines =
-                List.of(new Line(PG_CUSTODY, 1, 0, null), new Line(BUYER_DEPOSIT, 0, 1, null));
+                List.of(
+                        new Line(
+                                PG_CUSTODY,
+                                1,
+                                0,
+                                null,
+                                com.shoppinglive.payment.client.PgProvider.TOSS),
+                        new Line(BUYER_DEPOSIT, 0, 1, null));
         assertThatThrownBy(() -> new Journal(null, "1", lines))
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> new Journal(LedgerRefType.PAYMENT_APPROVED, null, lines))
@@ -133,7 +194,14 @@ class JournalTest {
     @DisplayName("[LED-02] 사건 ID나 판매자 ID가 빈 문자열이면 거절한다")
     void blankIds() {
         List<Line> lines =
-                List.of(new Line(PG_CUSTODY, 1, 0, null), new Line(BUYER_DEPOSIT, 0, 1, null));
+                List.of(
+                        new Line(
+                                PG_CUSTODY,
+                                1,
+                                0,
+                                null,
+                                com.shoppinglive.payment.client.PgProvider.TOSS),
+                        new Line(BUYER_DEPOSIT, 0, 1, null));
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new Journal(LedgerRefType.PAYMENT_APPROVED, " ", lines));
         assertThatIllegalArgumentException().isThrownBy(() -> new Line(SELLER_PAYABLE, 0, 1, ""));

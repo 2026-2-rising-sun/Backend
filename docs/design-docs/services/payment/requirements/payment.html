@@ -30,7 +30,7 @@
 <li>결제 1차(PR #352–#359)에서 구현했다. 자동 테스트(<code>@DisplayName</code>의 ID)와 실제 토스 테스트 키 확인(#366)이 검증이다. Commerce 쪽 기준은 <a href="../../../flows/requirements/order-payment.html">주문·결제</a>에 있다(<a href="../../../../adr/0337-2-payment-replacement.html">ADR 0337-2</a>).</li>
 <li>ID는 바꾸지 않는다. 테스트 <code>@DisplayName</code>에 ID를 넣는다. 예: <code>"[PAY-CREATE-03] 같은 orderRef에 금액이 다르면 거절한다"</code>.</li>
 <li><code>(제안)</code> 표시 오류 코드는 원본에 없어 새로 정한 값이다.</li>
-<li><code>PAY-ROUTE-*</code>·<code>PAY-CB-*</code>·<code>PAY-DATA-04</code>는 PG 장애 대응(#400)의 수용 기준이다. 구현 전이라 체크하지 않았고, 각 ID 끝의 괄호가 구현 이슈다. 결정과 정책 값은 <a href="../../../../adr/0337-6-pg-circuit-breaker-routing.html">ADR 0337-6</a>에 있다.</li>
+<li><code>PAY-ROUTE-*</code>·<code>PAY-CB-*</code>·<code>PAY-DATA-04</code>는 PG 장애 대응(#400)의 수용 기준이다. 미완료 항목은 체크하지 않았고, 각 ID 끝의 괄호가 구현 이슈다. 결정과 정책 값은 <a href="../../../../adr/0337-6-pg-circuit-breaker-routing.html">ADR 0337-6</a>에 있다.</li>
 </ul>
 <h2 id="api">API</h2>
 <p>모두 <code>X-Service-Token</code> 내부 API다. 응답은 common-module <code>ApiResponse</code>. 계약 원본은 PR에서 <code>contracts/api/payment-service.yaml</code>이 된다.</p>
@@ -76,7 +76,7 @@
 <li>[x] <strong>PAY-DATA-01</strong> order_ref는 6–50자이고 결제 1건에 하나다(UNIQUE).</li>
 <li>[x] <strong>PAY-DATA-02</strong> refunded_amount는 0 이상 amount 이하다.</li>
 <li>[x] <strong>PAY-DATA-03</strong> 상태는 CREATED·APPROVING·APPROVED·UNKNOWN·CANCELED·PARTIALLY_REFUNDED·REFUNDED 중 하나다.</li>
-<li>[ ] <strong>PAY-DATA-04</strong> <code>pg_payment_key</code>는 <code>(pg_provider, pg_payment_key)</code> 단위로 UNIQUE다. 같은 키라도 PG가 다르면 저장되고, 같은 PG면 DB가 거절한다. V6가 기존 단일 컬럼 UNIQUE(<code>payment_pg_payment_key_key</code>)를 지우고 이 제약으로 바꾸며, 기존 데이터가 있는 상태에서 적용된다. (#452)</li>
+<li>[x] <strong>PAY-DATA-04</strong> <code>pg_payment_key</code>는 <code>(pg_provider, pg_payment_key)</code> 단위로 UNIQUE다. 같은 키라도 PG가 다르면 저장되고, 같은 PG면 DB가 거절한다. V6가 기존 단일 컬럼 UNIQUE(<code>payment_pg_payment_key_key</code>)를 지우고 이 제약으로 바꾸며, 기존 데이터가 있는 상태에서 적용된다. (#452)</li>
 </ul>
 <h2 id="생성--결제창--조회">생성 · 결제창 · 조회</h2>
 <ul>
@@ -114,14 +114,16 @@
 <li>[x] <strong>PAY-PG-03</strong> 읽기 타임아웃·응답 중 끊김·5xx·분류하지 못한 예외는 "불명"이다(애매하면 불명).</li>
 <li>[x] <strong>PAY-PG-04</strong> 승인·조회·취소 모두 Basic 인증과 <code>Idempotency-Key</code>(승인·취소)를 보내고, 읽기 타임아웃은 60초다.</li>
 </ul>
-<p>PAY-PG-01–04는 2차 PG(<code>MOCK_2</code>)에도 같은 규칙으로 적용한다. MOCK_2는 토스와 같은 API·오류 코드를 쓰고, 설정 키 <code>payment.pg.mock2.base-url</code>·<code>secret-key</code>만 다르다. PG별 매개변수화 테스트로 확인한다(#452, 아직 미검증).</p>
+<p>PAY-PG-01–04는 2차 PG(<code>MOCK_2</code>)에도 같은 규칙으로 적용한다. MOCK_2는 토스와 같은 API·오류 코드를 쓰고, 설정 키 <code>payment.pg.mock2.base-url</code>·<code>secret-key</code>만 다르다. PG별 매개변수화 테스트로 확인했다(#452).</p>
 <h2 id="pg-라우팅">PG 라우팅</h2>
 <p>새 결제(생성·checkout)만 PG를 고른다. 이미 PG가 정해진 결제의 이후 호출은 저장된 PG로만 간다. 토스 결제창에서 인증한 결제를 다른 PG로 옮기지 않는다. 서킷에 막힌 승인은 결제창을 비우므로, 구매자가 결제창을 다시 열 때 새 결제창으로 PG를 다시 고른다(아래 "막힌 승인의 흐름").</p>
 <ul>
 <li>[ ] <strong>PAY-ROUTE-01</strong> 결제 생성과 checkout은 우선순위(<code>payment.pg.routing.order</code>, 기본 TOSS → MOCK_2)대로 <strong>서킷이 CLOSED이고 새 결제 차단 플래그(PAY-ROUTE-05)가 꺼진</strong> 첫 PG를 골라 <code>pg_provider</code>에 저장한다. HALF_OPEN·OPEN인 PG는 고르지 않는다. checkout은 PAY-ROUTE-06으로 다시 고를 수 있는 결제만 PG를 바꾸고, PG 변경은 <code>checkout_seq</code>·<code>pg_order_id</code> 회차 증가와 같은 UPDATE에서 한다. (#454)</li>
 <li>[ ] <strong>PAY-ROUTE-02</strong> PG를 골라야 하는데(새 orderRef의 결제 생성, PAY-ROUTE-06으로 다시 고를 수 있는 결제의 checkout) 고를 PG가 없으면 503 <code>PG_UNAVAILABLE</code>이고 결제 행을 만들거나 바꾸지 않는다(<code>checkout_seq</code>·<code>pg_order_id</code>·<code>pg_provider</code>·<code>updated_at</code> 그대로). 같은 orderRef의 재요청은 PG를 고르지 않고 PAY-CREATE-02·03·06대로 응답한다. 다시 고를 수 없는 결제의 checkout은 저장된 PG의 서킷·차단 플래그와 관계없이 저장된 PG로 결제창을 연다(201). (#454)</li>
-<li>[ ] <strong>PAY-ROUTE-03</strong> 승인·결과 불명 조회·승인 응답 불일치 취소·고객 환불·시스템 보상의 PG 호출은 그 결제의 <code>pg_provider</code>가 가리키는 PG로만 보낸다. 모르는 값이면 어느 PG도 부르지 않고 실패하며, 토스를 기본값으로 쓰지 않는다. (#452)</li>
+<li>[x] <strong>PAY-ROUTE-03</strong> 승인·결과 불명 조회·승인 응답 불일치 취소·고객 환불·시스템 보상의 PG 호출은 그 결제의 <code>pg_provider</code>가 가리키는 PG로만 보낸다. 모르는 값이거나 설정되지 않은 PG면 어느 PG도 부르지 않으며, 토스를 기본값으로 쓰지 않는다. 승인과 승인 응답 불일치 취소는 상태를 바꾸기 전에 실패한다. 결과 불명 조회·고객 환불·시스템 보상은 PG를 부르는 지점만 보내지 못한 시도로 보고 기존 재시도·사람 확인 알림·마감 정지 규칙을 따른다. PG가 필요 없는 처리(결제 막기, NO_CHARGE, 검증 실패 FAILED)는 그대로 하고, 보내지 못한 시도를 근거로 승인·환불을 확정하거나 원장에 기록하지 않는다. (#452)</li>
 <li>[ ] <strong>PAY-ROUTE-04</strong> 결제 생성(201·200)·checkout(201)·조회(200) 응답에 <code>pgProvider</code>(<code>TOSS</code>·<code>MOCK_2</code>, null 없음)가 있고, 값은 응답을 만든 시점의 DB <code>pg_provider</code>와 같다. 동시 생성의 응답도 모두 DB 값과 같다. (#452, #454)</li>
+<li>[x] 생성·checkout·조회 응답에 저장된 PG를 반환한다. (#452)</li>
+<li>[ ] PG 재선택과 동시 생성 경로에서 응답과 저장값이 같은지 확인한다. (#454)</li>
 <li>[ ] <strong>PAY-ROUTE-05</strong> 내부 API(<code>X-Service-Token</code>)로 PG별 새 결제 차단 플래그를 조회(<code>GET /v1/internal/pg-routing-blocks</code>)하고 켜고(<code>PUT …/{pgProvider}</code>) 끈다(<code>DELETE …/{pgProvider}</code>). 켜기·끄기는 멱등이다. 플래그는 Payment DB(V7)에 있어 모든 인스턴스에 적용되고 재시작해도 남는다. 켜진 PG는 PAY-ROUTE-01에서 고르지 않지만, 이미 그 PG로 정해진 결제의 승인·조회·취소·환불·보상은 막지 않는다. 토큰이 없거나 다르면 401, 모르는 PG 값은 400 <code>INVALID_REQUEST</code>. (#454)</li>
 <li>[ ] <strong>PAY-ROUTE-06</strong> checkout에서 PG를 다시 고를 수 있는지는 그 결제의 CONFIRM <code>pg_call</code> 행 전체로 판단한다. 아래 표에서 "아니오"인 행이 하나라도 있으면 저장된 PG를 유지한다. 기준은 <code>PgCallRepository.cancelMayHaveLanded</code>와 같다(PG에 닿았을 수 있으면 바꾸지 않는다). 호출 전에 UNKNOWN으로 먼저 기록하므로 승인이 진행 중인 결제도 바꾸지 않는다. PG 변경은 <code>pg_order_id</code> 회차 증가와 같은 조건부 UPDATE에서 하며(판정 조건을 WHERE에 포함), 재선택과 승인 시작이 경합해도 CONFIRM을 보낸 PG와 그 시점 결제 행의 <code>pg_provider</code>가 같다. (#454)</li>
 </ul>
@@ -211,6 +213,6 @@
 <li>[x] <strong>PAY-EVENT-02</strong> 이벤트 계약 YAML에 예시가 있고, 실제 발행 객체로 만든 표본이 계약 검사를 통과한다.</li>
 </ul>
 <h2 id="범위-밖">범위 밖</h2>
-<p>토스 호출 동시 실행 수 제한(벌크헤드)·웹훅, 주문 만료와 재고 반환(Commerce). PG 장애 대응에서는 서킷 상태의 인스턴스 간 공유, Frontend 결제창 PG 분기, 결과 불명 조회 간격·마감 값 변경과 거래 대사가 범위 밖이다(<a href="../../../../adr/0337-6-pg-circuit-breaker-routing.html">ADR 0337-6</a>의 알려진 한계).</p><p class="muted fingerprint">MD SHA-256: <code>912774f3ffe80b9f8ba249fb5e8172c9fc3383f3dafa8cb5a6165af6a64cee92</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>토스 호출 동시 실행 수 제한(벌크헤드)·웹훅, 주문 만료와 재고 반환(Commerce). PG 장애 대응에서는 서킷 상태의 인스턴스 간 공유, Frontend 결제창 PG 분기, 결과 불명 조회 간격·마감 값 변경과 거래 대사가 범위 밖이다(<a href="../../../../adr/0337-6-pg-circuit-breaker-routing.html">ADR 0337-6</a>의 알려진 한계).</p><p class="muted fingerprint">MD SHA-256: <code>0fd36e06910ee46e44b500ed015e550dd377e1cff0054b3fe842cbb8f1dcf760</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

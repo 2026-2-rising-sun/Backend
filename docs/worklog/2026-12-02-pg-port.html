@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>#452 PG 포트와 MOCK_2 연결</title><style>
+:root{color-scheme:light dark;--bg:#f7f9fc;--paper:#fff;--ink:#17283d;--muted:#53647a;--line:#cdd7e2;--accent:#245da8;--soft:#eaf1fa}
+@media(prefers-color-scheme:dark){:root{--bg:#111a25;--paper:#182536;--ink:#e8eff8;--muted:#afc0d3;--line:#3e5065;--accent:#94bfff;--soft:#22374f}}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 'Apple SD Gothic Neo','Malgun Gothic',sans-serif}a{color:var(--accent);overflow-wrap:anywhere}a:hover{text-decoration-thickness:2px}:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.skip{position:absolute;top:-100px;left:12px;background:var(--paper);padding:10px;z-index:4}.skip:focus{top:10px}.shell{max-width:1600px;margin:auto;display:grid;grid-template-columns:240px minmax(0,1fr);gap:36px;padding:32px}.sidebar{position:sticky;top:24px;max-height:calc(100vh - 48px);overflow:auto;align-self:start;font-size:14px;border-right:1px solid var(--line);padding-right:18px}.sidebar ul{list-style:none;padding-left:14px}.sidebar>div>ul{padding-left:0}.sidebar a{display:block;padding:4px 0}.sidebar strong{font-size:16px}main{min-width:0;background:var(--paper);padding:28px 36px;border:1px solid var(--line)}h1{font-size:30px;line-height:1.35;margin:12px 0 28px}h2{font-size:23px;margin:40px 0 16px;border-bottom:1px solid var(--line);padding-bottom:8px}h3{font-size:19px;margin-top:28px}p,li{max-width:80ch}p{margin:14px 0}nav,.controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center}nav{font-size:14px;margin-bottom:24px}code,pre{font:13px/1.65 ui-monospace,Menlo,monospace}code{overflow-wrap:anywhere}pre{padding:16px;background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}button,input,select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);padding:8px 12px;border-radius:5px}button,summary{cursor:pointer}button:hover{border-color:var(--accent);background:var(--soft)}input{width:min(100%,550px);min-width:0}select{max-width:100%}.muted,footer,.fingerprint{color:var(--muted);font-size:13px}footer{margin-top:36px;border-top:1px solid var(--line);padding-top:16px}.table-wrap{overflow:auto;max-width:100%;margin:18px 0}table{width:100%;border-collapse:collapse;min-width:500px}th,td{padding:12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th{background:var(--soft)}details{margin:14px 0;border-bottom:1px solid var(--line);padding:10px 0}summary{padding:8px;overflow-wrap:anywhere}summary:hover{background:var(--soft)}dl{margin:12px;border-left:2px solid var(--line);padding-left:16px}dt{font-weight:700}dd{margin:4px 0 14px 12px;overflow-wrap:anywhere}.badge{display:inline-block;background:var(--soft);padding:2px 8px;border-radius:4px;font:12px ui-monospace,monospace;margin-right:6px}.method-get{color:#247447}.method-post{color:#245da8}.method-delete{color:#b13d46}.method-patch,.method-put{color:#93600e}.operation[hidden]{display:none}.diagram{overflow:auto;max-width:100%;margin:16px 0;border:1px solid var(--line);background:var(--bg);overscroll-behavior-x:contain}.diagram svg{display:block;width:100%;min-width:740px;height:auto}.diagram rect{fill:var(--paper);stroke:var(--accent);stroke-width:1.5}.diagram text{fill:var(--ink);font:13px ui-monospace,monospace}.diagram .connector{fill:none;stroke:var(--muted);stroke-width:1.5}.diagram marker path{fill:var(--muted)}.diagram .edge-number{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round;fill:var(--accent);font-weight:700}.endpoint{scroll-margin-top:24px}.endpoint h2{font-size:19px}.api-json{max-height:420px;overflow:auto}.api-section{margin:20px 0}.fingerprint{overflow-wrap:anywhere}@media(max-width:900px){.shell{grid-template-columns:1fr;padding:14px;gap:16px}.sidebar{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:12px}.sidebar .toc{max-height:200px;overflow:auto}main{padding:20px}.sidebar strong{display:block}h1{font-size:25px}}@media(prefers-color-scheme:dark){.method-get{color:#86dba6}.method-post{color:#94bfff}.method-delete{color:#ff9ba6}.method-patch,.method-put{color:#f4cf85}}
+</style></head><body><a class="skip" href="#content">본문으로 이동</a><div class="shell"><aside class="sidebar"><strong>ShoppingLive Backend</strong><nav aria-label="문서 이동"><a href="2026-12-02-pg-port.md">MD 원본</a><a href="../README.html">문서 지도</a></nav><div class="toc"><div class="toc">
+<ul>
+<li><a href="#검증">검증</a></li>
+<li><a href="#리뷰-반영">리뷰 반영</a></li>
+<li><a href="#재리뷰-반영-pg를-정할-수-없는-복구-시도">재리뷰 반영: PG를 정할 수 없는 복구 시도</a></li>
+<li><a href="#3차-리뷰-반영">3차 리뷰 반영</a></li>
+</ul>
+</div>
+</div></aside><main id="content"><h1>#452 PG 포트와 MOCK_2 연결</h1><p>결제 생성은 토스로 유지하고, 승인·결과 불명 조회·취소·환불·시스템 보상은 결제에 저장된 PG로 보낸다. 설정하지 않은 MOCK_2와 모르는 저장값은 토스로 대체하지 않는다. 생성·결제창·조회 응답은 저장한 PG를 반환한다. <a href="plans/active/337-payment-redesign/README.html">결제 재설계 계획</a>과 <a href="2026-12-02-pg-failover-spec.html">PG 장애 대응 스펙 작업</a>에 연결한다.</p>
+<p>V6는 보관금 원장 줄에 PG를 추가하고 기존 승인·환불의 연결된 결제에서 값을 채운다. PG가 없는 보관금을 CHECK로 막고, 결제 키의 단일 UNIQUE를 <code>(pg_provider, pg_payment_key)</code>로 교체한다. 원장 분개도 보관금에 PG를 요구하며 나머지 계정에는 PG를 넣지 않는다.</p>
+<p>기존 복구·보상 대기는 토스 호출 시간에 맞춰져 있다. MOCK_2의 연결 또는 읽기 타임아웃이 토스보다 길면 진행 중인 호출을 잘못 판단할 수 있으므로 기동 시 설정을 거절한다. PG별 대기를 늘리는 방안은 복구가 지연되고 변경 범위가 넓어져 선택하지 않았다.</p>
+<h2 id="검증">검증</h2>
+<ul>
+<li>Java 21, 격리 PostgreSQL 16, Infra local Compose의 작업 전용 컨테이너에서 Payment 단위 137건, 일반 통합 76건, PostgreSQL 209건, 마이그레이션 10건이 통과했다. 실패·스킵은 각각 0건이다.</li>
+<li>Red에서 응답 누락, 선택자와 원장 검증, 다섯 호출 경로, 기존 데이터 V6 전환이 컴파일된 뒤 단언 실패하는 것을 확인했다. 결제창 상태 코드는 계약의 201에 맞춰 Red 이후 별도 테스트 커밋에서 정정했고, 원장 엔티티 픽스처에도 PG를 명시했다.</li>
+<li><code>scripts/check.sh --base origin/dev --external</code>은 스펙 병합 전 종료 코드 0으로 통과했다. 후속 스펙 기준 검사는 PR의 최종 검증 결과를 따른다.</li>
+<li>실제 MOCK_2 빈 테스트에서 설정 누락 검사를 무력화하고 401을 UNKNOWN으로 분류하도록 바꾼 각각의 변이는 해당 테스트가 실패했다. 변이는 복구했다.</li>
+<li>타임아웃 경계 세 건은 별도 Red에서 같은 값만 통과하고 연결·읽기 한도 초과 두 건이 단언 실패했다. 검증 구현 뒤 세 건 모두 통과했다.</li>
+</ul>
+<p>스펙 브랜치의 API 계약에 <code>pgProvider</code>가 추가된다. 이벤트 계약은 바꾸지 않는다. 새 결제의 PG 선택과 서킷은 각각 #454와 #453 범위이며, 실제 외부 PG와 운영 환경은 실행하지 않았다.</p>
+<h2 id="리뷰-반영">리뷰 반영</h2>
+<ul>
+<li>승인·조회·환불·시스템 보상은 선점 트랜잭션에서 PG를 확인하고 그 값을 이후 호출에 전달한다. 모르는 PG 또는 비활성 MOCK_2이면 승인과 응답 불일치 보상 취소는 상태와 호출 기록을 커밋하기 전에 실패한다. 기존 환불 선점 번호를 커밋 후 다시 확인하는 경합 처리는 유지했다.</li>
+<li>MOCK_2 주소와 키가 둘 다 비면 비활성으로 기동하고 하나만 있으면 설정 오류로 기동하지 않는다. MOCK_2 빈은 기본 주입 후보에서 빼(<code>@Bean(defaultCandidate = false)</code>) 토스 클라이언트 타입 주입이 빈 생성 순서와 관계없이 토스 빈 하나로 정해진다. 이 Red에서는 MOCK_2를 켠 컨텍스트의 타입 조회가 <code>NoUniqueBeanDefinitionException</code>으로 실패했다.</li>
+<li>V5 환불 분개를 포함한 V6 백필, SQLState와 제약 이름, MOCK_2 승인·환불 원장, 시스템 보상 취소 및 환불 복구의 PG를 검사했다. 기존 스키마 테스트 픽스처는 보관금에만 PG를 넣는다.</li>
+<li>변경 전 Red에서 설정 세 건과 PG 선점 일곱 건이 단언 실패했다(컴파일 오류 없음). 승인·환불 원장의 PG를 각각 TOSS로 바꾸는 변이 두 건은 각 원장 테스트를 실패시켰고, V6 환불 백필을 무효화한 변이는 마이그레이션을 실패시켰다. 변이는 모두 복구했다.</li>
+<li>환불 선점 중 결제 행을 먼저 잠그는 초기 구현은 기존 경합 테스트의 처리 순서와 충돌해 폐기했다. PG 조회와 환불 선점은 같은 트랜잭션에서 하되 기존 결제 행 잠금 순서와 선점 후 재조회는 유지한다.</li>
+</ul>
+<h2 id="재리뷰-반영-pg를-정할-수-없는-복구-시도">재리뷰 반영: PG를 정할 수 없는 복구 시도</h2>
+<ul>
+<li>선점 전에 PG를 확정하도록 바꾼 뒤, PG를 정할 수 없는 고객 환불·시스템 보상은 선점이 롤백돼 사람 확인 알림과 마감 정지에 이르지 못했다. 불명 조회기도 마감 정지 전에 PG를 확인해 멈추지 못했다.</li>
+<li>결정에 따라 이를 보내지 못한 시도로 처리한다. 환불·보상은 선점을 남기고 PG 호출 없이 NotSent로 처리한다. 고객 환불은 기존 NotSent 규칙(<code>NOT_SENT</code> 호출 기록, PROCESSING 복귀, 상한 뒤 정지)을, 시스템 보상은 한도를 잡은 채 재예약하고 상한 뒤 정지하는 규칙을 탄다. 보내지 못한 시도로 승인·환불을 확정하거나 원장에 기록하지 않는다. 불명 조회기는 마감 정지를 먼저 하고, 마감 전이면 다음 조회 시각만 미룬다. 원인 값(<code>pgProvider</code>)은 ERROR 로그에 남긴다.</li>
+<li>모르는 값과 미설정 MOCK_2를 각각 넣은 PostgreSQL 테스트 12건이 수정 전에 단언 실패했고 수정 뒤 통과했다. 반대 동작을 고정하던 <code>invalidProviderDoesNotClaim*</code> 3건은 결정에 따라 새 기대로 바꿨다.</li>
+</ul>
+<h2 id="3차-리뷰-반영">3차 리뷰 반영</h2>
+<ul>
+<li>시스템 보상이 PG를 정할 수 없을 때 실행 전에 빠지던 분기를 없앴다. 이제 고객 환불처럼 조회·취소 지점에서만 NotSent를 받는다. CREATED 결제 막기와 NO_CHARGE, 키 없는 CANCELED의 NO_CHARGE, 금액 불일치·이미 환불됨 FAILED는 PG 없이 끝난다. 막힌(APPROVING) 결제는 CANCELED로 막은 뒤 조회만 <code>NOT_SENT</code>로 재예약한다.</li>
+<li>공유 <code>PgClients</code> 빈을 리플렉션으로 바꾸던 통합 테스트 도우미를 없앴다. 통합 테스트는 모르는 PG 값만 쓰고, 미설정 MOCK_2가 같은 null 경로로 가는지는 <code>PgClientRoutingTest</code> 단위 테스트로 확인한다.</li>
+<li>바뀐 보상 테스트 6건(PG 불필요 경로 4건, 막힌 결제 2건)이 수정 전에 단언 실패했고 수정 뒤 통과했다.</li>
+</ul><p class="muted fingerprint">MD SHA-256: <code>e8cf7087951d4ef628dc6281e9e787e7701bd92d68eca0c5734877279edebbea</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
+</script></body></html>

@@ -33,17 +33,26 @@ public class LedgerEntry {
     @Column(name = "seller_id", updatable = false, length = 36)
     private String sellerId;
 
+    @Column(name = "pg_provider", updatable = false, length = 32)
+    private String pgProvider;
+
     protected LedgerEntry() {
         // JPA 전용
     }
 
     public LedgerEntry(
-            Long journalId, LedgerAccount account, long debit, long credit, String sellerId) {
+            Long journalId,
+            LedgerAccount account,
+            long debit,
+            long credit,
+            String sellerId,
+            com.shoppinglive.payment.client.PgProvider pgProvider) {
         this.journalId = journalId;
         this.account = account;
         this.debit = debit;
         this.credit = credit;
         this.sellerId = sellerId;
+        this.pgProvider = pgProvider == null ? null : pgProvider.name();
     }
 
     public Long getId() {
@@ -68,5 +77,9 @@ public class LedgerEntry {
 
     public String getSellerId() {
         return sellerId;
+    }
+
+    public String getPgProvider() {
+        return pgProvider;
     }
 }
