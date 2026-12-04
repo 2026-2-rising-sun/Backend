@@ -10,6 +10,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.shoppinglive.payment.client.PgCircuit;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.io.IOException;
 import java.net.http.HttpConnectTimeoutException;
 import java.nio.charset.StandardCharsets;
@@ -29,7 +31,12 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 class TossPaymentsClientTest {
-    static final String BASE = "https://toss.test";
+    final String BASE = baseUrl();
+
+    String baseUrl() {
+        return "https://toss.test";
+    }
+
     static final String SECRET = "test_sk_unit_secret";
     static final String BASIC =
             "Basic "
@@ -47,7 +54,11 @@ class TossPaymentsClientTest {
                         new TossProperties(
                                 BASE, SECRET, Duration.ofSeconds(3), Duration.ofSeconds(60)));
         server = MockRestServiceServer.bindTo(builder).build();
-        client = new TossPaymentsClient(builder.build(), Duration.ofSeconds(5));
+        client =
+                new TossPaymentsClient(
+                        builder.build(),
+                        Duration.ofSeconds(5),
+                        new PgCircuit(CircuitBreaker.ofDefaults("pgToss")));
     }
 
     @Test

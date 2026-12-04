@@ -2,6 +2,9 @@ package com.shoppinglive.payment.client.toss;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.shoppinglive.payment.client.PgCircuit;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -79,6 +82,8 @@ class TossClientConfigurationTest {
             new ApplicationContextRunner()
                     .withConfiguration(AutoConfigurations.of(RestClientAutoConfiguration.class))
                     .withUserConfiguration(TossClientConfiguration.class)
+                    // 운영에서는 resilience4j 자동 설정이 만든다
+                    .withBean(CircuitBreakerRegistry.class, CircuitBreakerRegistry::ofDefaults)
                     // 공통 WebConfiguration의 요청 ID 전달 커스터마이저와 같은 역할이다.
                     .withBean(
                             RestClientCustomizer.class,
@@ -207,7 +212,8 @@ class TossClientConfigurationTest {
             String baseUrl, String secretKey, Duration readTimeout) {
         return new TossClientConfiguration()
                 .tossPaymentsClient(
-                        new TossProperties(baseUrl, secretKey, Duration.ofSeconds(1), readTimeout));
+                        new TossProperties(baseUrl, secretKey, Duration.ofSeconds(1), readTimeout),
+                        new PgCircuit(CircuitBreaker.ofDefaults("pgToss")));
     }
 
     /** 연결 하나를 받아 요청 헤더를 기록하고 rawResponse를 쓴 뒤 holdOpen만큼 연결을 붙잡는다. 요청을 받지 않았으면 request는 끝나지 않는다. */

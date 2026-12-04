@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -29,6 +30,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -59,6 +61,102 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 @ExtendWith(OutputCaptureExtension.class)
 @EnabledIfEnvironmentVariable(named = "PAYMENT_TEST_POSTGRES_URL", matches = ".+")
 class UserRefundExecutorPostgresTest extends RefundPostgresTestSupport {
+    @Test
+    @DisplayName("[LED-06] MOCK_2 환불의 보관금 줄에 결제의 PG를 기록한다")
+    void refundLedgerUsesStoredProvider() throws Exception {
+        String order = newOrderRef();
+        long paymentId = approved(order, true);
+        jdbc.update("UPDATE payment SET pg_provider='MOCK_2' WHERE id=?", paymentId);
+        Refund refund = receive(order, paymentId, order + "-S1", 4000);
+        when(mock2.cancel(any(), any(), any(), any())).thenReturn(canceled(refund));
+        executor.execute(refund);
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT e.pg_provider FROM ledger_entry e JOIN ledger_journal j ON j.id=e.journal_id WHERE j.ref_type='REFUND_SUCCEEDED' AND j.ref_id=? AND e.account='PG_CUSTODY'",
+                                String.class,
+                                refund.getId().toString()))
+                .isEqualTo("MOCK_2");
+        verify(toss, never()).cancel(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("[PAY-ROUTE-03] MOCK_2 환불 복구는 조회와 재취소를 원래 PG로 보낸다")
+    void recoveryUsesStoredProvider() throws Exception {
+        String order = newOrderRef();
+        long paymentId = approved(order, true);
+        jdbc.update("UPDATE payment SET pg_provider='MOCK_2' WHERE id=?", paymentId);
+        Refund refund = receive(order, paymentId, order + "-S1", 4000);
+        when(mock2.cancel(any(), any(), any(), any()))
+                .thenReturn(new TossResult.Unknown("시간 초과"), canceled(refund));
+        when(mock2.getPayment(key(order)))
+                .thenReturn(new TossResult.Success(tossPayment(refund, "DONE", false)));
+        executor.execute(refund);
+        makeDue(refund);
+        executor.retryDue();
+        verify(mock2).getPayment(key(order));
+        verify(mock2, times(2))
+                .cancel(key(order), reason(refund), refund.getRefundRequestId(), 4000L);
+        verify(toss, never()).getPayment(anyString());
+        verify(toss, never()).cancel(any(), any(), any(), any());
+        assertThat(refund(refund.getRefundRequestId())).containsEntry("status", "SUCCEEDED");
+    }
+
+    @Test
+    @DisplayName("[PAY-ROUTE-03][REF-EXEC-06] PG를 정할 수 없는 고객 환불은 선점하고 보내지 않은 시도로 기록한 뒤 다음 시도로 미룬다")
+    void unresolvedProviderIsNotSent(CapturedOutput output) throws Exception {
+        String order = newOrderRef();
+        long paymentId = approved(order, true);
+        Refund refund = receive(order, paymentId, order + "-S1", 4000);
+
+        UnresolvedPg.set(jdbc, paymentId);
+        executor.execute(refund);
+
+        Map<String, Object> row = refund(refund.getRefundRequestId());
+        assertThat(row).containsEntry("attempt_count", 1).containsEntry("status", "PROCESSING");
+        assertThat(row.get("next_attempt_at")).isNotNull();
+        assertThat(row.get("check_deadline_at")).isNotNull();
+        assertThat(
+                        jdbc.queryForList(
+                                "SELECT outcome FROM pg_call WHERE payment_id = ? AND kind = 'CANCEL'",
+                                String.class,
+                                paymentId))
+                .containsExactly("NOT_SENT");
+        assertNoMoneyMoved(refund, paymentId);
+        assertThat(results(order)).isEmpty();
+        assertThat(UnresolvedPg.causeLogs(output.getAll(), paymentId)).isPositive();
+        verify(toss, never()).cancel(any(), any(), any(), any());
+        verifyNoInteractions(mock2);
+    }
+
+    @Test
+    @DisplayName(
+            "[PAY-ROUTE-03][REF-EXEC-06] PG를 정할 수 없는 고객 환불도 상한이 지나면 PG 호출 없이 UNKNOWN으로 멈추고 ERROR를 한 번 남긴다")
+    void unresolvedProviderStopsAtDeadline(CapturedOutput output) throws Exception {
+        String order = newOrderRef();
+        long paymentId = approved(order, true);
+        Refund refund = receive(order, paymentId, order + "-S1", 4000);
+
+        UnresolvedPg.set(jdbc, paymentId);
+        executor.execute(refund);
+        expireDeadline(refund);
+        makeDue(refund);
+        executor.retryDue();
+        executor.retryDue();
+
+        assertThat(refund(refund.getRefundRequestId())).containsEntry("status", "UNKNOWN");
+        assertThat(refund(refund.getRefundRequestId()).get("next_attempt_at")).isNull();
+        assertThat(deadlineLogs(output, refund)).isEqualTo(1);
+        assertThat(results(order)).isEmpty();
+        assertNoMoneyMoved(refund, paymentId);
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT status FROM payment WHERE id = ?", String.class, paymentId))
+                .isEqualTo("APPROVED");
+        verify(toss, never()).cancel(any(), any(), any(), any());
+        verify(toss, never()).getPayment(anyString());
+        verifyNoInteractions(mock2);
+    }
+
     static final String SCHEMA =
             "payment_user_refund_" + UUID.randomUUID().toString().replace("-", "");
 
@@ -78,8 +176,34 @@ class UserRefundExecutorPostgresTest extends RefundPostgresTestSupport {
 
     @Autowired UserRefundExecutor executor;
     @Autowired DataSource dataSource;
+
     @MockitoBean TossPaymentsClient toss;
+
+    @MockitoBean(name = "mock2PaymentsClient")
+    com.shoppinglive.payment.client.PgClient mock2;
+
     @MockitoSpyBean RefundRepository refundRepository;
+
+    @Test
+    @DisplayName("[PAY-ROUTE-03] MOCK_2 결제 환불은 MOCK_2로만 취소한다")
+    void routesRefundToStoredPg() throws Exception {
+        String order = "OD-" + UUID.randomUUID().toString().substring(0, 13);
+        long id = approved(order, true);
+        jdbc.update("UPDATE payment SET pg_provider='MOCK_2' WHERE id=?", id);
+        String seller =
+                jdbc.queryForObject(
+                        "SELECT seller_order_number FROM payment_seller_amount WHERE payment_id=? LIMIT 1",
+                        String.class,
+                        id);
+        Refund refund = receive(order, id, seller, 1000);
+        when(toss.cancel(anyString(), anyString(), anyString(), any()))
+                .thenReturn(new TossResult.NotSent("test"));
+        when(mock2.cancel(anyString(), anyString(), anyString(), any()))
+                .thenReturn(new TossResult.NotSent("test"));
+        executor.execute(refund);
+        verify(mock2).cancel(anyString(), anyString(), anyString(), any());
+        verify(toss, never()).cancel(anyString(), anyString(), anyString(), any());
+    }
 
     /** retryDue는 스키마 전체의 due 행을 집으므로 앞 테스트가 남긴 행을 대상에서 뺀다. */
     @BeforeEach

@@ -4,8 +4,10 @@ import static com.shoppinglive.payment.ledger.entity.LedgerAccount.BUYER_DEPOSIT
 import static com.shoppinglive.payment.ledger.entity.LedgerAccount.PG_CUSTODY;
 
 import com.shoppinglive.common.outbox.EventOutbox;
+import com.shoppinglive.payment.client.PgCircuits;
+import com.shoppinglive.payment.client.PgClients;
+import com.shoppinglive.payment.client.PgProvider;
 import com.shoppinglive.payment.client.toss.TossPayment;
-import com.shoppinglive.payment.client.toss.TossPaymentsClient;
 import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.ledger.entity.LedgerRefType;
 import com.shoppinglive.payment.ledger.service.Journal;
@@ -21,6 +23,7 @@ import com.shoppinglive.payment.payment.repository.PgCallRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -33,6 +36,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 public class PaymentOutcomeService {
+    private record CancelAttempt(long callId, PgProvider pgProvider) {}
+
     private static final Logger log = LoggerFactory.getLogger(PaymentOutcomeService.class);
     public static final String COMPENSATION_REASON = "승인 응답 불일치";
     private static final String IDEMPOTENT_REQUEST_PROCESSING = "IDEMPOTENT_REQUEST_PROCESSING";
@@ -41,25 +46,38 @@ public class PaymentOutcomeService {
     private final PgCallRepository pgCalls;
     private final LedgerService ledger;
     private final EventOutbox outbox;
-    private final TossPaymentsClient toss;
+    private final PgClients pgClients;
     private final TransactionTemplate tx;
     private final RecoveryProperties recovery;
+    private final PgCircuits circuits;
+
+    /** 보상 취소의 결과. */
+    public enum Compensation {
+        /** CANCELED로 선점하고 취소를 보냈다(결과가 성공이 아니면 ERROR로 사람이 확인한다). */
+        CANCELED,
+        /** 다른 반영이 먼저 승인해 취소하지 않았다. */
+        ALREADY_APPROVED,
+        /** PG 서킷 허가가 없어 결제를 바꾸지 않았다. 다음 조회 주기가 다시 보상한다. */
+        DEFERRED
+    }
 
     public PaymentOutcomeService(
             PaymentRepository payments,
             PgCallRepository pgCalls,
             LedgerService ledger,
             EventOutbox outbox,
-            TossPaymentsClient toss,
+            PgClients pgClients,
             TransactionTemplate tx,
-            RecoveryProperties recovery) {
+            RecoveryProperties recovery,
+            PgCircuits circuits) {
         this.payments = payments;
         this.pgCalls = pgCalls;
         this.ledger = ledger;
         this.outbox = outbox;
-        this.toss = toss;
+        this.pgClients = pgClients;
         this.tx = tx;
         this.recovery = recovery;
+        this.circuits = circuits;
     }
 
     /** 호출 하나의 결과를 기록만 한다(상태는 바꾸지 않는다). 재호출 전에 첫 불명 호출의 HTTP 상태를 남길 때 쓴다. */
@@ -117,7 +135,13 @@ public class PaymentOutcomeService {
                 LedgerRefType.PAYMENT_APPROVED,
                 String.valueOf(paymentId),
                 List.of(
-                        new Journal.Line(PG_CUSTODY, amount, 0, null),
+                        new Journal.Line(
+                                PG_CUSTODY,
+                                amount,
+                                0,
+                                null,
+                                com.shoppinglive.payment.client.PgProvider.valueOf(
+                                        approved.getPgProvider())),
                         new Journal.Line(BUYER_DEPOSIT, 0, amount, null)));
         outbox.append(
                 PaymentApproved.TOPIC,
@@ -152,18 +176,40 @@ public class PaymentOutcomeService {
 
     /**
      * 토스에서는 승인됐는데 우리가 승인으로 반영할 수 없는 결제를 CANCELED로 선점한 뒤 전액 취소한다(PAY-CONFIRM-07). 트랜잭션 밖에서 부른다. 선점
-     * UPDATE가 0행이고 결제가 승인(이후) 상태면 다른 반영이 이겼으므로 취소하지 않고 false다. 취소가 성공이 아니면 자동 재시도 없이 사람이 확인한다(ERROR
-     * 로그).
+     * UPDATE가 0행이고 결제가 승인(이후) 상태면 다른 반영이 이겼으므로 취소하지 않는다. 취소가 성공이 아니면 자동 재시도 없이 사람이 확인한다(ERROR 로그).
+     *
+     * <p>취소 대상이 저장된 결제 키이면 선점 전에 PG 서킷 허가를 받는다. 허가가 없으면 결제를 바꾸지 않고 미룬다(PAY-CB-02). APPROVING은 정체
+     * 스위퍼 → UNKNOWN → 조회기가, UNKNOWN은 다음 조회 주기가 다시 보상한다. 대상이 다른 키(응답 불일치)면 다음 조회가 그 키를 다시 찾지 못하므로
+     * 미루지 않고 지금 선점해 시도한다.
      *
      * @param attemptPgOrderId 그 승인 시도의 pg_order_id. 결제 행의 값은 이미 비워졌을 수 있어 호출자가 들고 있는 값을 쓴다
      * @param paymentKey 취소할 토스 결제. 토스 응답의 paymentKey다
-     * @return true면 취소를 시도했고 결제는 CANCELED다. false면 결제가 이미 승인돼 취소하지 않았다
+     * @return 보상 취소의 결과
      */
-    public boolean compensate(long paymentId, String attemptPgOrderId, String paymentKey) {
+    public Compensation compensate(long paymentId, String attemptPgOrderId, String paymentKey) {
+        Payment target = payments.findById(paymentId).orElseThrow();
+        String stored = target.getPgPaymentKey();
+        if (!java.util.Objects.equals(paymentKey, stored)) {
+            return cancel(paymentId, attemptPgOrderId, paymentKey, stored);
+        }
+        AtomicReference<Compensation> done = new AtomicReference<>();
+        if (!circuits.forPayment(target)
+                .runIfPermitted(
+                        () -> done.set(cancel(paymentId, attemptPgOrderId, paymentKey, stored)))) {
+            log.warn("PG 서킷이 막아 보상 취소를 미룬다. 결제를 그대로 두고 다시 보상한다: paymentId={}", paymentId);
+            return Compensation.DEFERRED;
+        }
+        return done.get();
+    }
+
+    private Compensation cancel(
+            long paymentId, String attemptPgOrderId, String paymentKey, String storedPaymentKey) {
         String key = "cancel-" + attemptPgOrderId;
-        Long callId =
+        CancelAttempt attempt =
                 tx.execute(
                         s -> {
+                            Payment locked = payments.findForRefund(paymentId).orElseThrow();
+                            PgProvider provider = pgClients.providerForPayment(locked);
                             if (payments.markCanceled(paymentId) == 0) {
                                 PaymentStatus now =
                                         payments.findById(paymentId).orElseThrow().getStatus();
@@ -175,22 +221,27 @@ public class PaymentOutcomeService {
                                     return null;
                                 }
                             }
-                            return pgCalls.save(
-                                            new PgCall(
-                                                    paymentId,
-                                                    PgCallKind.CANCEL,
-                                                    attemptPgOrderId,
-                                                    key))
-                                    .getId();
+                            long callId =
+                                    pgCalls.save(
+                                                    new PgCall(
+                                                            paymentId,
+                                                            PgCallKind.CANCEL,
+                                                            attemptPgOrderId,
+                                                            key))
+                                            .getId();
+                            return new CancelAttempt(callId, provider);
                         });
-        if (callId == null) {
-            return false;
+        if (attempt == null) {
+            return Compensation.ALREADY_APPROVED;
         }
-        TossResult result = toss.cancel(paymentKey, COMPENSATION_REASON, key);
+        TossResult result =
+                pgClients
+                        .forProvider(attempt.pgProvider())
+                        .cancel(paymentKey, COMPENSATION_REASON, key);
         Payment payment =
                 tx.execute(
                         s -> {
-                            record(callId, result);
+                            record(attempt.callId(), result);
                             return payments.findById(paymentId).orElseThrow();
                         });
         if (result instanceof TossResult.Unknown unknown
@@ -200,14 +251,16 @@ public class PaymentOutcomeService {
         } else if (!(result instanceof TossResult.Success)) {
             // 감수: DB는 CANCELED인데 토스 결제는 남았을 수 있다. 자동 재시도 없이 사람이 확인한다
             log.error(
-                    "[사람 확인 필요] 보상 취소가 확정되지 않았다: paymentId={}, orderRef={}, paymentKey={}, amount={}, result={}",
+                    "[사람 확인 필요] 보상 취소가 확정되지 않았다: paymentId={}, orderRef={}, paymentKey={},"
+                            + " storedPaymentKey={}, amount={}, result={}",
                     paymentId,
                     payment.getOrderRef(),
                     paymentKey,
+                    storedPaymentKey,
                     payment.getAmount(),
                     result);
         }
-        return true;
+        return Compensation.CANCELED;
     }
 
     /**
