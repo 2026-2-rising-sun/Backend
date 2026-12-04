@@ -2551,6 +2551,7 @@ SKU 또는 장바구니 선택으로 주문과 재고·쿠폰 선점, 판매자�
 | payment.paymentId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | payment.paymentStatus | string | 필수 | PREPARING·PREPARATION_FAILED 또는 Payment에서 마지막으로 확인한 CREATED·APPROVING·PENDING·UNKNOWN·APPROVED·DECLINED 등. 주문 상태와 구분한다. | — |
 | payment.pgOrderId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| payment.pgProvider | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | Payment가 이 결제창에 고른 PG. 프론트는 이 PG의 결제창을 연다. pgOrderId와 함께 저장·변경·비움되며 pgOrderId가 null이면(준비 전·승인 거절 뒤) null이다. Core는 PG를 고르지 않고 Payment 응답 값을 그대로 전달하며 모르는 값은 계약 위반으로 거부한다. | {&quot;enum&quot;: &#91;null, &quot;TOSS&quot;, &quot;MOCK_2&quot;&#93;} |
 | payment.amount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | payment.expiresAt | string | 필수 | 변경하지 않는 PENDING 생성 기한 | {&quot;format&quot;: &quot;date-time&quot;} |
 | payment.processingExpiresAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 승인 시도 접수+600초. 준비 단계와 거절로 PENDING에 돌아온 동안은 null이며 같은 시도의 재요청으로 연장하지 않는다. | {&quot;format&quot;: &quot;date-time&quot;} |
@@ -2599,6 +2600,7 @@ SKU 또는 장바구니 선택으로 주문과 재고·쿠폰 선점, 판매자�
 | payment.paymentId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | payment.paymentStatus | string | 필수 | PREPARING·PREPARATION_FAILED 또는 Payment에서 마지막으로 확인한 CREATED·APPROVING·PENDING·UNKNOWN·APPROVED·DECLINED 등. 주문 상태와 구분한다. | — |
 | payment.pgOrderId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| payment.pgProvider | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | Payment가 이 결제창에 고른 PG. 프론트는 이 PG의 결제창을 연다. pgOrderId와 함께 저장·변경·비움되며 pgOrderId가 null이면(준비 전·승인 거절 뒤) null이다. Core는 PG를 고르지 않고 Payment 응답 값을 그대로 전달하며 모르는 값은 계약 위반으로 거부한다. | {&quot;enum&quot;: &#91;null, &quot;TOSS&quot;, &quot;MOCK_2&quot;&#93;} |
 | payment.amount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | payment.expiresAt | string | 필수 | 변경하지 않는 PENDING 생성 기한 | {&quot;format&quot;: &quot;date-time&quot;} |
 | payment.processingExpiresAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 승인 시도 접수+600초. 준비 단계와 거절로 PENDING에 돌아온 동안은 null이며 같은 시도의 재요청으로 연장하지 않는다. | {&quot;format&quot;: &quot;date-time&quot;} |
@@ -2776,6 +2778,7 @@ responses:
 | payment.paymentId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | payment.paymentStatus | string | 필수 | PREPARING·PREPARATION_FAILED 또는 Payment에서 마지막으로 확인한 CREATED·APPROVING·PENDING·UNKNOWN·APPROVED·DECLINED 등. 주문 상태와 구분한다. | — |
 | payment.pgOrderId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| payment.pgProvider | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | Payment가 이 결제창에 고른 PG. 프론트는 이 PG의 결제창을 연다. pgOrderId와 함께 저장·변경·비움되며 pgOrderId가 null이면(준비 전·승인 거절 뒤) null이다. Core는 PG를 고르지 않고 Payment 응답 값을 그대로 전달하며 모르는 값은 계약 위반으로 거부한다. | {&quot;enum&quot;: &#91;null, &quot;TOSS&quot;, &quot;MOCK_2&quot;&#93;} |
 | payment.amount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | payment.expiresAt | string | 필수 | 변경하지 않는 PENDING 생성 기한 | {&quot;format&quot;: &quot;date-time&quot;} |
 | payment.processingExpiresAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 승인 시도 접수+600초. 준비 단계와 거절로 PENDING에 돌아온 동안은 null이며 같은 시도의 재요청으로 연장하지 않는다. | {&quot;format&quot;: &quot;date-time&quot;} |
@@ -2917,6 +2920,7 @@ responses:
 | payment.paymentId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | payment.paymentStatus | string | 필수 | PREPARING·PREPARATION_FAILED 또는 Payment에서 마지막으로 확인한 CREATED·APPROVING·PENDING·UNKNOWN·APPROVED·DECLINED 등. 주문 상태와 구분한다. | — |
 | payment.pgOrderId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| payment.pgProvider | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | Payment가 이 결제창에 고른 PG. 프론트는 이 PG의 결제창을 연다. pgOrderId와 함께 저장·변경·비움되며 pgOrderId가 null이면(준비 전·승인 거절 뒤) null이다. Core는 PG를 고르지 않고 Payment 응답 값을 그대로 전달하며 모르는 값은 계약 위반으로 거부한다. | {&quot;enum&quot;: &#91;null, &quot;TOSS&quot;, &quot;MOCK_2&quot;&#93;} |
 | payment.amount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | payment.expiresAt | string | 필수 | 변경하지 않는 PENDING 생성 기한 | {&quot;format&quot;: &quot;date-time&quot;} |
 | payment.processingExpiresAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 승인 시도 접수+600초. 준비 단계와 거절로 PENDING에 돌아온 동안은 null이며 같은 시도의 재요청으로 연장하지 않는다. | {&quot;format&quot;: &quot;date-time&quot;} |
@@ -3031,6 +3035,7 @@ responses:
 | paymentId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | paymentStatus | string | 필수 | PREPARING·PREPARATION_FAILED 또는 Payment에서 마지막으로 확인한 CREATED·APPROVING·PENDING·UNKNOWN·APPROVED·DECLINED 등. 주문 상태와 구분한다. | — |
 | pgOrderId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| pgProvider | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | Payment가 이 결제창에 고른 PG. 프론트는 이 PG의 결제창을 연다. pgOrderId와 함께 저장·변경·비움되며 pgOrderId가 null이면(준비 전·승인 거절 뒤) null이다. Core는 PG를 고르지 않고 Payment 응답 값을 그대로 전달하며 모르는 값은 계약 위반으로 거부한다. | {&quot;enum&quot;: &#91;null, &quot;TOSS&quot;, &quot;MOCK_2&quot;&#93;} |
 | amount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | expiresAt | string | 필수 | 변경하지 않는 PENDING 생성 기한 | {&quot;format&quot;: &quot;date-time&quot;} |
 | processingExpiresAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 승인 시도 접수+600초. 준비 단계와 거절로 PENDING에 돌아온 동안은 null이며 같은 시도의 재요청으로 연장하지 않는다. | {&quot;format&quot;: &quot;date-time&quot;} |
@@ -3130,7 +3135,7 @@ responses:
 
 PENDING 주문의 새 결제창 요청
 
-Payment의 비멱등 checkout 계약을 사용하므로 호출마다 pgOrderId가 바뀔 수 있다. 미준비 상태면 저장된 생성을 재전달한다. 인증 후 승인에는 가장 최근 pgOrderId를 사용한다. PENDING 생성 기한은 연장하지 않는다.
+Payment의 비멱등 checkout 계약을 사용하므로 호출마다 pgOrderId가 바뀔 수 있다. 미준비 상태면 저장된 생성을 재전달한다. 인증 후 승인에는 가장 최근 pgOrderId를 사용한다. PENDING 생성 기한은 연장하지 않는다. Payment가 결제창마다 PG를 다시 고를 수 있으므로 pgProvider도 함께 바뀔 수 있고, Core는 pgOrderId와 pgProvider를 같은 UPDATE로 저장한다. 프론트는 응답의 pgProvider가 가리키는 PG의 결제창을 연다.
 
 **인증:** `[{"BearerAuth": []}]`
 **태그:** Orders
@@ -3150,6 +3155,7 @@ Payment의 비멱등 checkout 계약을 사용하므로 호출마다 pgOrderId�
 | 403 | 검증된 주체의 권한 부족 또는 비활성 개발 API |
 | 404 | 대상이 없거나 다른 회원 소유. SELLER도 동일한 본인 조건 적용. |
 | 409 | 중복·상태·동시 수정·멱등키 입력 충돌 |
+| 503 | PG_UNAVAILABLE. 이미 준비된 결제의 결제창을 다시 열 때 Payment가 새 결제를 받을 수 있는 PG가 없다고 답했다. 409로 바꾸지 않고 그대로 전달하며 저장한 결제창 정보는 바꾸지 않는다. 잠시 뒤 다시 요청한다. |
 
 #### 200 · application/json
 
@@ -3160,6 +3166,7 @@ Payment의 비멱등 checkout 계약을 사용하므로 호출마다 pgOrderId�
 | paymentId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | paymentStatus | string | 필수 | PREPARING·PREPARATION_FAILED 또는 Payment에서 마지막으로 확인한 CREATED·APPROVING·PENDING·UNKNOWN·APPROVED·DECLINED 등. 주문 상태와 구분한다. | — |
 | pgOrderId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| pgProvider | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | Payment가 이 결제창에 고른 PG. 프론트는 이 PG의 결제창을 연다. pgOrderId와 함께 저장·변경·비움되며 pgOrderId가 null이면(준비 전·승인 거절 뒤) null이다. Core는 PG를 고르지 않고 Payment 응답 값을 그대로 전달하며 모르는 값은 계약 위반으로 거부한다. | {&quot;enum&quot;: &#91;null, &quot;TOSS&quot;, &quot;MOCK_2&quot;&#93;} |
 | amount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | expiresAt | string | 필수 | 변경하지 않는 PENDING 생성 기한 | {&quot;format&quot;: &quot;date-time&quot;} |
 | processingExpiresAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 승인 시도 접수+600초. 준비 단계와 거절로 PENDING에 돌아온 동안은 null이며 같은 시도의 재요청으로 연장하지 않는다. | {&quot;format&quot;: &quot;date-time&quot;} |
@@ -3214,6 +3221,29 @@ Payment의 비멱등 checkout 계약을 사용하므로 호출마다 pgOrderId�
 | error.message | string | 필수 |  | — |
 | error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
 
+#### 503 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+```json
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "PG_UNAVAILABLE",
+    "message": "지금 결제를 받을 수 있는 PG가 없습니다.",
+    "requestId": "request-001"
+  }
+}
+```
+
 ### 계약 원문
 
 ```yaml
@@ -3222,7 +3252,9 @@ tags:
 operationId: openRelayCheckout
 summary: PENDING 주문의 새 결제창 요청
 description: Payment의 비멱등 checkout 계약을 사용하므로 호출마다 pgOrderId가 바뀔 수 있다. 미준비 상태면 저장된
-  생성을 재전달한다. 인증 후 승인에는 가장 최근 pgOrderId를 사용한다. PENDING 생성 기한은 연장하지 않는다.
+  생성을 재전달한다. 인증 후 승인에는 가장 최근 pgOrderId를 사용한다. PENDING 생성 기한은 연장하지 않는다. Payment가 결제창마다
+  PG를 다시 고를 수 있으므로 pgProvider도 함께 바뀔 수 있고, Core는 pgOrderId와 pgProvider를 같은 UPDATE로
+  저장한다. 프론트는 응답의 pgProvider가 가리키는 PG의 결제창을 연다.
 x-required-roles:
 - USER
 - SELLER
@@ -3247,6 +3279,20 @@ responses:
     $ref: '#/components/responses/NotFound'
   '409':
     $ref: '#/components/responses/Conflict'
+  '503':
+    description: PG_UNAVAILABLE. 이미 준비된 결제의 결제창을 다시 열 때 Payment가 새 결제를 받을 수 있는 PG가
+      없다고 답했다. 409로 바꾸지 않고 그대로 전달하며 저장한 결제창 정보는 바꾸지 않는다. 잠시 뒤 다시 요청한다.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorEnvelope'
+        example:
+          success: false
+          data: null
+          error:
+            code: PG_UNAVAILABLE
+            message: 지금 결제를 받을 수 있는 PG가 없습니다.
+            requestId: request-001
 경로 공통 선언: {}
 적용 서버:
 - url: http://localhost:8083
@@ -3259,7 +3305,7 @@ responses:
 
 인증 완료 후 승인 실행 접수
 
-JWT 구매자와 저장 금액·현재 결제창을 확인한다. 유효 PENDING을 PROCESSING으로 바꾸며 이 시도의 접수+600초 처리 기한과 승인 HTTP 전달 원문을 같은 Core 트랜잭션에 저장한다. 같은 키·원문은 같은 시도이며 기한을 연장하지 않는다. 202와 UNKNOWN은 실패가 아니고 처리 기한까지 PROCESSING을 유지한다. 처리 기한에 닿으면 시스템 보상 intent·fence·공통 환불 Outbox를 저장하고 예약을 해제한다. 승인 거절이면 200으로 orderStatus PENDING·paymentStatus DECLINED·pgOrderId null을 돌려주고 예약을 유지한다. 202 뒤 거절과 Payment 503 PG_UNAVAILABLE은 처음에 202 PROCESSING이고, 1초 폴링 뒤 GET이 같은 모양을 보여 준다. 재결제는 새 결제창을 열고 새 X-Idempotency-Key로 요청한다. 거절된 시도의 키를 다른 본문으로 보내면 409(거절된 승인 시도의 키)다. 보상 fence 뒤 신규 승인·재전달을 차단하며 늦은 승인 사실은 기존 보상에 연결한다. 처리 기한에 닿아 보상 대기가 되면 이 시도의 승인 전달을 TIMEOUT(ORDER_CLOSED)으로 닫아 더 이상 조회하지 않고 새 승인도 보내지 않는다. 이후 도착한 승인 사실(PaymentApproved)은 이미 보상 중이면 기존 보상에 연결하고, 보상 없이 닫힌 주문이면 주문을 복구하지 않고 LATE_APPROVAL RefundRequested를 기록한다. Payment 실패를 확정할 수 없는 조회 상태는 실패로 추정하지 않는다.
+JWT 구매자와 저장 금액·현재 결제창을 확인한다. 유효 PENDING을 PROCESSING으로 바꾸며 이 시도의 접수+600초 처리 기한과 승인 HTTP 전달 원문을 같은 Core 트랜잭션에 저장한다. 같은 키·원문은 같은 시도이며 기한을 연장하지 않는다. 202와 UNKNOWN은 실패가 아니고 처리 기한까지 PROCESSING을 유지한다. 처리 기한에 닿으면 시스템 보상 intent·fence·공통 환불 Outbox를 저장하고 예약을 해제한다. 승인 거절이면 200으로 orderStatus PENDING·paymentStatus DECLINED·pgOrderId null을 돌려주고 예약을 유지한다. 202 뒤 거절과 Payment 503 PG_UNAVAILABLE은 처음에 202 PROCESSING이고, 1초 폴링 뒤 GET이 같은 모양을 보여 준다. Payment 503은 Payment가 결제창(pgOrderId)을 비운 경우라 다음 전달에서 결제창이 바뀐 것을 보고 거절과 같이 결제 대기(PENDING·DECLINED, pgOrderId·pgProvider null)로 되돌린다. 결제창을 다시 열면 Payment가 PG 호출 기록 판정에 따라 PG를 다시 고르거나 기존 PG를 유지한다. 재결제는 새 결제창을 열고 새 X-Idempotency-Key로 요청한다. 거절된 시도의 키를 다른 본문으로 보내면 409(거절된 승인 시도의 키)다. 보상 fence 뒤 신규 승인·재전달을 차단하며 늦은 승인 사실은 기존 보상에 연결한다. 처리 기한에 닿아 보상 대기가 되면 이 시도의 승인 전달을 TIMEOUT(ORDER_CLOSED)으로 닫아 더 이상 조회하지 않고 새 승인도 보내지 않는다. 이후 도착한 승인 사실(PaymentApproved)은 이미 보상 중이면 기존 보상에 연결하고, 보상 없이 닫힌 주문이면 주문을 복구하지 않고 LATE_APPROVAL RefundRequested를 기록한다. Payment 실패를 확정할 수 없는 조회 상태는 실패로 추정하지 않는다.
 
 **인증:** `[{"BearerAuth": []}]`
 **태그:** Orders
@@ -3304,6 +3350,7 @@ JWT 구매자와 저장 금액·현재 결제창을 확인한다. 유효 PENDING
 | paymentId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | paymentStatus | string | 필수 | PREPARING·PREPARATION_FAILED 또는 Payment에서 마지막으로 확인한 CREATED·APPROVING·PENDING·UNKNOWN·APPROVED·DECLINED 등. 주문 상태와 구분한다. | — |
 | pgOrderId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| pgProvider | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | Payment가 이 결제창에 고른 PG. 프론트는 이 PG의 결제창을 연다. pgOrderId와 함께 저장·변경·비움되며 pgOrderId가 null이면(준비 전·승인 거절 뒤) null이다. Core는 PG를 고르지 않고 Payment 응답 값을 그대로 전달하며 모르는 값은 계약 위반으로 거부한다. | {&quot;enum&quot;: &#91;null, &quot;TOSS&quot;, &quot;MOCK_2&quot;&#93;} |
 | amount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | expiresAt | string | 필수 | 변경하지 않는 PENDING 생성 기한 | {&quot;format&quot;: &quot;date-time&quot;} |
 | processingExpiresAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 승인 시도 접수+600초. 준비 단계와 거절로 PENDING에 돌아온 동안은 null이며 같은 시도의 재요청으로 연장하지 않는다. | {&quot;format&quot;: &quot;date-time&quot;} |
@@ -3323,6 +3370,7 @@ JWT 구매자와 저장 금액·현재 결제창을 확인한다. 유효 PENDING
 | paymentId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | paymentStatus | string | 필수 | PREPARING·PREPARATION_FAILED 또는 Payment에서 마지막으로 확인한 CREATED·APPROVING·PENDING·UNKNOWN·APPROVED·DECLINED 등. 주문 상태와 구분한다. | — |
 | pgOrderId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| pgProvider | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | Payment가 이 결제창에 고른 PG. 프론트는 이 PG의 결제창을 연다. pgOrderId와 함께 저장·변경·비움되며 pgOrderId가 null이면(준비 전·승인 거절 뒤) null이다. Core는 PG를 고르지 않고 Payment 응답 값을 그대로 전달하며 모르는 값은 계약 위반으로 거부한다. | {&quot;enum&quot;: &#91;null, &quot;TOSS&quot;, &quot;MOCK_2&quot;&#93;} |
 | amount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | expiresAt | string | 필수 | 변경하지 않는 PENDING 생성 기한 | {&quot;format&quot;: &quot;date-time&quot;} |
 | processingExpiresAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 승인 시도 접수+600초. 준비 단계와 거절로 PENDING에 돌아온 동안은 null이며 같은 시도의 재요청으로 연장하지 않는다. | {&quot;format&quot;: &quot;date-time&quot;} |
@@ -3400,11 +3448,14 @@ description: JWT 구매자와 저장 금액·현재 결제창을 확인한다. �
   실패가 아니고 처리 기한까지 PROCESSING을 유지한다. 처리 기한에 닿으면 시스템 보상 intent·fence·공통 환불 Outbox를 저장하고
   예약을 해제한다. 승인 거절이면 200으로 orderStatus PENDING·paymentStatus DECLINED·pgOrderId null을
   돌려주고 예약을 유지한다. 202 뒤 거절과 Payment 503 PG_UNAVAILABLE은 처음에 202 PROCESSING이고, 1초 폴링
-  뒤 GET이 같은 모양을 보여 준다. 재결제는 새 결제창을 열고 새 X-Idempotency-Key로 요청한다. 거절된 시도의 키를 다른 본문으로
-  보내면 409(거절된 승인 시도의 키)다. 보상 fence 뒤 신규 승인·재전달을 차단하며 늦은 승인 사실은 기존 보상에 연결한다. 처리 기한에
-  닿아 보상 대기가 되면 이 시도의 승인 전달을 TIMEOUT(ORDER_CLOSED)으로 닫아 더 이상 조회하지 않고 새 승인도 보내지 않는다.
-  이후 도착한 승인 사실(PaymentApproved)은 이미 보상 중이면 기존 보상에 연결하고, 보상 없이 닫힌 주문이면 주문을 복구하지 않고
-  LATE_APPROVAL RefundRequested를 기록한다. Payment 실패를 확정할 수 없는 조회 상태는 실패로 추정하지 않는다.
+  뒤 GET이 같은 모양을 보여 준다. Payment 503은 Payment가 결제창(pgOrderId)을 비운 경우라 다음 전달에서 결제창이 바뀐
+  것을 보고 거절과 같이 결제 대기(PENDING·DECLINED, pgOrderId·pgProvider null)로 되돌린다. 결제창을 다시 열면
+  Payment가 PG 호출 기록 판정에 따라 PG를 다시 고르거나 기존 PG를 유지한다. 재결제는 새 결제창을 열고 새 X-Idempotency-Key로
+  요청한다. 거절된 시도의 키를 다른 본문으로 보내면 409(거절된 승인 시도의 키)다. 보상 fence 뒤 신규 승인·재전달을 차단하며 늦은 승인
+  사실은 기존 보상에 연결한다. 처리 기한에 닿아 보상 대기가 되면 이 시도의 승인 전달을 TIMEOUT(ORDER_CLOSED)으로 닫아 더 이상
+  조회하지 않고 새 승인도 보내지 않는다. 이후 도착한 승인 사실(PaymentApproved)은 이미 보상 중이면 기존 보상에 연결하고, 보상
+  없이 닫힌 주문이면 주문을 복구하지 않고 LATE_APPROVAL RefundRequested를 기록한다. Payment 실패를 확정할 수 없는
+  조회 상태는 실패로 추정하지 않는다.
 x-required-roles:
 - USER
 - SELLER
@@ -4472,6 +4523,7 @@ components:
       - paymentId
       - paymentStatus
       - pgOrderId
+      - pgProvider
       - amount
       - expiresAt
       - processingExpiresAt
@@ -4506,6 +4558,17 @@ components:
           type:
           - string
           - 'null'
+        pgProvider:
+          type:
+          - string
+          - 'null'
+          enum:
+          - null
+          - TOSS
+          - MOCK_2
+          description: Payment가 이 결제창에 고른 PG. 프론트는 이 PG의 결제창을 연다. pgOrderId와 함께 저장·변경·비움되며
+            pgOrderId가 null이면(준비 전·승인 거절 뒤) null이다. Core는 PG를 고르지 않고 Payment 응답 값을
+            그대로 전달하며 모르는 값은 계약 위반으로 거부한다.
         amount:
           type: integer
           format: int64
@@ -4804,4 +4867,4 @@ components:
         세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 ```
 
-입력 SHA-256: `fc19d2b5ae482e1516a0344f4567d9212342ed10fe269ca588210515a299652a`
+입력 SHA-256: `7f6dd6994700d0d4f2235ef58edb66a2e288e8d5908840fee6c4fdfaf583f7cf`

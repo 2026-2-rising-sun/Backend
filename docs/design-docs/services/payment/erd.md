@@ -20,6 +20,7 @@ V4는 V1의 Mock 결제 테이블 4개(`payment_attempt`·`mock_gateway_result`�
 | refund | PK id; UQ refund_request_id(Commerce 요청 ID); UQ execution_id(결과의 executionId, UUID); FK payment_id(결제를 찾지 못한 FAILED는 NULL); purpose USER_REFUND·SYSTEM_COMPENSATION; amount ≥ 0; request_payload(받은 요청 원문); status PROCESSING·UNKNOWN·SUCCEEDED·FAILED·NO_CHARGE; failure_code; result_version(0이면 보낸 결과 없음); result_payload(마지막으로 보낸 결과 원문); refunded_amount 0–amount; resolved_at; UQ pg_transaction_key(토스 취소 거래 키); attempt_count; next_attempt_at(재처리 예약); check_deadline_at(결과 불명 확인 마감); created_at/updated_at | [V5](../../../../services/payment-service/src/main/resources/db/payment-migration/V5__refund.sql) |
 | refund_item | PK id; FK refund_id; seller_order_number; amount > 0; UQ (refund_id, seller_order_number) | [V5](../../../../services/payment-service/src/main/resources/db/payment-migration/V5__refund.sql) |
 | refund_request_conflict | PK id; refund_request_id; failure_code REQUEST_CONFLICT; request_payload(다르게 온 본문); created_at/updated_at | [V5](../../../../services/payment-service/src/main/resources/db/payment-migration/V5__refund.sql) |
+| pg_routing_block | PK pg_provider(`TOSS`·`MOCK_2`); blocked; updated_at(마지막으로 켜거나 끈 DB 시각). 행이 없으면 차단이 꺼진 것이다 | [V7](../../../../services/payment-service/src/main/resources/db/payment-migration/V7__pg_routing_block.sql) |
 | event_outbox | PK id; UQ event_id; payload; published_at; claim_token/lease_until; next_attempt_at | [V2](../../../../services/payment-service/src/main/resources/db/payment-migration/V2__event_outbox.sql) · [V3](../../../../services/payment-service/src/main/resources/db/payment-migration/V3__outbox_worker_claim.sql) |
 
 ## 관계
@@ -43,6 +44,17 @@ V4는 V1의 Mock 결제 테이블 4개(`payment_attempt`·`mock_gateway_result`�
 - 부분 인덱스: `ix_payment_check`(UNKNOWN의 next_check_at), `ix_payment_approving`(APPROVING의 approving_at), `ix_payment_expiry`(CREATED의 expires_at).
 - 일반 인덱스: `ix_psa_payment`(payment_id), `ix_pg_call_payment`(payment_id, id), `ix_ledger_entry_journal`(journal_id), `ix_ledger_entry_account`(account, seller_id).
 - 상태 변경은 이전 상태 조건부 UPDATE로만 한다. 엔티티에는 상태 setter가 없다.
+
+## PG 장애 대응 (#452, #454)
+
+아래는 [ADR 0337-6](../../../adr/0337-6-pg-circuit-breaker-routing.md)으로 정한 변경이다. [V6](../../../../services/payment-service/src/main/resources/db/payment-migration/V6__pg_provider_ledger_and_payment_key.sql)(#452)과 [V7](../../../../services/payment-service/src/main/resources/db/payment-migration/V7__pg_routing_block.sql)(#454)이 적용한다.
+
+| 마이그레이션 | 변경 | 요구사항 |
+|---|---|---|
+| V6 (#452) | `payment.pg_provider`는 그대로 둔다(지금도 NOT NULL, 값은 코드 enum `TOSS`·`MOCK_2`가 정한다). 인라인 UNIQUE `payment_pg_payment_key_key`를 지우고 `(pg_provider, pg_payment_key)` UNIQUE로 바꾼다. `ledger_entry.pg_provider`를 추가하고 기존 PG_CUSTODY 줄은 TOSS로 채운다(다른 계정 줄은 NULL). CHECK로 PG_CUSTODY 줄의 `pg_provider` NULL을 막는다 | PAY-DATA-04, LED-06 |
+| V7 (#454) | PG별 새 결제 차단 플래그 테이블(PG 값을 키로 차단 여부·마지막 변경 시각). 행이 없으면 차단이 꺼진 것으로 본다 | PAY-ROUTE-05 |
+
+checkout에서 PG를 다시 고르면 `pg_provider`는 `checkout_seq`·`pg_order_id`와 같은 조건부 UPDATE에서 바뀐다(PAY-ROUTE-01). 재선택 판정은 그 결제의 CONFIRM `pg_call` 행으로 한다(PAY-ROUTE-06).
 
 ## 원본과 매핑
 

@@ -1,5 +1,6 @@
 package com.shoppinglive.payment.payment.service;
 
+import com.shoppinglive.payment.client.PgProvider;
 import com.shoppinglive.payment.config.PaymentError;
 import com.shoppinglive.payment.config.PaymentException;
 import com.shoppinglive.payment.payment.dto.CreatePaymentRequest;
@@ -8,10 +9,12 @@ import com.shoppinglive.payment.payment.entity.Payment;
 import com.shoppinglive.payment.payment.entity.PaymentStatus;
 import com.shoppinglive.payment.payment.repository.PaymentRepository;
 import com.shoppinglive.payment.payment.repository.PaymentSellerAmountRepository;
+import com.shoppinglive.payment.routing.service.PgRouter;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,24 +22,28 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 결제 생성·결제창·조회. 토스를 부르지 않고, 시간 판단은 DB {@code now()}로 한다. */
+/** 결제 생성·결제창·조회. PG를 부르지 않고, 시간 판단은 DB {@code now()}로 한다. 새 결제의 PG는 {@link PgRouter}가 고른다. */
 @Service
 public class PaymentService {
     private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
     // 토스 orderId(영문·숫자·-·_, 6–64자)에 "-{결제창 회차}"가 붙어도 64자 안에 들게 50자로 둔다.
     private static final Pattern ORDER_REF = Pattern.compile("^[A-Za-z0-9_-]{6,50}$");
+    private static final String NO_PG = "지금 결제를 받을 수 있는 PG가 없습니다.";
 
     private final PaymentRepository payments;
     private final PaymentSellerAmountRepository sellerAmounts;
     private final JdbcTemplate jdbc;
+    private final PgRouter router;
 
     public PaymentService(
             PaymentRepository payments,
             PaymentSellerAmountRepository sellerAmounts,
-            JdbcTemplate jdbc) {
+            JdbcTemplate jdbc,
+            PgRouter router) {
         this.payments = payments;
         this.sellerAmounts = sellerAmounts;
         this.jdbc = jdbc;
+        this.router = router;
     }
 
     public record Created(Payment payment, boolean isNew) {}
@@ -70,10 +77,15 @@ public class PaymentService {
         if (!expiresAt.isAfter(now)) {
             throw new PaymentException(PaymentError.INVALID_EXPIRES_AT);
         }
+        // 새 orderRef만 PG를 고른다. 고를 PG가 없으면 행을 만들지 않는다(PAY-ROUTE-02)
+        PgProvider pg =
+                router.pick()
+                        .orElseThrow(
+                                () -> new PaymentException(PaymentError.PG_UNAVAILABLE, NO_PG));
 
         int inserted =
                 payments.insertIfAbsent(
-                        orderRef, buyerId, request.amount(), expiresAt, orderRef + "-1");
+                        orderRef, buyerId, request.amount(), expiresAt, pg.name(), orderRef + "-1");
         // ON CONFLICT 대상을 생략해 다른 UNIQUE 충돌도 0행이 된다. 그때는 order_ref 행이 없으니 원인을 남긴다.
         Payment payment =
                 payments.findByOrderRef(orderRef)
@@ -111,9 +123,18 @@ public class PaymentService {
         return new Created(payment, true);
     }
 
+    /**
+     * 결제창 회차를 올린다. PG를 다시 고를 수 있는 결제(PAY-ROUTE-06)는 고른 PG로 같은 UPDATE에서 바꾸고, 다시 고를 수 없는 결제는 저장된 PG를
+     * 유지한다(PAY-ROUTE-01·02).
+     */
     @Transactional
     public Payment openCheckout(String orderRef) {
-        if (payments.openCheckout(orderRef) == 1) {
+        Optional<PgProvider> pg = router.pick();
+        int opened =
+                pg.isPresent()
+                        ? payments.openCheckout(orderRef, pg.get().name())
+                        : payments.openCheckoutKeepingPg(orderRef);
+        if (opened == 1) {
             return payments.findByOrderRef(orderRef).orElseThrow();
         }
         Payment payment =
@@ -122,6 +143,12 @@ public class PaymentService {
         if (payment.getStatus() == PaymentStatus.APPROVING
                 || payment.getStatus() == PaymentStatus.UNKNOWN) {
             throw new PaymentException(PaymentError.PAYMENT_CLOSED, "결제를 처리하고 있습니다.");
+        }
+        // 고를 PG가 없어 0행이고 아직 열 수 있는 결제면 다시 고를 수 있는 결제다. 행은 바뀌지 않았다
+        if (pg.isEmpty()
+                && payment.getStatus() == PaymentStatus.CREATED
+                && payment.getExpiresAt().isAfter(dbNow())) {
+            throw new PaymentException(PaymentError.PG_UNAVAILABLE, NO_PG);
         }
         throw new PaymentException(PaymentError.PAYMENT_CLOSED);
     }
