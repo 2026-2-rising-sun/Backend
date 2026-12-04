@@ -78,6 +78,7 @@ abstract class RefundResultPostgresSupport extends OrderSheetPostgresSupport {
                         paymentId,
                         "CREATED",
                         groupNumber + "-1",
+                        "TOSS",
                         state.amount(),
                         state.expiresAt()));
         return groupNumber;

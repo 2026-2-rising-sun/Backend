@@ -1,5 +1,6 @@
 package com.shoppinglive.commercecore.config;
 
+import com.shoppinglive.commercecore.payment.relay.PgUnavailableException;
 import com.shoppinglive.common.core.ApiResponse;
 import com.shoppinglive.common.core.ErrorCode;
 import com.shoppinglive.common.web.CorrelationId;
@@ -48,5 +49,19 @@ public class CommerceCoreExceptionHandler {
                 .body(
                         ApiResponse.fail(
                                 ErrorCode.INVALID_REQUEST, message, CorrelationId.current()));
+    }
+
+    /** 결제창 재오픈 시 Payment의 503 PG_UNAVAILABLE 오류 코드를 409로 바꾸지 않고 그대로 전달한다. */
+    @ExceptionHandler(PgUnavailableException.class)
+    public ResponseEntity<ApiResponse<Void>> handlePgUnavailable(PgUnavailableException e) {
+        return ResponseEntity.status(ErrorCode.SERVICE_UNAVAILABLE.status())
+                .body(
+                        new ApiResponse<>(
+                                false,
+                                null,
+                                new ApiResponse.ApiError(
+                                        "PG_UNAVAILABLE",
+                                        e.getMessage(),
+                                        CorrelationId.current())));
     }
 }

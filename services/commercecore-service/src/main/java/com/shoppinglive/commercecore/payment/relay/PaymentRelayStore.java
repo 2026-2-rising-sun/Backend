@@ -81,7 +81,7 @@ public class PaymentRelayStore {
         return entities
                 .createQuery(
                         """
-                        select r.remotePaymentId, r.pgOrderId, r.paymentStatus, r.approvedAt
+                        select r.remotePaymentId, r.pgOrderId, r.pgProvider, r.paymentStatus, r.approvedAt
                         from OrderPaymentRelay r where r.paymentGroupId = :id
                         """,
                         Binding.class)
@@ -100,23 +100,39 @@ public class PaymentRelayStore {
             // 준비는 첫 연결만 저장한다. 늦은 재응답이 새 checkout·확정 결과를 덮지 않는다.
             return;
         }
+        String pgProvider;
+        if (result.pgOrderId() == null) {
+            pgProvider = null;
+        } else {
+            if (!isKnownPgProvider(result.pgProvider())) throw conflict("지원하지 않는 결제 PG입니다.");
+            pgProvider = result.pgProvider();
+        }
         entities.createQuery(
                         """
-                        update OrderPaymentRelay set remotePaymentId = :paymentId, pgOrderId = :pgOrderId, paymentStatus = :status
+                        update OrderPaymentRelay
+                        set remotePaymentId = :paymentId, pgOrderId = :pgOrderId, pgProvider = :pgProvider, paymentStatus = :status
                         where paymentGroupId = :groupId and remotePaymentId is null and approvedAt is null
                         """)
                 .setParameter("paymentId", result.paymentId())
                 .setParameter("pgOrderId", result.pgOrderId())
+                .setParameter("pgProvider", pgProvider)
                 .setParameter("status", result.status())
                 .setParameter("groupId", groupId)
                 .executeUpdate();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void updatePgOrderId(long groupId, String pgOrderId) {
+    public void updatePgOrderId(long groupId, String pgOrderId, String pgProvider) {
+        if (pgOrderId == null || !isKnownPgProvider(pgProvider))
+            throw conflict("지원하지 않는 결제 PG입니다.");
         entities.createQuery(
-                        "UPDATE OrderPaymentRelay SET pgOrderId=:pgOrderId,paymentStatus='CREATED' WHERE paymentGroupId=:groupId AND approvedAt IS NULL")
+                        """
+                        update OrderPaymentRelay
+                        set pgOrderId = :pgOrderId, pgProvider = :pgProvider, paymentStatus = 'CREATED'
+                        where paymentGroupId = :groupId and approvedAt is null
+                        """)
                 .setParameter("pgOrderId", pgOrderId)
+                .setParameter("pgProvider", pgProvider)
                 .setParameter("groupId", groupId)
                 .executeUpdate();
     }
@@ -126,7 +142,7 @@ public class PaymentRelayStore {
         entities.createQuery(
                         """
                         update OrderPaymentRelay
-                        set paymentStatus = 'DECLINED', pgOrderId = null, approvalSendStartedAt = null
+                        set paymentStatus = 'DECLINED', pgOrderId = null, pgProvider = null, approvalSendStartedAt = null
                         where paymentGroupId = :groupId and approvedAt is null
                         """)
                 .setParameter("groupId", groupId)
@@ -203,7 +219,12 @@ public class PaymentRelayStore {
         return true;
     }
 
-    public record Binding(Long paymentId, String pgOrderId, String status, Instant approvedAt) {}
+    public record Binding(
+            Long paymentId,
+            String pgOrderId,
+            String pgProvider,
+            String status,
+            Instant approvedAt) {}
 
     private static BusinessException conflict(String message) {
         return new BusinessException(ErrorCode.CONFLICT, message);

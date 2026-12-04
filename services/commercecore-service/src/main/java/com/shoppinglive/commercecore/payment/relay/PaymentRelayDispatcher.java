@@ -82,6 +82,8 @@ public class PaymentRelayDispatcher {
         if (!java.util.Objects.equals(lookup.paymentId(), binding.paymentId())
                 || lookup.amount() != group.getPayableAmount())
             throw new IllegalArgumentException("Payment 조회 결과가 저장한 결제와 다릅니다.");
+        if (!isKnownPgProvider(lookup.pgProvider()))
+            throw new IllegalArgumentException("지원하지 않는 결제 PG입니다.");
         if ("APPROVED".equals(lookup.status())) {
             service.applyPaymentApproval(
                     new Approved(
@@ -135,6 +137,8 @@ public class PaymentRelayDispatcher {
                     && approved.data() != null
                     && "APPROVED".equals(approved.data().status())) {
                 var fact = approved.data();
+                if (!isKnownPgProvider(fact.pgProvider()))
+                    throw new IllegalArgumentException("지원하지 않는 결제 PG입니다.");
                 service.applyPaymentApproval(
                         new Approved(
                                 fact.paymentId(),
@@ -182,6 +186,8 @@ public class PaymentRelayDispatcher {
             dispatch(service.prepare(member, number));
         else {
             var result = client.checkout(number);
+            if (result.httpStatus() == 503 && "PG_UNAVAILABLE".equals(result.errorCode()))
+                throw new PgUnavailableException("지금 결제를 받을 수 있는 PG가 없습니다.");
             if (result.httpStatus() != 201 || !result.success())
                 throw new com.shoppinglive.common.core.BusinessException(
                         com.shoppinglive.common.core.ErrorCode.CONFLICT,
