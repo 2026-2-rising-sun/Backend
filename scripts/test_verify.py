@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import check_docs
 import verify
 
 
@@ -88,6 +89,60 @@ class ChangeCollectionTests(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.changes("missing-ref")
 
+    def committed_selection(self):
+        """같은 변경의 커밋 전 로컬 선택과 커밋 후 CI 선택을 대조한다."""
+        base = self.git("rev-parse", "HEAD").decode().strip()
+        local = verify.CI.classify(self.changes())
+        self.git("add", "-A")
+        self.git("commit", "-qm", "비교할 변경")
+        ci = verify.CI.event_plan(self.root, "pull_request", {"pull_request": {"base": {"sha": base}}})
+        self.assertEqual(local, ci)
+        return ci
+
+    def test_executable_wrapper_edit_does_not_select_link_check(self):
+        path = "scripts/render-api-docs.sh"
+        script = self.write(path, "#!/bin/sh\n")
+        script.chmod(0o755)
+        self.git("add", ".")
+        self.git("commit", "-qm", "실행 파일 기준")
+        self.write(path, "#!/bin/sh\n# 주석 수정\n")
+        plan = self.committed_selection()
+        self.assertTrue(plan["api_docs"])
+        self.assertFalse(plan["docs_links"])
+
+    def test_link_type_changes_and_retargeting_select_link_check(self):
+        relative = "scripts/local/manual"
+        link = self.write(relative, "일반 파일")
+        self.write("docs/guide.md", f"[안내](../{relative})")
+        self.git("add", ".")
+        self.git("commit", "-qm", "일반 파일 참조")
+        link.unlink()
+        link.symlink_to("../../README.md")
+        self.assertTrue(self.committed_selection()["docs_links"])
+        link.unlink()
+        link.symlink_to("missing")
+        self.assertTrue(self.committed_selection()["docs_links"])
+        result = subprocess.run([sys.executable, str(verify.ROOT / "scripts/check_docs.py"),
+                                 "--root", str(self.root)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("docs/guide.md: 로컬 링크 없음", result.stdout)
+        link.unlink()
+        self.write(relative, "원래 파일")
+        self.assertTrue(self.committed_selection()["docs_links"])
+
+    def test_directory_replaced_by_link_does_not_read_old_children_through_it(self):
+        child = self.write("old/manual.txt", "기존 자료")
+        self.write("other/manual.txt", "다른 자료")
+        self.git("add", ".")
+        self.git("commit", "-qm", "디렉터리 기준")
+        child.unlink()
+        child.parent.rmdir()
+        child.parent.symlink_to("other", target_is_directory=True)
+        removed = next(c for c in self.changes() if c.path == "old/manual.txt")
+        self.assertIsNone(removed.after)
+        self.assertIsNone(removed.after_mode)
+        self.assertTrue(self.committed_selection()["docs_links"])
+
     def test_mode_change_does_not_become_comments_only(self):
         """실행 권한 변경을 주석만 바뀐 것으로 분류하지 않는다."""
         path = "services/member-service/src/main/java/Example.java"
@@ -103,6 +158,26 @@ class ChangeCollectionTests(unittest.TestCase):
         file.symlink_to(self.root / "missing-target")
         change = next(c for c in self.changes() if c.path == "link.md")
         self.assertEqual(change.after, os.fsencode(os.readlink(file)))
+
+    def test_staged_deletion_selects_links_with_restored_worktree_file(self):
+        self.write("tool.py", "pass")
+        self.git("add", "tool.py")
+        self.git("commit", "-qm", "도구")
+        self.git("rm", "--cached", "tool.py")
+        self.assertTrue(verify.CI.classify(self.changes())["docs_links"])
+
+    def test_deleted_test_breaks_link_in_unchanged_document(self):
+        target = self.write("services/commercecore-service/src/test/java/A.java", "class A {}")
+        relative = target.relative_to(self.root).as_posix()
+        self.write("docs/proof.md", f"[회귀 테스트](../{relative})")
+        self.git("add", ".")
+        self.git("commit", "-qm", "검증 근거")
+        target.unlink()
+        commands = verify.commands_for(verify.CI.classify(self.changes()))
+        self.assertIn("docs", [command["name"] for command in commands])
+        with contextlib.redirect_stdout(io.StringIO()) as captured:
+            self.assertEqual(check_docs.main(["--root", str(self.root)]), 1)
+        self.assertIn("docs/proof.md: 로컬 링크 없음", captured.getvalue())
 
     def test_dry_run_writes_nothing_and_runs_no_checks(self):
         """dry-run은 Git 상태와 파일을 바꾸거나 검사를 실행하지 않는다."""
@@ -167,6 +242,14 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(any(c["name"] == "gradle" for c in commands), bool(expected))
         plan = verify.CI.classify([verify.CI.Change("contracts/api/member-service.yaml", None, b"paths: {}")])
         self.assertIn("api", [c["name"] for c in verify.commands_for(plan)])
+
+    def test_document_commands_follow_each_selection_flag(self):
+        commands = {"docs_links": "docs", "api_docs": "api-docs", "design_docs": "design-docs"}
+        for flag, name in commands.items():
+            plan = verify.CI.classify([])
+            self.assertEqual(verify.commands_for(plan), [])
+            plan[flag] = True
+            self.assertEqual([item["name"] for item in verify.commands_for(plan)], [name])
 
     def test_all_tool_flags_and_external_tasks_have_commands(self):
         """기존 분류기의 도구·외부 검사·표본 검사가 빠지지 않는다."""
