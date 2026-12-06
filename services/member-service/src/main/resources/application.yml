@@ -16,7 +16,6 @@ shoppinglive:
     service-tokens:
       catalog: ${CATALOG_MEMBER_SERVICE_TOKEN}
       commercecore: ${COMMERCECORE_MEMBER_SERVICE_TOKEN}
-      live: ${LIVE_MEMBER_SERVICE_TOKEN}
       notification: ${NOTIFICATION_MEMBER_SERVICE_TOKEN}
 
 member:
@@ -90,3 +89,15 @@ spring:
     # 스키마는 Flyway가 소유한다.
     hibernate:
       ddl-auto: validate
+
+---
+# 일반 로컬에서는 Live 호출자를 등록하지 않는다. local,live 조합과 배포 환경은 기존 인증을 사용한다.
+spring:
+  config:
+    activate:
+      on-profile: "!local | live | dev | prod"
+
+shoppinglive:
+  security:
+    service-tokens:
+      live: ${LIVE_MEMBER_SERVICE_TOKEN:}

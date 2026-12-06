@@ -40,7 +40,6 @@ shoppinglive:
       public-key-set-location: ${MEMBER_JWT_PUBLIC_KEY_SET_LOCATION}
     service-tokens:
       catalog: ${CATALOG_COMMERCECORE_SERVICE_TOKEN}
-      live: ${LIVE_COMMERCECORE_SERVICE_TOKEN}
 
 server:
   port: 8083
@@ -128,3 +127,15 @@ shoppinglive:
   security:
     session:
       base-url: ${MEMBER_SESSION_BASE_URL:http://dev-member-service:8080}
+
+---
+# 일반 로컬에서는 Live 호출자를 등록하지 않는다. local,live 조합과 배포 환경은 기존 인증을 사용한다.
+spring:
+  config:
+    activate:
+      on-profile: "!local | live | dev | prod"
+
+shoppinglive:
+  security:
+    service-tokens:
+      live: ${LIVE_COMMERCECORE_SERVICE_TOKEN:}
