@@ -18,4 +18,4 @@
 
 자료가 많으면 작업 폴더 안에 판단·조사를 분리하고 README에서 연결한다.
 
-계획은 `docs/worklog/plans/active/`에 두며 MD와 HTML을 함께 관리한다. 완료한 계획만 `completed/`로 옮긴다.
+단계와 수용 기준이 있는 이슈나 활성 계획을 우선 갱신한다. 별도 인계가 필요하면 `docs/worklog/plans/active/`에 MD로 작성한다. 완료한 계획만 `completed/`로 옮긴다.
