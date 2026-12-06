@@ -43,7 +43,9 @@ scripts/render-api-docs.sh --check
 
 API 렌더러는 [render_api_docs.py](../../scripts/render_api_docs.py)와 고정 Python 의존성을 사용한다. 계약 YAML에서 서비스·모듈별 `api.md`·`api.html`을 함께 생성한다. YAML의 경로·인증·요청·응답·전체 선언과 로컬 JSON Pointer 참조를 표시한다. 외부 CDN·실행 중인 API 서버가 필요 없고 HTTP 요청을 보내는 기능은 없다. 스키마의 의미 검증이나 실제 응답 검증을 대신하지 않는다.
 
-`render_design_docs.py`는 `docs/README.md`, `docs/design-docs/`, `docs/adr/`, `docs/worklog/`의 MD에서 HTML을 생성한다. 제목·목차·표·코드 블록을 표시하며 출발·도착·조건 표는 전체 관계도로 함께 제공한다. API MD는 API 생성기가 소유한다. 기존 수작업 Payment 목표 설계는 `html: authored` 표시로 덮어쓰지 않고 MD/HTML 쌍과 MD 지문을 검사한다. 두 생성기의 `--check`는 파일을 쓰지 않고 불일치를 종료 코드 1로 보고한다. CI와 `check.sh`는 링크·쌍 구성·API/설계/기록 최신성을 항상 확인한다.
+`render_design_docs.py`는 문서 지도와 #337의 [관리 대상 목록](../../scripts/check_docs.py)에 있는 설계 HTML을 갱신한다. Payment 수작업 목표 설계는 MD의 `html: authored` 표시와 HTML에 기록한 MD 지문을 대조한다. 관리 문서를 옮길 때는 목록과 참조 경로를 함께 갱신한다. 두 생성기의 `--check`는 불일치를 종료 코드 1로 보고한다.
+
+CI와 로컬 실행기는 같은 분류기로 문서 검사를 선택한다. 문서 변경이나 파일 삭제·이동은 유지 문서 전체의 링크와 요구사항을 확인한다. API 계약·생성물 변경은 API 최신성을, 관리 대상 설계 변경은 설계 HTML 최신성을 확인한다. 공통 템플릿·렌더링 의존성 변경은 두 생성기를 검사한다. 실행 전 `scripts/check.sh --dry-run`으로 선택 결과를 볼 수 있다.
 
 쉘 진입점의 `PYTHON`에는 실행 파일 경로 또는 명령 이름을 지정한다. `check.sh`와 API 생성은 기본 `.venv-api/bin/python`을 우선 사용하며, 문서 링크 검사는 표준 라이브러리만 사용한다. 프레젠테이션의 의미·표시·탐색은 [문서 관리 기준](../README.md#작성갱신완료)을 따른다.
 

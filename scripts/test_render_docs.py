@@ -73,6 +73,13 @@ components:
             shared.write_text(shared.read_text().replace('type: object', 'type: object\n      description: 변경'))
             self.assertEqual(api.main(['--check']), 1)
 
+    def test_manual_api_output_edit_fails_freshness_check(self):
+        with patch.object(api, 'ROOT', self.root), patch.object(api, 'SERVICES', ('example',)):
+            self.assertEqual(api.main([]), 0)
+            output = self.root / 'docs/design-docs/services/example/api.html'
+            output.write_text(output.read_text() + '직접 수정')
+            self.assertEqual(api.main(['--check']), 1)
+
     def test_module_api_views_cover_each_route_once_and_reject_unknown_ownership(self):
         """모듈별 명세가 경로를 중복·누락하지 않고 새 미분류 API를 알린다."""
         spec = api.yaml.safe_load(self.source.read_text())
@@ -112,18 +119,41 @@ components:
         source.write_text('# 목표 설계\n\n<!-- html: authored -->\n기존 그림 설명\n')
         html = '<p>보존한 그림</p><!-- md-sha256: ' + sha256(source.read_bytes()).hexdigest() + ' -->'
         source.with_suffix('.html').write_text(html)
-        with patch.object(design, 'ROOT', self.root):
+        with (patch.object(design, 'ROOT', self.root),
+              patch.object(design, 'DESIGN_HTML_SOURCES', {source.relative_to(self.root).as_posix()})):
             self.assertEqual(design.main(['--check']), 0)
             source.write_text(source.read_text() + '\n조건 변경\n')
             self.assertEqual(design.main(['--check']), 1)
+            source.write_text('# 표시를 지운 수작업 설계')
+            self.assertEqual(design.main([]), 1)
             self.assertEqual(source.with_suffix('.html').read_text(), html)
+
+    def test_new_markdown_links_and_existing_html_navigation(self):
+        source = self.root / 'docs/README.md'
+        topic = self.root / 'docs/adr/new.md'
+        previous = self.root / 'docs/adr/old.md'
+        topic.parent.mkdir(parents=True)
+        topic.write_text('# 새 결정')
+        previous.write_text('# 이전 결정')
+        previous.with_suffix('.html').write_text('기존 고유 자료')
+        source.write_text('# 문서 지도\n[새 결정](adr/new.md) · [이전 결정](adr/old.md)')
+        with (patch.object(design, 'ROOT', self.root),
+              patch.object(design, 'DESIGN_HTML_SOURCES', {'docs/README.md'})):
+            self.assertEqual(design.main([]), 0)
+            html = source.with_suffix('.html').read_text()
+            self.assertIn('href="adr/new.md"', html)
+            self.assertIn('href="adr/old.html"', html)
+            self.assertFalse(topic.with_suffix('.html').exists())
+            self.assertEqual(previous.with_suffix('.html').read_text(), '기존 고유 자료')
+            self.assertEqual(design.main(['--check']), 0)
 
     def test_design_generation_tracks_conditions_and_rejects_bad_table(self):
         """전이 조건과 MD 수정이 시각 자료에 반영되며 열이 빠진 표를 거절한다."""
-        source = self.root / 'docs/design-docs/states.md'
+        source = self.root / 'docs/design-docs/README.md'
         source.parent.mkdir(parents=True)
         source.write_text('# 상태\n\n<!-- visual: relations -->\n\n## 전이\n\n| 출발 | 도착 | 조건 |\n|---|---|---|\n| PROCESSING | UNKNOWN | 응답 유실 |\n')
-        with patch.object(design, 'ROOT', self.root):
+        with (patch.object(design, 'ROOT', self.root),
+              patch.object(design, 'DESIGN_HTML_SOURCES', {source.relative_to(self.root).as_posix()})):
             self.assertEqual(design.main([]), 0)
             html = source.with_suffix('.html').read_text()
             self.assertIn('응답 유실', html)
