@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
+require('./compose-apps.cases.cjs');
 const command = path.join(__dirname, 'auth-env.cjs');
 const run = (args, env = process.env) =>
   spawnSync(process.execPath, [command, ...args], { env, encoding: 'utf8' });
