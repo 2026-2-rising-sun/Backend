@@ -57,16 +57,20 @@ copy(process.env.MEMBER_JWT_PRIVATE_KEY_LOCATION, `${root}/member/member-private
 
 ## 빌드·전체 실행
 
+`up-all`은 전체 앱 실행 명령이다. 일반 모드에서는 같은 프로젝트의 기존 Live를 먼저 멈추고 5개 앱을 기동한다. Live 종료가 실패하면 기동을 중단하므로 원인을 해결한 뒤 같은 명령을 재실행한다. `COMPOSE_PROFILES=live`에서는 Live를 포함해 기동한다. 선택 실행용 `up`은 다른 앱을 멈추지 않는다.
+
+프로젝트·환경 파일을 직접 지정하려면 명령 앞에 `--project-name 이름`·`--env-file 경로`를 붙인다. 예를 들어 `node scripts/local/compose-apps.cjs --project-name my-apps --env-file /path/to/apps.env up-all -d`로 실행한다. 기본 프로젝트 이름과 포트 환경변수도 기존대로 사용한다. Live 사용 여부는 인증정보 생성·실행 환경의 `COMPOSE_PROFILES=live`로 지정한다. 래퍼는 셸의 프로필 값을 Docker에도 명시하므로 `.env`·`--env-file`·`COMPOSE_ENV_FILES` 안의 `COMPOSE_PROFILES`만으로 Live를 활성화하지 않는다.
+
 동시 빌드의 메모리 사용을 줄이기 위해 서비스별로 순차 빌드한다. 하나라도 실패하면 나머지 빌드와 기동을 중단한다.
 
 ```sh
 (
   for service in member catalog commercecore notification payment; do
-    docker compose -f scripts/local/docker-compose.yml build "$service" || exit 1
+    node scripts/local/compose-apps.cjs build "$service" || exit 1
   done
 ) &&
 node scripts/local/auth-env.cjs exec apps --env "$AUTH_ENV" -- \
-  docker compose -f scripts/local/docker-compose.yml up -d --no-build --force-recreate
+  node scripts/local/compose-apps.cjs up-all -d --no-build --force-recreate
 ```
 
 컨테이너 실행 완료와 앱 준비 완료는 다르다. 각 서비스의 최종 `status`가 `UP`인지 확인한다. 초기 기동은 최대 5분 동안 재시도한다.
@@ -88,30 +92,30 @@ readiness가 `UP`이어도 모든 업무 연동·검색·CDC·메시지 처리�
 
 ## 선택 실행·재빌드
 
-서비스 이름을 지정하면 해당 앱만 실행한다. 의존 앱은 자동 기동하지 않는다. 아래는 Core와 Payment만 실행한다. 인증이 필요한 요청에는 Member도 실행하거나 Member 주소를 호스트 서비스로 지정해야 한다.
+`up`에 서비스 이름을 지정하면 해당 앱만 실행하고 기존 Live도 그대로 둔다. 일반 모드로 전체 전환하려면 위의 `up-all`을 사용한다. 의존 앱은 자동 기동하지 않는다. 아래는 Core와 Payment만 실행한다. 인증이 필요한 요청에는 Member도 실행하거나 Member 주소를 호스트 서비스로 지정해야 한다.
 
 ```sh
 node scripts/local/auth-env.cjs exec apps --env "$AUTH_ENV" -- \
-  docker compose -f scripts/local/docker-compose.yml up -d --no-build --force-recreate commercecore payment
+  node scripts/local/compose-apps.cjs up -d --no-build --force-recreate commercecore payment
 
 # Core 소스 수정 후 Core만 빌드·교체한다.
-docker compose -f scripts/local/docker-compose.yml build commercecore &&
+node scripts/local/compose-apps.cjs build commercecore &&
 node scripts/local/auth-env.cjs exec apps --env "$AUTH_ENV" -- \
-  docker compose -f scripts/local/docker-compose.yml up -d --no-build --force-recreate commercecore
+  node scripts/local/compose-apps.cjs up -d --no-build --force-recreate commercecore
 ```
 
 ## 로그·상태·종료
 
-인증 파일이나 DB 비밀번호 없이 사용할 수 있다. 사용자 지정 프로젝트 이름을 사용했다면 같은 환경변수를 유지한다. 로그 따라보기를 마치려면 `Ctrl+C`를 누른다.
+인증 파일이나 DB 비밀번호 없이 사용할 수 있다. 사용자 지정 프로젝트 이름을 사용했다면 `BACKEND_DOCKER_PROJECT`를 유지한다. `down`은 `COMPOSE_PROFILES`와 관계없이 모든 앱 프로필을 종료·제거한다. 로그 따라보기를 마치려면 `Ctrl+C`를 누른다.
 
 ```sh
-docker compose -f scripts/local/docker-compose.yml logs -f --tail 100 commercecore
-docker compose -f scripts/local/docker-compose.yml ps
+node scripts/local/compose-apps.cjs logs -f --tail 100 commercecore
+node scripts/local/compose-apps.cjs ps
 # 선택한 앱만 종료·제거한다.
-docker compose -f scripts/local/docker-compose.yml stop commercecore
-docker compose -f scripts/local/docker-compose.yml rm -f commercecore
+node scripts/local/compose-apps.cjs stop commercecore
+node scripts/local/compose-apps.cjs rm -f commercecore
 # 전체 앱을 종료·제거한다. Infra·외부 네트워크·Core 이미지 볼륨은 보존한다.
-docker compose -f scripts/local/docker-compose.yml down
+node scripts/local/compose-apps.cjs down
 ```
 
 Core 이미지는 외부 named volume에 남는다. 기존 호스트 이미지 파일을 자동 이전하지 않는다.
@@ -147,4 +151,4 @@ Core 이미지는 외부 named volume에 남는다. 기존 호스트 이미지 �
 
 일부 앱을 호스트에서 실행할 때는 해당 앱 간 주소를 `http://host.docker.internal:<호스트 포트>`로 지정한다. Linux 호스트 서비스는 컨테이너에서 접근 가능한 주소로 수신해야 한다. Payment는 `local` 프로필의 고정 토스 주소를 실행 인자로 덮어쓰므로 `PAYMENT_TOSS_BASE_URL` 대신 위 Docker 전용 설정을 사용한다. 실제 토스용 `toss-real` 프로필과 비밀키는 이 구성에 포함하지 않는다.
 
-`docker compose config`는 인증정보를 출력할 수 있으므로 설정 검사에는 `config --quiet`를 사용한다.
+`node scripts/local/compose-apps.cjs config`는 인증정보를 출력할 수 있으므로 설정 검사에는 `config --quiet`를 사용한다.
