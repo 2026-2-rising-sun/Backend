@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import check_docs
 import verify
 
 
@@ -164,6 +165,19 @@ class ChangeCollectionTests(unittest.TestCase):
         self.git("commit", "-qm", "도구")
         self.git("rm", "--cached", "tool.py")
         self.assertTrue(verify.CI.classify(self.changes())["docs_links"])
+
+    def test_deleted_test_breaks_link_in_unchanged_document(self):
+        target = self.write("services/commercecore-service/src/test/java/A.java", "class A {}")
+        relative = target.relative_to(self.root).as_posix()
+        self.write("docs/proof.md", f"[회귀 테스트](../{relative})")
+        self.git("add", ".")
+        self.git("commit", "-qm", "검증 근거")
+        target.unlink()
+        commands = verify.commands_for(verify.CI.classify(self.changes()))
+        self.assertIn("docs", [command["name"] for command in commands])
+        with contextlib.redirect_stdout(io.StringIO()) as captured:
+            self.assertEqual(check_docs.main(["--root", str(self.root)]), 1)
+        self.assertIn("docs/proof.md: 로컬 링크 없음", captured.getvalue())
 
     def test_dry_run_writes_nothing_and_runs_no_checks(self):
         """dry-run은 Git 상태와 파일을 바꾸거나 검사를 실행하지 않는다."""
