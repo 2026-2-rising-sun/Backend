@@ -20,7 +20,7 @@ class ClassificationTests(unittest.TestCase):
         self.assertTrue(plan['classifier'])
         for change in [Change('.gitignore', before, after + b'*.java\n'),
                        Change('.gitignore', before, after + b'!docs/**/*.md\n'),
-                       Change('.gitignore', before, after, False),
+                       Change('.gitignore', before, after, after_mode=b'100755'),
                        Change('.gitignore', None, after)]:
             self.assertEqual(classify([change])['gradle_tasks'], ['build'])
 
@@ -77,7 +77,7 @@ class ClassificationTests(unittest.TestCase):
 
     def test_added_deleted_and_mode_changed_java_are_not_comment_only(self):
         for change in (Change(JAVA, None, b"//new"), Change(JAVA, b"//old", None),
-                       Change(JAVA, b'class Example {}', b'class Example {}', False)):
+                       Change(JAVA, b'class Example {}', b'class Example {}', after_mode=b'100755')):
             self.assertFalse(comments_only(change))
             self.assertTrue(classify([change])["run_tests"])
 
@@ -342,15 +342,53 @@ class HarnessSelectionTests(unittest.TestCase):
         plan = classify([Change("services/member-service/src/main/resources/page.html", None, b"content")])
         self.assertTrue(plan["run_tests"])
 
-    def test_ci_always_checks_document_links_even_for_code_deletions(self):
-        """코드 삭제로 문서 참조가 깨져도 CI 문서 점검을 생략하지 않는다."""
+    def test_ci_uses_document_selection(self):
+        """세 문서 명령의 실행 조건은 분류기 출력을 따른다."""
         import yaml
         root = Path(__file__).resolve().parents[3]
         ci = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())
-        for command in ("python scripts/check_docs.py", "python scripts/render_api_docs.py --check",
-                        "python scripts/render_design_docs.py --check"):
+        commands = {"docs_links": "python scripts/check_docs.py",
+                    "api_docs": "python scripts/render_api_docs.py --check",
+                    "design_docs": "python scripts/render_design_docs.py --check"}
+        for flag, command in commands.items():
             step = next(s for s in ci["jobs"]["build"]["steps"] if s.get("run") == command)
-            self.assertNotIn("if", step)
+            self.assertEqual(step["if"], f"steps.changes.outputs.{flag} == 'true'")
+
+    def test_document_inputs_and_shared_tools(self):
+        flags = {"docs_links", "api_docs", "design_docs"}
+        cases = [
+            (JAVA, set()),
+            ("contracts/events/commerce-payment-group.yaml", set()),
+            ("services/commercecore-service/src/main/resources/db/migration/V1.sql", set()),
+            ("docs/design-docs/flows/new.md", {"docs_links"}),
+            ("contracts/api/common.yaml", {"api_docs"}),
+            ("docs/design-docs/services/payment/api.html", {"docs_links", "api_docs"}),
+            ("docs/design-docs/services/payment/design.md", {"docs_links", "design_docs"}),
+            ("scripts/render_design_docs.py", {"api_docs", "design_docs"}),
+            ("scripts/doc_html.py", {"api_docs", "design_docs"}),
+            (".github/scripts/api/requirements.txt", {"api_docs", "design_docs"}),
+            ("scripts/verify.py", flags),
+            (".github/workflows/ci.yml", flags),
+            (".github/scripts/ci/classify_changes.py", flags),
+        ]
+        for path, expected in cases:
+            with self.subTest(path=path):
+                plan = classify([Change(path, b"old", b"new")])
+                self.assertEqual({key for key in flags if plan[key]}, expected)
+        for path in ("docs/README.html", "docs/design-docs/services/payment/overview.html"):
+            for before, after in ((None, b"new"), (b"old", None)):
+                self.assertTrue(classify([Change(path, before, after)])["api_docs"])
+        for plan in (classify([], "비교 불가"), event_plan(None, "workflow_dispatch", {})):
+            self.assertTrue(all(plan[key] for key in flags))
+
+    def test_deleted_target_and_mixed_changes_keep_all_checks(self):
+        plan = classify([Change(JAVA, b"class A {}", None),
+                         Change("contracts/api/common.yaml", b"old", b"new")])
+        self.assertTrue(plan["docs_links"])
+        self.assertTrue(plan["api_docs"])
+        self.assertFalse(plan["design_docs"])
+        self.assertTrue(plan["event_samples"])
+        self.assertIn(":services:commercecore-service:postgresTest", plan["postgres_tasks"])
 
 
 class ServiceBoundaryTests(unittest.TestCase):

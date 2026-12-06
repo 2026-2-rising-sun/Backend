@@ -7,8 +7,12 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))
+from check_docs import DESIGN_HTML_SOURCES
+
 SERVICES = ("member-service", "catalog-service", "commercecore-service", "payment-service", "live-service",
             "notification-service")
 SPEC = importlib.util.spec_from_file_location(
@@ -28,7 +32,23 @@ class Change:
     path: str
     before: bytes | None
     after: bytes | None
-    same_mode: bool = True
+    before_mode: bytes | None = None
+    after_mode: bytes | None = None
+
+    def __post_init__(self):
+        # 모드 없이 전달한 파일 내용은 일반 파일로 취급한다.
+        if self.before_mode is None and self.before is not None:
+            self.before_mode = b"100644"
+        if self.after_mode is None and self.after is not None:
+            self.after_mode = b"100644"
+
+    @property
+    def same_mode(self):
+        return self.before_mode == self.after_mode
+
+    @property
+    def involves_symlink(self):
+        return b"120000" in (self.before_mode, self.after_mode)
 
 
 def java_tokens(source):
@@ -54,7 +74,7 @@ def java_tokens(source):
 
 
 def comments_only(change):
-    if change.before is None or change.after is None or not change.same_mode:
+    if change.before is None or change.after is None or not change.same_mode or change.involves_symlink:
         return False
     try:
         return java_tokens(change.before) == java_tokens(change.after)
@@ -63,6 +83,8 @@ def comments_only(change):
 
 
 def routes_changed(change):
+    if change.involves_symlink:
+        return True
     try:
         def routes(source):
             # 주석 변경으로 줄 번호가 이동할 수 있으므로 같은 API 동작의 선언 개수를 비교한다.
@@ -88,7 +110,7 @@ def document(path):
 
 def documentation_ignore_only(change):
     """문서 제외 규칙·주석만 달라진 경우에 한해 전체 빌드를 생략한다."""
-    if change.before is None or change.after is None or not change.same_mode:
+    if change.before is None or change.after is None or not change.same_mode or change.involves_symlink:
         return False
     allowed = {"docs/**/*.md", "services/*/docs/**/*.md", "contracts/api/README.md",
                "contracts/docs/*.md"}
@@ -180,18 +202,52 @@ def redis_changed(change):
     return False
 
 
+def document_checks(change):
+    path = Path(change.path)
+    selection_tools = {".github/workflows/ci.yml", ".github/scripts/ci/classify_changes.py",
+                       "scripts/verify.py", "scripts/check.sh", "scripts/check_docs.py"}
+    if change.path in selection_tools:
+        return True, True, True
+
+    # 템플릿과 Python 의존성을 공유하고 API 생성기가 설계 렌더러의 slug를 사용한다.
+    shared_renderer = change.path in {"scripts/doc_html.py", "scripts/render_design_docs.py",
+                                      ".github/scripts/api/requirements.txt"}
+    # 심볼릭 링크의 대상이 바뀌면 참조 파일과 HTML 탐색 경로의 유효성도 바뀔 수 있다.
+    target_changed = change.before_mode is None or change.after_mode is None or change.involves_symlink
+    design_tree = change.path.startswith(("docs/design-docs/", "docs/adr/", "docs/worklog/"))
+    api_output = change.path.startswith("docs/design-docs/services/") and path.name in {"api.md", "api.html"}
+    api_navigation = change.path == "docs/README.html" or (
+        change.path.startswith("docs/design-docs/services/") and path.name == "overview.html")
+    links = bool(document(change.path) or path.suffix.lower() in {".md", ".html"} or change.after_mode is None
+                 or change.involves_symlink or change.path in {".gitignore", "scripts/check-docs.sh"})
+    api = (shared_renderer or api_output or change.path.startswith("contracts/api/")
+           or change.path in {"scripts/render_api_docs.py", "scripts/render-api-docs.sh"}
+           or (api_navigation and target_changed))
+    design = (shared_renderer or (path.suffix in {".md", ".html"}
+                                  and path.with_suffix(".md").as_posix() in DESIGN_HTML_SOURCES)
+              or (design_tree and path.suffix == ".html" and target_changed))
+    return links, api, design
+
+
 def classify(changes, full_reason=None):
     builds, formats, reasons = set(), set(), []
     full, api = bool(full_reason), bool(full_reason)
     tools = {"workflow": bool(full_reason), "classifier": bool(full_reason),
              "api_tests": bool(full_reason),
              "local_auth": bool(full_reason), "harness": bool(full_reason)}
+    docs_links = api_docs = design_docs = bool(full_reason)
     migrations = set(MIGRATION_SERVICES) if full_reason else set()
     redis = {"live-service"} if full_reason else set()
     if full_reason:
         reasons.append({"path": "*", "action": "full", "reason": full_reason})
     for change in changes:
         path = change.path
+        links, api_output, design_output = document_checks(change)
+        docs_links |= links
+        api_docs |= api_output
+        design_docs |= design_output
+        if path in {".github/workflows/ci.yml", ".github/scripts/ci/classify_changes.py"}:
+            tools["harness"] = True
         module = "common-module" if path.startswith("common-module/") else next(
             ("services:" + service for service in SERVICES
              if path.startswith("services/" + service + "/")), None)
@@ -271,6 +327,7 @@ def classify(changes, full_reason=None):
             "migration_services": sorted(migrations),
             "migration_tasks": [":services:" + service + ":migrationTest" for service in sorted(migrations)],
             "redis_tasks": redis_tasks, "elasticsearch_tasks": elasticsearch_tasks, "postgres_tasks": postgres_tasks, "postgres_services": sorted(postgres), "database_services": sorted(database_services),
+            "docs_links": docs_links, "api_docs": api_docs, "design_docs": design_docs,
             **tools, "reasons": reasons}
 
 
@@ -287,17 +344,21 @@ def diff_changes(root, base, head):
                 mode, kind, oid = metadata.split()
                 result[name] = (mode, kind, oid)
         return result
+    def read_entry(entry):
+        if entry is None:
+            return None, None
+        mode, kind, oid = entry
+        content = git(root, "cat-file", "blob", oid.decode()) if kind == b"blob" else None
+        return mode, content
+
     old, new = entries(base), entries(head)
     changes = []
     # 이름 변경 감지를 끄면 이동을 삭제와 추가로 처리하므로 양쪽 서비스를 모두 검사한다.
     paths = git(root, "diff", "--no-renames", "--name-only", "-z", base, head, "--")
     for name in filter(None, paths.split(b"\0")):
-        def content(tree):
-            entry = tree.get(name)
-            return git(root, "cat-file", "blob", entry[2].decode()) if (
-                entry and entry[1] == b"blob" and entry[0] == b"100644") else None
-        changes.append(Change(name.decode("utf-8"), content(old), content(new),
-                              old.get(name, ())[:2] == new.get(name, ())[:2]))
+        before_mode, before = read_entry(old.get(name))
+        after_mode, after = read_entry(new.get(name))
+        changes.append(Change(os.fsdecode(name), before, after, before_mode, after_mode))
     return changes
 
 

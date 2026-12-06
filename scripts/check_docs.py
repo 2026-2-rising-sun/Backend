@@ -7,6 +7,27 @@ import subprocess
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+# HTML 탐색을 유지하는 안내 페이지와 #337 문서의 원본이다.
+DESIGN_HTML_SOURCES = frozenset({
+    "docs/README.md",
+    "docs/design-docs/README.md",
+    "docs/worklog/plans/README.md",
+    "docs/design-docs/services/payment/design.md",
+    "docs/design-docs/services/payment/erd.md",
+    "docs/design-docs/services/payment/operations/stuck-refund.md",
+    "docs/design-docs/services/payment/overview.md",
+    "docs/design-docs/services/payment/requirements/ledger.md",
+    "docs/design-docs/services/payment/requirements/payment.md",
+    "docs/design-docs/services/payment/requirements/refund.md",
+    "docs/worklog/plans/active/337-payment-redesign/README.md",
+    "docs/worklog/plans/active/337-payment-redesign/decision.md",
+    "docs/worklog/plans/active/337-payment-redesign/phase1-payment.md",
+    "docs/worklog/plans/active/337-payment-redesign/phase1/338-approval-ledger.md",
+    "docs/worklog/plans/active/337-payment-redesign/phase1/347-legacy-removal.md",
+    "docs/worklog/plans/active/337-payment-redesign/phase1/348-create-api.md",
+    "docs/worklog/plans/active/337-payment-redesign/phase1/349-recovery-expiry.md",
+    "docs/worklog/plans/active/337-payment-redesign/phase1/design-review.md",
+})
 INLINE_LINK = re.compile(r'!?\[[^\]\n]*\]\(\s*(<[^>\n]+>|[^\s)]+)(?:\s+["\'][^\n]*?["\'])?\s*\)')
 DEFINITION = re.compile(r'^ {0,3}\[([^\]\n]+)\]:\s*(<[^>\n]+>|\S+)', re.M)
 REFERENCE = re.compile(r'!?\[([^\]\n]+)\]\[([^\]\n]*)\]')
