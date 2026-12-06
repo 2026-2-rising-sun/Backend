@@ -14,7 +14,7 @@ docker compose --env-file local/.env -f local/docker-compose.yml up -d --wait
 
 이후 명령은 Backend 저장소 루트에서 실행한다. 앱 포트는 Member8081, Catalog8082, CommerceCore8083, Live8084, Notification8085, Payment8086이다.
 
-일반 모드는 Member·Catalog·Core·Payment·Notification 5개 앱을 실행한다. 컨테이너로 실행하려면 [공통 Docker 실행 안내](DOCKER.md)를 따른다.
+일반 모드는 Member·Catalog·Core·Payment·Notification 5개 앱을 실행한다. 컨테이너는 [공통 Docker 실행 안내](DOCKER.md)의 `compose-apps.cjs`로 관리한다. `up-all`은 일반 모드 전환 때 같은 프로젝트의 기존 Live를 멈추고, 선택 실행용 `up`은 다른 앱을 유지한다. `down`은 활성 프로필과 관계없이 전체 앱을 종료한다.
 
 ```sh
 node scripts/local/auth-env.cjs create --access-ttl PT4H --refresh-ttl P1D --out build/local/msa-auth
