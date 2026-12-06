@@ -38,31 +38,48 @@ def collect_changes(root, base=None):
         if entry:
             metadata, path = entry.split(b"\t", 1)
             index[os.fsdecode(path)] = metadata.split()[:2]
-    paths = set()
-    for args in (("diff", "--no-renames", "--name-only", "-z", baseline, "--"),
-                 ("diff", "--cached", "--no-renames", "--name-only", "-z", baseline, "--"),
-                 ("ls-files", "--others", "--exclude-standard", "-z")):
-        paths.update(os.fsdecode(p) for p in git(root, *args).split(b"\0") if p)
+    # Git이 판정한 작업 트리 모드를 사용한다. 디렉터리가 링크로 바뀌면 기존 하위 파일은 삭제다.
+    raw = git(root, "diff", "--raw", "--no-renames", "-z", baseline, "--").split(b"\0")
+    worktree_modes = {}
+    for header, name in zip(raw[::2], raw[1::2]):
+        new_mode = header.split()[1]
+        worktree_modes[os.fsdecode(name)] = None if new_mode == b"000000" else new_mode
+    untracked = {os.fsdecode(p) for p in git(root, "ls-files", "--others", "--exclude-standard", "-z").split(b"\0") if p}
+    staged_paths = {os.fsdecode(p) for p in git(root, "diff", "--cached", "--no-renames", "--name-only",
+                                                "-z", baseline, "--").split(b"\0") if p}
+    paths = worktree_modes.keys() | staged_paths | untracked
+    trust_filemode = git(root, "config", "--type=bool", "--default=true", "core.filemode").strip() == b"true"
     changes = []
     for path in sorted(paths):
         old = tree.get(path)
         staged = index.get(path)
         # submodule은 내부 파일을 읽지 않고 보수적으로 전체 검사 대상으로 넘긴다.
+        before_mode = old[0] if old else None
         before = git(root, "cat-file", "blob", old[2].decode()) if old and old[1] == b"blob" else None
         file = root / path
-        if file.is_symlink():
-            after, mode = os.fsencode(os.readlink(file)), b"120000"
-        elif file.is_file():
+        mode = worktree_modes.get(path, before_mode)
+        if path in untracked:
+            if file.is_symlink():
+                mode = b"120000"
+            elif file.is_file():
+                mode = b"100755" if trust_filemode and file.stat().st_mode & 0o100 else b"100644"
+            else:
+                mode = None
+        if mode == b"120000" and file.is_symlink():
+            after = os.fsencode(os.readlink(file))
+        elif mode in (b"100644", b"100755", b"120000"):
+            # core.symlinks=false인 체크아웃은 링크 경로를 일반 파일에 저장한다.
             after = file.read_bytes()
-            mode = b"100755" if file.stat().st_mode & 0o111 else b"100644"
         else:
-            after, mode = None, None
-        changes.append(CI.Change(path, before, after, bool(old and old[0] == mode)))
+            after = None
+        changes.append(CI.Change(path, before, after, before_mode, mode))
         # 작업 트리에서 되돌렸어도 staged 변경의 검사 선택을 놓치지 않는다.
-        if staged and staged[0] in (b"100644", b"100755", b"120000"):
-            staged_content = git(root, "cat-file", "blob", staged[1].decode())
+        if old and not staged and mode is not None:
+            changes.append(CI.Change(path, before, None, before_mode, None))
+        if staged and (not old or staged != [before_mode, old[2]]):
+            staged_content = git(root, "cat-file", "blob", staged[1].decode()) if staged[0] != b"160000" else None
             if staged_content != after or staged[0] != mode:
-                changes.append(CI.Change(path, before, staged_content, bool(old and old[0] == staged[0])))
+                changes.append(CI.Change(path, before, staged_content, before_mode, staged[0]))
     return head, baseline, changes
 
 
@@ -70,7 +87,7 @@ def fingerprint(changes):
     digest = hashlib.sha256()
     for change in changes:
         for value in (os.fsencode(change.path), change.before, change.after,
-                      str(change.same_mode).encode()):
+                      change.before_mode, change.after_mode):
             digest.update(b"null" if value is None else hashlib.sha256(value).digest())
     return digest.hexdigest()
 
@@ -81,9 +98,12 @@ def commands_for(plan):
     def add(name, command, external=None):
         checks.append({"name": name, "command": command, "external": external})
 
-    add("docs", [sys.executable, "scripts/check_docs.py"])
-    add("api-docs", [sys.executable, "scripts/render_api_docs.py", "--check"])
-    add("design-docs", [sys.executable, "scripts/render_design_docs.py", "--check"])
+    if plan["docs_links"]:
+        add("docs", [sys.executable, "scripts/check_docs.py"])
+    if plan["api_docs"]:
+        add("api-docs", [sys.executable, "scripts/render_api_docs.py", "--check"])
+    if plan["design_docs"]:
+        add("design-docs", [sys.executable, "scripts/render_design_docs.py", "--check"])
     suites = (("classifier", ".github/scripts/ci"),
               ("api_tests", ".github/scripts/api"), ("harness", "scripts"))
     for flag, directory in suites:
