@@ -34,7 +34,7 @@
 <td><a href="adr/README.html">ADR 목록</a></td>
 </tr>
 <tr>
-<td>실제 변경·검증·남은 일</td>
+<td>장기 보존한 검증 결과·인계</td>
 <td><a href="worklog/README.html">워크로그</a></td>
 </tr>
 <tr>
@@ -61,7 +61,7 @@
 │       ├── notification/
 │       └── common-module/
 ├── adr/                         # 결정과 이유
-├── worklog/                     # 날짜별 실행 결과
+├── worklog/                     # 장기 보존할 실행 근거
 │   ├── plans/active/            # 진행 중 목표·수용 기준·인계
 │   ├── plans/completed/         # 완료한 계획
 │   └── archive/                 # 과거 구축·실패 근거
@@ -71,8 +71,8 @@
 </code></pre>
 <h2 id="원본과-형식">원본과 형식</h2>
 <ul>
-<li>흐름·서비스 설계·ADR·워크로그는 주제마다 같은 이름의 MD·HTML 한 쌍을 둔다. 가이드와 작성 양식은 작업 지침이므로 MD를 사용한다.</li>
-<li>MD는 설명·조건·근거의 원본이며 HTML은 같은 내용을 관계도·목차·표로 제공한다. <code>scripts/render_design_docs.py</code>로 재생성한다.</li>
+<li>흐름·서비스 설계·ADR·계획·워크로그는 MD 한 파일로 작성할 수 있다. 최신 설명은 MD에서 확인한다.</li>
+<li>문서 지도, 설계 목록, 실행 계획 목록과 #337의 기존 관리 문서는 HTML도 제공한다. 생성·검사는 <a href="guides/tooling.md#문서와-html">도구 안내</a>를 따른다.</li>
 <li>API는 <code>contracts/api/</code> YAML이 원본이다. <code>scripts/render-api-docs.sh</code>가 서비스·모듈별 <code>api.md</code>와 <code>api.html</code>을 함께 생성한다. 생성 파일을 직접 편집하지 않는다.</li>
 <li>기존 Payment 목표 설계의 수작업 HTML은 원래 그림을 보존한다. 같은 이름의 MD와 함께 관리하고 내용 변경 시 두 파일을 대조한다. 생성기가 덮어쓰지 않는 예외는 MD에 표시한다.</li>
 <li>전체 서비스 경계는 <a href="../ARCHITECTURE.md">아키텍처</a>, API·이벤트 계약 원본은 <code>contracts/</code>에서 관리한다. 단순 화면 확인 캡처는 저장소에 상시 보관하지 않는다.</li>
@@ -95,12 +95,16 @@
 <td>ADR에 문제·대안·선택 이유·영향. 현재 설계는 링크</td>
 </tr>
 <tr>
-<td>실제 변경·의미 있는 조사·검증</td>
-<td>날짜별 워크로그에 변경·명령·환경·결과·실패·남은 일</td>
+<td>일반 코드·문서 변경</td>
+<td>PR에 검증 명령·결과·미실행과 한계</td>
 </tr>
 <tr>
-<td>여러 단계·의존성·인계가 있는 작업</td>
-<td>워크로그 하위 실행 계획에 목표·범위·수용 기준·진행 상태</td>
+<td>재현·감사·인계를 위해 장기 보존할 실행 근거</td>
+<td>워크로그에 환경·명령·결과·실패·남은 일. PR에서는 해당 기록을 링크</td>
+</tr>
+<tr>
+<td>단계별 수용 기준·인계</td>
+<td>기존 이슈나 활성 계획을 갱신한다. 추가 인계가 필요할 때만 별도 계획을 작성한다.</td>
 </tr>
 <tr>
 <td>단순 질의응답</td>
@@ -111,14 +115,14 @@
 <p>같은 내용을 세 문서에 반복하지 않는다. 설계는 현재 동작, ADR은 선택 이유, 워크로그는 실제 실행 결과를 소유한다. 실행 계획·수용 기준이 남은 기존 자료는 경로를 옮겨 보존하며 기능 작업을 완료 처리하지 않는다.</p>
 <h2 id="작성갱신완료">작성·갱신·완료</h2>
 <ol>
-<li>기존 주제의 원본을 찾아 수정한다. 새 주제가 있을 때만 MD·HTML 쌍을 추가한다.</li>
+<li>기존 주제의 원본을 찾아 수정한다. 새 주제는 MD로 추가한다.</li>
 <li>서비스 간 흐름은 정상 처리와 타임아웃·중복·역순·부분 실패·재시도·복구, 트랜잭션 경계를 확인한다. ERD는 DDL·엔티티와 관계·키·제약을 대조한다.</li>
-<li>서비스·모듈별 수용 기준은 설계의 <code>requirements/</code>에서 보존한다. 상태·검증·근거와 실제 수용 기준은 기존 검사 규칙을 따른다.</li>
-<li>ADR 채택과 구현 완료를 구분한다. 실행 결과·실패·미실행은 워크로그에 남기고 현재 설계에서 반복하지 않는다.</li>
-<li>생성 후 <code>scripts/check-docs.sh</code>, API·설계 생성기의 <code>--check</code>를 실행하고 대표 HTML의 탐색·그림·좁은 화면을 확인한다.</li>
+<li>서비스·모듈별 수용 기준은 설계의 <code>requirements/</code>에서 보존한다. 완료한 요구사항에는 검증 방식·테스트 또는 검증 방법·체크한 수용 기준과 <code>docs/worklog/</code>의 실행 근거를 연결한다.</li>
+<li>ADR 채택과 구현 완료를 구분한다. 실행 결과·실패·미실행은 PR이나 해당 실행 기록에 남긴다.</li>
+<li>변경에 선택된 문서 검사를 실행한다. HTML을 갱신했다면 대표 페이지의 탐색·그림·좁은 화면을 확인한다.</li>
 <li>완료한 계획만 <code>worklog/plans/completed/</code>로 옮긴다. 미완료 범위와 과거 실행 근거는 보존한다.</li>
 </ol>
 <h2 id="자동-검사와-사람의-검토">자동 검사와 사람의 검토</h2>
-<p>문서 검사는 로컬 링크·앵커·요구사항 구조·MD/HTML 쌍과 생성 최신성을 확인한다. 검사 통과가 코드와의 의미 일치나 실제 DB·브로커·PG 실행을 증명하지는 않는다. 화면과 내용은 별도로 검토한다. 훅·가드·MCP는 현재 연결하지 않았다.</p><p class="muted fingerprint">MD SHA-256: <code>687771fb5e4f046070eed79e6587910fd97e9c3649da53cdfd0b2045fa56c1a3</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>문서 검사는 로컬 링크·앵커와 요구사항 구조를 확인한다. API와 HTML 관리 대상에는 생성물·수작업 쌍 검사도 적용한다. 검사 통과가 코드와의 의미 일치나 실제 DB·브로커·PG 실행을 증명하지는 않는다. 화면과 내용은 별도로 검토한다. 훅·가드·MCP는 현재 연결하지 않았다.</p><p class="muted fingerprint">MD SHA-256: <code>48143266beb39cd07fa266dd114393768195989946e9df65a00be75c20dfdb65</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>
