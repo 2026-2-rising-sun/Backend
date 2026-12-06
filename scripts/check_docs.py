@@ -174,10 +174,9 @@ def check_pairs(root, paths):
     errors = []
     for relative in sorted(paths):
         path = Path(relative)
-        managed = relative == 'docs/README.md' or relative == 'docs/README.html' or any(relative.startswith('docs/' + folder + '/') for folder in ('design-docs', 'adr', 'worklog'))
         if relative.startswith(('docs/design-docs/commercecore/', 'docs/exec-plans/')):
             errors.append(f'{relative}: 이전 문서 경로입니다. 서비스·워크로그 경로를 사용하세요.')
-        if not managed or path.suffix not in ('.md', '.html'):
+        if path.suffix not in ('.md', '.html') or path.with_suffix('.md').as_posix() not in DESIGN_HTML_SOURCES:
             continue
         partner = root / path.with_suffix('.html' if path.suffix == '.md' else '.md')
         if not partner.is_file():

@@ -1,4 +1,4 @@
-"""흐름·서비스 설계·ADR·워크로그를 같은 주제의 MD/HTML 쌍으로 유지한다."""
+"""문서 지도와 #337 설계의 HTML을 갱신하고 수작업 그림의 원본 지문을 확인한다."""
 import argparse
 from hashlib import sha256
 from html import escape, unescape
@@ -9,9 +9,11 @@ import re
 import textwrap
 
 import markdown
+from check_docs import DESIGN_HTML_SOURCES
 from doc_html import page
 
 ROOT = Path(__file__).resolve().parents[1]
+AUTHORED_SOURCE = 'docs/design-docs/services/payment/design.md'
 
 
 def slug(value, separator):
@@ -103,13 +105,20 @@ def render(source):
     body=engine.convert(content)
     parser=RelationTables();parser.feed(body)
     graphs=''.join(relation_graph(rows,i) for i,rows in enumerate(parser.tables,1))
-    # HTML 문서에서는 같은 주제의 HTML로 이동하며 원본·코드 링크는 유지한다.
-    # 생성 순서와 무관하게 관리 대상인 MD는 모두 HTML 경로로 연결한다.
-    managed={p.resolve() for p in sources(ROOT)}
+    # 이미 배포된 설계 HTML의 탐색 경로를 보존한다. 새 일반 문서는 MD로 연결한다.
     def managed_link(match):
-        url=unescape(match[1]);path,sep,fragment=url.partition('#')
-        if path and not re.match(r'^[a-zA-Z]+:',path) and (source.parent/path).resolve() in managed:
-            return 'href="'+escape(path[:-3]+'.html'+(sep+fragment if sep else ''),quote=True)+'"'
+        url = unescape(match[1])
+        path, sep, fragment = url.partition('#')
+        if path.endswith('.md') and not re.match(r'^[a-zA-Z]+:', path):
+            target = (source.parent / path).resolve()
+            if target.is_relative_to(ROOT):
+                relative = target.relative_to(ROOT).as_posix()
+                generated = relative in DESIGN_HTML_SOURCES and relative != AUTHORED_SOURCE
+                legacy = (relative.startswith(('docs/design-docs/', 'docs/adr/', 'docs/worklog/'))
+                          and relative != AUTHORED_SOURCE and target.name != 'api.md'
+                          and target.with_suffix('.html').is_file())
+                if generated or legacy:
+                    return 'href="' + escape(path[:-3] + '.html' + sep + fragment, quote=True) + '"'
         return match[0]
     body=re.sub(r'href="([^"]+)"',managed_link,body)
     body=re.sub(r'(<table>.*?</table>)',r'<div class="table-wrap">\1</div>',body,flags=re.S)
@@ -125,31 +134,32 @@ document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.
 '''
 
 
-def sources(root):
-    paths=[root/'docs/README.md']
-    for folder in ('design-docs','adr','worklog'):
-        paths.extend((root/'docs'/folder).rglob('*.md'))
-    return sorted(p for p in paths if p.exists() and p.name!='api.md' and '<!-- html: authored -->' not in p.read_text())
-
-
 def main(argv=None):
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--check',action='store_true')
-    args=parser.parse_args(argv)
-    stale=[]
-    for source in sources(ROOT):
-        output=source.with_suffix('.html');html=render(source)
-        if args.check:
-            if not output.exists() or output.read_text()!=html:stale.append(output.relative_to(ROOT).as_posix())
-        else:output.write_text(html)
-    for source in (ROOT/'docs/design-docs').rglob('*.md'):
-        if '<!-- html: authored -->' not in source.read_text():continue
-        output=source.with_suffix('.html')
-        marker='<!-- md-sha256: '+sha256(source.read_bytes()).hexdigest()+' -->'
-        if not output.exists() or marker not in output.read_text():
-            stale.append(output.relative_to(ROOT).as_posix())
-    for path in stale:print('재생성 또는 수작업 쌍 대조 필요:',path)
-    print(f'MD/HTML {len(sources(ROOT))}쌍, 불일치 {len(stale)}개')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true')
+    args = parser.parse_args(argv)
+    stale = []
+    for relative in sorted(DESIGN_HTML_SOURCES):
+        source = ROOT / relative
+        output = source.with_suffix('.html')
+        if not source.is_file():
+            stale.append(source)
+            continue
+        if relative == AUTHORED_SOURCE:
+            marker = '<!-- md-sha256: ' + sha256(source.read_bytes()).hexdigest() + ' -->'
+            if ('<!-- html: authored -->' not in source.read_text()
+                    or not output.is_file() or marker not in output.read_text()):
+                stale.append(output)
+            continue
+        html = render(source)
+        if not output.is_file() or output.read_text() != html:
+            if args.check:
+                stale.append(output)
+            else:
+                output.write_text(html)
+    for path in stale:
+        print('원본·생성물 또는 수작업 쌍 대조 필요:', path.relative_to(ROOT))
+    print(f'관리 문서 {len(DESIGN_HTML_SOURCES)}쌍, 불일치 {len(stale)}개')
     return int(bool(stale))
 
 
