@@ -1,7 +1,11 @@
 package com.shoppinglive.catalog.product.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -11,8 +15,10 @@ import com.shoppinglive.catalog.client.commercecore.SalesInfo;
 import com.shoppinglive.catalog.client.commercecore.SalesStatus;
 import com.shoppinglive.catalog.product.repository.ProductRepository;
 import com.shoppinglive.catalog.sales.repository.ProductSalesRepository;
+import com.shoppinglive.catalog.search.ProductSearch;
 import com.shoppinglive.catalog.security.CatalogSecuritySupport;
 import com.shoppinglive.common.security.test.JwtTestTokens;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,6 +50,8 @@ class ProductReplicaSalesHttpTest extends CatalogSecuritySupport {
     @Autowired ProductSalesRepository replica;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean HttpSalesInfoClient commerce;
+    // 목록의 ES 검색은 이 테스트 범위가 아니므로 찾은 상품 ID만 돌려준다.
+    @MockitoBean ProductSearch search;
 
     private long imageId;
 
@@ -107,6 +115,41 @@ class ProductReplicaSalesHttpTest extends CatalogSecuritySupport {
                 .andExpect(jsonPath("$.data.available").value(0))
                 .andExpect(jsonPath("$.data.salesStatus").value("SOLD_OUT"))
                 .andExpect(jsonPath("$.data.purchasable").value(true));
+    }
+
+    @Test
+    @DisplayName("상세와 목록은 혜택 값을 그대로 주고, 값이 없으면 null을 준다")
+    void detailAndListExposeBenefitsOrNull() throws Exception {
+        long known = product("benefits");
+        long unknown = product("no-benefits");
+        sales(known, SalesStatus.ON_SALE, 4);
+        sales(unknown, SalesStatus.ON_SALE, 4);
+        jdbc.update(
+                "UPDATE product SET original_price=?, free_shipping=TRUE, delivery_type='DAWN' WHERE id=?",
+                2_000L,
+                known);
+
+        mvc.perform(get("/v1/products/{id}", known))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.originalPrice").value(2_000L))
+                .andExpect(jsonPath("$.data.freeShipping").value(true))
+                .andExpect(jsonPath("$.data.deliveryType").value("DAWN"));
+        mvc.perform(get("/v1/products/{id}", unknown))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.originalPrice").value(nullValue()))
+                .andExpect(jsonPath("$.data.freeShipping").value(nullValue()))
+                .andExpect(jsonPath("$.data.deliveryType").value(nullValue()));
+
+        when(search.find(any(), any(), any(), any(), any(), any(), any(), anyInt()))
+                .thenReturn(new ProductSearch.Page(List.of(known, unknown), List.of(), false));
+        mvc.perform(get("/v1/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].originalPrice").value(2_000L))
+                .andExpect(jsonPath("$.data.items[0].freeShipping").value(true))
+                .andExpect(jsonPath("$.data.items[0].deliveryType").value("DAWN"))
+                .andExpect(jsonPath("$.data.items[1].originalPrice").value(nullValue()))
+                .andExpect(jsonPath("$.data.items[1].freeShipping").value(nullValue()))
+                .andExpect(jsonPath("$.data.items[1].deliveryType").value(nullValue()));
     }
 
     private long product(String name) {

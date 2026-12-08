@@ -135,6 +135,9 @@ paths:
                         salesStatus: ON_SALE
                         purchasable: true
                         category: FASHION
+                        originalPrice: 49000
+                        freeShipping: true
+                        deliveryType: DAWN
                       nextCursor: null
                       hasNext: false
                     error: null
@@ -151,6 +154,9 @@ paths:
                         salesStatus: ON_SALE
                         purchasable: true
                         category: null
+                        originalPrice: null
+                        freeShipping: null
+                        deliveryType: null
                       nextCursor: null
                       hasNext: false
                     error: null
@@ -200,6 +206,9 @@ paths:
                       purchasable: true
                       maxQuantity: 999999999
                       category: FASHION
+                      originalPrice: 49000
+                      freeShipping: true
+                      deliveryType: DAWN
                     error: null
                 soldOut:
                   value:
@@ -215,6 +224,9 @@ paths:
                       purchasable: true
                       maxQuantity: 999999999
                       category: null
+                      originalPrice: null
+                      freeShipping: null
+                      deliveryType: null
                     error: null
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -439,6 +451,9 @@ components:
       - salesStatus
       - purchasable
       - category
+      - originalPrice
+      - freeShipping
+      - deliveryType
       properties:
         productId:
           type: integer
@@ -468,6 +483,20 @@ components:
           description: 공개 판매 상태와 상품 전체 판매 허용에 따른 Core 확인 진입 가능 표시. 재고 사본을 사용한 구매 확정이 아니다.
         category:
           $ref: '#/components/schemas/ProductCategory'
+        originalPrice:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          description: 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이 세일로 보지 않는다.
+        freeShipping:
+          type:
+          - boolean
+          - 'null'
+          description: 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다.
+        deliveryType:
+          $ref: '#/components/schemas/DeliveryType'
     PublicProductList:
       type: object
       required:
@@ -499,6 +528,9 @@ components:
       - purchasable
       - maxQuantity
       - category
+      - originalPrice
+      - freeShipping
+      - deliveryType
       properties:
         productId:
           type: integer
@@ -531,6 +563,20 @@ components:
           description: 수량 입력 형식 상한 999999999. 상품 전체 판매 중지이면 0이며 실제 구매 가능량은 Core에서 검증한다.
         category:
           $ref: '#/components/schemas/ProductCategory'
+        originalPrice:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          description: 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이 세일로 보지 않는다.
+        freeShipping:
+          type:
+          - boolean
+          - 'null'
+          description: 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다.
+        deliveryType:
+          $ref: '#/components/schemas/DeliveryType'
     ProductCoupon:
       type: object
       required:
@@ -622,6 +668,15 @@ components:
         unitPrice:
           type: integer
           format: int64
+    DeliveryType:
+      type:
+      - string
+      - 'null'
+      description: 배송 유형. DAWN은 새벽도착, TODAY는 오늘출발이다. 모르면 null이며 화면은 배송 유형 문구를 숨긴다.
+      enum:
+      - DAWN
+      - TODAY
+      - null
     ProductCategory:
       type:
       - string
