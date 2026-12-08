@@ -38,7 +38,8 @@ public class CatalogSecurityConfiguration {
                                             "/v1/products/",
                                             "/v1/products/{id}",
                                             "/v1/products/{id}/purchase-check",
-                                            "/v1/products/{id}/coupons")
+                                            "/v1/products/{id}/coupons",
+                                            "/v1/experiments/{experimentKey}/assignment")
                                     .permitAll();
                             auth.anyRequest().denyAll();
                         })
