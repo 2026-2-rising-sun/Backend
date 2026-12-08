@@ -23,6 +23,8 @@ tags:
   description: 상품 이미지 업로드와 공개 파일 조회
 - name: Internal Product
   description: Live와 Commerce가 호출하는 기본정보 스냅샷
+- name: Copy Experiment
+  description: 상품 카드 문구 A/B 배정
 paths:
   /v1/products:
     get:
@@ -326,6 +328,51 @@ paths:
                     error: null
         '400':
           $ref: '#/components/responses/BadRequest'
+  /v1/experiments/{experimentKey}/assignment:
+    get:
+      security:
+      - {}
+      - BearerAuth: []
+      tags:
+      - Copy Experiment
+      summary: 문구 실험 그룹 배정
+      operationId: getCopyExperimentAssignment
+      description: 상품 카드 혜택 문구 실험에서 이 사람이 볼 그룹을 준다. 로그인했으면 회원 ID, 아니면 visitorId로 배정하며 로그인했으면 visitorId는
+        무시한다. 같은 실험 키와 같은 사람은 항상 같은 그룹이다. SHA-256(experimentKey + ":" + 사람 ID) 앞 8바이트를 10000으로 나눈 나머지가
+        A 비율(%) x 100보다 작으면 A다. 기본 비율은 50:50이며 결과를 저장하지 않는다. 규칙은 ADR 0482 초안을 따른다.
+      parameters:
+      - name: experimentKey
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,63}$
+      - name: visitorId
+        in: query
+        required: false
+        description: 로그인하지 않았을 때 필수인 방문자 ID. 화면이 만들어 보관한다.
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9-]{1,64}$
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CopyAssignmentEnvelope'
+              examples:
+                normal:
+                  value:
+                    success: true
+                    data:
+                      experimentKey: benefit-label-v1
+                      group: B
+                    error: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /v1/products/:
     get:
       operationId: missingPublicProductId
@@ -571,6 +618,34 @@ components:
         soldOut:
           type: boolean
           description: 발급 수량 소진 여부
+    CopyAssignment:
+      type: object
+      required:
+      - experimentKey
+      - group
+      properties:
+        experimentKey:
+          type: string
+        group:
+          type: string
+          enum:
+          - A
+          - B
+          description: A는 지금 문구, B는 바꾼 문구다.
+    CopyAssignmentEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/CopyAssignment'
+        error:
+          type: 'null'
     ProductCouponListEnvelope:
       type: object
       required:
