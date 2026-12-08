@@ -83,6 +83,9 @@ q/status/category/sort를 모두 생략하면 sort=LATEST와 같은 결과를 �
 | data.items&#91;&#93;.salesStatus | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;ON_SALE&quot;, &quot;SOLD_OUT&quot;&#93;} |
 | data.items&#91;&#93;.purchasable | boolean | 필수 | 공개 판매 상태와 상품 전체 판매 허용에 따른 Core 확인 진입 가능 표시. 재고 사본을 사용한 구매 확정이 아니다. | — |
 | data.items&#91;&#93;.category | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 1단계 상품 분류. null은 미분류(기존 상품 포함)다. 요청에서 목록에 없는 값은 400 INVALID_REQUEST. | {&quot;enum&quot;: &#91;&quot;FASHION&quot;, &quot;BEAUTY&quot;, &quot;FOOD&quot;, &quot;LIVING&quot;, &quot;DIGITAL&quot;, &quot;KIDS&quot;, &quot;ETC&quot;, null&#93;} |
+| data.items&#91;&#93;.originalPrice | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 | 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이 세일로 보지 않는다. | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.items&#91;&#93;.freeShipping | &#91;&#x27;boolean&#x27;, &#x27;null&#x27;&#93; | 필수 | 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다. | — |
+| data.items&#91;&#93;.deliveryType | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 배송 유형. DAWN은 새벽도착, TODAY는 오늘출발이다. 모르면 null이며 화면은 배송 유형 문구를 숨긴다. | {&quot;enum&quot;: &#91;&quot;DAWN&quot;, &quot;TODAY&quot;, null&#93;} |
 | data.nextCursor | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
 | data.hasNext | boolean | 필수 |  | — |
 | error | null | 필수 |  | — |
@@ -222,6 +225,9 @@ responses:
                   salesStatus: ON_SALE
                   purchasable: true
                   category: FASHION
+                  originalPrice: 49000
+                  freeShipping: true
+                  deliveryType: DAWN
                 nextCursor: null
                 hasNext: false
               error: null
@@ -238,6 +244,9 @@ responses:
                   salesStatus: ON_SALE
                   purchasable: true
                   category: null
+                  originalPrice: null
+                  freeShipping: null
+                  deliveryType: null
                 nextCursor: null
                 hasNext: false
               error: null
@@ -313,6 +322,9 @@ responses:
 | data.purchasable | boolean | 필수 | 공개 판매 상태와 상품 전체 판매 허용에 따른 Core 확인 진입 가능 표시. 재고 사본을 사용한 구매 확정이 아니다. | — |
 | data.maxQuantity | integer | 필수 | 수량 입력 형식 상한 999999999. 상품 전체 판매 중지이면 0이며 실제 구매 가능량은 Core에서 검증한다. | {&quot;minimum&quot;: 0} |
 | data.category | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 1단계 상품 분류. null은 미분류(기존 상품 포함)다. 요청에서 목록에 없는 값은 400 INVALID_REQUEST. | {&quot;enum&quot;: &#91;&quot;FASHION&quot;, &quot;BEAUTY&quot;, &quot;FOOD&quot;, &quot;LIVING&quot;, &quot;DIGITAL&quot;, &quot;KIDS&quot;, &quot;ETC&quot;, null&#93;} |
+| data.originalPrice | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 | 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이 세일로 보지 않는다. | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.freeShipping | &#91;&#x27;boolean&#x27;, &#x27;null&#x27;&#93; | 필수 | 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다. | — |
+| data.deliveryType | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 배송 유형. DAWN은 새벽도착, TODAY는 오늘출발이다. 모르면 null이며 화면은 배송 유형 문구를 숨긴다. | {&quot;enum&quot;: &#91;&quot;DAWN&quot;, &quot;TODAY&quot;, null&#93;} |
 | error | null | 필수 |  | — |
 
 #### 400 · application/json
@@ -381,6 +393,9 @@ responses:
                 purchasable: true
                 maxQuantity: 999999999
                 category: FASHION
+                originalPrice: 49000
+                freeShipping: true
+                deliveryType: DAWN
               error: null
           soldOut:
             value:
@@ -396,6 +411,9 @@ responses:
                 purchasable: true
                 maxQuantity: 999999999
                 category: null
+                originalPrice: null
+                freeShipping: null
+                deliveryType: null
               error: null
   '400':
     $ref: '#/components/responses/BadRequest'
@@ -885,6 +903,9 @@ components:
       - salesStatus
       - purchasable
       - category
+      - originalPrice
+      - freeShipping
+      - deliveryType
       properties:
         productId:
           type: integer
@@ -915,6 +936,21 @@ components:
             아니다.
         category:
           $ref: '#/components/schemas/ProductCategory'
+        originalPrice:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          description: 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이
+            세일로 보지 않는다.
+        freeShipping:
+          type:
+          - boolean
+          - 'null'
+          description: 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다.
+        deliveryType:
+          $ref: '#/components/schemas/DeliveryType'
     ProductCategory:
       type:
       - string
@@ -929,6 +965,15 @@ components:
       - ETC
       - null
       description: 1단계 상품 분류. null은 미분류(기존 상품 포함)다. 요청에서 목록에 없는 값은 400 INVALID_REQUEST.
+    DeliveryType:
+      type:
+      - string
+      - 'null'
+      description: 배송 유형. DAWN은 새벽도착, TODAY는 오늘출발이다. 모르면 null이며 화면은 배송 유형 문구를 숨긴다.
+      enum:
+      - DAWN
+      - TODAY
+      - null
     PublicProductDetailEnvelope:
       type: object
       required:
@@ -956,6 +1001,9 @@ components:
       - purchasable
       - maxQuantity
       - category
+      - originalPrice
+      - freeShipping
+      - deliveryType
       properties:
         productId:
           type: integer
@@ -990,6 +1038,21 @@ components:
             검증한다.
         category:
           $ref: '#/components/schemas/ProductCategory'
+        originalPrice:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          description: 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이
+            세일로 보지 않는다.
+        freeShipping:
+          type:
+          - boolean
+          - 'null'
+          description: 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다.
+        deliveryType:
+          $ref: '#/components/schemas/DeliveryType'
     PurchaseCheckEnvelope:
       type: object
       required:
@@ -1130,4 +1193,4 @@ components:
           - 'null'
 ```
 
-입력 SHA-256: `04461b067b3b1297718da95728df849e3910f6ebff95d2efe55e1131555496b2`
+입력 SHA-256: `56dbcd5e57c51e3b9a5366f2e186637a02d4e974821f030e4896ffacc87456d9`
