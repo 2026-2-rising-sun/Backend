@@ -1,11 +1,17 @@
 package com.shoppinglive.catalog.product.event;
 
 import com.fasterxml.jackson.databind.*;
+import com.shoppinglive.catalog.product.entity.DeliveryType;
 import com.shoppinglive.catalog.product.entity.ProductCategory;
 import com.shoppinglive.common.events.EventEnvelope;
 import java.time.Instant;
 
-/** 상품 전체 snapshot을 독립된 소비 DTO로 검증한다. 최초 버전 0도 유효하다. */
+/**
+ * 상품 전체 snapshot을 독립된 소비 DTO로 검증한다. 최초 버전 0도 유효하다.
+ *
+ * <p>originalPrice, freeShipping, deliveryType 은 상품 카드 혜택 문구의 근거 값이다. 아직 이벤트 계약에 없으므로 값이 없으면 null 로
+ * 받는다. 값이 오면 형식만 확인한다.
+ */
 public record ProductInfoEventMessage(
         long productId,
         String name,
@@ -19,7 +25,43 @@ public record ProductInfoEventMessage(
         Instant updatedAt,
         boolean saleEnabled,
         Instant deletedAt,
-        Integer initialSkuCount) {
+        Integer initialSkuCount,
+        Long originalPrice,
+        Boolean freeShipping,
+        DeliveryType deliveryType) {
+    public ProductInfoEventMessage(
+            long productId,
+            String name,
+            String description,
+            ProductCategory category,
+            long mainImageId,
+            String mainImageUrl,
+            String sellerId,
+            long version,
+            Instant createdAt,
+            Instant updatedAt,
+            boolean saleEnabled,
+            Instant deletedAt,
+            Integer initialSkuCount) {
+        this(
+                productId,
+                name,
+                description,
+                category,
+                mainImageId,
+                mainImageUrl,
+                sellerId,
+                version,
+                createdAt,
+                updatedAt,
+                saleEnabled,
+                deletedAt,
+                initialSkuCount,
+                null,
+                null,
+                null);
+    }
+
     public ProductInfoEventMessage(
             long productId,
             String name,
@@ -133,7 +175,12 @@ public record ProductInfoEventMessage(
                     deletedAt,
                     p.path("initialSkuCount").isMissingNode() || p.path("initialSkuCount").isNull()
                             ? null
-                            : initialSkuCount(p));
+                            : initialSkuCount(p),
+                    absent(p, "originalPrice") ? null : integer(p, "originalPrice", 0),
+                    absent(p, "freeShipping") ? null : bool(p, "freeShipping"),
+                    absent(p, "deliveryType")
+                            ? null
+                            : DeliveryType.valueOf(text(p, "deliveryType", 16)));
         } catch (Exception failure) {
             throw new InvalidMessageException("상품 snapshot 형식이 올바르지 않습니다.", failure);
         }
@@ -143,6 +190,16 @@ public record ProductInfoEventMessage(
         long count = integer(node, "initialSkuCount", 1);
         if (count > 100) throw new IllegalArgumentException("initialSkuCount는 1~100이어야 합니다.");
         return (int) count;
+    }
+
+    private static boolean absent(JsonNode node, String field) {
+        return node.path(field).isMissingNode() || node.path(field).isNull();
+    }
+
+    private static boolean bool(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        if (!value.isBoolean()) throw new IllegalArgumentException(field + " 값이 올바르지 않습니다.");
+        return value.booleanValue();
     }
 
     private static String text(JsonNode node, String field, int max) {
