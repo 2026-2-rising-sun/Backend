@@ -141,18 +141,9 @@ class UserRefundPostgresTest extends RefundResultPostgresSupport {
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "amount",
-                "paymentId",
-                "purpose",
-                "orderRef",
-                "reason",
-                "requestedAt",
-                "currency"
-            })
-    @DisplayName("환불 결과 원문이 다르면 요청·주문·자원 반영 없이 거절한다")
-    void rejectsOriginalMismatch(String field) throws Exception {
+    @ValueSource(strings = {"paymentId", "orderRef"})
+    @DisplayName("환불 결과의 주문·원결제가 저장한 요청과 다르면 요청·주문·자원 반영 없이 거절한다")
+    void rejectsResultForAnotherOrderOrPayment(String field) throws Exception {
         String groupNumber = createPaidOrder();
         refunds.request(MEMBER_A, groupNumber, "mismatch", selectAllRemaining());
         var event =
@@ -173,6 +164,64 @@ class UserRefundPostgresTest extends RefundResultPostgresSupport {
         assertThat(available(501)).isEqualTo(17);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM core_refund_result_event", Long.class))
                 .isZero();
+    }
+
+    @Test
+    @DisplayName("요청 원문이 함께 온 옛 환불 결과도 대조 없이 저장한 요청 기준으로 반영한다")
+    void appliesLegacyResultWithoutComparingEchoedRequest() throws Exception {
+        String groupNumber = createPaidOrder();
+        refunds.request(MEMBER_A, groupNumber, "legacy", selectQuantity(groupNumber, 1));
+        String refundRequestId = latestRefundRequestId(groupNumber);
+        String executionId = UUID.randomUUID().toString();
+        var legacy = legacyRefundResultEvent(refundRequestId, "SUCCEEDED", 1, executionId);
+        // 원문과 달라도 보지 않는다. 수량·금액은 저장한 요청(1개)으로 반영한다.
+        ((ObjectNode) legacy.path("payload")).put("amount", 1).put("items", "wrong");
+        var sameEvent = legacy.deepCopy();
+
+        assertThat(applyRefundResult(legacy)).isTrue();
+
+        assertThat(paymentGroupStatus(groupNumber)).isEqualTo("PARTIALLY_REFUNDED");
+        assertThat(available(501)).isEqualTo(18);
+        assertThat(queries.refundableTargets(MEMBER_A, groupNumber).getFirst().succeededQuantity())
+                .isEqualTo(1);
+        // 같은 이벤트, 그리고 같은 결과 버전을 새 형식으로 다시 받아도 중복으로 끝난다.
+        assertThat(applyRefundResult(sameEvent)).isFalse();
+        assertThat(
+                        applyRefundResult(
+                                refundResultEventLike(
+                                        legacy, refundRequestId, "SUCCEEDED", 1, executionId)))
+                .isFalse();
+        assertThat(available(501)).isEqualTo(18);
+    }
+
+    @Test
+    @DisplayName("옛 원문 필드가 아닌 모르는 결과 필드는 계약 위반으로 거절한다")
+    void rejectsUnknownResultField() throws Exception {
+        String groupNumber = createPaidOrder();
+        refunds.request(MEMBER_A, groupNumber, "unknown-field", selectAllRemaining());
+        var event =
+                refundResultEvent(
+                        latestRefundRequestId(groupNumber),
+                        "SUCCEEDED",
+                        1,
+                        UUID.randomUUID().toString());
+        ((ObjectNode) event.path("payload")).put("memo", "x");
+        assertThatThrownBy(() -> applyRefundResult(event))
+                .isInstanceOf(com.shoppinglive.common.kafka.ContractViolationException.class);
+    }
+
+    /** 같은 결과(resolvedAt 포함)를 새 형식·새 eventId로 다시 만든다. */
+    private ObjectNode refundResultEventLike(
+            ObjectNode source,
+            String refundRequestId,
+            String status,
+            long version,
+            String executionId)
+            throws Exception {
+        var event = refundResultEvent(refundRequestId, status, version, executionId);
+        ((ObjectNode) event.path("payload"))
+                .set("resolvedAt", source.path("payload").path("resolvedAt"));
+        return event;
     }
 
     @Test
@@ -326,15 +375,14 @@ class UserRefundPostgresTest extends RefundResultPostgresSupport {
     }
 
     @Test
-    @DisplayName("결과 항목 변조·사용자 미승인 종료·같은 버전 충돌은 상태를 바꾸지 않는다")
+    @DisplayName("요청과 다른 성공 금액·사용자 미승인 종료·같은 버전 충돌은 상태를 바꾸지 않는다")
     void rejectsMismatchedResultTargetsAndStates() throws Exception {
         String groupNumber = createPaidOrder();
         refunds.request(MEMBER_A, groupNumber, "result-validation", selectAllRemaining());
         String refundRequestId = latestRefundRequestId(groupNumber),
                 executionId = UUID.randomUUID().toString();
         var invalid = refundResultEvent(refundRequestId, "SUCCEEDED", 1, executionId);
-        ((ObjectNode) invalid.path("payload").path("items").get(0).path("orderItems").get(0))
-                .put("quantity", 1);
+        ((ObjectNode) invalid.path("payload")).put("refundedAmount", 1);
         assertThatThrownBy(() -> applyRefundResult(invalid)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(
                         () ->

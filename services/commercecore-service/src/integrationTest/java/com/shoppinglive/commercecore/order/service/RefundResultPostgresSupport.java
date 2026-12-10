@@ -143,7 +143,18 @@ abstract class RefundResultPostgresSupport extends OrderSheetPostgresSupport {
                 .getSingleResult();
     }
 
+    /** 결과 필드만 담은 현재 계약 형식. */
     ObjectNode refundResultEvent(
+            String refundRequestId, String status, long version, String executionId)
+            throws Exception {
+        var event = legacyRefundResultEvent(refundRequestId, status, version, executionId);
+        ((ObjectNode) event.path("payload"))
+                .remove(List.of("purpose", "reason", "currency", "amount", "items", "requestedAt"));
+        return event;
+    }
+
+    /** 요청 원문을 함께 싣던 옛 형식(#500 이전 Payment). */
+    ObjectNode legacyRefundResultEvent(
             String refundRequestId, String status, long version, String executionId)
             throws Exception {
         var payload =

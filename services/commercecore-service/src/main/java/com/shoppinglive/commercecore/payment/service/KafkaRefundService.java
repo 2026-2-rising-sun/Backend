@@ -34,6 +34,22 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class KafkaRefundService {
     public record RequestResult(RefundView refund, boolean created) {}
 
+    private static final Set<String> RESULT_FIELDS =
+            Set.of(
+                    "refundRequestId",
+                    "orderRef",
+                    "paymentId",
+                    "executionId",
+                    "resultVersion",
+                    "status",
+                    "refundedAmount",
+                    "resolvedAt",
+                    "nextActionAt",
+                    "failureCode");
+    // 옛 결과가 되돌려 보내던 요청 원문. Payment가 더 이상 싣지 않으면(#501) 허용 목록에서 지운다.
+    private static final Set<String> ECHOED_REQUEST_FIELDS =
+            Set.of("purpose", "reason", "currency", "amount", "items", "requestedAt");
+
     private final PaymentGroupRepository groups;
     private final OrderJpaRepository orders;
     private final PurchaseGuard guard;
@@ -393,30 +409,17 @@ public class KafkaRefundService {
         instant(event.path("occurredAt"));
         contract(event.isObject() && event.size() == 7, "환불 결과 봉투 필드가 올바르지 않습니다.");
         JsonNode result = event.path("payload");
-        Set<String> resultFields =
-                Set.of(
-                        "refundRequestId",
-                        "orderRef",
-                        "paymentId",
-                        "purpose",
-                        "reason",
-                        "currency",
-                        "amount",
-                        "items",
-                        "requestedAt",
-                        "executionId",
-                        "resultVersion",
-                        "status",
-                        "refundedAmount",
-                        "resolvedAt",
-                        "nextActionAt",
-                        "failureCode");
         contract(result.isObject(), "환불 결과 본문이 필요합니다.");
         result.fieldNames()
                 .forEachRemaining(
-                        field -> contract(resultFields.contains(field), "지원하지 않는 결과 필드입니다."));
-        for (String field : resultFields)
+                        field ->
+                                contract(
+                                        RESULT_FIELDS.contains(field)
+                                                || ECHOED_REQUEST_FIELDS.contains(field),
+                                        "지원하지 않는 결과 필드입니다."));
+        for (String field : RESULT_FIELDS)
             if (!field.equals("paymentId")) contract(result.has(field), "필수 결과 필드가 없습니다: " + field);
+        withoutEchoedRequest(result);
         contract(
                 result.path("failureCode").isNull()
                         || result.path("failureCode").isTextual()
@@ -441,8 +444,7 @@ public class KafkaRefundService {
         var refundIntent =
                 em.find(CoreRefundIntent.class, refundRequestId, LockModeType.PESSIMISTIC_WRITE);
         JsonNode request = tree(refundIntent.getRequestPayload());
-        validateOriginal(request, result);
-        ((ObjectNode) result).set("items", normalizeItems(result.path("items")));
+        validateRequestIdentity(request, result);
         if (!request.has("paymentId") && result.hasNonNull("paymentId")) {
             var binding = relay.binding(group.getId());
             require(
@@ -485,7 +487,9 @@ public class KafkaRefundService {
         }
         var seen = em.find(RefundResultEvent.class, event.path("eventId").asText());
         if (seen != null) {
-            require(tree(seen.payload()).equals(event), "같은 이벤트 ID의 원문이 다릅니다.");
+            JsonNode seenEvent = tree(seen.payload());
+            withoutEchoedRequest(seenEvent.path("payload"));
+            require(seenEvent.equals(event), "같은 이벤트 ID의 원문이 다릅니다.");
             return false;
         }
         long lastAppliedResultVersion = refundIntent.getResultVersion();
@@ -494,7 +498,9 @@ public class KafkaRefundService {
                 execution == null || execution.equals(result.path("executionId").asText()),
                 "환불 실행 ID가 변경되었습니다.");
         if (incomingResultVersion == lastAppliedResultVersion) {
-            require(tree(refundIntent.getResultPayload()).equals(result), "같은 결과 버전의 원문이 다릅니다.");
+            require(
+                    withoutEchoedRequest(tree(refundIntent.getResultPayload())).equals(result),
+                    "같은 결과 버전의 원문이 다릅니다.");
             recordReceivedRefundResult(event, refundRequestId);
             return false;
         }
@@ -518,7 +524,13 @@ public class KafkaRefundService {
             if (Set.of("SUCCEEDED", "NO_CHARGE").contains(status)
                     && group.getStatus() == OrderStatus.COMPENSATION_PENDING)
                 outcomes.completeCompensation(group);
-        } else applyUserRefundResult(group, refundIntent.getUserRefundRequestId(), status, result);
+        } else
+            applyUserRefundResult(
+                    group,
+                    refundIntent.getUserRefundRequestId(),
+                    status,
+                    result,
+                    request.path("amount").longValue());
         // 주문의 조건부 상태 변경이 영속성 컨텍스트를 비울 수 있다.
         Instant resolvedAt;
         if (Set.of("SUCCEEDED", "NO_CHARGE").contains(status)) {
@@ -539,7 +551,11 @@ public class KafkaRefundService {
     }
 
     private void applyUserRefundResult(
-            PaymentGroup group, long userRefundRequestId, String status, JsonNode result) {
+            PaymentGroup group,
+            long userRefundRequestId,
+            String status,
+            JsonNode result,
+            long requestedAmount) {
         // CANCEL_PENDING은 이전 정책의 미완료 데이터에만 남는다. 새 환불은 주문 상태를 바꾸지 않는다.
         require(
                 Set.of(OrderStatus.PAID, OrderStatus.PARTIALLY_REFUNDED, OrderStatus.CANCEL_PENDING)
@@ -574,9 +590,7 @@ public class KafkaRefundService {
                 .setParameter("nextAction", nextActionAt)
                 .setParameter("id", userRefundRequestId)
                 .executeUpdate();
-        if (!unresolved)
-            finishUserRefund(
-                    group, userRefundRequestId, succeeded, result.path("amount").longValue());
+        if (!unresolved) finishUserRefund(group, userRefundRequestId, succeeded, requestedAmount);
     }
 
     private void applyOrderResults(long userRefundRequestId, boolean succeeded) {
@@ -650,17 +664,9 @@ public class KafkaRefundService {
             events.refunded(group.getId(), userRefundRequestId, amount, successes.amount());
     }
 
-    private void validateOriginal(JsonNode request, JsonNode result) {
-        for (String field :
-                List.of(
-                        "refundRequestId",
-                        "orderRef",
-                        "purpose",
-                        "reason",
-                        "currency",
-                        "amount",
-                        "requestedAt"))
-            require(request.path(field).equals(result.path(field)), "환불 결과 원문 불일치: " + field);
+    /** 결과가 저장한 요청과 같은 주문·결제를 가리키는지만 확인한다. 대상·수량·금액은 저장한 요청을 쓴다. */
+    private void validateRequestIdentity(JsonNode request, JsonNode result) {
+        require(request.path("orderRef").equals(result.path("orderRef")), "환불 결과의 주문이 요청과 다릅니다.");
         if (request.has("paymentId"))
             require(request.get("paymentId").equals(result.path("paymentId")), "원결제 ID가 다릅니다.");
         else if (result.has("paymentId"))
@@ -669,44 +675,12 @@ public class KafkaRefundService {
                             || result.get("paymentId").isIntegralNumber()
                                     && result.get("paymentId").longValue() > 0,
                     "원결제 ID가 올바르지 않습니다.");
-        require(
-                normalizeItems(request.path("items")).equals(normalizeItems(result.path("items"))),
-                "환불 결과 대상·수량·금액이 다릅니다.");
     }
 
-    private JsonNode normalizeItems(JsonNode input) {
-        require(input.isArray() && !input.isEmpty(), "환불 판매자 항목이 필요합니다.");
-        List<JsonNode> sellers = new ArrayList<>();
-        Set<String> sellerIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
-        for (JsonNode value : input) {
-            require(
-                    value.isObject()
-                            && value.size() == 3
-                            && value.path("sellerOrderNumber").isTextual()
-                            && sellerIds.add(value.path("sellerOrderNumber").asText()),
-                    "중복·잘못된 판매자 항목입니다.");
-            nonnegative(value.path("amount"));
-            var children = value.path("orderItems");
-            require(children.isArray() && !children.isEmpty(), "환불 주문 항목이 필요합니다.");
-            List<JsonNode> parts = new ArrayList<>();
-            for (JsonNode child : children) {
-                require(
-                        child.isObject()
-                                && child.size() == 3
-                                && itemIds.add(positive(child.path("orderItemId"))),
-                        "중복·잘못된 주문 항목입니다.");
-                require(positive(child.path("quantity")) <= Integer.MAX_VALUE, "수량 범위를 초과했습니다.");
-                nonnegative(child.path("amount"));
-                parts.add(child);
-            }
-            parts.sort(Comparator.comparingLong(v -> v.path("orderItemId").longValue()));
-            ObjectNode copy = value.deepCopy();
-            copy.set("orderItems", mapper.valueToTree(parts));
-            sellers.add(copy);
-        }
-        sellers.sort(Comparator.comparing(v -> v.path("sellerOrderNumber").asText()));
-        return mapper.valueToTree(sellers);
+    /** 전환 기간의 옛 결과·저장분에 함께 실린 요청 원문을 버린다. 대조하지 않는다. */
+    private static JsonNode withoutEchoedRequest(JsonNode result) {
+        if (result instanceof ObjectNode object) object.remove(ECHOED_REQUEST_FIELDS);
+        return result;
     }
 
     private void recordReceivedRefundResult(JsonNode event, String refundRequestId) {
