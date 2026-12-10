@@ -66,6 +66,11 @@ catalog:
     window: 7d
 
 shoppinglive:
+  # 행동 기록(catalog.behavior.v1)은 Debezium(CDC)이 event_outbox 에서 보낸다. 지금 Catalog 는 공통 relay 를 쓰지 않지만,
+  # 나중에 OutboxConfiguration 을 가져와도 같은 행을 relay 가 또 보내지 않게 미리 뺀다.
+  outbox:
+    relay:
+      excluded-topics: [catalog.behavior.v1]
   security:
     session:
       base-url: ${MEMBER_SESSION_BASE_URL:}
