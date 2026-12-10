@@ -789,7 +789,7 @@ paths:
       operationId: listClaimableCoupons
       summary: 회원이 수령할 수 있는 쿠폰 조회
       x-required-roles: [USER, SELLER]
-      description: 현재 이벤트 중이고 수량이 남은 쿠폰. 같은 종류를 이미 수령한 회원에게는 노출하지 않는다. 이벤트 종료와 쿠폰 사용 만료는 별도다.
+      description: 현재 이벤트 중이고 수량이 남은 쿠폰. 같은 종류를 이미 수령한 회원에게는 노출하지 않는다. 이벤트 종료와 쿠폰 사용 만료는 별도다. 쿠폰 비교군 회원(ADR 0484, 기본 꺼짐)에게는 페이지 검증 뒤 항상 빈 목록을 200으로 돌려준다.
       parameters:
         - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
         - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
@@ -809,7 +809,7 @@ paths:
       operationId: claimCoupon
       summary: 쿠폰 수령
       x-required-roles: [USER, SELLER]
-      description: 같은 회원·쿠폰의 재요청은 기존 수령 결과를 반환하며 추가 발급하지 않는다. 회원은 같은 종류를 한 번만 수령할 수 있고 환불 후에도 재수령할 수 없다. 이벤트 시작은 포함, 종료는 제외한다.
+      description: 같은 회원·쿠폰의 재요청은 기존 수령 결과를 반환하며 추가 발급하지 않는다. 회원은 같은 종류를 한 번만 수령할 수 있고 환불 후에도 재수령할 수 없다. 이벤트 시작은 포함, 종료는 제외한다. 쿠폰 비교군 회원(ADR 0484, 기본 꺼짐)은 쿠폰 존재 여부나 이전 수령과 관계없이 403 COUPON_NOT_ELIGIBLE이다. 이미 받은 쿠폰의 조회와 결제 사용은 막지 않는다.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -825,7 +825,14 @@ paths:
               schema: { $ref: '#/components/schemas/MemberCouponEnvelope' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '403':
+          description: FORBIDDEN은 권한 부족이다. COUPON_NOT_ELIGIBLE은 쿠폰 비교군 회원이라 새 쿠폰을 받을 수 없다는 뜻이며 다시 요청해도 같은 결과다.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+              examples:
+                forbidden: { value: { success: false, data: null, error: { code: FORBIDDEN, message: 권한이 없습니다., requestId: request-001 } } }
+                notEligible: { value: { success: false, data: null, error: { code: COUPON_NOT_ELIGIBLE, message: 지금은 쿠폰을 받을 수 없습니다., requestId: request-001 } } }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/AuthUnavailable' }
