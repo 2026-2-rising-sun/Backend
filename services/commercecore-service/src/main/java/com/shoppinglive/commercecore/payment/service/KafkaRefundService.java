@@ -46,7 +46,7 @@ public class KafkaRefundService {
                     "resolvedAt",
                     "nextActionAt",
                     "failureCode");
-    // 옛 결과가 되돌려 보내던 요청 원문. Payment가 더 이상 싣지 않으면(#501) 허용 목록에서 지운다.
+    // 옛 결과가 되돌려 보내던 요청 원문. Payment는 저장해 둔 옛 결과를 같은 payload로 다시 보내므로 #501 뒤에도 허용한다.
     private static final Set<String> ECHOED_REQUEST_FIELDS =
             Set.of("purpose", "reason", "currency", "amount", "items", "requestedAt");
 
