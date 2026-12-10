@@ -667,6 +667,141 @@ responses:
   description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
 ```
 
+## POST /v1/behavior-events
+
+행동 기록 묶음 수집
+
+구매자 화면의 방문(PAGE_VIEW), 상품 상세 조회(PRODUCT_DETAIL_VIEW), 구매 클릭(PURCHASE_CLICK)을 묶어서 받는다. 비회원도 보낼 수 있다. Authorization이 있고 유효하면 그 회원 ID를 memberId로 붙이고, 틀리거나 만료된 토큰은 다른 공개 API처럼 401이다. 본문의 memberId는 무시한다. 한 번에 최대 50건, 본문 64KB까지이며 넘거나 본문이 JSON 객체와 events 배열이 아니면 400이다. 항목마다 검사해 틀린 항목만 버리고(rejected) 나머지는 저장한다. 필수 항목 누락, eventId·visitorId·sessionId가 UUID 형식이 아님, 모르는 eventType·screen·referrerScreen·entry·action, productId가 양의 정수가 아님, quantity가 1~99 밖, occurredAt이 받은 시각보다 5분 넘게 미래이거나 24시간 넘게 과거면 버린다. 같은 요청 안의 같은 eventId는 한 번만 저장하고, 이미 저장된 eventId는 건너뛰며 둘 다 accepted로 센다. 정해진 항목만 저장하며 이름·이메일·연락처, IP, User-Agent는 저장하지 않는다. 저장한 기록은 Kafka catalog.behavior.v1(contracts/events/catalog-behavior.yaml)로 나간다.
+
+**인증:** `[{}, {"BearerAuth": []}]`
+**태그:** Behavior Event
+
+### 요청 본문
+
+본문: 필수
+
+**application/json**
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| events | array | 필수 | 형식이 틀린 항목은 요청 전체를 막지 않고 rejected로 센다. 본문 전체는 64KB 이하. | {&quot;maxItems&quot;: 50} |
+| events&#91;&#93;.eventId | string | 필수 | 화면이 만든 UUID. 재전송해도 같은 값이며 중복 제거 기준이다. | {&quot;format&quot;: &quot;uuid&quot;} |
+| events&#91;&#93;.eventType | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;PAGE_VIEW&quot;, &quot;PRODUCT_DETAIL_VIEW&quot;, &quot;PURCHASE_CLICK&quot;&#93;} |
+| events&#91;&#93;.occurredAt | string | 필수 | 사용자가 행동한 시각(ISO-8601 UTC). | {&quot;format&quot;: &quot;date-time&quot;} |
+| events&#91;&#93;.visitorId | string | 필수 | 브라우저마다 하나인 방문자 ID. | {&quot;format&quot;: &quot;uuid&quot;} |
+| events&#91;&#93;.sessionId | string | 필수 | 방문 한 번의 ID. | {&quot;format&quot;: &quot;uuid&quot;} |
+| events&#91;&#93;.screen | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;HOME&quot;, &quot;PRODUCT_DETAIL&quot;, &quot;CART&quot;, &quot;CHECKOUT&quot;, &quot;ORDER_RESULT&quot;, &quot;COUPONS&quot;, &quot;LIVE&quot;, &quot;OTHER&quot;&#93;} |
+| events&#91;&#93;.referrerScreen | schema | 선택 | PAGE_VIEW 선택 항목. 직전 화면 이름. | — |
+| events&#91;&#93;.productId | integer | 선택 | PRODUCT_DETAIL_VIEW, PURCHASE_CLICK 필수. | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| events&#91;&#93;.entry | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 선택 | PRODUCT_DETAIL_VIEW 선택 항목. 어디서 들어왔나. | {&quot;enum&quot;: &#91;&quot;HOME&quot;, &quot;LIVE&quot;, &quot;CART&quot;, &quot;DIRECT&quot;, &quot;OTHER&quot;, null&#93;} |
+| events&#91;&#93;.action | string | 선택 | PURCHASE_CLICK 필수. | {&quot;enum&quot;: &#91;&quot;BUY_NOW&quot;, &quot;ADD_TO_CART&quot;&#93;} |
+| events&#91;&#93;.quantity | integer | 선택 | PURCHASE_CLICK 필수. 고른 수량. | {&quot;minimum&quot;: 1, &quot;maximum&quot;: 99} |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 202 | 받음. accepted 건수는 이번에 저장했거나 이미 저장되어 있던 기록이다. |
+| 400 | 요청 형식 또는 값이 올바르지 않음 |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+
+#### 202 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.accepted | integer | 필수 | 저장했거나 이미 저장되어 있던 건수. 같은 요청 안의 중복도 포함한다. | {&quot;minimum&quot;: 0} |
+| data.rejected | integer | 필수 | 검사를 통과하지 못해 버린 건수. | {&quot;minimum&quot;: 0} |
+| error | null | 필수 |  | — |
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+security:
+- {}
+- BearerAuth: []
+tags:
+- Behavior Event
+summary: 행동 기록 묶음 수집
+operationId: collectBehaviorEvents
+description: 구매자 화면의 방문(PAGE_VIEW), 상품 상세 조회(PRODUCT_DETAIL_VIEW), 구매 클릭(PURCHASE_CLICK)을
+  묶어서 받는다. 비회원도 보낼 수 있다. Authorization이 있고 유효하면 그 회원 ID를 memberId로 붙이고, 틀리거나 만료된 토큰은
+  다른 공개 API처럼 401이다. 본문의 memberId는 무시한다. 한 번에 최대 50건, 본문 64KB까지이며 넘거나 본문이 JSON 객체와
+  events 배열이 아니면 400이다. 항목마다 검사해 틀린 항목만 버리고(rejected) 나머지는 저장한다. 필수 항목 누락, eventId·visitorId·sessionId가
+  UUID 형식이 아님, 모르는 eventType·screen·referrerScreen·entry·action, productId가 양의 정수가
+  아님, quantity가 1~99 밖, occurredAt이 받은 시각보다 5분 넘게 미래이거나 24시간 넘게 과거면 버린다. 같은 요청 안의
+  같은 eventId는 한 번만 저장하고, 이미 저장된 eventId는 건너뛰며 둘 다 accepted로 센다. 정해진 항목만 저장하며 이름·이메일·연락처,
+  IP, User-Agent는 저장하지 않는다. 저장한 기록은 Kafka catalog.behavior.v1(contracts/events/catalog-behavior.yaml)로
+  나간다.
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/BehaviorEventBatch'
+      examples:
+        purchaseClick:
+          value:
+            events:
+            - eventId: 7b0e2c1a-4f1d-4c2e-9a51-3d7f6c0b8e21
+              eventType: PURCHASE_CLICK
+              occurredAt: '2026-12-09T03:12:45.120Z'
+              visitorId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+              sessionId: c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e
+              screen: PRODUCT_DETAIL
+              productId: 501
+              action: BUY_NOW
+              quantity: 1
+responses:
+  '202':
+    description: 받음. accepted 건수는 이번에 저장했거나 이미 저장되어 있던 기록이다.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/BehaviorEventResultEnvelope'
+        examples:
+          normal:
+            value:
+              success: true
+              data:
+                accepted: 1
+                rejected: 0
+              error: null
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
 ## GET /v1/products/
 
 누락된 ID 요청 거절
@@ -1097,6 +1232,125 @@ components:
         soldOut:
           type: boolean
           description: 발급 수량 소진 여부
+    BehaviorEventBatch:
+      type: object
+      required:
+      - events
+      properties:
+        events:
+          type: array
+          maxItems: 50
+          description: 형식이 틀린 항목은 요청 전체를 막지 않고 rejected로 센다. 본문 전체는 64KB 이하.
+          items:
+            $ref: '#/components/schemas/BehaviorEvent'
+    BehaviorEvent:
+      type: object
+      required:
+      - eventId
+      - eventType
+      - occurredAt
+      - visitorId
+      - sessionId
+      - screen
+      description: 공통 항목과 eventType별 항목. 정의되지 않은 항목은 저장하지 않는다. 화면 이름과 항목의 뜻은 docs/design-docs/flows/behavior-log.md를
+        따른다.
+      properties:
+        eventId:
+          type: string
+          format: uuid
+          description: 화면이 만든 UUID. 재전송해도 같은 값이며 중복 제거 기준이다.
+        eventType:
+          type: string
+          enum:
+          - PAGE_VIEW
+          - PRODUCT_DETAIL_VIEW
+          - PURCHASE_CLICK
+        occurredAt:
+          type: string
+          format: date-time
+          description: 사용자가 행동한 시각(ISO-8601 UTC).
+        visitorId:
+          type: string
+          format: uuid
+          description: 브라우저마다 하나인 방문자 ID.
+        sessionId:
+          type: string
+          format: uuid
+          description: 방문 한 번의 ID.
+        screen:
+          $ref: '#/components/schemas/BehaviorScreen'
+        referrerScreen:
+          description: PAGE_VIEW 선택 항목. 직전 화면 이름.
+          anyOf:
+          - $ref: '#/components/schemas/BehaviorScreen'
+          - type: 'null'
+        productId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: PRODUCT_DETAIL_VIEW, PURCHASE_CLICK 필수.
+        entry:
+          type:
+          - string
+          - 'null'
+          enum:
+          - HOME
+          - LIVE
+          - CART
+          - DIRECT
+          - OTHER
+          - null
+          description: PRODUCT_DETAIL_VIEW 선택 항목. 어디서 들어왔나.
+        action:
+          type: string
+          enum:
+          - BUY_NOW
+          - ADD_TO_CART
+          description: PURCHASE_CLICK 필수.
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 99
+          description: PURCHASE_CLICK 필수. 고른 수량.
+    BehaviorScreen:
+      type: string
+      enum:
+      - HOME
+      - PRODUCT_DETAIL
+      - CART
+      - CHECKOUT
+      - ORDER_RESULT
+      - COUPONS
+      - LIVE
+      - OTHER
+    BehaviorEventResultEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/BehaviorEventResult'
+        error:
+          type: 'null'
+    BehaviorEventResult:
+      type: object
+      required:
+      - accepted
+      - rejected
+      properties:
+        accepted:
+          type: integer
+          minimum: 0
+          description: 저장했거나 이미 저장되어 있던 건수. 같은 요청 안의 중복도 포함한다.
+        rejected:
+          type: integer
+          minimum: 0
+          description: 검사를 통과하지 못해 버린 건수.
   parameters:
     ProductId:
       name: productId
@@ -1130,4 +1384,4 @@ components:
           - 'null'
 ```
 
-입력 SHA-256: `04461b067b3b1297718da95728df849e3910f6ebff95d2efe55e1131555496b2`
+입력 SHA-256: `2d041acb46bb31f76281e724580baf2b51a9c39ade7e5420f4d2e582ed54bde4`
