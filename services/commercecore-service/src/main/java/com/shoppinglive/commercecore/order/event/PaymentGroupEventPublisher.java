@@ -1,5 +1,6 @@
 package com.shoppinglive.commercecore.order.event;
 
+import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.repository.*;
 import com.shoppinglive.common.events.EventEnvelope;
 import com.shoppinglive.common.outbox.EventOutbox;
@@ -30,15 +31,7 @@ public class PaymentGroupEventPublisher {
         var group = groups.findById(groupId).orElseThrow();
         var items =
                 orders.findByPaymentGroupIdOrderByIdAsc(groupId).stream()
-                        .map(
-                                order ->
-                                        Map.<String, Object>of(
-                                                "orderNumber",
-                                                order.getOrderNumber(),
-                                                "productName",
-                                                order.getProductNameSnapshot(),
-                                                "amount",
-                                                order.getPayableAmount()))
+                        .map(PaymentGroupEventPublisher::item)
                         .toList();
         String number = group.getGroupNumber();
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -49,11 +42,25 @@ public class PaymentGroupEventPublisher {
         payload.put("orderCount", items.size());
         payload.put("orders", items);
         payload.put("expiresAt", group.getExpiresAt());
+        // 쿠폰 ID·할인액은 지표 분석용 선택 필드다. 쿠폰이 없으면 null·0이다.
+        payload.put("couponId", group.getCouponId());
+        payload.put("discountAmount", group.getDiscountAmount());
         payload.putAll(details);
         outbox.append(
                 TOPIC,
                 EventEnvelope.create(
                         type, 1, "commercecore-service", number, Instant.now(), payload));
+    }
+
+    private static Map<String, Object> item(Order order) {
+        // 상품 ID·수량은 지표 분석용 선택 필드다. 상품 ID는 사본이 없던 이전 주문에서 null일 수 있어 Map.of 를 쓰지 않는다.
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("orderNumber", order.getOrderNumber());
+        item.put("productName", order.getProductNameSnapshot());
+        item.put("amount", order.getPayableAmount());
+        item.put("productId", order.getProductIdSnapshot());
+        item.put("quantity", order.getQuantity());
+        return item;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

@@ -83,6 +83,9 @@ q/status/category/sort를 모두 생략하면 sort=LATEST와 같은 결과를 �
 | data.items&#91;&#93;.salesStatus | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;ON_SALE&quot;, &quot;SOLD_OUT&quot;&#93;} |
 | data.items&#91;&#93;.purchasable | boolean | 필수 | 공개 판매 상태와 상품 전체 판매 허용에 따른 Core 확인 진입 가능 표시. 재고 사본을 사용한 구매 확정이 아니다. | — |
 | data.items&#91;&#93;.category | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 1단계 상품 분류. null은 미분류(기존 상품 포함)다. 요청에서 목록에 없는 값은 400 INVALID_REQUEST. | {&quot;enum&quot;: &#91;&quot;FASHION&quot;, &quot;BEAUTY&quot;, &quot;FOOD&quot;, &quot;LIVING&quot;, &quot;DIGITAL&quot;, &quot;KIDS&quot;, &quot;ETC&quot;, null&#93;} |
+| data.items&#91;&#93;.originalPrice | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 | 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이 세일로 보지 않는다. | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.items&#91;&#93;.freeShipping | &#91;&#x27;boolean&#x27;, &#x27;null&#x27;&#93; | 필수 | 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다. | — |
+| data.items&#91;&#93;.deliveryType | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 배송 유형. DAWN은 새벽도착, TODAY는 오늘출발이다. 모르면 null이며 화면은 배송 유형 문구를 숨긴다. | {&quot;enum&quot;: &#91;&quot;DAWN&quot;, &quot;TODAY&quot;, null&#93;} |
 | data.nextCursor | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
 | data.hasNext | boolean | 필수 |  | — |
 | error | null | 필수 |  | — |
@@ -222,6 +225,9 @@ responses:
                   salesStatus: ON_SALE
                   purchasable: true
                   category: FASHION
+                  originalPrice: 49000
+                  freeShipping: true
+                  deliveryType: DAWN
                 nextCursor: null
                 hasNext: false
               error: null
@@ -238,6 +244,9 @@ responses:
                   salesStatus: ON_SALE
                   purchasable: true
                   category: null
+                  originalPrice: null
+                  freeShipping: null
+                  deliveryType: null
                 nextCursor: null
                 hasNext: false
               error: null
@@ -313,6 +322,9 @@ responses:
 | data.purchasable | boolean | 필수 | 공개 판매 상태와 상품 전체 판매 허용에 따른 Core 확인 진입 가능 표시. 재고 사본을 사용한 구매 확정이 아니다. | — |
 | data.maxQuantity | integer | 필수 | 수량 입력 형식 상한 999999999. 상품 전체 판매 중지이면 0이며 실제 구매 가능량은 Core에서 검증한다. | {&quot;minimum&quot;: 0} |
 | data.category | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 1단계 상품 분류. null은 미분류(기존 상품 포함)다. 요청에서 목록에 없는 값은 400 INVALID_REQUEST. | {&quot;enum&quot;: &#91;&quot;FASHION&quot;, &quot;BEAUTY&quot;, &quot;FOOD&quot;, &quot;LIVING&quot;, &quot;DIGITAL&quot;, &quot;KIDS&quot;, &quot;ETC&quot;, null&#93;} |
+| data.originalPrice | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 | 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이 세일로 보지 않는다. | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.freeShipping | &#91;&#x27;boolean&#x27;, &#x27;null&#x27;&#93; | 필수 | 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다. | — |
+| data.deliveryType | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 배송 유형. DAWN은 새벽도착, TODAY는 오늘출발이다. 모르면 null이며 화면은 배송 유형 문구를 숨긴다. | {&quot;enum&quot;: &#91;&quot;DAWN&quot;, &quot;TODAY&quot;, null&#93;} |
 | error | null | 필수 |  | — |
 
 #### 400 · application/json
@@ -381,6 +393,9 @@ responses:
                 purchasable: true
                 maxQuantity: 999999999
                 category: FASHION
+                originalPrice: 49000
+                freeShipping: true
+                deliveryType: DAWN
               error: null
           soldOut:
             value:
@@ -396,6 +411,9 @@ responses:
                 purchasable: true
                 maxQuantity: 999999999
                 category: null
+                originalPrice: null
+                freeShipping: null
+                deliveryType: null
               error: null
   '400':
     $ref: '#/components/responses/BadRequest'
@@ -660,6 +678,117 @@ responses:
 경로 공통 선언:
   parameters:
   - $ref: '#/components/parameters/ProductId'
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
+## GET /v1/experiments/{experimentKey}/assignment
+
+문구 실험 그룹 배정
+
+상품 카드 혜택 문구 실험에서 이 사람이 볼 그룹을 준다. 로그인했으면 회원 ID, 아니면 visitorId로 배정하며 로그인했으면 visitorId는 무시한다. 같은 실험 키와 같은 사람은 항상 같은 그룹이다. SHA-256(experimentKey + &quot;:&quot; + 사람 ID) 앞 8바이트를 10000으로 나눈 나머지가 A 비율(%) x 100보다 작으면 A다. 기본 비율은 50:50이며 결과를 저장하지 않는다. 규칙은 ADR 0482 초안을 따른다.
+
+**인증:** `[{}, {"BearerAuth": []}]`
+**태그:** Copy Experiment
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| experimentKey | path | 필수 | string |  |
+| visitorId | query | 선택 | string | 로그인하지 않았을 때 필수인 방문자 ID. 화면이 만들어 보관한다. |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | 성공 |
+| 400 | 요청 형식 또는 값이 올바르지 않음 |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+
+#### 200 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.experimentKey | string | 필수 |  | — |
+| data.group | string | 필수 | A는 지금 문구, B는 바꾼 문구다. | {&quot;enum&quot;: &#91;&quot;A&quot;, &quot;B&quot;&#93;} |
+| error | null | 필수 |  | — |
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+security:
+- {}
+- BearerAuth: []
+tags:
+- Copy Experiment
+summary: 문구 실험 그룹 배정
+operationId: getCopyExperimentAssignment
+description: 상품 카드 혜택 문구 실험에서 이 사람이 볼 그룹을 준다. 로그인했으면 회원 ID, 아니면 visitorId로 배정하며 로그인했으면
+  visitorId는 무시한다. 같은 실험 키와 같은 사람은 항상 같은 그룹이다. SHA-256(experimentKey + ":" + 사람 ID)
+  앞 8바이트를 10000으로 나눈 나머지가 A 비율(%) x 100보다 작으면 A다. 기본 비율은 50:50이며 결과를 저장하지 않는다. 규칙은
+  ADR 0482 초안을 따른다.
+parameters:
+- name: experimentKey
+  in: path
+  required: true
+  schema:
+    type: string
+    pattern: ^[a-z0-9][a-z0-9-]{0,63}$
+- name: visitorId
+  in: query
+  required: false
+  description: 로그인하지 않았을 때 필수인 방문자 ID. 화면이 만들어 보관한다.
+  schema:
+    type: string
+    pattern: ^[A-Za-z0-9-]{1,64}$
+responses:
+  '200':
+    description: 성공
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/CopyAssignmentEnvelope'
+        examples:
+          normal:
+            value:
+              success: true
+              data:
+                experimentKey: benefit-label-v1
+                group: B
+              error: null
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+경로 공통 선언: {}
 적용 서버:
 - url: http://localhost:8082
   description: Shopping 서비스 로컬 실행 주소 (port 8082)
@@ -1020,6 +1149,9 @@ components:
       - salesStatus
       - purchasable
       - category
+      - originalPrice
+      - freeShipping
+      - deliveryType
       properties:
         productId:
           type: integer
@@ -1050,6 +1182,21 @@ components:
             아니다.
         category:
           $ref: '#/components/schemas/ProductCategory'
+        originalPrice:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          description: 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이
+            세일로 보지 않는다.
+        freeShipping:
+          type:
+          - boolean
+          - 'null'
+          description: 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다.
+        deliveryType:
+          $ref: '#/components/schemas/DeliveryType'
     ProductCategory:
       type:
       - string
@@ -1064,6 +1211,15 @@ components:
       - ETC
       - null
       description: 1단계 상품 분류. null은 미분류(기존 상품 포함)다. 요청에서 목록에 없는 값은 400 INVALID_REQUEST.
+    DeliveryType:
+      type:
+      - string
+      - 'null'
+      description: 배송 유형. DAWN은 새벽도착, TODAY는 오늘출발이다. 모르면 null이며 화면은 배송 유형 문구를 숨긴다.
+      enum:
+      - DAWN
+      - TODAY
+      - null
     PublicProductDetailEnvelope:
       type: object
       required:
@@ -1091,6 +1247,9 @@ components:
       - purchasable
       - maxQuantity
       - category
+      - originalPrice
+      - freeShipping
+      - deliveryType
       properties:
         productId:
           type: integer
@@ -1125,6 +1284,21 @@ components:
             검증한다.
         category:
           $ref: '#/components/schemas/ProductCategory'
+        originalPrice:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          description: 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이
+            세일로 보지 않는다.
+        freeShipping:
+          type:
+          - boolean
+          - 'null'
+          description: 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다.
+        deliveryType:
+          $ref: '#/components/schemas/DeliveryType'
     PurchaseCheckEnvelope:
       type: object
       required:
@@ -1232,6 +1406,34 @@ components:
         soldOut:
           type: boolean
           description: 발급 수량 소진 여부
+    CopyAssignmentEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/CopyAssignment'
+        error:
+          type: 'null'
+    CopyAssignment:
+      type: object
+      required:
+      - experimentKey
+      - group
+      properties:
+        experimentKey:
+          type: string
+        group:
+          type: string
+          enum:
+          - A
+          - B
+          description: A는 지금 문구, B는 바꾼 문구다.
     BehaviorEventBatch:
       type: object
       required:
@@ -1384,4 +1586,4 @@ components:
           - 'null'
 ```
 
-입력 SHA-256: `2d041acb46bb31f76281e724580baf2b51a9c39ade7e5420f4d2e582ed54bde4`
+입력 SHA-256: `006b248ed02105ea48f36e03e2527a5c57d59f136a7764ee2c66874f2969c03a`
