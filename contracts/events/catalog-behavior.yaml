@@ -2,7 +2,7 @@ asyncapi: 3.1.0
 info:
   title: Catalog 구매자 행동 기록 이벤트 계약
   version: 1.0.0
-  description: 구매자 화면의 방문, 상품 상세 조회, 구매 클릭, 홈 배너 노출과 클릭 기록. 운영자 지표(퍼널, 배너, 문구 비교)를 ClickHouse에서 배치로 계산할 때 쓴다.
+  description: 구매자 화면의 방문, 상품 상세 조회, 구매 클릭, 홈 배너 노출과 클릭, 상품 카드 문구 실험의 노출과 클릭 기록. 운영자 지표(퍼널, 배너, 문구 비교)를 ClickHouse에서 배치로 계산할 때 쓴다.
 defaultContentType: application/json
 channels:
   behavior:
@@ -27,6 +27,10 @@ channels:
         $ref: '#/components/messages/BANNER_IMPRESSION'
       BANNER_CLICK:
         $ref: '#/components/messages/BANNER_CLICK'
+      COPY_IMPRESSION:
+        $ref: '#/components/messages/COPY_IMPRESSION'
+      COPY_CLICK:
+        $ref: '#/components/messages/COPY_CLICK'
 operations:
   publishBehavior:
     action: send
@@ -40,6 +44,8 @@ operations:
     - $ref: '#/channels/behavior/messages/PURCHASE_CLICK'
     - $ref: '#/channels/behavior/messages/BANNER_IMPRESSION'
     - $ref: '#/channels/behavior/messages/BANNER_CLICK'
+    - $ref: '#/channels/behavior/messages/COPY_IMPRESSION'
+    - $ref: '#/channels/behavior/messages/COPY_CLICK'
 components:
   messageTraits:
     behavior:
@@ -176,6 +182,60 @@ components:
             bannerId: '7'
             slot: HOME_EXHIBITION
             position: 3
+    COPY_IMPRESSION:
+      name: COPY_IMPRESSION
+      title: 상품 카드 문구 노출
+      summary: 상품 카드의 실험 혜택 문구가 절반 이상 1초 넘게 보였을 때. 한 화면 방문 안에서 (experimentKey, productId)마다 한 번만 보낸다(화면이 지킨다).
+      traits:
+      - $ref: '#/components/messageTraits/behavior'
+      payload:
+        $ref: '#/components/schemas/CopyImpressionEnvelope'
+      examples:
+      - name: 무료배송문구노출
+        payload:
+          eventId: 6f4c7a5e-8d5b-4a6c-9e95-7b1d0a4f2c65
+          eventType: COPY_IMPRESSION
+          schemaVersion: 1
+          source: catalog-service
+          aggregateId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+          occurredAt: '2026-12-09T03:12:31.400Z'
+          payload:
+            visitorId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+            sessionId: c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e
+            memberId: null
+            screen: HOME
+            receivedAt: '2026-12-09T03:12:37.004Z'
+            experimentKey: benefit-label-v1
+            group: A
+            copyId: free-shipping
+            productId: 501
+    COPY_CLICK:
+      name: COPY_CLICK
+      title: 상품 카드 문구 클릭
+      summary: 실험 혜택 문구를 보여 준 상품 카드를 눌렀을 때.
+      traits:
+      - $ref: '#/components/messageTraits/behavior'
+      payload:
+        $ref: '#/components/schemas/CopyClickEnvelope'
+      examples:
+      - name: 배송비0원문구카드클릭
+        payload:
+          eventId: 5e3b6f4d-7c4a-4f5b-8d84-6a0c9f3e1b54
+          eventType: COPY_CLICK
+          schemaVersion: 1
+          source: catalog-service
+          aggregateId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+          occurredAt: '2026-12-09T03:12:33.800Z'
+          payload:
+            visitorId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+            sessionId: c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e
+            memberId: null
+            screen: PRODUCT_DETAIL
+            receivedAt: '2026-12-09T03:12:37.004Z'
+            experimentKey: benefit-label-v1
+            group: B
+            copyId: free-shipping
+            productId: 502
   schemas:
     Uuid:
       type: string
@@ -368,3 +428,50 @@ components:
             allOf:
             - $ref: '#/components/schemas/CommonPayload'
             - $ref: '#/components/schemas/BannerPayload'
+    CopyPayload:
+      type: object
+      required:
+      - experimentKey
+      - group
+      - copyId
+      - productId
+      properties:
+        experimentKey:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,63}$
+          description: 실험 키. GET /v1/experiments/{experimentKey}/assignment의 experimentKey와 같다. 규칙은 docs/adr/0482-copy-ab-assignment.md를 따른다.
+        group:
+          description: 이 사람이 배정받은 그룹. A는 지금 문구, B는 바꾼 문구다.
+          enum:
+          - A
+          - B
+        copyId:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,63}$
+          description: 실험 대상 문구 요소(예를 들어 free-shipping). 문구 내용은 담지 않고 실험 키와 그룹으로 정해진다.
+        productId:
+          $ref: '#/components/schemas/ProductId'
+    CopyImpressionEnvelope:
+      allOf:
+      - $ref: '#/components/schemas/EnvelopeBase'
+      - type: object
+        properties:
+          eventType:
+            const: COPY_IMPRESSION
+          payload:
+            unevaluatedProperties: false
+            allOf:
+            - $ref: '#/components/schemas/CommonPayload'
+            - $ref: '#/components/schemas/CopyPayload'
+    CopyClickEnvelope:
+      allOf:
+      - $ref: '#/components/schemas/EnvelopeBase'
+      - type: object
+        properties:
+          eventType:
+            const: COPY_CLICK
+          payload:
+            unevaluatedProperties: false
+            allOf:
+            - $ref: '#/components/schemas/CommonPayload'
+            - $ref: '#/components/schemas/CopyPayload'

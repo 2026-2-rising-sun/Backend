@@ -32,5 +32,5 @@
 ## 영향과 합의할 점
 
 - 로그인 전에는 방문자 ID, 로그인 후에는 회원 ID로 배정하므로 실험 중 로그인한 사람은 그룹이 바뀔 수 있다. 이 사람을 분석에서 뺄지 정해야 한다.
-- 문구 노출, 클릭, 구매를 그룹과 함께 남기는 수집은 이 문서 범위가 아니다. 지표를 볼 위치(예: Grafana)와 함께 따로 정한다.
+- 문구 노출과 클릭은 행동 기록 `COPY_IMPRESSION`, `COPY_CLICK`으로 그룹과 함께 남긴다(Backend#483, [행동 로그 흐름](../design-docs/flows/behavior-log.md)). 구매는 결제 성공 이벤트로 잇는다. 지표는 Grafana에서 본다(Infra#93). 첫 실험은 `benefit-label-v1`, `copyId` `free-shipping`, A "무료배송", B "배송비 0원"이다.
 - 화면 적용은 Frontend#96에서 한다.
