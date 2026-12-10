@@ -19,7 +19,8 @@ import lombok.NoArgsConstructor;
  * Commerce 환불 요청 한 건. 행은 {@code RefundRepository#insertIfAbsent}로만 만들고, 상태·결과는 이전 값 조건부 UPDATE로만
  * 바꾼다.
  *
- * <p>{@code requestPayload}는 받은 요청 payload 문자열 그대로다. 결과에 이 원문을 고치지 않고 실어야 Core가 받아들인다.
+ * <p>{@code requestPayload}는 받은 요청 payload 문자열 그대로다. 같은 요청 재수신과 다른 본문 충돌을 가리고, 판매자별 금액({@code
+ * items[].sellerOrderNumber}·{@code amount})을 읽는 데 쓴다. 결과에는 싣지 않는다(#501).
  */
 @Entity
 @Table(name = "refund")
