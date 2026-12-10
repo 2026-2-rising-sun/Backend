@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 
 class PaymentGroupEventContractTest {
     @Test
-    @DisplayName("발행자가 생성한 7종의 실제 JSON을 계약 검증 표본으로 저장한다")
+    @DisplayName("발행자가 생성한 7종의 실제 JSON을 상품 ID·수량·쿠폰 ID·할인액과 함께 계약 검증 표본으로 저장한다")
     void exportsPublisherEnvelopesForEveryNotificationEvent() throws Exception {
         var mapper =
                 new ObjectMapper()
@@ -39,8 +39,14 @@ class PaymentGroupEventContractTest {
         when(group.getGroupNumber()).thenReturn(number);
         when(group.getMemberId()).thenReturn(member);
         when(group.getExpiresAt()).thenReturn(now.plusSeconds(900));
+        when(group.getCouponId()).thenReturn("33333333-3333-4333-8333-333333333333");
+        when(group.getDiscountAmount()).thenReturn(1000L);
         when(groups.findById(101L)).thenReturn(java.util.Optional.of(group));
-        var items = List.of(item("ORDER-A", "상품 A", 19000L), item("ORDER-B", "상품 B", 5000L));
+        // 상품 ID 사본이 없던 이전 주문(ORDER-B)도 계약에 맞는지 함께 확인한다.
+        var items =
+                List.of(
+                        item("ORDER-A", "상품 A", 19000L, 501L, 3),
+                        item("ORDER-B", "상품 B", 5000L, null, 1));
         when(orders.findByPaymentGroupIdOrderByIdAsc(101L)).thenReturn(items);
         var directory = Path.of("build/contract-samples");
         Files.createDirectories(directory);
@@ -63,6 +69,22 @@ class PaymentGroupEventContractTest {
                                             "payload",
                                             event));
                             assertThat(event.aggregateId()).isNotBlank();
+                            if (contract.equals("commerce-payment-group.yaml")) {
+                                @SuppressWarnings("unchecked")
+                                var payload = (Map<String, Object>) event.payload();
+                                assertThat(payload)
+                                        .containsEntry(
+                                                "couponId", "33333333-3333-4333-8333-333333333333")
+                                        .containsEntry("discountAmount", 1000L);
+                                @SuppressWarnings("unchecked")
+                                var lines = (List<Map<String, Object>>) payload.get("orders");
+                                assertThat(lines.get(0))
+                                        .containsEntry("productId", 501L)
+                                        .containsEntry("quantity", 3);
+                                assertThat(lines.get(1))
+                                        .containsEntry("productId", null)
+                                        .containsEntry("quantity", 1);
+                            }
                             return null;
                         })
                 .when(outbox)
@@ -106,12 +128,41 @@ class PaymentGroupEventContractTest {
         verify(outbox).append(eq("commerce.coupon-info.v1"), any());
     }
 
+    @Test
+    @DisplayName("쿠폰 없이 결제한 묶음은 couponId를 null, discountAmount를 0으로 발행한다")
+    void publishesCouponFreeGroupWithNullCouponAndZeroDiscount() {
+        var outbox = mock(EventOutbox.class);
+        var groups =
+                mock(com.shoppinglive.commercecore.order.repository.PaymentGroupRepository.class);
+        var orders = mock(com.shoppinglive.commercecore.order.repository.OrderJpaRepository.class);
+        var group = mock(com.shoppinglive.commercecore.order.entity.PaymentGroup.class);
+        when(group.getGroupNumber()).thenReturn("PG-00000000-0000-4000-8000-000000000002");
+        when(group.getMemberId()).thenReturn("11111111-1111-4111-8111-111111111111");
+        when(group.getExpiresAt()).thenReturn(Instant.parse("2026-10-17T00:15:00Z"));
+        when(group.getCouponId()).thenReturn(null);
+        when(group.getDiscountAmount()).thenReturn(0L);
+        when(groups.findById(102L)).thenReturn(java.util.Optional.of(group));
+        var line = item("ORDER-C", "상품 C", 7000L, 502L, 2);
+        when(orders.findByPaymentGroupIdOrderByIdAsc(102L)).thenReturn(List.of(line));
+
+        new PaymentGroupEventPublisher(groups, orders, outbox)
+                .publish("PaymentSucceeded", 102L, Map.of("paymentId", 202L, "paidAmount", 7000L));
+
+        var captor = org.mockito.ArgumentCaptor.forClass(EventEnvelope.class);
+        verify(outbox).append(eq(PaymentGroupEventPublisher.TOPIC), captor.capture());
+        @SuppressWarnings("unchecked")
+        var payload = (Map<String, Object>) captor.getValue().payload();
+        assertThat(payload).containsEntry("couponId", null).containsEntry("discountAmount", 0L);
+    }
+
     private com.shoppinglive.commercecore.order.entity.Order item(
-            String number, String product, long amount) {
+            String number, String product, long amount, Long productId, int quantity) {
         var item = mock(com.shoppinglive.commercecore.order.entity.Order.class);
         when(item.getOrderNumber()).thenReturn(number);
         when(item.getProductNameSnapshot()).thenReturn(product);
         when(item.getPayableAmount()).thenReturn(amount);
+        when(item.getProductIdSnapshot()).thenReturn(productId);
+        when(item.getQuantity()).thenReturn(quantity);
         return item;
     }
 }
