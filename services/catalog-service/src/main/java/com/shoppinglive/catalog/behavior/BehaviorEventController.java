@@ -57,7 +57,11 @@ public class BehaviorEventController {
         JsonNode root;
         try {
             // JSON 뒤에 다른 글자가 붙은 본문도 형식 오류로 본다.
-            root = objectMapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(bytes);
+            root =
+                    objectMapper
+                            .reader()
+                            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                            .readTree(bytes);
         } catch (IOException malformed) {
             throw invalid("본문이 JSON 형식이 아닙니다.");
         }

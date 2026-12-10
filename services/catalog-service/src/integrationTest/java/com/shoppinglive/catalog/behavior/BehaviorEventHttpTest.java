@@ -150,7 +150,8 @@ class BehaviorEventHttpTest extends CatalogSecuritySupport {
     @Test
     @DisplayName("본문 형식이 틀리거나 50건 또는 64KB를 넘으면 400이고 저장하지 않는다")
     void rejectsMalformedOrOversizedBody() throws Exception {
-        for (String malformed : List.of("{", "[]", "{}", "{\"events\":{}}", "", "{\"events\":[]} xyz")) {
+        for (String malformed :
+                List.of("{", "[]", "{}", "{\"events\":{}}", "", "{\"events\":[]} xyz")) {
             send(malformed, null)
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
