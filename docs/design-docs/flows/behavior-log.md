@@ -24,6 +24,8 @@
 | `PAGE_VIEW` | 구매자 화면에 들어올 때마다. 같은 화면을 다시 그려도 경로가 바뀌지 않으면 보내지 않는다 | 방문 |
 | `PRODUCT_DETAIL_VIEW` | 상품 상세 데이터를 받아 화면에 보였을 때. 없는 상품(404)은 보내지 않는다 | 상세 |
 | `PURCHASE_CLICK` | 상품 상세에서 `바로 구매` 또는 `장바구니 담기`를 눌렀을 때. 장바구니 담기는 성공했을 때만 보낸다 | 구매 클릭 |
+| `BANNER_IMPRESSION` | 홈 배너의 절반 이상이 보였을 때(아래 노출 규칙). 한 화면 방문 안에서 배너마다 한 번만 보낸다(Frontend가 지킨다) | 배너 지표 |
+| `BANNER_CLICK` | 홈 배너를 눌렀을 때 | 배너 지표 |
 
 - 주문 완료는 행동 로그로 보내지 않는다. 결제 성공 이벤트(`commerce.payment-group.v1`의 `PaymentSucceeded`)를 쓴다.
 - 판매자 화면(`/seller/*`)과 운영 화면은 기록하지 않는다.
@@ -74,6 +76,11 @@ Frontend가 보내는 항목이다.
 | `PURCHASE_CLICK` | `productId` | ○ | 상품 ID |
 | | `action` | ○ | `BUY_NOW`(바로 구매) 또는 `ADD_TO_CART`(장바구니 담기). `바로 구매`는 링크라 비회원이 눌러도 기록되고 로그인 화면으로 간다. 이 클릭도 센다(같은 `visitorId`가 로그인하면 회원과 이어진다) |
 | | `quantity` | ○ | 고른 수량(1 이상) |
+| `BANNER_IMPRESSION`, `BANNER_CLICK` | `bannerId` | ○ | 배너 ID. 형식 `^[a-z0-9][a-z0-9-]{0,63}$`. 홈 배너는 `GET /v1/banners`의 `bannerId`, 기획전 카드는 기획전 ID를 문자열로 |
+| | `slot` | ○ | 자리: `HOME_HERO`, `HOME_BRAND_TOP`, `HOME_BRAND_BOTTOM`, `HOME_EXHIBITION`. 앞의 셋은 `GET /v1/banners`의 `slot`과 같고, `HOME_EXHIBITION`은 Today's Brand 기획전 카드다 |
+| | `position` | ○ | 자리 안에서 화면에 보인 순서(1~99, 1부터). 메인 배너는 슬라이드 순서, 기획전 카드는 카드 순서다. 기획전은 한 쪽에 2장이라 쪽 번호는 `ceil(position / 2)`로 구한다 |
+
+- 배너 기록의 `screen`은 `HOME`만 받는다.
 
 ## 수집 API (L2에서 계약 확정)
 
@@ -83,7 +90,7 @@ Frontend가 보내는 항목이다.
 | 인증 | 비회원도 허용(`security: []`). 지금 Catalog 보안 설정은 GET만 열어 두므로 이 POST를 허용 목록에 넣는다. `Authorization`이 있고 유효하면 `memberId`를 붙인다. 틀리거나 만료된 토큰은 다른 공개 API처럼 `401`이다 |
 | 부하 | 토큰이 붙은 요청은 Member 접근 세션을 동기로 확인한다. 묶음 전송(방문자당 10초에 한 번 정도)이라 상품 조회 요청보다 적지만, L2에서 실제 호출 수를 확인한다 |
 | 본문 | `{ "events": [ ... ] }`. 한 번에 최대 50건, 64KB |
-| 검사 | 항목마다 한다. 필수 항목 누락, `eventId`·`visitorId`·`sessionId`가 UUID 형식이 아님, 모르는 `eventType`·`screen`, `productId`가 양의 정수가 아님, `quantity`가 1~99 밖, `occurredAt`이 받은 시각보다 5분 넘게 미래이거나 24시간 넘게 과거면 그 항목만 버린다. 버린 항목 때문에 묶음 전체가 실패하면 안 된다 |
+| 검사 | 항목마다 한다. 필수 항목 누락, `eventId`·`visitorId`·`sessionId`가 UUID 형식이 아님, 모르는 `eventType`·`screen`, `productId`가 양의 정수가 아님, `quantity`가 1~99 밖, 배너 기록의 `screen`이 `HOME`이 아님, `bannerId` 형식이나 `slot`이 틀림, `position`이 1~99 밖, `occurredAt`이 받은 시각보다 5분 넘게 미래이거나 24시간 넘게 과거면 그 항목만 버린다. 버린 항목 때문에 묶음 전체가 실패하면 안 된다 |
 | 응답 | `202`, 다른 Catalog API처럼 `ApiResponse`로 감싼다: `{ "success": true, "data": { "accepted": n, "rejected": m }, "error": null }`. 본문 형식이 틀리거나 50건·64KB를 넘으면 `400`, JSON이 아닌 형식은 `415` |
 | 중복 | 같은 요청 안의 같은 `eventId`는 하나만 남긴다. 이미 저장된 `eventId`는 `INSERT ... ON CONFLICT DO NOTHING`(유일 제약은 `event_id` 하나)으로 건너뛰고 `accepted`로 센다. 공통 `EventOutbox.append`(JPA 저장)를 그대로 쓰면 UNIQUE 위반으로 트랜잭션 전체가 실패해 같이 온 새 기록까지 잃는다 |
 | 저장 | 회원 이름·이메일·연락처, IP, User-Agent는 저장하지 않는다 |
@@ -142,8 +149,7 @@ ClickHouse 적재(I2)는 다른 토픽과 같은 공통 봉투를 기대한다. 
 
 | 추가할 eventType | 이벤트별 항목 | 쓰는 곳 |
 |---|---|---|
-| `BANNER_IMPRESSION` | `bannerId`, `slot`(자리), `position`(순서) | B3 |
-| `BANNER_CLICK` | `bannerId`, `slot`, `position` | B3. 클릭 뒤 상품 상세는 `entry = BANNER` |
+| `BANNER_IMPRESSION`, `BANNER_CLICK` | 위 이벤트별 항목 표 | B3. 수집 API에 반영했다(Backend#479) |
 | `COPY_IMPRESSION` | `experimentKey`, `group`, `copyId`, `productId` | R4. 배정 규칙은 Backend#482 |
 
 - 노출은 요소의 절반 이상이 1초 넘게 보였을 때, 한 화면 방문(`PAGE_VIEW` 하나) 안에서 요소마다 한 번만 보낸다.
