@@ -755,7 +755,7 @@ responses:
 
 회원이 수령할 수 있는 쿠폰 조회
 
-현재 이벤트 중이고 수량이 남은 쿠폰. 같은 종류를 이미 수령한 회원에게는 노출하지 않는다. 이벤트 종료와 쿠폰 사용 만료는 별도다.
+현재 이벤트 중이고 수량이 남은 쿠폰. 같은 종류를 이미 수령한 회원에게는 노출하지 않는다. 이벤트 종료와 쿠폰 사용 만료는 별도다. 쿠폰 비교군 회원(ADR 0484, 기본 꺼짐)에게는 페이지 검증 뒤 항상 빈 목록을 200으로 돌려준다.
 
 **인증:** `[{"BearerAuth": []}]`
 **태그:** Coupons
@@ -846,7 +846,7 @@ x-required-roles:
 - USER
 - SELLER
 description: 현재 이벤트 중이고 수량이 남은 쿠폰. 같은 종류를 이미 수령한 회원에게는 노출하지 않는다. 이벤트 종료와 쿠폰 사용 만료는
-  별도다.
+  별도다. 쿠폰 비교군 회원(ADR 0484, 기본 꺼짐)에게는 페이지 검증 뒤 항상 빈 목록을 200으로 돌려준다.
 parameters:
 - name: page
   in: query
@@ -888,7 +888,7 @@ responses:
 
 쿠폰 수령
 
-같은 회원·쿠폰의 재요청은 기존 수령 결과를 반환하며 추가 발급하지 않는다. 회원은 같은 종류를 한 번만 수령할 수 있고 환불 후에도 재수령할 수 없다. 이벤트 시작은 포함, 종료는 제외한다.
+같은 회원·쿠폰의 재요청은 기존 수령 결과를 반환하며 추가 발급하지 않는다. 회원은 같은 종류를 한 번만 수령할 수 있고 환불 후에도 재수령할 수 없다. 이벤트 시작은 포함, 종료는 제외한다. 쿠폰 비교군 회원(ADR 0484, 기본 꺼짐)은 쿠폰 존재 여부나 이전 수령과 관계없이 403 COUPON_NOT_ELIGIBLE이다. 이미 받은 쿠폰의 조회와 결제 사용은 막지 않는다.
 
 **인증:** `[{"BearerAuth": []}]`
 **태그:** Coupons
@@ -907,7 +907,7 @@ responses:
 | 200 | 같은 회원의 기존 수령 결과 |
 | 400 | 요청 값·형식 또는 금액 범위 오류 |
 | 401 | 인증 누락·위조·만료 토큰. 사용자 JWT와 서비스 토큰은 대체되지 않는다. |
-| 403 | 검증된 주체의 권한 부족 또는 비활성 개발 API |
+| 403 | FORBIDDEN은 권한 부족이다. COUPON_NOT_ELIGIBLE은 쿠폰 비교군 회원이라 새 쿠폰을 받을 수 없다는 뜻이며 다시 요청해도 같은 결과다. |
 | 404 | 대상이 없거나 다른 회원 소유. SELLER도 동일한 본인 조건 적용. |
 | 409 | 중복·상태·동시 수정·멱등키 입력 충돌 |
 | 503 | JWT 세션 상태를 확인할 Member 또는 회원 저장소가 일시적으로 불가하여 요청을 허용하지 않음. |
@@ -1019,7 +1019,8 @@ x-required-roles:
 - USER
 - SELLER
 description: 같은 회원·쿠폰의 재요청은 기존 수령 결과를 반환하며 추가 발급하지 않는다. 회원은 같은 종류를 한 번만 수령할 수 있고 환불
-  후에도 재수령할 수 없다. 이벤트 시작은 포함, 종료는 제외한다.
+  후에도 재수령할 수 없다. 이벤트 시작은 포함, 종료는 제외한다. 쿠폰 비교군 회원(ADR 0484, 기본 꺼짐)은 쿠폰 존재 여부나 이전 수령과
+  관계없이 403 COUPON_NOT_ELIGIBLE이다. 이미 받은 쿠폰의 조회와 결제 사용은 막지 않는다.
 parameters:
 - name: id
   in: path
@@ -1045,7 +1046,29 @@ responses:
   '401':
     $ref: '#/components/responses/Unauthorized'
   '403':
-    $ref: '#/components/responses/Forbidden'
+    description: FORBIDDEN은 권한 부족이다. COUPON_NOT_ELIGIBLE은 쿠폰 비교군 회원이라 새 쿠폰을 받을 수 없다는
+      뜻이며 다시 요청해도 같은 결과다.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorEnvelope'
+        examples:
+          forbidden:
+            value:
+              success: false
+              data: null
+              error:
+                code: FORBIDDEN
+                message: 권한이 없습니다.
+                requestId: request-001
+          notEligible:
+            value:
+              success: false
+              data: null
+              error:
+                code: COUPON_NOT_ELIGIBLE
+                message: 지금은 쿠폰을 받을 수 없습니다.
+                requestId: request-001
   '404':
     $ref: '#/components/responses/NotFound'
   '409':
@@ -1946,4 +1969,4 @@ components:
         세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 ```
 
-입력 SHA-256: `7f6dd6994700d0d4f2235ef58edb66a2e288e8d5908840fee6c4fdfaf583f7cf`
+입력 SHA-256: `a6a999751744ab2521b5990aa2c75152f2c645ff457599d38d4cdff807a3f891`

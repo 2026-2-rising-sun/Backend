@@ -47,6 +47,11 @@ server:
     max-swallow-size: 10MB
 
 commercecore:
+  # 쿠폰 비교군(ADR 0484 초안). 기본 0(꺼짐)이며 켤 때 권장값은 10, 팀 합의(#477) 뒤에 켠다. 실험 도중 키나 비율을 바꾸면 새 키로 다시 시작한다.
+  coupons:
+    holdout:
+      key: ${COMMERCECORE_COUPON_HOLDOUT_KEY:coupon-holdout-v1}
+      percent: ${COMMERCECORE_COUPON_HOLDOUT_PERCENT:0}
   catalog:
     inventory-interval: 60s
     inventory-batch-size: 500
