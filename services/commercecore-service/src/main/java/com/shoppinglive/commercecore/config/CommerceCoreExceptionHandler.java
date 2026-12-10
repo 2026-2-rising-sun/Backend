@@ -1,5 +1,6 @@
 package com.shoppinglive.commercecore.config;
 
+import com.shoppinglive.commercecore.coupon.exception.CouponNotEligibleException;
 import com.shoppinglive.commercecore.payment.relay.PgUnavailableException;
 import com.shoppinglive.common.core.ApiResponse;
 import com.shoppinglive.common.core.ErrorCode;
@@ -61,6 +62,20 @@ public class CommerceCoreExceptionHandler {
                                 null,
                                 new ApiResponse.ApiError(
                                         "PG_UNAVAILABLE",
+                                        e.getMessage(),
+                                        CorrelationId.current())));
+    }
+
+    /** 쿠폰 비교군 회원의 수령 거절은 역할 부족 403(FORBIDDEN)과 구분되도록 COUPON_NOT_ELIGIBLE 코드로 응답한다. */
+    @ExceptionHandler(CouponNotEligibleException.class)
+    public ResponseEntity<ApiResponse<Void>> handleCouponNotEligible(CouponNotEligibleException e) {
+        return ResponseEntity.status(ErrorCode.FORBIDDEN.status())
+                .body(
+                        new ApiResponse<>(
+                                false,
+                                null,
+                                new ApiResponse.ApiError(
+                                        CouponNotEligibleException.CODE,
                                         e.getMessage(),
                                         CorrelationId.current())));
     }
