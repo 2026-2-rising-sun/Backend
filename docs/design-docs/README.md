@@ -10,6 +10,7 @@
 | JWT·서버 세션 확인 | [인증](flows/authentication.md) |
 | 방송·채팅·알림 전달 | [방송·알림](flows/live-notification.md) |
 | Core 결제 결과 소비 실패(DLT) 처리 | [Kafka DLT](flows/kafka-dlt.md) |
+| 방문·상품 상세·구매 클릭 기록 (초안) | [행동 로그](flows/behavior-log.md) |
 | 운영자 지표 공통 계산 규칙 (초안) | [지표 공통 정의](flows/metrics-common.md) |
 | 로컬 미들웨어·서비스별 DB·검증 환경 | [로컬 실행 환경](flows/local-environment.md) |
 
