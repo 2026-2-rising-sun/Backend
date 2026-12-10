@@ -6,7 +6,7 @@
 
 계약에 선언된 API입니다. 실제 응답·인증·외부 서비스 실행 결과는 워크로그에서 확인합니다.
 
-Catalog는 Core 상품 원본 snapshot과 기존 판매·쿠폰 사본으로 공개 상품 목록·상세·구매 사전확인·쿠폰 조회를 제공한다. 상품 쓰기·판매자 관리·이미지 파일과 내부 상품 조회는 CommerceCore가 소유한다. 사본 반영은 비동기이며 가격·재고의 최종 검증은 Core 주문 생성 시 수행한다. 기존 /v1 응답 DTO와 사본 조회 기본값을 유지한다.
+Catalog는 Core 상품 원본 snapshot과 기존 판매·쿠폰 사본으로 공개 상품 목록·상세·구매 사전확인·쿠폰 조회를 제공한다. 상품 쓰기·판매자 관리·이미지 파일과 내부 상품 조회는 CommerceCore가 소유한다. 사본 반영은 비동기이며 가격·재고의 최종 검증은 Core 주문 생성 시 수행한다. 기존 /v1 응답 DTO와 사본 조회 기본값을 유지한다. 홈 배너와 게시 일정은 Catalog가 직접 소유한다.
 
 ## 공통 인증과 서버
 
@@ -931,6 +931,143 @@ responses:
   description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
 ```
 
+## GET /v1/banners
+
+지금 걸린 홈 배너
+
+게시 일정의 startsAt &lt;= 지금 &lt; endsAt인 배너를 모든 자리 한꺼번에 준다. 기간이 지났거나 아직 시작하지 않은 배너는 주지 않는다. slot 오름차순, 같은 slot 안에서는 displayOrder 오름차순(같으면 bannerId 오름차순)이다. 같은 배너가 여러 자리에 걸리면 자리마다 한 건씩 온다. 브랜드 광고의 주간 자리 바꿈은 주마다 다른 slot의 일정으로 적어 두므로 응답의 slot이 주마다 바뀐다. 걸린 배너가 없으면 빈 목록이다. 로그인 여부와 관계없이 같은 결과다. 배너 등록, 수정 API는 없고 Catalog DB 마이그레이션으로 관리한다.
+
+**인증:** `[{}, {"BearerAuth": []}]`
+**태그:** Home Banner
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | 성공 |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+
+#### 200 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | array | 필수 |  | — |
+| data&#91;&#93;.bannerId | string | 필수 | 배너 고정 ID. 바뀌지 않으므로 배너 노출, 클릭 행동 로그에 그대로 싣는다. | {&quot;pattern&quot;: &quot;^&#91;a-z0-9&#93;&#91;a-z0-9-&#93;{0,63}$&quot;} |
+| data&#91;&#93;.slot | string | 필수 | 배너 자리. HOME_HERO는 메인 배너(방송 슬라이드 뒤), HOME_BRAND_TOP은 추천 상품 아래 브랜드 띠 배너, HOME_BRAND_BOTTOM은 Today&#x27;s Brand 아래 브랜드 띠 배너다. 행동 로그에 bannerId와 함께 싣는다. | {&quot;enum&quot;: &#91;&quot;HOME_HERO&quot;, &quot;HOME_BRAND_TOP&quot;, &quot;HOME_BRAND_BOTTOM&quot;&#93;} |
+| data&#91;&#93;.displayOrder | integer | 필수 | 같은 자리 안의 순서. 작을수록 먼저 보인다. | {&quot;minimum&quot;: 0} |
+| data&#91;&#93;.eyebrow | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 제목 앞 작은 문구. 메인 배너는 머리말(예 오특), 브랜드 배너는 브랜드 앞 문구(예 단계별 피부 보습,)다. | {&quot;maxLength&quot;: 50} |
+| data&#91;&#93;.headline | array | 필수 | 제목. 원소 하나가 화면의 한 줄이다. 브랜드 배너는 브랜드 이름이다. | {&quot;minItems&quot;: 1} |
+| data&#91;&#93;.description | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;maxLength&quot;: 200} |
+| data&#91;&#93;.tags | array | 필수 | 해시태그(# 없이). 없으면 빈 목록 | — |
+| data&#91;&#93;.art | array | 필수 | 그림 대신 쓰는 이모지. 없으면 빈 목록 | — |
+| data&#91;&#93;.imageUrl | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 배너 그림 주소. 지금 기본 배너는 모두 null이고 화면은 art를 쓴다. | {&quot;maxLength&quot;: 500} |
+| data&#91;&#93;.linkUrl | string | 필수 | 누르면 가는 화면 경로. 브랜드 배너는 그 브랜드의 상품 검색(/?q=브랜드, URL 인코딩)이다. | {&quot;maxLength&quot;: 500} |
+| data&#91;&#93;.ctaLabel | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 버튼 문구. 버튼이 없는 배너는 null | {&quot;maxLength&quot;: 50} |
+| data&#91;&#93;.tone | string | 필수 | 화면이 정한 바탕색 이름. 지금 값은 메인 배너 berry, raspberry, plum, 브랜드 배너 sand, fog다. 화면이 모르는 값이면 기본색을 쓴다. | {&quot;maxLength&quot;: 32} |
+| error | null | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+security:
+- {}
+- BearerAuth: []
+tags:
+- Home Banner
+summary: 지금 걸린 홈 배너
+operationId: listCurrentBanners
+description: 게시 일정의 startsAt <= 지금 < endsAt인 배너를 모든 자리 한꺼번에 준다. 기간이 지났거나 아직 시작하지 않은
+  배너는 주지 않는다. slot 오름차순, 같은 slot 안에서는 displayOrder 오름차순(같으면 bannerId 오름차순)이다. 같은 배너가
+  여러 자리에 걸리면 자리마다 한 건씩 온다. 브랜드 광고의 주간 자리 바꿈은 주마다 다른 slot의 일정으로 적어 두므로 응답의 slot이 주마다
+  바뀐다. 걸린 배너가 없으면 빈 목록이다. 로그인 여부와 관계없이 같은 결과다. 배너 등록, 수정 API는 없고 Catalog DB 마이그레이션으로
+  관리한다.
+responses:
+  '200':
+    description: 성공
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/BannerListEnvelope'
+        examples:
+          normal:
+            value:
+              success: true
+              data:
+              - bannerId: cozyhome
+                slot: HOME_BRAND_BOTTOM
+                displayOrder: 1
+                eyebrow: 포근한 겨울 침실,
+                headline:
+                - 코지홈
+                description: null
+                tags:
+                - 극세사이불
+                - 무드등
+                - 수면양말
+                art:
+                - 🛏️
+                - 🕯️
+                - 🧸
+                imageUrl: null
+                linkUrl: /?q=%EC%BD%94%EC%A7%80%ED%99%88
+                ctaLabel: null
+                tone: fog
+              - bannerId: sugyeol
+                slot: HOME_BRAND_TOP
+                displayOrder: 1
+                eyebrow: 단계별 피부 보습,
+                headline:
+                - 수분결
+                description: null
+                tags:
+                - 수분케어
+                - 보습케어
+                - 시카케어
+                art:
+                - 🧴
+                - 🌿
+                - 🧼
+                imageUrl: null
+                linkUrl: /?q=%EC%88%98%EB%B6%84%EA%B2%B0
+                ctaLabel: null
+                tone: sand
+              - bannerId: promo-today
+                slot: HOME_HERO
+                displayOrder: 1
+                eyebrow: 오특
+                headline:
+                - 오늘만 만나는
+                - 라이브 특가
+                description: 오늘 진행하는 라이브를 한곳에 모았어요.
+                tags: []
+                art: []
+                imageUrl: null
+                linkUrl: /today
+                ctaLabel: 오늘의 라이브 보기
+                tone: berry
+              error: null
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
 ## GET /v1/products/
 
 누락된 ID 요청 거절
@@ -1553,6 +1690,103 @@ components:
           type: integer
           minimum: 0
           description: 검사를 통과하지 못해 버린 건수.
+    BannerListEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Banner'
+        error:
+          type: 'null'
+    Banner:
+      type: object
+      required:
+      - bannerId
+      - slot
+      - displayOrder
+      - eyebrow
+      - headline
+      - description
+      - tags
+      - art
+      - imageUrl
+      - linkUrl
+      - ctaLabel
+      - tone
+      properties:
+        bannerId:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,63}$
+          description: 배너 고정 ID. 바뀌지 않으므로 배너 노출, 클릭 행동 로그에 그대로 싣는다.
+        slot:
+          type: string
+          enum:
+          - HOME_HERO
+          - HOME_BRAND_TOP
+          - HOME_BRAND_BOTTOM
+          description: 배너 자리. HOME_HERO는 메인 배너(방송 슬라이드 뒤), HOME_BRAND_TOP은 추천 상품 아래
+            브랜드 띠 배너, HOME_BRAND_BOTTOM은 Today's Brand 아래 브랜드 띠 배너다. 행동 로그에 bannerId와
+            함께 싣는다.
+        displayOrder:
+          type: integer
+          minimum: 0
+          description: 같은 자리 안의 순서. 작을수록 먼저 보인다.
+        eyebrow:
+          type:
+          - string
+          - 'null'
+          maxLength: 50
+          description: 제목 앞 작은 문구. 메인 배너는 머리말(예 오특), 브랜드 배너는 브랜드 앞 문구(예 단계별 피부 보습,)다.
+        headline:
+          type: array
+          minItems: 1
+          items:
+            type: string
+          description: 제목. 원소 하나가 화면의 한 줄이다. 브랜드 배너는 브랜드 이름이다.
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+        tags:
+          type: array
+          items:
+            type: string
+          description: 해시태그(# 없이). 없으면 빈 목록
+        art:
+          type: array
+          items:
+            type: string
+          description: 그림 대신 쓰는 이모지. 없으면 빈 목록
+        imageUrl:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+          description: 배너 그림 주소. 지금 기본 배너는 모두 null이고 화면은 art를 쓴다.
+        linkUrl:
+          type: string
+          maxLength: 500
+          description: 누르면 가는 화면 경로. 브랜드 배너는 그 브랜드의 상품 검색(/?q=브랜드, URL 인코딩)이다.
+        ctaLabel:
+          type:
+          - string
+          - 'null'
+          maxLength: 50
+          description: 버튼 문구. 버튼이 없는 배너는 null
+        tone:
+          type: string
+          maxLength: 32
+          description: 화면이 정한 바탕색 이름. 지금 값은 메인 배너 berry, raspberry, plum, 브랜드 배너 sand,
+            fog다. 화면이 모르는 값이면 기본색을 쓴다.
   parameters:
     ProductId:
       name: productId
@@ -1586,4 +1820,4 @@ components:
           - 'null'
 ```
 
-입력 SHA-256: `006b248ed02105ea48f36e03e2527a5c57d59f136a7764ee2c66874f2969c03a`
+입력 SHA-256: `2cf3016990f9e724c6e9cbe6450d0c2f09f1761cdf6327655cf0a6662dfdd3d3`
