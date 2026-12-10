@@ -40,8 +40,13 @@ final class BehaviorEventParser {
     private static final Set<String> BANNER_SLOTS =
             Set.of("HOME_HERO", "HOME_BRAND_TOP", "HOME_BRAND_BOTTOM", "HOME_EXHIBITION");
 
-    /** GET /v1/banners 의 bannerId 와 같은 형식. 기획전 ID(숫자나 소문자 slug)도 이 형식에 맞는다. */
-    private static final Pattern BANNER_ID = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
+    private static final Set<String> COPY_GROUPS = Set.of("A", "B");
+
+    /**
+     * bannerId, experimentKey, copyId 의 형식. GET /v1/banners 의 bannerId, 기획전 ID(숫자나 소문자 slug), GET
+     * /v1/experiments/{experimentKey}/assignment 의 실험 키가 이 형식에 맞는다.
+     */
+    private static final Pattern SLUG = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
 
     private static final Duration MAX_FUTURE = Duration.ofMinutes(5);
     private static final Duration MAX_PAST = Duration.ofHours(24);
@@ -115,12 +120,11 @@ final class BehaviorEventParser {
                 return true;
             }
             case "BANNER_IMPRESSION", "BANNER_CLICK" -> {
-                String bannerId = text(item, "bannerId");
+                String bannerId = slug(item, "bannerId");
                 String slot = oneOf(item, "slot", BANNER_SLOTS);
                 Integer position = intInRange(item, "position", 1, 99);
                 if (!"HOME".equals(payload.get("screen"))
                         || bannerId == null
-                        || !BANNER_ID.matcher(bannerId).matches()
                         || slot == null
                         || position == null) {
                     return false;
@@ -128,6 +132,20 @@ final class BehaviorEventParser {
                 payload.put("bannerId", bannerId);
                 payload.put("slot", slot);
                 payload.put("position", position);
+                return true;
+            }
+            case "COPY_IMPRESSION", "COPY_CLICK" -> {
+                String experimentKey = slug(item, "experimentKey");
+                String group = oneOf(item, "group", COPY_GROUPS);
+                String copyId = slug(item, "copyId");
+                Long productId = productId(item);
+                if (experimentKey == null || group == null || copyId == null || productId == null) {
+                    return false;
+                }
+                payload.put("experimentKey", experimentKey);
+                payload.put("group", group);
+                payload.put("copyId", copyId);
+                payload.put("productId", productId);
                 return true;
             }
             default -> {
@@ -156,6 +174,11 @@ final class BehaviorEventParser {
     private static String text(JsonNode item, String field) {
         JsonNode value = item.get(field);
         return value != null && value.isTextual() ? value.textValue() : null;
+    }
+
+    private static String slug(JsonNode item, String field) {
+        String value = text(item, field);
+        return value != null && SLUG.matcher(value).matches() ? value : null;
     }
 
     private static String oneOf(JsonNode item, String field, Set<String> allowed) {
