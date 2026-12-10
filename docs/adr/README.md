@@ -15,3 +15,4 @@
 
 - [ADR 0372: 상품 통합 등록의 DB 원자성과 파일 복구](0372-product-bundle-registration.md)
 - [ADR 0482: 상품 카드 문구 A/B 배정 규칙 (초안)](0482-copy-ab-assignment.md)
+- [ADR 0484: 쿠폰 비교군 지정 규칙 (초안)](0484-coupon-holdout.md)
