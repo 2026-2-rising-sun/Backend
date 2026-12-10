@@ -22,6 +22,7 @@
 | shedlock | PK name; lock_until; locked_at; locked_by. 검색 색인 잠금, 랭킹 계산 잠금 | [V6](../../../../services/catalog-service/src/main/resources/db/migration/V6__search_index_task.sql) |
 | product_view_hourly | PK(product_id, hour_start); views. 상세 조회수 시간 칸 | [V7](../../../../services/catalog-service/src/main/resources/db/migration/V7__product_view_ranking.sql) |
 | product_view_score | PK product_id; score > 0. 최근 7일 조회수 합 | [V7](../../../../services/catalog-service/src/main/resources/db/migration/V7__product_view_ranking.sql) |
+| event_outbox | PK id(증가); event_id UNIQUE; topic; message_key; payload TEXT 봉투. 행동 기록 전용, CDC가 보낸다 | [V8](../../../../services/catalog-service/src/main/resources/db/migration/V8__event_outbox.sql) |
 
 ## 관계
 
@@ -114,3 +115,13 @@ curl -s -X POST "$ES/_aliases" -H 'Content-Type: application/json' -d '{
 `catalog.ranking.cron`(기본 매시 5분, Asia/Seoul)마다 최근 `window`(기본 7일) 칸의 합으로 `product_view_score`를 다시 계산한다. 점수가 바뀌거나 0이 된 상품만 고치고 같은 TX에서 `index_task`를 남겨, 부분 색인이 ES 문서의 `viewScore`를 고친다. 집계 기간보다 오래된 칸은 지운다. `shedlock`의 `catalog-view-ranking` 잠금으로 Pod가 여러 개여도 한 번만 돈다. 색인 잠금과 이름이 달라 색인과 동시에 돌 수 있지만 `index_task`만 남기므로 다음 부분 색인이 반영한다. 검색 색인을 꺼도 조회수와 점수는 계속 쌓인다.
 
 목록의 `sort=RANKING`은 `viewScore` 내림차순이고 같으면 상품 ID 내림차순(최신 상품 먼저)이다. `viewScore`를 추가하면서 매핑 버전을 3으로 올려, 배포 직후 전체 색인을 다시 한다.
+
+## 행동 기록 저장 (#479)
+
+`POST /v1/behavior-events`가 검사를 통과한 행동 기록을 `event_outbox`에 공통 봉투로 한 건씩 남긴다. 모양은 공통 모듈 `OutboxMessage`와 같고, 토픽은 `catalog.behavior.v1`, `message_key`는 visitorId다. 별도 행동 로그 테이블은 없다. 원본 보관과 조회는 ClickHouse가 맡는다.
+
+같은 eventId는 `INSERT ... ON CONFLICT DO NOTHING`으로 한 번만 저장한다. 이미 저장된 기록이 섞여도 같이 온 새 기록은 저장된다. 이 표의 유일 제약은 `event_id`뿐이라 충돌 열을 적지 않아도 뜻이 같다(통합 테스트의 H2가 충돌 열 지정을 받지 않는다).
+
+Kafka 전달은 Debezium(CDC) EventRouter가 맡는다(Infra L5). Catalog는 공통 relay를 쓰지 않으며 `shoppinglive.outbox.relay.excluded-topics`에 이 토픽을 넣어 두었다. CDC는 `published_at`을 채우지 않으므로 relay용 미발행 부분 인덱스는 만들지 않았다. 행을 지우면 중복 제거 기간도 줄어들므로 삭제 주기는 L5에서 커넥터 위치 확인과 함께 정한다. 계약은 [catalog-behavior.yaml](../../../../contracts/events/catalog-behavior.yaml), 흐름은 행동 로그 흐름 문서(Backend#478)를 따른다.
+
+[H2 저장 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventCollectorTest.java) · [PostgreSQL 동일 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventCollectorPostgresTest.java) · [HTTP 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventHttpTest.java).
