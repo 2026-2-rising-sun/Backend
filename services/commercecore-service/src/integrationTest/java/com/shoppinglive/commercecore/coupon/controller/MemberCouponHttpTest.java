@@ -32,6 +32,8 @@ class MemberCouponHttpTest extends CommerceCoreSecurityTestSupport {
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     private final String coupon = "33333333-3333-4333-8333-333333333334";
+    // coupon-holdout-v1 에서 칸 번호 491. 비율을 10%로 켜면 비교군이다.
+    private static final String HOLDOUT_MEMBER = "00000000-0000-4000-8000-000000000000";
 
     @BeforeEach
     void coupon() {
@@ -105,6 +107,19 @@ class MemberCouponHttpTest extends CommerceCoreSecurityTestSupport {
                         post("/v1/coupons/{id}/claims", coupon)
                                 .header("Authorization", bearer(MEMBER_A)))
                 .andExpect(status().isCreated());
+    }
+
+    @DisplayName("비교군 비율 기본값 0에서는 비교군 칸의 회원도 쿠폰을 그대로 조회하고 받는다")
+    @Test
+    void holdoutIsOffByDefault() throws Exception {
+        mvc.perform(get("/v1/coupons").header("Authorization", bearer(HOLDOUT_MEMBER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(coupon));
+        mvc.perform(
+                        post("/v1/coupons/{id}/claims", coupon)
+                                .header("Authorization", bearer(HOLDOUT_MEMBER)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.status").value("AVAILABLE"));
     }
 
     @DisplayName("잘못된 페이지와 존재하지 않는 쿠폰을 거절한다")
