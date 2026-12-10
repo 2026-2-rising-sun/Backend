@@ -36,7 +36,7 @@
 <tbody>
 <tr>
 <td>product</td>
-<td>PK id; name; main_image_id/url; seller_id; category; version; sale_enabled; deleted_at; initial_sku_count</td>
+<td>PK id; name; main_image_id/url; seller_id; category; version; sale_enabled; deleted_at; initial_sku_count; original_price; free_shipping; delivery_type</td>
 <td><a href="../../../../services/catalog-service/src/main/resources/db/migration/V1__catalog_baseline.sql">V1</a> · <a href="../../../../services/catalog-service/src/main/resources/db/migration/V2__product_sale_control.sql">V2</a></td>
 </tr>
 <tr>
@@ -135,6 +135,10 @@
 <p><a href="../../../../services/catalog-service/src/main/resources/db/migration/V3__sku_sales_replica.sql">V3 이행</a> · <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/CatalogQueryHttpTest.java">목록 HTTP 회귀(ES)</a> · <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/CatalogQueryPostgresTest.java">PostgreSQL 동일 회귀(ES)</a>.</p>
 <h2 id="통합-등록-sku-수-372">통합 등록 SKU 수 (#372)</h2>
 <p>V4는 product.initial_sku_count nullable INTEGER(1~100)를 추가한다. Core가 발행한 통합 등록 초기 SKU 수이며 단일 SKU로 잘못 노출되는 것을 막는 정보다. 기존 상품과 구형 이벤트는 null이다. 최신 snapshot을 반영해도 이미 아는 초기 수를 null로 덮지 않는다.</p>
+<h2 id="상품-혜택-값-481">상품 혜택 값 (#481)</h2>
+<p>V8은 product에 original_price(nullable BIGINT, 0 이상), free_shipping(nullable BOOLEAN), delivery_type(nullable VARCHAR, DAWN 또는 TODAY)을 추가한다. 상품 카드의 세일, 무료배송, 배송 유형 문구 근거이며 공개 상세와 목록 응답에 그대로 싣는다. 모르는 값은 null이고 화면은 해당 문구를 숨긴다. 기존 상품은 null이다.</p>
+<p>상품 이벤트에 값이 있으면 최신 snapshot 값으로 덮고, 없으면 null로 비운다. 현재 Core 이벤트 계약(commerce.product-info.v1, commerce.catalog.snapshots.v1)에는 이 세 값이 없어 실제로는 null만 저장된다. 계약 확장은 Core와 함께 정한다.</p>
+<p><a href="../../../../services/catalog-service/src/main/resources/db/migration/V8__product_benefits.sql">V8</a></p>
 <h2 id="독립-revision-저장">독립 revision 저장</h2>
 <p>Catalog V5의 상태 테이블은 상품/SKU별 row lock 단위다. payload는 초기0 revision도 수용하며 미수신은-1로 구분한다. SKU 두 영역 중 하나만 도착하면 product_sales를 확정하지 않는다. product_sales.version은 새 경로에서 metadataVersion의 표시 사본이고 재고 최신성은 catalog_snapshot_state.inventory_version이 소유한다. eventId 수신 원문과 같은 revision의 payload를 각각 비교한다. receipt/상태/공개 사본 갱신은 한 TX이며 오류면 함께 롤백한다. 삭제 fence는 정리하지 않는다. 이벤트 전환 전의 legacy 행은 제거하지 않지만 새 current snapshot 적재와 구 offset 대조가 필요하다.</p>
 <h2 id="v5-저장-경계-회귀">V5 저장 경계 회귀</h2>

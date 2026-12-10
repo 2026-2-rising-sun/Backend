@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.shoppinglive.catalog.product.entity.DeliveryType;
 import java.util.UUID;
 import org.junit.jupiter.api.*;
 
@@ -85,6 +86,30 @@ class ProductInfoEventMessageTest {
         String valid = event().toString();
         assertThatThrownBy(() -> ProductInfoEventMessage.parse("8", valid))
                 .isInstanceOf(ProductInfoEventMessage.InvalidMessageException.class);
+    }
+
+    @Test
+    @DisplayName("혜택 값이 없으면 null로 받고, 있으면 원래 가격, 무료배송, 배송 유형을 읽으며 형식이 틀리면 거절한다")
+    void readsOptionalBenefits() {
+        var absent = ProductInfoEventMessage.parse("7", event().toString());
+        assertThat(absent.originalPrice()).isNull();
+        assertThat(absent.freeShipping()).isNull();
+        assertThat(absent.deliveryType()).isNull();
+
+        var node = event();
+        var p = (ObjectNode) node.path("payload");
+        p.put("originalPrice", 49000).put("freeShipping", false).put("deliveryType", "DAWN");
+        var present = ProductInfoEventMessage.parse("7", node.toString());
+        assertThat(present.originalPrice()).isEqualTo(49000L);
+        assertThat(present.freeShipping()).isFalse();
+        assertThat(present.deliveryType()).isEqualTo(DeliveryType.DAWN);
+
+        p.put("originalPrice", -1);
+        reject(node);
+        p.put("originalPrice", 49000).put("freeShipping", "true");
+        reject(node);
+        p.put("freeShipping", true).put("deliveryType", "TOMORROW");
+        reject(node);
     }
 
     private void reject(ObjectNode node) {
