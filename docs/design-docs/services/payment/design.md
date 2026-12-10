@@ -1419,7 +1419,7 @@ ledger\_journal.ref\_type·ref\_id는 결제·환불·
 | --- | --- | --- | --- |
 | `refund.refund_request_id` | VARCHAR | UNIQUE | Commerce의 환불 요청 ID. Commerce가 만든 UUID다. 같은 요청이 두 번 와도 환불은 하나다. **고객 환불은 토스 취소 요청의 Idempotency\-Key로 그대로 보낸다**(별도 키 컬럼 없음). 시스템 보상은 `cancel-{pg_order_id}`(마지막 승인 시도의 결제창 ID)를 쓴다 |
 | `refund.purpose` | VARCHAR | enum | USER\_REFUND(고객 환불), SYSTEM\_COMPENSATION(늦은 승인·승인 결과 불명 · Commerce가 요청 · 흐름 6\). 결제당 진행 중 SYSTEM\_COMPENSATION은 1건(부분 UNIQUE) |
-| `refund.request_payload` | TEXT |  | 받은 요청 payload 원문. 결과에 그대로 실어야 Core가 받는다 |
+| `refund.request_payload` | TEXT |  | 받은 요청 payload 원문. 같은 요청 재수신과 다른 본문 충돌을 가리고, 판매자별 금액을 읽는다. 결과에는 싣지 않는다 |
 | `refund.execution_id` | UUID | UNIQUE | 결과의 executionId. 요청당 하나이고 바뀌지 않는다 |
 | `refund.status` | VARCHAR | enum | PROCESSING, UNKNOWN, SUCCEEDED, FAILED, NO\_CHARGE. UNKNOWN 결과는 보내지 않는다 |
 | `refund.result_payload` | TEXT | nullable | 마지막으로 보낸 결과. 같은 요청을 다시 받으면 이 값을 그대로 다시 보낸다 |
@@ -2555,7 +2555,7 @@ Question 승인 설명은 "인증 후 10분", 상태 설명은 "`EXPIRED`는 30�
 | 이벤트 (eventType) | 토픽 · 키 | 방향 | payload | 받는 쪽의 한 번만 반영 |
 | --- | --- | --- | --- | --- |
 | 결제 승인됨 `PaymentApproved` | `payment.execution.results.v1` · orderRef | Payment → Commerce | paymentId, orderRef, amount, approvedAt | 보조 경로. 주 경로는 Commerce 1초 폴링의 HTTP 조회이고 둘은 같은 함수다. 회원 guard → 주문 묶음 잠금 아래 결제 확인 중이면 PAID, 이미 PAID(같은 결제)는 무시, 보상 없이 닫힌 주문이면 "환불 요청됨"(LATE_APPROVAL) 발행, 보상 중이면 기존 보상으로 수렴. 기한 뒤 보상이 결제를 CANCELED로 선점하면 이 이벤트는 나가지 않는다. Payment는 판단 없이 항상 보낸다 |
-| 환불 결과 기록됨 `RefundResultRecorded` | `payment.refund.results.v1` · orderRef | Payment → Commerce | 받은 요청 payload 그대로 \+ executionId(UUID, 요청당 고정), resultVersion(1부터), status(SUCCEEDED·FAILED·NO\_CHARGE), refundedAmount, resolvedAt, nextActionAt(null), failureCode | 요청 원문·executionId·resultVersion으로 검증해 한 번만 반영. 같은 버전은 같은 payload. Payment는 UNKNOWN을 보내지 않고, 같은 요청 ID에 다른 본문이 오면 결과를 보내지 않는다(Core가 거부하면 파티션이 막힘) |
+| 환불 결과 기록됨 `RefundResultRecorded` | `payment.refund.results.v1` · orderRef | Payment → Commerce | refundRequestId, orderRef, paymentId \+ executionId(UUID, 요청당 고정), resultVersion(1부터), status(SUCCEEDED·FAILED·NO\_CHARGE), refundedAmount, resolvedAt, nextActionAt(null), failureCode | refundRequestId로 보관한 요청을 찾아 executionId·resultVersion으로 한 번만 반영. 같은 버전은 같은 payload. Payment는 UNKNOWN을 보내지 않고, 같은 요청 ID에 다른 본문이 오면 결과를 보내지 않는다 |
 | 환불 요청됨 `RefundRequested` | `commerce.refund.requests.v1` · orderRef | Commerce → Payment | refundRequestId, orderRef, paymentId, purpose(USER\_REFUND·SYSTEM\_COMPENSATION), reason, currency, amount, items, requestedAt | `refund_request_id`로 `INSERT … ON CONFLICT DO NOTHING` → 0행이면 같은 본문은 저장 결과 재발행, 다른 본문은 충돌 기록만. 결제가 없거나 paymentId가 없거나 다르면 FAILED. 해석할 수 없으면 `commerce.refund.requests.v1.payment.dlt` |
 | 구매확정됨 `PurchaseConfirmed` | `commerce.purchase-confirmations.v1` · sellerOrderNumber | Commerce → Payment | sellerOrderNumber, sellerId, confirmedAt | `INSERT INTO settlement_item … ON CONFLICT DO NOTHING`(UNIQUE `(kind, source_id)`) → 0행이면 끝. 판매 금액 \= `payment_seller_amount.amount` − 그 판매자 주문의 **성공한** 환불 합. 수수료율은 `payment_seller_amount`의 복사값 |
 | 지급 완료됨 `PayoutCompleted` | `payment.payout-results.v1` · sellerId | Payment → Notification | payoutId, sellerId, amount, payoutDate | 알림만. `eventId` 중복은 알림 쪽 규칙 |

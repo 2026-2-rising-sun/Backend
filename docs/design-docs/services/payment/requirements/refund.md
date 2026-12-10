@@ -7,12 +7,12 @@ Payment가 승인된 환불과 시스템 보상을 실행하는 기준이다. �
 
 요청과 결과는 HTTP가 아니라 Kafka다. Commerce는 고객 환불(`purpose: USER_REFUND`)과 시스템 보상(`SYSTEM_COMPENSATION`)을 모두 `commerce.refund.requests.v1`의 `RefundRequested`로 보낸다([요청 계약](../../../../../contracts/events/commerce-refund-requests.yaml)). Payment는 `payment.refund.results.v1`의 `RefundResultRecorded`로 답한다([결과 계약](../../../../../contracts/events/payment-refund-results.yaml)). 업무 실패는 HTTP 응답 코드 대신 결과 이벤트의 `status: FAILED`와 `failureCode`로 알린다.
 
-결과를 보내기 전에 Core가 그 결과를 받아들일 수 있는지 확인한다. Core 결과 소비자는 원문과 맞지 않는 결과를 받으면 무한 재시도하고, 그동안 파티션이 막힌다(#389). 그래서 결과에는 받은 요청 payload를 고치지 않고 그대로 싣는다.
+결과에는 요청 원문을 싣지 않는다(#501). Core가 `refundRequestId`로 보관한 요청을 찾아 대상·수량·금액을 반영한다(#500). 그래서 Payment는 자신이 쓰는 값(총액, 판매자 주문 번호와 판매자별 금액)만 검사하고 `orderItems` 내부(주문 항목 ID·수량·항목 금액)는 읽지 않는다.
 
 ## 접수
 
 - [x] **REF-ACCEPT-01** 요청을 받으면 요청 payload 원문과 함께 PROCESSING 환불을 저장한다. 실행 ID(`executionId`, UUID)는 이때 정하고 바꾸지 않는다. 토스 호출은 접수 트랜잭션 밖에서 한다. 실행은 목적(`purpose`)별 처리 지점에서 시작한다. 그 목적의 실행이 아직 없으면 접수만 하고 결과를 보내지 않는다.
-- [x] **REF-ACCEPT-02** 같은 `refundRequestId`·같은 본문을 다시 받으면 새 환불을 만들지 않는다. 저장된 결과가 있으면 같은 `resultVersion`·같은 payload로 다시 보낸다. 결과가 없으면 아무것도 보내지 않는다. 다른 본문이면 수신을 `REQUEST_CONFLICT`로 기록하고(받은 원문 보존) ERROR 로그를 남긴다. 결과는 보내지 않고, 원래 요청과 결과는 건드리지 않는다. 결과를 보내지 않는 이유는 Core가 원문과 다른 결과를 거부해 파티션이 막히기 때문이다(#389). (EC 39)
+- [x] **REF-ACCEPT-02** 같은 `refundRequestId`·같은 본문을 다시 받으면 새 환불을 만들지 않는다. 저장된 결과가 있으면 같은 `resultVersion`·같은 payload로 다시 보낸다. 결과가 없으면 아무것도 보내지 않는다. 다른 본문이면 수신을 `REQUEST_CONFLICT`로 기록하고(받은 원문 보존) ERROR 로그를 남긴다. 결과는 보내지 않고, 원래 요청과 결과는 건드리지 않는다. (EC 39)
 - [x] **REF-ACCEPT-03** 같은 결제의 환불 합이 결제 금액을 넘는 요청은 FAILED(`OVER_REFUND`)다. 동시 요청이어도 한 건만 통과한다. 마지막 방어는 DB 제약 `payment.refunded_amount BETWEEN 0 AND amount`다. (EC 40)
 - [x] **REF-ACCEPT-04** 실행 전에 결제와 요청을 맞춰 보고, 맞지 않으면 돈을 움직이지 않고 FAILED다. 부분 취소가 안 되는 결제의 부분 환불은 `PARTIAL_NOT_ALLOWED`, 이 결제에 없는 판매자 주문은 `UNKNOWN_SELLER_ORDER`, 환불할 수 없는 결제 상태는 `NOT_REFUNDABLE`이다. (EC 43)
 - [x] **REF-ACCEPT-05** 다음 경우는 돈을 움직이지 않고 FAILED로 저장해 보내고, ERROR 로그를 남긴다.
@@ -25,6 +25,7 @@ Payment가 승인된 환불과 시스템 보상을 실행하는 기준이다. �
   - JSON이 아님
   - 봉투나 키가 계약과 다름
   - `refundRequestId`·`orderRef`·`purpose`·`amount`가 계약과 다름
+  - 판매자 주문 번호가 비었거나 중복됨, 판매자별 금액 합계가 `amount`와 다름. `orderItems` 내부는 검사하지 않는다
 
   일시적인 DB 장애만 offset을 넘기지 않고 계속 재시도한다. 그 밖의 예외는 횟수를 제한해 재시도한 뒤 DLT로 보낸다.
 
@@ -63,7 +64,7 @@ Payment가 승인된 환불과 시스템 보상을 실행하는 기준이다. �
 
 ## 결과 이벤트
 
-- [x] **REF-EVENT-01** `RefundResultRecorded`는 상태 변경과 같은 트랜잭션에 공통 outbox로 기록하고, `payment.refund.results.v1`에 orderRef 키로 보낸다. payload는 받은 요청 payload 그대로에 다음 7개 필드를 더한 것이다.
+- [x] **REF-EVENT-01** `RefundResultRecorded`는 상태 변경과 같은 트랜잭션에 공통 outbox로 기록하고, `payment.refund.results.v1`에 orderRef 키로 보낸다. payload는 요청의 `refundRequestId`·`orderRef`·`paymentId`와 다음 7개 필드만 담는다. 요청 원문(`purpose`·`reason`·`currency`·`amount`·`items`·`requestedAt`)은 싣지 않는다.
   - `executionId`
   - `resultVersion`: 요청마다 1부터 시작해 결과를 새로 기록할 때마다 1씩 오른다
   - `status`: SUCCEEDED·FAILED·NO_CHARGE
@@ -72,4 +73,4 @@ Payment가 승인된 환불과 시스템 보상을 실행하는 기준이다. �
   - `nextActionAt`: null
   - `failureCode`
 
-  다시 보낼 때 payload는 처음과 같아야 하므로, 처음 만든 결과 문자열(`resolvedAt` 포함)을 저장해 두고 그대로 보낸다. 계약 YAML에 예시와 발행 표본이 있다.
+  다시 보낼 때 payload는 처음과 같아야 하므로, 처음 만든 결과 문자열(`resolvedAt` 포함)을 저장해 두고 그대로 보낸다. #501 이전에 저장한 결과는 요청 원문이 실린 옛 모양 그대로 다시 나가고 Core는 그 필드를 읽지 않는다. 계약 YAML에 예시와 발행 표본이 있다.
