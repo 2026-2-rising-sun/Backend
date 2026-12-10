@@ -225,6 +225,94 @@ class BehaviorEventParserTest {
                 .isFalse();
     }
 
+    private static ObjectNode copyClick() {
+        return MAPPER.createObjectNode()
+                .put("eventId", "5e3b6f4d-7c4a-4f5b-8d84-6a0c9f3e1b54")
+                .put("eventType", "COPY_CLICK")
+                .put("occurredAt", "2026-12-09T03:12:40.200Z")
+                .put("visitorId", "0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c")
+                .put("sessionId", "c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e")
+                .put("screen", "HOME")
+                .put("experimentKey", "benefit-label-v1")
+                .put("group", "B")
+                .put("copyId", "free-shipping")
+                .put("productId", 501);
+    }
+
+    private static boolean copyAccepted(Consumer<ObjectNode> change) {
+        ObjectNode item = copyClick();
+        change.accept(item);
+        return BehaviorEventParser.parse(item, null, RECEIVED_AT).isPresent();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"COPY_IMPRESSION", "COPY_CLICK"})
+    @DisplayName("문구 노출과 클릭은 experimentKey, group, copyId, productId만 이벤트별 항목으로 담는다")
+    void buildsCopyEnvelope(String eventType) {
+        ObjectNode item =
+                copyClick()
+                        .put("eventType", eventType)
+                        .put("copyText", "배송비 0원")
+                        .put("bannerId", "promo-today");
+
+        var event = BehaviorEventParser.parse(item, MEMBER_ID, RECEIVED_AT).orElseThrow();
+
+        assertThat(event.eventType()).isEqualTo(eventType);
+        assertThat(event.payload())
+                .containsExactly(
+                        java.util.Map.entry("visitorId", "0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c"),
+                        java.util.Map.entry("sessionId", "c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e"),
+                        java.util.Map.entry("memberId", MEMBER_ID),
+                        java.util.Map.entry("screen", "HOME"),
+                        java.util.Map.entry("receivedAt", RECEIVED_AT),
+                        java.util.Map.entry("experimentKey", "benefit-label-v1"),
+                        java.util.Map.entry("group", "B"),
+                        java.util.Map.entry("copyId", "free-shipping"),
+                        java.util.Map.entry("productId", 501L));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"experimentKey", "group", "copyId", "productId"})
+    @DisplayName("문구 기록에 필수 항목이 없으면 버린다")
+    void rejectsCopyWithoutRequiredField(String field) {
+        assertThat(copyAccepted(item -> item.remove(field))).isFalse();
+        assertThat(copyAccepted(item -> item.putNull(field))).isFalse();
+    }
+
+    @Test
+    @DisplayName("문구 기록은 정해진 실험 키와 문구 ID 형식, A나 B 그룹, 양의 정수 상품 ID만 받고 화면은 가리지 않는다")
+    void rejectsInvalidCopyValues() {
+        assertThat(copyAccepted(item -> item.put("experimentKey", "Benefit-Label-V1"))).isFalse();
+        assertThat(copyAccepted(item -> item.put("experimentKey", "-benefit"))).isFalse();
+        assertThat(copyAccepted(item -> item.put("experimentKey", ""))).isFalse();
+        assertThat(copyAccepted(item -> item.put("experimentKey", "a".repeat(65)))).isFalse();
+        assertThat(copyAccepted(item -> item.put("experimentKey", "a".repeat(64)))).isTrue();
+        assertThat(copyAccepted(item -> item.put("copyId", "free_shipping"))).isFalse();
+        assertThat(copyAccepted(item -> item.put("copyId", "free shipping"))).isFalse();
+        assertThat(copyAccepted(item -> item.put("copyId", 1))).isFalse();
+        assertThat(copyAccepted(item -> item.put("copyId", "a".repeat(65)))).isFalse();
+        assertThat(copyAccepted(item -> item.put("group", "C"))).isFalse();
+        assertThat(copyAccepted(item -> item.put("group", "a"))).isFalse();
+        assertThat(copyAccepted(item -> item.put("group", "A"))).isTrue();
+        assertThat(copyAccepted(item -> item.put("productId", 0))).isFalse();
+        assertThat(copyAccepted(item -> item.put("productId", "501"))).isFalse();
+        assertThat(copyAccepted(item -> item.put("productId", 1.5))).isFalse();
+        assertThat(copyAccepted(item -> item.put("screen", "UNKNOWN"))).isFalse();
+        for (String screen :
+                new String[] {
+                    "HOME",
+                    "PRODUCT_DETAIL",
+                    "CART",
+                    "CHECKOUT",
+                    "ORDER_RESULT",
+                    "COUPONS",
+                    "LIVE",
+                    "OTHER"
+                }) {
+            assertThat(copyAccepted(item -> item.put("screen", screen))).isTrue();
+        }
+    }
+
     @Test
     @DisplayName("받은 시각보다 5분 넘게 미래이거나 24시간 넘게 과거인 기록은 버리고 경계값은 받는다")
     void rejectsOccurredAtOutsideWindow() {
