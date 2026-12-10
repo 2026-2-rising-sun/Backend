@@ -4,6 +4,7 @@ import com.shoppinglive.commercecore.coupon.entity.CouponOffer;
 import com.shoppinglive.commercecore.coupon.entity.IssuedCoupon;
 import com.shoppinglive.commercecore.coupon.event.CouponDisplayEventPublisher;
 import com.shoppinglive.commercecore.coupon.event.CouponDisplayEventPublisher.Type;
+import com.shoppinglive.commercecore.coupon.exception.CouponNotEligibleException;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 import jakarta.persistence.*;
@@ -41,13 +42,22 @@ public class CouponClaimService {
     private final EntityManager entities;
     private final TransactionTemplate transaction;
     private final Clock clock;
+    private final CouponHoldout holdout;
 
     @org.springframework.beans.factory.annotation.Autowired
     public CouponClaimService(
             EntityManager entities,
             PlatformTransactionManager manager,
+            CouponDisplayEventPublisher events,
+            CouponHoldout holdout) {
+        this(entities, manager, Clock.systemUTC(), events, holdout);
+    }
+
+    public CouponClaimService(
+            EntityManager entities,
+            PlatformTransactionManager manager,
             CouponDisplayEventPublisher events) {
-        this(entities, manager, Clock.systemUTC(), events);
+        this(entities, manager, Clock.systemUTC(), events, CouponHoldout.disabled());
     }
 
     public CouponClaimService(
@@ -55,13 +65,27 @@ public class CouponClaimService {
             PlatformTransactionManager manager,
             Clock clock,
             CouponDisplayEventPublisher events) {
+        this(entities, manager, clock, events, CouponHoldout.disabled());
+    }
+
+    private CouponClaimService(
+            EntityManager entities,
+            PlatformTransactionManager manager,
+            Clock clock,
+            CouponDisplayEventPublisher events,
+            CouponHoldout holdout) {
         this.events = events;
         this.entities = entities;
         this.transaction = new TransactionTemplate(manager);
         this.clock = clock;
+        this.holdout = holdout;
     }
 
+    /** 비교군 회원은 쿠폰 존재 여부나 이전 수령과 관계없이 거절한다 (ADR 0484). */
     public Claim claim(String member, String couponId) {
+        if (holdout.contains(member)) {
+            throw new CouponNotEligibleException();
+        }
         return transaction.execute(
                 status -> {
                     var offer =
@@ -87,8 +111,12 @@ public class CouponClaimService {
                 });
     }
 
+    /** 비교군 회원에게는 받을 수 있는 쿠폰이 없으므로 빈 목록이다 (ADR 0484). */
     public List<AvailableCoupon> available(String member, int page, int size) {
         validatePageRequest(page, size);
+        if (holdout.contains(member)) {
+            return List.of();
+        }
         return entities.createQuery(
                         """
              select new com.shoppinglive.commercecore.coupon.service.CouponClaimService$AvailableCoupon(
