@@ -9,7 +9,9 @@ channels:
     description: Kafka key와 aggregateId는 payload.groupNumber와 일치한다. 상태 변경과 같은 트랜잭션의
       Outbox에 기록하며 eventId/memberId로 중복을 제거한다. UNKNOWN·PROCESSING 상태에서는 결과 알림을 발행하지
       않는다. 실패 사유는 저장된 확정 결과 TIMEOUT 또는 REJECTED로 제한하며 잔액 부족을 추측하지 않는다. 주문당 아닌 결제 묶음당
-      1건이다. PaymentGroupCreated는 만료 알림 계산을 위한 사실 이벤트이며 즉시 알림을 만들지 않는다.
+      1건이다. PaymentGroupCreated는 만료 알림 계산을 위한 사실 이벤트이며 즉시 알림을 만들지 않는다. orders[].productId,
+      orders[].quantity, couponId, discountAmount는 schemaVersion 1에 추가한 선택 필드다(비즈니스 지표 분석용). 소비자는
+      productId·couponId가 없거나 null인 경우를 허용하고, quantity가 없으면 1, discountAmount가 없으면 알 수 없음으로 본다.
     messages:
       PaymentGroupCreated:
         $ref: '#/components/messages/PaymentGroupCreated'
@@ -114,9 +116,28 @@ components:
                     amount:
                       type: integer
                       minimum: 0
+                    productId:
+                      type: [integer, 'null']
+                      format: int64
+                      minimum: 1
+                      description: 선택 필드. 주문 당시 상품 ID 사본(orders.product_id_snapshot). 이전 주문은 null이거나 필드가 없을 수 있다.
+                    quantity:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                      description: 선택 필드. 주문 수량(orders.quantity). 필드가 없는 이전 형식은 1로 본다.
               expiresAt:
                 type: string
                 format: date-time
+              couponId:
+                type: [string, 'null']
+                maxLength: 36
+                description: 선택 필드. 결제 묶음에 적용한 쿠폰 ID(payment_group.coupon_id). 쿠폰이 없으면 null이고 이전 형식에는 필드가 없을 수 있다.
+              discountAmount:
+                type: integer
+                format: int64
+                minimum: 0
+                description: 선택 필드. 결제 묶음에 적용한 할인액(payment_group.discount_amount). 쿠폰이 없으면 0이고 이전 형식에는 필드가 없을 수 있다.
       examples:
       - name: PaymentGroupCreated예시
         payload:
@@ -136,7 +157,11 @@ components:
             - orderNumber: O-1
               productName: 가을 니트
               amount: 10000
+              productId: 81001
+              quantity: 1
             expiresAt: '2026-10-17T00:15:00Z'
+            couponId: 44444444-4444-4444-8444-444444444444
+            discountAmount: 1000
     PaymentSucceeded:
       name: PaymentSucceeded
       payload:
@@ -212,9 +237,28 @@ components:
                     amount:
                       type: integer
                       minimum: 0
+                    productId:
+                      type: [integer, 'null']
+                      format: int64
+                      minimum: 1
+                      description: 선택 필드. 주문 당시 상품 ID 사본(orders.product_id_snapshot). 이전 주문은 null이거나 필드가 없을 수 있다.
+                    quantity:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                      description: 선택 필드. 주문 수량(orders.quantity). 필드가 없는 이전 형식은 1로 본다.
               expiresAt:
                 type: string
                 format: date-time
+              couponId:
+                type: [string, 'null']
+                maxLength: 36
+                description: 선택 필드. 결제 묶음에 적용한 쿠폰 ID(payment_group.coupon_id). 쿠폰이 없으면 null이고 이전 형식에는 필드가 없을 수 있다.
+              discountAmount:
+                type: integer
+                format: int64
+                minimum: 0
+                description: 선택 필드. 결제 묶음에 적용한 할인액(payment_group.discount_amount). 쿠폰이 없으면 0이고 이전 형식에는 필드가 없을 수 있다.
               paymentId:
                 type: integer
                 format: int64
@@ -242,7 +286,11 @@ components:
             - orderNumber: O-1
               productName: 가을 니트
               amount: 10000
+              productId: 81001
+              quantity: 1
             expiresAt: '2026-10-17T00:15:00Z'
+            couponId: 44444444-4444-4444-8444-444444444444
+            discountAmount: 1000
             paymentId: 1
             paidAmount: 10000
     PaymentFailed:
@@ -325,9 +373,28 @@ components:
                     amount:
                       type: integer
                       minimum: 0
+                    productId:
+                      type: [integer, 'null']
+                      format: int64
+                      minimum: 1
+                      description: 선택 필드. 주문 당시 상품 ID 사본(orders.product_id_snapshot). 이전 주문은 null이거나 필드가 없을 수 있다.
+                    quantity:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                      description: 선택 필드. 주문 수량(orders.quantity). 필드가 없는 이전 형식은 1로 본다.
               expiresAt:
                 type: string
                 format: date-time
+              couponId:
+                type: [string, 'null']
+                maxLength: 36
+                description: 선택 필드. 결제 묶음에 적용한 쿠폰 ID(payment_group.coupon_id). 쿠폰이 없으면 null이고 이전 형식에는 필드가 없을 수 있다.
+              discountAmount:
+                type: integer
+                format: int64
+                minimum: 0
+                description: 선택 필드. 결제 묶음에 적용한 할인액(payment_group.discount_amount). 쿠폰이 없으면 0이고 이전 형식에는 필드가 없을 수 있다.
               paymentId:
                 type: integer
                 format: int64
@@ -360,7 +427,11 @@ components:
             - orderNumber: O-1
               productName: 가을 니트
               amount: 10000
+              productId: 81001
+              quantity: 1
             expiresAt: '2026-10-17T00:15:00Z'
+            couponId: 44444444-4444-4444-8444-444444444444
+            discountAmount: 1000
             paymentId: 1
             attemptedAmount: 10000
             failureCode: REJECTED
@@ -438,9 +509,28 @@ components:
                     amount:
                       type: integer
                       minimum: 0
+                    productId:
+                      type: [integer, 'null']
+                      format: int64
+                      minimum: 1
+                      description: 선택 필드. 주문 당시 상품 ID 사본(orders.product_id_snapshot). 이전 주문은 null이거나 필드가 없을 수 있다.
+                    quantity:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                      description: 선택 필드. 주문 수량(orders.quantity). 필드가 없는 이전 형식은 1로 본다.
               expiresAt:
                 type: string
                 format: date-time
+              couponId:
+                type: [string, 'null']
+                maxLength: 36
+                description: 선택 필드. 결제 묶음에 적용한 쿠폰 ID(payment_group.coupon_id). 쿠폰이 없으면 null이고 이전 형식에는 필드가 없을 수 있다.
+              discountAmount:
+                type: integer
+                format: int64
+                minimum: 0
+                description: 선택 필드. 결제 묶음에 적용한 할인액(payment_group.discount_amount). 쿠폰이 없으면 0이고 이전 형식에는 필드가 없을 수 있다.
               cancelledAmount:
                 type: integer
                 format: int64
@@ -464,7 +554,11 @@ components:
             - orderNumber: O-1
               productName: 가을 니트
               amount: 10000
+              productId: 81001
+              quantity: 1
             expiresAt: '2026-10-17T00:15:00Z'
+            couponId: 44444444-4444-4444-8444-444444444444
+            discountAmount: 1000
             cancelledAmount: 10000
     OrderExpired:
       name: OrderExpired
@@ -540,9 +634,28 @@ components:
                     amount:
                       type: integer
                       minimum: 0
+                    productId:
+                      type: [integer, 'null']
+                      format: int64
+                      minimum: 1
+                      description: 선택 필드. 주문 당시 상품 ID 사본(orders.product_id_snapshot). 이전 주문은 null이거나 필드가 없을 수 있다.
+                    quantity:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                      description: 선택 필드. 주문 수량(orders.quantity). 필드가 없는 이전 형식은 1로 본다.
               expiresAt:
                 type: string
                 format: date-time
+              couponId:
+                type: [string, 'null']
+                maxLength: 36
+                description: 선택 필드. 결제 묶음에 적용한 쿠폰 ID(payment_group.coupon_id). 쿠폰이 없으면 null이고 이전 형식에는 필드가 없을 수 있다.
+              discountAmount:
+                type: integer
+                format: int64
+                minimum: 0
+                description: 선택 필드. 결제 묶음에 적용한 할인액(payment_group.discount_amount). 쿠폰이 없으면 0이고 이전 형식에는 필드가 없을 수 있다.
               expiredAmount:
                 type: integer
                 format: int64
@@ -566,7 +679,11 @@ components:
             - orderNumber: O-1
               productName: 가을 니트
               amount: 10000
+              productId: 81001
+              quantity: 1
             expiresAt: '2026-10-17T00:15:00Z'
+            couponId: 44444444-4444-4444-8444-444444444444
+            discountAmount: 1000
             expiredAmount: 10000
     RefundCompleted:
       name: RefundCompleted
@@ -644,9 +761,28 @@ components:
                     amount:
                       type: integer
                       minimum: 0
+                    productId:
+                      type: [integer, 'null']
+                      format: int64
+                      minimum: 1
+                      description: 선택 필드. 주문 당시 상품 ID 사본(orders.product_id_snapshot). 이전 주문은 null이거나 필드가 없을 수 있다.
+                    quantity:
+                      type: integer
+                      format: int32
+                      minimum: 1
+                      description: 선택 필드. 주문 수량(orders.quantity). 필드가 없는 이전 형식은 1로 본다.
               expiresAt:
                 type: string
                 format: date-time
+              couponId:
+                type: [string, 'null']
+                maxLength: 36
+                description: 선택 필드. 결제 묶음에 적용한 쿠폰 ID(payment_group.coupon_id). 쿠폰이 없으면 null이고 이전 형식에는 필드가 없을 수 있다.
+              discountAmount:
+                type: integer
+                format: int64
+                minimum: 0
+                description: 선택 필드. 결제 묶음에 적용한 할인액(payment_group.discount_amount). 쿠폰이 없으면 0이고 이전 형식에는 필드가 없을 수 있다.
               refundRequestId:
                 type: integer
                 format: int64
@@ -678,7 +814,11 @@ components:
             - orderNumber: O-1
               productName: 가을 니트
               amount: 10000
+              productId: 81001
+              quantity: 1
             expiresAt: '2026-10-17T00:15:00Z'
+            couponId: 44444444-4444-4444-8444-444444444444
+            discountAmount: 1000
             refundRequestId: 1
             refundedAmount: 5000
             cumulativeRefundAmount: 5000

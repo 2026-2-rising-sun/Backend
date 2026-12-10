@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.catalog.client.commercecore.SalesDisplayStatus;
 import com.shoppinglive.catalog.product.dto.PublicProductItemResponse;
 import com.shoppinglive.catalog.product.dto.PublicProductListResponse;
+import com.shoppinglive.catalog.product.entity.DeliveryType;
 import com.shoppinglive.catalog.product.entity.ProductCategory;
 import com.shoppinglive.catalog.search.ProductSearch;
 import com.shoppinglive.common.core.BusinessException;
@@ -96,13 +97,15 @@ public class CatalogQueryService {
         jdbc.query(
                 """
                 SELECT p.id, p.name, p.main_image_url, p.category, p.sale_enabled,
+                       p.original_price, p.free_shipping, p.delivery_type,
                        MIN(CASE WHEN s.status = 'ON_SALE' THEN s.price END) AS on_sale_price,
                        SUM(CASE WHEN s.status = 'ON_SALE' THEN s.available END) AS on_sale_available,
                        MIN(CASE WHEN s.status = 'SOLD_OUT' THEN s.price END) AS sold_out_price,
                        SUM(CASE WHEN s.status = 'SOLD_OUT' THEN s.available END) AS sold_out_available
                 FROM product p JOIN product_sales s ON s.product_id = p.id
                 WHERE p.id IN (:ids) AND p.deleted_at IS NULL
-                GROUP BY p.id, p.name, p.main_image_url, p.category, p.sale_enabled
+                GROUP BY p.id, p.name, p.main_image_url, p.category, p.sale_enabled,
+                         p.original_price, p.free_shipping, p.delivery_type
                 HAVING MIN(CASE WHEN s.status IN ('ON_SALE', 'SOLD_OUT') THEN s.price END) IS NOT NULL
                 """,
                 Map.of("ids", ids),
@@ -112,6 +115,7 @@ public class CatalogQueryService {
                     SalesDisplayStatus state =
                             onSale ? SalesDisplayStatus.ON_SALE : SalesDisplayStatus.SOLD_OUT;
                     String category = rs.getString("category");
+                    String delivery = rs.getString("delivery_type");
                     long id = rs.getLong("id");
                     rows.put(
                             id,
@@ -123,7 +127,10 @@ public class CatalogQueryService {
                                     rs.getInt(onSale ? "on_sale_available" : "sold_out_available"),
                                     state,
                                     rs.getBoolean("sale_enabled"),
-                                    category == null ? null : ProductCategory.valueOf(category)));
+                                    category == null ? null : ProductCategory.valueOf(category),
+                                    rs.getObject("original_price", Long.class),
+                                    rs.getObject("free_shipping", Boolean.class),
+                                    delivery == null ? null : DeliveryType.valueOf(delivery)));
                 });
         return rows;
     }

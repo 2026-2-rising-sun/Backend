@@ -12,7 +12,7 @@
 
 | 테이블 | 핵심 키·열 | DDL 근거 |
 |---|---|---|
-| product | PK id; name; main_image_id/url; seller_id; category; version; sale_enabled; deleted_at; initial_sku_count | [V1](../../../../services/catalog-service/src/main/resources/db/migration/V1__catalog_baseline.sql) · [V2](../../../../services/catalog-service/src/main/resources/db/migration/V2__product_sale_control.sql) |
+| product | PK id; name; main_image_id/url; seller_id; category; version; sale_enabled; deleted_at; initial_sku_count; original_price; free_shipping; delivery_type | [V1](../../../../services/catalog-service/src/main/resources/db/migration/V1__catalog_baseline.sql) · [V2](../../../../services/catalog-service/src/main/resources/db/migration/V2__product_sale_control.sql) |
 | product_sales | PK sales_id; product_id 비유일; price; status; available; version | [V3](../../../../services/catalog-service/src/main/resources/db/migration/V3__sku_sales_replica.sql) |
 | catalog_snapshot_state | PK aggregate_id; metadata_version/inventory_version(-1=미수신); 각 payload TEXT; deleted fence | [V5](../../../../services/catalog-service/src/main/resources/db/migration/V5__catalog_snapshot_state.sql) |
 | catalog_snapshot_receipt | PK event_id; 원문 봉투 TEXT. 조회 모델과 동일 TX | [V5](../../../../services/catalog-service/src/main/resources/db/migration/V5__catalog_snapshot_state.sql) |
@@ -60,6 +60,14 @@ JPA로 매핑하지 않는 테이블은 JDBC 저장 코드와 DDL을 함께 본�
 ## 통합 등록 SKU 수 (#372)
 
 V4는 product.initial_sku_count nullable INTEGER(1~100)를 추가한다. Core가 발행한 통합 등록 초기 SKU 수이며 단일 SKU로 잘못 노출되는 것을 막는 정보다. 기존 상품과 구형 이벤트는 null이다. 최신 snapshot을 반영해도 이미 아는 초기 수를 null로 덮지 않는다.
+
+## 상품 혜택 값 (#481)
+
+V8은 product에 original_price(nullable BIGINT, 0 이상), free_shipping(nullable BOOLEAN), delivery_type(nullable VARCHAR, DAWN 또는 TODAY)을 추가한다. 상품 카드의 세일, 무료배송, 배송 유형 문구 근거이며 공개 상세와 목록 응답에 그대로 싣는다. 모르는 값은 null이고 화면은 해당 문구를 숨긴다. 기존 상품은 null이다.
+
+상품 이벤트에 값이 있으면 최신 snapshot 값으로 덮고, 없으면 null로 비운다. 현재 Core 이벤트 계약(commerce.product-info.v1, commerce.catalog.snapshots.v1)에는 이 세 값이 없어 실제로는 null만 저장된다. 계약 확장은 Core와 함께 정한다.
+
+[V8](../../../../services/catalog-service/src/main/resources/db/migration/V8__product_benefits.sql)
 
 ## 독립 revision 저장
 
