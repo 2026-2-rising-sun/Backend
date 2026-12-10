@@ -34,7 +34,8 @@ def validate_payload(path, document, message, payload):
     if payload.get("eventType") != message:
         raise ValueError("eventType과 메시지 이름이 일치하지 않습니다.")
     data = payload.get("payload", {})
-    aggregate = data.get("salesId", data.get("broadcastId", data.get("couponId")))
+    # 결제 묶음 이벤트는 groupNumber가 집계 식별자다. 함께 실린 선택 필드 couponId를 집계 식별자로 보지 않는다.
+    aggregate = data.get("groupNumber", data.get("salesId", data.get("broadcastId", data.get("couponId"))))
     if aggregate is not None and payload.get("aggregateId") != str(aggregate):
         raise ValueError("aggregateId와 payload의 식별자가 일치하지 않습니다.")
 

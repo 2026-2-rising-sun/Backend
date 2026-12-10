@@ -44,6 +44,16 @@ public class Product {
 
     private Integer initialSkuCount;
 
+    /** 할인 전 원래 가격(원). 모르면 null 이다 */
+    private Long originalPrice;
+
+    /** 무료배송 여부. 모르면 null 이다 */
+    private Boolean freeShipping;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private DeliveryType deliveryType;
+
     public Integer getInitialSkuCount() {
         return initialSkuCount;
     }
@@ -96,5 +106,17 @@ public class Product {
 
     public Instant getDeletedAt() {
         return deletedAt;
+    }
+
+    public Long getOriginalPrice() {
+        return originalPrice;
+    }
+
+    public Boolean getFreeShipping() {
+        return freeShipping;
+    }
+
+    public DeliveryType getDeliveryType() {
+        return deliveryType;
     }
 }
