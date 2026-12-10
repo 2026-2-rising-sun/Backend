@@ -1,6 +1,6 @@
 # 행동 로그 서비스 간 흐름 (초안)
 
-> 상태: 초안. 팀 합의가 필요하다(Backend#478, 태스크 L1). 합의 전에는 구현하지 않는다. 지표 계산 규칙(제외 계정, 귀속 시간, 한국 날짜)은 M1·M2 공통 정의를 따른다.
+> 상태: 초안. 팀 합의는 M2(Backend#477)에서 한다(Backend#478, 태스크 L1). 추천값으로 먼저 구현했다(수집 API Backend PR #495, CDC Infra PR #112, 기록 함수 Frontend PR #98, #99). 합의에서 바뀌면 따라 고친다. 지표 계산 규칙(제외 계정, 귀속 시간, 한국 날짜)은 M1·M2 공통 정의를 따른다.
 
 방문, 상품 상세 조회, 구매 클릭을 사람 단위로 남겨 운영자 Grafana의 퍼널·배너·문구 비교에 쓴다. 이 문서는 무엇을 어떤 항목으로 기록하는지 정해서, Frontend(L3·L4)와 Backend(L2)와 Infra(L5·L6)가 함께 시작할 수 있게 한다.
 
@@ -84,8 +84,8 @@ Frontend가 보내는 항목이다.
 | 부하 | 토큰이 붙은 요청은 Member 접근 세션을 동기로 확인한다. 묶음 전송(방문자당 10초에 한 번 정도)이라 상품 조회 요청보다 적지만, L2에서 실제 호출 수를 확인한다 |
 | 본문 | `{ "events": [ ... ] }`. 한 번에 최대 50건, 64KB |
 | 검사 | 항목마다 한다. 필수 항목 누락, `eventId`·`visitorId`·`sessionId`가 UUID 형식이 아님, 모르는 `eventType`·`screen`, `productId`가 양의 정수가 아님, `quantity`가 1~99 밖, `occurredAt`이 받은 시각보다 5분 넘게 미래이거나 24시간 넘게 과거면 그 항목만 버린다. 버린 항목 때문에 묶음 전체가 실패하면 안 된다 |
-| 응답 | `202 { "accepted": n, "rejected": m }`. 본문 형식이 틀리거나 50건·64KB를 넘으면 `400` |
-| 중복 | 같은 요청 안의 같은 `eventId`는 하나만 남긴다. 이미 저장된 `eventId`는 `INSERT ... ON CONFLICT (event_id) DO NOTHING`으로 건너뛰고 `accepted`로 센다. 공통 `EventOutbox.append`(JPA 저장)를 그대로 쓰면 UNIQUE 위반으로 트랜잭션 전체가 실패해 같이 온 새 기록까지 잃는다 |
+| 응답 | `202`, 다른 Catalog API처럼 `ApiResponse`로 감싼다: `{ "success": true, "data": { "accepted": n, "rejected": m }, "error": null }`. 본문 형식이 틀리거나 50건·64KB를 넘으면 `400`, JSON이 아닌 형식은 `415` |
+| 중복 | 같은 요청 안의 같은 `eventId`는 하나만 남긴다. 이미 저장된 `eventId`는 `INSERT ... ON CONFLICT DO NOTHING`(유일 제약은 `event_id` 하나)으로 건너뛰고 `accepted`로 센다. 공통 `EventOutbox.append`(JPA 저장)를 그대로 쓰면 UNIQUE 위반으로 트랜잭션 전체가 실패해 같이 온 새 기록까지 잃는다 |
 | 저장 | 회원 이름·이메일·연락처, IP, User-Agent는 저장하지 않는다 |
 
 ## Kafka 메시지
