@@ -153,7 +153,7 @@ abstract class RefundResultPostgresSupport extends OrderSheetPostgresSupport {
         return event;
     }
 
-    /** 요청 원문을 함께 싣던 옛 형식(#500 이전 Payment). */
+    /** 요청 원문을 함께 싣던 옛 형식(#501 이전 Payment). */
     ObjectNode legacyRefundResultEvent(
             String refundRequestId, String status, long version, String executionId)
             throws Exception {
