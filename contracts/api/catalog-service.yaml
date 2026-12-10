@@ -23,6 +23,10 @@ tags:
   description: 상품 이미지 업로드와 공개 파일 조회
 - name: Internal Product
   description: Live와 Commerce가 호출하는 기본정보 스냅샷
+- name: Copy Experiment
+  description: 상품 카드 문구 A/B 배정
+- name: Behavior Event
+  description: 구매자 화면 행동 기록 수집
 paths:
   /v1/products:
     get:
@@ -135,6 +139,9 @@ paths:
                         salesStatus: ON_SALE
                         purchasable: true
                         category: FASHION
+                        originalPrice: 49000
+                        freeShipping: true
+                        deliveryType: DAWN
                       nextCursor: null
                       hasNext: false
                     error: null
@@ -151,6 +158,9 @@ paths:
                         salesStatus: ON_SALE
                         purchasable: true
                         category: null
+                        originalPrice: null
+                        freeShipping: null
+                        deliveryType: null
                       nextCursor: null
                       hasNext: false
                     error: null
@@ -200,6 +210,9 @@ paths:
                       purchasable: true
                       maxQuantity: 999999999
                       category: FASHION
+                      originalPrice: 49000
+                      freeShipping: true
+                      deliveryType: DAWN
                     error: null
                 soldOut:
                   value:
@@ -215,6 +228,9 @@ paths:
                       purchasable: true
                       maxQuantity: 999999999
                       category: null
+                      originalPrice: null
+                      freeShipping: null
+                      deliveryType: null
                     error: null
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -326,6 +342,105 @@ paths:
                     error: null
         '400':
           $ref: '#/components/responses/BadRequest'
+  /v1/experiments/{experimentKey}/assignment:
+    get:
+      security:
+      - {}
+      - BearerAuth: []
+      tags:
+      - Copy Experiment
+      summary: 문구 실험 그룹 배정
+      operationId: getCopyExperimentAssignment
+      description: 상품 카드 혜택 문구 실험에서 이 사람이 볼 그룹을 준다. 로그인했으면 회원 ID, 아니면 visitorId로 배정하며 로그인했으면 visitorId는
+        무시한다. 같은 실험 키와 같은 사람은 항상 같은 그룹이다. SHA-256(experimentKey + ":" + 사람 ID) 앞 8바이트를 10000으로 나눈 나머지가
+        A 비율(%) x 100보다 작으면 A다. 기본 비율은 50:50이며 결과를 저장하지 않는다. 규칙은 ADR 0482 초안을 따른다.
+      parameters:
+      - name: experimentKey
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,63}$
+      - name: visitorId
+        in: query
+        required: false
+        description: 로그인하지 않았을 때 필수인 방문자 ID. 화면이 만들어 보관한다.
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9-]{1,64}$
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CopyAssignmentEnvelope'
+              examples:
+                normal:
+                  value:
+                    success: true
+                    data:
+                      experimentKey: benefit-label-v1
+                      group: B
+                    error: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/behavior-events:
+    post:
+      security:
+      - {}
+      - BearerAuth: []
+      tags:
+      - Behavior Event
+      summary: 행동 기록 묶음 수집
+      operationId: collectBehaviorEvents
+      description: 구매자 화면의 방문(PAGE_VIEW), 상품 상세 조회(PRODUCT_DETAIL_VIEW), 구매 클릭(PURCHASE_CLICK)을 묶어서 받는다. 비회원도
+        보낼 수 있다. Authorization이 있고 유효하면 그 회원 ID를 memberId로 붙이고, 틀리거나 만료된 토큰은 다른 공개 API처럼 401이다. 본문의 memberId는
+        무시한다. 한 번에 최대 50건, 본문 64KB까지이며 넘거나 본문이 JSON 객체와 events 배열이 아니면 400이다. 항목마다 검사해 틀린 항목만 버리고(rejected)
+        나머지는 저장한다. 필수 항목 누락, eventId·visitorId·sessionId가 UUID 형식이 아님, 모르는 eventType·screen·referrerScreen·entry·action,
+        productId가 양의 정수가 아님, quantity가 1~99 밖, occurredAt이 받은 시각보다 5분 넘게 미래이거나 24시간 넘게 과거면 버린다. 같은 요청 안의 같은
+        eventId는 한 번만 저장하고, 이미 저장된 eventId는 건너뛰며 둘 다 accepted로 센다. 정해진 항목만 저장하며 이름·이메일·연락처, IP, User-Agent는
+        저장하지 않는다. 저장한 기록은 Kafka catalog.behavior.v1(contracts/events/catalog-behavior.yaml)로 나간다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BehaviorEventBatch'
+            examples:
+              purchaseClick:
+                value:
+                  events:
+                  - eventId: 7b0e2c1a-4f1d-4c2e-9a51-3d7f6c0b8e21
+                    eventType: PURCHASE_CLICK
+                    occurredAt: '2026-12-09T03:12:45.120Z'
+                    visitorId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+                    sessionId: c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e
+                    screen: PRODUCT_DETAIL
+                    productId: 501
+                    action: BUY_NOW
+                    quantity: 1
+      responses:
+        '202':
+          description: 받음. accepted 건수는 이번에 저장했거나 이미 저장되어 있던 기록이다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BehaviorEventResultEnvelope'
+              examples:
+                normal:
+                  value:
+                    success: true
+                    data:
+                      accepted: 1
+                      rejected: 0
+                    error: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /v1/products/:
     get:
       operationId: missingPublicProductId
@@ -428,6 +543,125 @@ components:
                   message: 상품 검색을 잠시 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.
                   requestId: request-001
   schemas:
+    BehaviorEventBatch:
+      type: object
+      required:
+      - events
+      properties:
+        events:
+          type: array
+          maxItems: 50
+          description: 형식이 틀린 항목은 요청 전체를 막지 않고 rejected로 센다. 본문 전체는 64KB 이하.
+          items:
+            $ref: '#/components/schemas/BehaviorEvent'
+    BehaviorEvent:
+      type: object
+      required:
+      - eventId
+      - eventType
+      - occurredAt
+      - visitorId
+      - sessionId
+      - screen
+      description: 공통 항목과 eventType별 항목. 정의되지 않은 항목은 저장하지 않는다. 화면 이름과 항목의 뜻은 docs/design-docs/flows/behavior-log.md를
+        따른다.
+      properties:
+        eventId:
+          type: string
+          format: uuid
+          description: 화면이 만든 UUID. 재전송해도 같은 값이며 중복 제거 기준이다.
+        eventType:
+          type: string
+          enum:
+          - PAGE_VIEW
+          - PRODUCT_DETAIL_VIEW
+          - PURCHASE_CLICK
+        occurredAt:
+          type: string
+          format: date-time
+          description: 사용자가 행동한 시각(ISO-8601 UTC).
+        visitorId:
+          type: string
+          format: uuid
+          description: 브라우저마다 하나인 방문자 ID.
+        sessionId:
+          type: string
+          format: uuid
+          description: 방문 한 번의 ID.
+        screen:
+          $ref: '#/components/schemas/BehaviorScreen'
+        referrerScreen:
+          description: PAGE_VIEW 선택 항목. 직전 화면 이름.
+          anyOf:
+          - $ref: '#/components/schemas/BehaviorScreen'
+          - type: 'null'
+        productId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: PRODUCT_DETAIL_VIEW, PURCHASE_CLICK 필수.
+        entry:
+          type:
+          - string
+          - 'null'
+          enum:
+          - HOME
+          - LIVE
+          - CART
+          - DIRECT
+          - OTHER
+          - null
+          description: PRODUCT_DETAIL_VIEW 선택 항목. 어디서 들어왔나.
+        action:
+          type: string
+          enum:
+          - BUY_NOW
+          - ADD_TO_CART
+          description: PURCHASE_CLICK 필수.
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 99
+          description: PURCHASE_CLICK 필수. 고른 수량.
+    BehaviorScreen:
+      type: string
+      enum:
+      - HOME
+      - PRODUCT_DETAIL
+      - CART
+      - CHECKOUT
+      - ORDER_RESULT
+      - COUPONS
+      - LIVE
+      - OTHER
+    BehaviorEventResult:
+      type: object
+      required:
+      - accepted
+      - rejected
+      properties:
+        accepted:
+          type: integer
+          minimum: 0
+          description: 저장했거나 이미 저장되어 있던 건수. 같은 요청 안의 중복도 포함한다.
+        rejected:
+          type: integer
+          minimum: 0
+          description: 검사를 통과하지 못해 버린 건수.
+    BehaviorEventResultEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/BehaviorEventResult'
+        error:
+          type: 'null'
     PublicProductItem:
       type: object
       required:
@@ -439,6 +673,9 @@ components:
       - salesStatus
       - purchasable
       - category
+      - originalPrice
+      - freeShipping
+      - deliveryType
       properties:
         productId:
           type: integer
@@ -468,6 +705,20 @@ components:
           description: 공개 판매 상태와 상품 전체 판매 허용에 따른 Core 확인 진입 가능 표시. 재고 사본을 사용한 구매 확정이 아니다.
         category:
           $ref: '#/components/schemas/ProductCategory'
+        originalPrice:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          description: 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이 세일로 보지 않는다.
+        freeShipping:
+          type:
+          - boolean
+          - 'null'
+          description: 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다.
+        deliveryType:
+          $ref: '#/components/schemas/DeliveryType'
     PublicProductList:
       type: object
       required:
@@ -499,6 +750,9 @@ components:
       - purchasable
       - maxQuantity
       - category
+      - originalPrice
+      - freeShipping
+      - deliveryType
       properties:
         productId:
           type: integer
@@ -531,6 +785,20 @@ components:
           description: 수량 입력 형식 상한 999999999. 상품 전체 판매 중지이면 0이며 실제 구매 가능량은 Core에서 검증한다.
         category:
           $ref: '#/components/schemas/ProductCategory'
+        originalPrice:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          description: 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이 세일로 보지 않는다.
+        freeShipping:
+          type:
+          - boolean
+          - 'null'
+          description: 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다.
+        deliveryType:
+          $ref: '#/components/schemas/DeliveryType'
     ProductCoupon:
       type: object
       required:
@@ -571,6 +839,34 @@ components:
         soldOut:
           type: boolean
           description: 발급 수량 소진 여부
+    CopyAssignment:
+      type: object
+      required:
+      - experimentKey
+      - group
+      properties:
+        experimentKey:
+          type: string
+        group:
+          type: string
+          enum:
+          - A
+          - B
+          description: A는 지금 문구, B는 바꾼 문구다.
+    CopyAssignmentEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/CopyAssignment'
+        error:
+          type: 'null'
     ProductCouponListEnvelope:
       type: object
       required:
@@ -622,6 +918,15 @@ components:
         unitPrice:
           type: integer
           format: int64
+    DeliveryType:
+      type:
+      - string
+      - 'null'
+      description: 배송 유형. DAWN은 새벽도착, TODAY는 오늘출발이다. 모르면 null이며 화면은 배송 유형 문구를 숨긴다.
+      enum:
+      - DAWN
+      - TODAY
+      - null
     ProductCategory:
       type:
       - string

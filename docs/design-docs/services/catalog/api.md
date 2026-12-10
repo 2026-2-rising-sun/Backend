@@ -83,6 +83,9 @@ q/status/category/sort를 모두 생략하면 sort=LATEST와 같은 결과를 �
 | data.items&#91;&#93;.salesStatus | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;ON_SALE&quot;, &quot;SOLD_OUT&quot;&#93;} |
 | data.items&#91;&#93;.purchasable | boolean | 필수 | 공개 판매 상태와 상품 전체 판매 허용에 따른 Core 확인 진입 가능 표시. 재고 사본을 사용한 구매 확정이 아니다. | — |
 | data.items&#91;&#93;.category | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 1단계 상품 분류. null은 미분류(기존 상품 포함)다. 요청에서 목록에 없는 값은 400 INVALID_REQUEST. | {&quot;enum&quot;: &#91;&quot;FASHION&quot;, &quot;BEAUTY&quot;, &quot;FOOD&quot;, &quot;LIVING&quot;, &quot;DIGITAL&quot;, &quot;KIDS&quot;, &quot;ETC&quot;, null&#93;} |
+| data.items&#91;&#93;.originalPrice | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 | 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이 세일로 보지 않는다. | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.items&#91;&#93;.freeShipping | &#91;&#x27;boolean&#x27;, &#x27;null&#x27;&#93; | 필수 | 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다. | — |
+| data.items&#91;&#93;.deliveryType | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 배송 유형. DAWN은 새벽도착, TODAY는 오늘출발이다. 모르면 null이며 화면은 배송 유형 문구를 숨긴다. | {&quot;enum&quot;: &#91;&quot;DAWN&quot;, &quot;TODAY&quot;, null&#93;} |
 | data.nextCursor | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
 | data.hasNext | boolean | 필수 |  | — |
 | error | null | 필수 |  | — |
@@ -222,6 +225,9 @@ responses:
                   salesStatus: ON_SALE
                   purchasable: true
                   category: FASHION
+                  originalPrice: 49000
+                  freeShipping: true
+                  deliveryType: DAWN
                 nextCursor: null
                 hasNext: false
               error: null
@@ -238,6 +244,9 @@ responses:
                   salesStatus: ON_SALE
                   purchasable: true
                   category: null
+                  originalPrice: null
+                  freeShipping: null
+                  deliveryType: null
                 nextCursor: null
                 hasNext: false
               error: null
@@ -313,6 +322,9 @@ responses:
 | data.purchasable | boolean | 필수 | 공개 판매 상태와 상품 전체 판매 허용에 따른 Core 확인 진입 가능 표시. 재고 사본을 사용한 구매 확정이 아니다. | — |
 | data.maxQuantity | integer | 필수 | 수량 입력 형식 상한 999999999. 상품 전체 판매 중지이면 0이며 실제 구매 가능량은 Core에서 검증한다. | {&quot;minimum&quot;: 0} |
 | data.category | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 1단계 상품 분류. null은 미분류(기존 상품 포함)다. 요청에서 목록에 없는 값은 400 INVALID_REQUEST. | {&quot;enum&quot;: &#91;&quot;FASHION&quot;, &quot;BEAUTY&quot;, &quot;FOOD&quot;, &quot;LIVING&quot;, &quot;DIGITAL&quot;, &quot;KIDS&quot;, &quot;ETC&quot;, null&#93;} |
+| data.originalPrice | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 | 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이 세일로 보지 않는다. | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.freeShipping | &#91;&#x27;boolean&#x27;, &#x27;null&#x27;&#93; | 필수 | 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다. | — |
+| data.deliveryType | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 배송 유형. DAWN은 새벽도착, TODAY는 오늘출발이다. 모르면 null이며 화면은 배송 유형 문구를 숨긴다. | {&quot;enum&quot;: &#91;&quot;DAWN&quot;, &quot;TODAY&quot;, null&#93;} |
 | error | null | 필수 |  | — |
 
 #### 400 · application/json
@@ -381,6 +393,9 @@ responses:
                 purchasable: true
                 maxQuantity: 999999999
                 category: FASHION
+                originalPrice: 49000
+                freeShipping: true
+                deliveryType: DAWN
               error: null
           soldOut:
             value:
@@ -396,6 +411,9 @@ responses:
                 purchasable: true
                 maxQuantity: 999999999
                 category: null
+                originalPrice: null
+                freeShipping: null
+                deliveryType: null
               error: null
   '400':
     $ref: '#/components/responses/BadRequest'
@@ -667,6 +685,252 @@ responses:
   description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
 ```
 
+## GET /v1/experiments/{experimentKey}/assignment
+
+문구 실험 그룹 배정
+
+상품 카드 혜택 문구 실험에서 이 사람이 볼 그룹을 준다. 로그인했으면 회원 ID, 아니면 visitorId로 배정하며 로그인했으면 visitorId는 무시한다. 같은 실험 키와 같은 사람은 항상 같은 그룹이다. SHA-256(experimentKey + &quot;:&quot; + 사람 ID) 앞 8바이트를 10000으로 나눈 나머지가 A 비율(%) x 100보다 작으면 A다. 기본 비율은 50:50이며 결과를 저장하지 않는다. 규칙은 ADR 0482 초안을 따른다.
+
+**인증:** `[{}, {"BearerAuth": []}]`
+**태그:** Copy Experiment
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| experimentKey | path | 필수 | string |  |
+| visitorId | query | 선택 | string | 로그인하지 않았을 때 필수인 방문자 ID. 화면이 만들어 보관한다. |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | 성공 |
+| 400 | 요청 형식 또는 값이 올바르지 않음 |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+
+#### 200 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.experimentKey | string | 필수 |  | — |
+| data.group | string | 필수 | A는 지금 문구, B는 바꾼 문구다. | {&quot;enum&quot;: &#91;&quot;A&quot;, &quot;B&quot;&#93;} |
+| error | null | 필수 |  | — |
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+security:
+- {}
+- BearerAuth: []
+tags:
+- Copy Experiment
+summary: 문구 실험 그룹 배정
+operationId: getCopyExperimentAssignment
+description: 상품 카드 혜택 문구 실험에서 이 사람이 볼 그룹을 준다. 로그인했으면 회원 ID, 아니면 visitorId로 배정하며 로그인했으면
+  visitorId는 무시한다. 같은 실험 키와 같은 사람은 항상 같은 그룹이다. SHA-256(experimentKey + ":" + 사람 ID)
+  앞 8바이트를 10000으로 나눈 나머지가 A 비율(%) x 100보다 작으면 A다. 기본 비율은 50:50이며 결과를 저장하지 않는다. 규칙은
+  ADR 0482 초안을 따른다.
+parameters:
+- name: experimentKey
+  in: path
+  required: true
+  schema:
+    type: string
+    pattern: ^[a-z0-9][a-z0-9-]{0,63}$
+- name: visitorId
+  in: query
+  required: false
+  description: 로그인하지 않았을 때 필수인 방문자 ID. 화면이 만들어 보관한다.
+  schema:
+    type: string
+    pattern: ^[A-Za-z0-9-]{1,64}$
+responses:
+  '200':
+    description: 성공
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/CopyAssignmentEnvelope'
+        examples:
+          normal:
+            value:
+              success: true
+              data:
+                experimentKey: benefit-label-v1
+                group: B
+              error: null
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
+## POST /v1/behavior-events
+
+행동 기록 묶음 수집
+
+구매자 화면의 방문(PAGE_VIEW), 상품 상세 조회(PRODUCT_DETAIL_VIEW), 구매 클릭(PURCHASE_CLICK)을 묶어서 받는다. 비회원도 보낼 수 있다. Authorization이 있고 유효하면 그 회원 ID를 memberId로 붙이고, 틀리거나 만료된 토큰은 다른 공개 API처럼 401이다. 본문의 memberId는 무시한다. 한 번에 최대 50건, 본문 64KB까지이며 넘거나 본문이 JSON 객체와 events 배열이 아니면 400이다. 항목마다 검사해 틀린 항목만 버리고(rejected) 나머지는 저장한다. 필수 항목 누락, eventId·visitorId·sessionId가 UUID 형식이 아님, 모르는 eventType·screen·referrerScreen·entry·action, productId가 양의 정수가 아님, quantity가 1~99 밖, occurredAt이 받은 시각보다 5분 넘게 미래이거나 24시간 넘게 과거면 버린다. 같은 요청 안의 같은 eventId는 한 번만 저장하고, 이미 저장된 eventId는 건너뛰며 둘 다 accepted로 센다. 정해진 항목만 저장하며 이름·이메일·연락처, IP, User-Agent는 저장하지 않는다. 저장한 기록은 Kafka catalog.behavior.v1(contracts/events/catalog-behavior.yaml)로 나간다.
+
+**인증:** `[{}, {"BearerAuth": []}]`
+**태그:** Behavior Event
+
+### 요청 본문
+
+본문: 필수
+
+**application/json**
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| events | array | 필수 | 형식이 틀린 항목은 요청 전체를 막지 않고 rejected로 센다. 본문 전체는 64KB 이하. | {&quot;maxItems&quot;: 50} |
+| events&#91;&#93;.eventId | string | 필수 | 화면이 만든 UUID. 재전송해도 같은 값이며 중복 제거 기준이다. | {&quot;format&quot;: &quot;uuid&quot;} |
+| events&#91;&#93;.eventType | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;PAGE_VIEW&quot;, &quot;PRODUCT_DETAIL_VIEW&quot;, &quot;PURCHASE_CLICK&quot;&#93;} |
+| events&#91;&#93;.occurredAt | string | 필수 | 사용자가 행동한 시각(ISO-8601 UTC). | {&quot;format&quot;: &quot;date-time&quot;} |
+| events&#91;&#93;.visitorId | string | 필수 | 브라우저마다 하나인 방문자 ID. | {&quot;format&quot;: &quot;uuid&quot;} |
+| events&#91;&#93;.sessionId | string | 필수 | 방문 한 번의 ID. | {&quot;format&quot;: &quot;uuid&quot;} |
+| events&#91;&#93;.screen | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;HOME&quot;, &quot;PRODUCT_DETAIL&quot;, &quot;CART&quot;, &quot;CHECKOUT&quot;, &quot;ORDER_RESULT&quot;, &quot;COUPONS&quot;, &quot;LIVE&quot;, &quot;OTHER&quot;&#93;} |
+| events&#91;&#93;.referrerScreen | schema | 선택 | PAGE_VIEW 선택 항목. 직전 화면 이름. | — |
+| events&#91;&#93;.productId | integer | 선택 | PRODUCT_DETAIL_VIEW, PURCHASE_CLICK 필수. | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| events&#91;&#93;.entry | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 선택 | PRODUCT_DETAIL_VIEW 선택 항목. 어디서 들어왔나. | {&quot;enum&quot;: &#91;&quot;HOME&quot;, &quot;LIVE&quot;, &quot;CART&quot;, &quot;DIRECT&quot;, &quot;OTHER&quot;, null&#93;} |
+| events&#91;&#93;.action | string | 선택 | PURCHASE_CLICK 필수. | {&quot;enum&quot;: &#91;&quot;BUY_NOW&quot;, &quot;ADD_TO_CART&quot;&#93;} |
+| events&#91;&#93;.quantity | integer | 선택 | PURCHASE_CLICK 필수. 고른 수량. | {&quot;minimum&quot;: 1, &quot;maximum&quot;: 99} |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 202 | 받음. accepted 건수는 이번에 저장했거나 이미 저장되어 있던 기록이다. |
+| 400 | 요청 형식 또는 값이 올바르지 않음 |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+
+#### 202 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.accepted | integer | 필수 | 저장했거나 이미 저장되어 있던 건수. 같은 요청 안의 중복도 포함한다. | {&quot;minimum&quot;: 0} |
+| data.rejected | integer | 필수 | 검사를 통과하지 못해 버린 건수. | {&quot;minimum&quot;: 0} |
+| error | null | 필수 |  | — |
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+security:
+- {}
+- BearerAuth: []
+tags:
+- Behavior Event
+summary: 행동 기록 묶음 수집
+operationId: collectBehaviorEvents
+description: 구매자 화면의 방문(PAGE_VIEW), 상품 상세 조회(PRODUCT_DETAIL_VIEW), 구매 클릭(PURCHASE_CLICK)을
+  묶어서 받는다. 비회원도 보낼 수 있다. Authorization이 있고 유효하면 그 회원 ID를 memberId로 붙이고, 틀리거나 만료된 토큰은
+  다른 공개 API처럼 401이다. 본문의 memberId는 무시한다. 한 번에 최대 50건, 본문 64KB까지이며 넘거나 본문이 JSON 객체와
+  events 배열이 아니면 400이다. 항목마다 검사해 틀린 항목만 버리고(rejected) 나머지는 저장한다. 필수 항목 누락, eventId·visitorId·sessionId가
+  UUID 형식이 아님, 모르는 eventType·screen·referrerScreen·entry·action, productId가 양의 정수가
+  아님, quantity가 1~99 밖, occurredAt이 받은 시각보다 5분 넘게 미래이거나 24시간 넘게 과거면 버린다. 같은 요청 안의
+  같은 eventId는 한 번만 저장하고, 이미 저장된 eventId는 건너뛰며 둘 다 accepted로 센다. 정해진 항목만 저장하며 이름·이메일·연락처,
+  IP, User-Agent는 저장하지 않는다. 저장한 기록은 Kafka catalog.behavior.v1(contracts/events/catalog-behavior.yaml)로
+  나간다.
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/BehaviorEventBatch'
+      examples:
+        purchaseClick:
+          value:
+            events:
+            - eventId: 7b0e2c1a-4f1d-4c2e-9a51-3d7f6c0b8e21
+              eventType: PURCHASE_CLICK
+              occurredAt: '2026-12-09T03:12:45.120Z'
+              visitorId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+              sessionId: c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e
+              screen: PRODUCT_DETAIL
+              productId: 501
+              action: BUY_NOW
+              quantity: 1
+responses:
+  '202':
+    description: 받음. accepted 건수는 이번에 저장했거나 이미 저장되어 있던 기록이다.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/BehaviorEventResultEnvelope'
+        examples:
+          normal:
+            value:
+              success: true
+              data:
+                accepted: 1
+                rejected: 0
+              error: null
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
 ## GET /v1/products/
 
 누락된 ID 요청 거절
@@ -885,6 +1149,9 @@ components:
       - salesStatus
       - purchasable
       - category
+      - originalPrice
+      - freeShipping
+      - deliveryType
       properties:
         productId:
           type: integer
@@ -915,6 +1182,21 @@ components:
             아니다.
         category:
           $ref: '#/components/schemas/ProductCategory'
+        originalPrice:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          description: 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이
+            세일로 보지 않는다.
+        freeShipping:
+          type:
+          - boolean
+          - 'null'
+          description: 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다.
+        deliveryType:
+          $ref: '#/components/schemas/DeliveryType'
     ProductCategory:
       type:
       - string
@@ -929,6 +1211,15 @@ components:
       - ETC
       - null
       description: 1단계 상품 분류. null은 미분류(기존 상품 포함)다. 요청에서 목록에 없는 값은 400 INVALID_REQUEST.
+    DeliveryType:
+      type:
+      - string
+      - 'null'
+      description: 배송 유형. DAWN은 새벽도착, TODAY는 오늘출발이다. 모르면 null이며 화면은 배송 유형 문구를 숨긴다.
+      enum:
+      - DAWN
+      - TODAY
+      - null
     PublicProductDetailEnvelope:
       type: object
       required:
@@ -956,6 +1247,9 @@ components:
       - purchasable
       - maxQuantity
       - category
+      - originalPrice
+      - freeShipping
+      - deliveryType
       properties:
         productId:
           type: integer
@@ -990,6 +1284,21 @@ components:
             검증한다.
         category:
           $ref: '#/components/schemas/ProductCategory'
+        originalPrice:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 0
+          description: 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이
+            세일로 보지 않는다.
+        freeShipping:
+          type:
+          - boolean
+          - 'null'
+          description: 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다.
+        deliveryType:
+          $ref: '#/components/schemas/DeliveryType'
     PurchaseCheckEnvelope:
       type: object
       required:
@@ -1097,6 +1406,153 @@ components:
         soldOut:
           type: boolean
           description: 발급 수량 소진 여부
+    CopyAssignmentEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/CopyAssignment'
+        error:
+          type: 'null'
+    CopyAssignment:
+      type: object
+      required:
+      - experimentKey
+      - group
+      properties:
+        experimentKey:
+          type: string
+        group:
+          type: string
+          enum:
+          - A
+          - B
+          description: A는 지금 문구, B는 바꾼 문구다.
+    BehaviorEventBatch:
+      type: object
+      required:
+      - events
+      properties:
+        events:
+          type: array
+          maxItems: 50
+          description: 형식이 틀린 항목은 요청 전체를 막지 않고 rejected로 센다. 본문 전체는 64KB 이하.
+          items:
+            $ref: '#/components/schemas/BehaviorEvent'
+    BehaviorEvent:
+      type: object
+      required:
+      - eventId
+      - eventType
+      - occurredAt
+      - visitorId
+      - sessionId
+      - screen
+      description: 공통 항목과 eventType별 항목. 정의되지 않은 항목은 저장하지 않는다. 화면 이름과 항목의 뜻은 docs/design-docs/flows/behavior-log.md를
+        따른다.
+      properties:
+        eventId:
+          type: string
+          format: uuid
+          description: 화면이 만든 UUID. 재전송해도 같은 값이며 중복 제거 기준이다.
+        eventType:
+          type: string
+          enum:
+          - PAGE_VIEW
+          - PRODUCT_DETAIL_VIEW
+          - PURCHASE_CLICK
+        occurredAt:
+          type: string
+          format: date-time
+          description: 사용자가 행동한 시각(ISO-8601 UTC).
+        visitorId:
+          type: string
+          format: uuid
+          description: 브라우저마다 하나인 방문자 ID.
+        sessionId:
+          type: string
+          format: uuid
+          description: 방문 한 번의 ID.
+        screen:
+          $ref: '#/components/schemas/BehaviorScreen'
+        referrerScreen:
+          description: PAGE_VIEW 선택 항목. 직전 화면 이름.
+          anyOf:
+          - $ref: '#/components/schemas/BehaviorScreen'
+          - type: 'null'
+        productId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: PRODUCT_DETAIL_VIEW, PURCHASE_CLICK 필수.
+        entry:
+          type:
+          - string
+          - 'null'
+          enum:
+          - HOME
+          - LIVE
+          - CART
+          - DIRECT
+          - OTHER
+          - null
+          description: PRODUCT_DETAIL_VIEW 선택 항목. 어디서 들어왔나.
+        action:
+          type: string
+          enum:
+          - BUY_NOW
+          - ADD_TO_CART
+          description: PURCHASE_CLICK 필수.
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 99
+          description: PURCHASE_CLICK 필수. 고른 수량.
+    BehaviorScreen:
+      type: string
+      enum:
+      - HOME
+      - PRODUCT_DETAIL
+      - CART
+      - CHECKOUT
+      - ORDER_RESULT
+      - COUPONS
+      - LIVE
+      - OTHER
+    BehaviorEventResultEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/BehaviorEventResult'
+        error:
+          type: 'null'
+    BehaviorEventResult:
+      type: object
+      required:
+      - accepted
+      - rejected
+      properties:
+        accepted:
+          type: integer
+          minimum: 0
+          description: 저장했거나 이미 저장되어 있던 건수. 같은 요청 안의 중복도 포함한다.
+        rejected:
+          type: integer
+          minimum: 0
+          description: 검사를 통과하지 못해 버린 건수.
   parameters:
     ProductId:
       name: productId
@@ -1130,4 +1586,4 @@ components:
           - 'null'
 ```
 
-입력 SHA-256: `04461b067b3b1297718da95728df849e3910f6ebff95d2efe55e1131555496b2`
+입력 SHA-256: `006b248ed02105ea48f36e03e2527a5c57d59f136a7764ee2c66874f2969c03a`
