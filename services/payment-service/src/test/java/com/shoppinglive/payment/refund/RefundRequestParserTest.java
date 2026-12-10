@@ -95,8 +95,8 @@ class RefundRequestParserTest {
     }
 
     @Test
-    @DisplayName("[REF-ACCEPT-07] 결과에 그대로 실릴 필드가 계약과 다르면 해석할 수 없다(Core가 결과를 거부해 파티션이 막히는 것을 막는다)")
-    void rejectsFieldsCoreWouldRejectInResult() {
+    @DisplayName("[REF-ACCEPT-07] 요청 필드 집합·값 형식과 판매자 항목이 계약과 다르면 해석할 수 없다")
+    void rejectsFieldsOutsideRequestContract() {
         rejects(e -> ((ObjectNode) e.get("payload")).put("extra", 1));
         rejects(e -> ((ObjectNode) e.get("payload")).remove("requestedAt"));
         rejects(e -> ((ObjectNode) e.get("payload")).put("requestedAt", 1));
@@ -104,17 +104,33 @@ class RefundRequestParserTest {
         rejects(e -> ((ObjectNode) e.get("payload")).put("reason", "OTHER"));
         rejects(e -> ((ObjectNode) e.get("payload")).put("currency", "USD"));
         rejects(e -> ((ObjectNode) e.get("payload")).put("purpose", "USER_REFUND"));
-        rejects(e -> ((ObjectNode) e.get("payload").get("items").get(0)).put("extra", 1));
         rejects(e -> ((ObjectNode) e.get("payload").get("items").get(0)).remove("amount"));
-        rejects(e -> ((ObjectNode) e.get("payload").get("items").get(0)).putArray("orderItems"));
-        rejects(
-                e ->
-                        ((ObjectNode) e.get("payload").get("items").get(0).get("orderItems").get(0))
-                                .put("quantity", 0));
-        rejects(
-                e ->
-                        ((ObjectNode) e.get("payload").get("items").get(0).get("orderItems").get(0))
-                                .put("extra", 1));
+        rejects(e -> seller(e, 0).put("amount", "4000"));
+        rejects(e -> seller(e, 0).put("sellerOrderNumber", ""));
+        rejects(e -> seller(e, 0).remove("sellerOrderNumber"));
+    }
+
+    @Test
+    @DisplayName("[REF-ACCEPT-07] 주문 항목 형식이 달라도 금액과 판매자 합계가 맞으면 받는다")
+    void acceptsOddOrderItemsWhenSellerAmountsMatch() throws Exception {
+        ObjectNode oddItem = event();
+        orderItem(oddItem).put("orderItemId", "ITEM-301").put("quantity", 0).put("amount", 1);
+        orderItem(oddItem).put("extra", true);
+        ((com.fasterxml.jackson.databind.node.ArrayNode) seller(oddItem, 0).get("orderItems"))
+                .add(orderItem(oddItem).deepCopy()); // 같은 주문 항목 ID가 두 번
+        assertThat(RefundRequestParser.parse(KEY, JSON.writeValueAsString(oddItem)))
+                .isEqualTo(JSON.readTree(JSON.writeValueAsString(oddItem)).get("payload"));
+
+        ObjectNode sharedItemId = event();
+        addSeller(sharedItemId, "ORDER-302", 301, 1000); // 다른 판매자와 주문 항목 ID가 겹친다
+        ((ObjectNode) sharedItemId.get("payload")).put("amount", 5000);
+        assertThat(RefundRequestParser.parse(KEY, JSON.writeValueAsString(sharedItemId)))
+                .isEqualTo(JSON.readTree(JSON.writeValueAsString(sharedItemId)).get("payload"));
+
+        ObjectNode noItems = event();
+        seller(noItems, 0).remove("orderItems");
+        assertThat(RefundRequestParser.parse(KEY, JSON.writeValueAsString(noItems)))
+                .isEqualTo(JSON.readTree(JSON.writeValueAsString(noItems)).get("payload"));
     }
 
     private static ObjectNode seller(ObjectNode event, int index) {
@@ -138,28 +154,17 @@ class RefundRequestParserTest {
     }
 
     @Test
-    @DisplayName("[REF-ACCEPT-07] 중복 ID·합계 불일치·목적과 사유 조합 위반·날짜가 아닌 requestedAt은 해석할 수 없다")
-    void rejectsOriginalsCoreWouldReject() {
-        rejects(
-                e -> {
-                    ObjectNode duplicate = orderItem(e).deepCopy();
-                    ((com.fasterxml.jackson.databind.node.ArrayNode) seller(e, 0).get("orderItems"))
-                            .add(duplicate);
-                    seller(e, 0).put("amount", 8000);
-                    ((ObjectNode) e.get("payload")).put("amount", 8000);
-                });
-        rejects(
-                e -> {
-                    addSeller(e, "ORDER-302", 301, 1000); // 판매자가 달라도 주문 항목 ID는 전체에서 하나다
-                    ((ObjectNode) e.get("payload")).put("amount", 5000);
-                });
+    @DisplayName(
+            "[REF-ACCEPT-07] 판매자 주문 번호 중복·판매자 합계 불일치·목적과 사유 조합 위반·날짜가 아닌 requestedAt은 해석할 수 없다")
+    void rejectsSellerSumMismatchAndInvalidCombinations() {
         rejects(
                 e -> {
                     addSeller(e, "ORDER-301", 302, 1000);
                     ((ObjectNode) e.get("payload")).put("amount", 5000);
                 });
-        rejects(e -> orderItem(e).put("amount", 3999));
+        rejects(e -> seller(e, 0).put("amount", 3999));
         rejects(e -> ((ObjectNode) e.get("payload")).put("amount", 3999));
+        rejects(e -> addSeller(e, "ORDER-302", 302, 1000)); // 판매자 합계 5000, 요청 금액 4000
         rejects(
                 e -> {
                     addSeller(e, "ORDER-302", 302, Long.MAX_VALUE);

@@ -28,7 +28,7 @@ class RefundResultRecordedContractTest {
 
     @Test
     @DisplayName(
-            "[REF-EVENT-01] 결과는 요청 원문에 Payment 필드 7개를 더하고 orderRef 키로 payment.refund.results.v1에 간다")
+            "[REF-EVENT-01] 결과는 요청 식별 필드 3개와 Payment 필드 7개만 담고 orderRef 키로 payment.refund.results.v1에 간다")
     void writesFailedResultSample() throws Exception {
         JsonNode request =
                 MAPPER.readTree(
@@ -52,7 +52,20 @@ class RefundResultRecordedContractTest {
         assertThat(RefundResultRecorded.TOPIC).isEqualTo("payment.refund.results.v1");
         assertThat(event.eventType()).isEqualTo("RefundResultRecorded");
         assertThat(event.aggregateId()).isEqualTo("PG-22222222-2222-4222-8222-222222222222");
-        assertThat(result.get("requestedAt")).isEqualTo(request.get("requestedAt"));
+        assertThat(result.fieldNames())
+                .toIterable()
+                .containsExactlyInAnyOrder(
+                        "refundRequestId",
+                        "orderRef",
+                        "paymentId",
+                        "executionId",
+                        "resultVersion",
+                        "status",
+                        "refundedAmount",
+                        "resolvedAt",
+                        "nextActionAt",
+                        "failureCode");
+        assertThat(result.get("paymentId")).isEqualTo(request.get("paymentId"));
         assertThat(result.get("resolvedAt").asText()).isEqualTo("2026-11-21T01:00:01.123456Z");
 
         Path directory = Path.of("build/contract-samples");
