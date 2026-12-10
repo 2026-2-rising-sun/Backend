@@ -40,6 +40,8 @@ public class CatalogSecurityConfiguration {
                                             "/v1/products/{id}/purchase-check",
                                             "/v1/products/{id}/coupons",
                                             "/v1/experiments/{experimentKey}/assignment")
+                                    .permitAll()
+                                    .requestMatchers(HttpMethod.POST, "/v1/behavior-events")
                                     .permitAll();
                             auth.anyRequest().denyAll();
                         })
