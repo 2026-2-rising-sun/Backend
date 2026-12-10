@@ -92,7 +92,7 @@ class RefundIntakePostgresTest extends RefundPostgresTestSupport {
 
     @Test
     @DisplayName(
-            "[REF-ACCEPT-05][REF-EVENT-01] 결제가 없으면 돈을 움직이지 않고 요청 원문 그대로 FAILED(PAYMENT_NOT_FOUND)를 보낸다")
+            "[REF-ACCEPT-05][REF-EVENT-01] 결제가 없으면 돈을 움직이지 않고 요청 식별 필드만 담은 FAILED(PAYMENT_NOT_FOUND)를 보낸다")
     void paymentNotFound(CapturedOutput output) throws Exception {
         String orderRef = newOrderRef();
         ObjectNode request = request(orderRef, 7001L, "USER_REFUND");
@@ -356,7 +356,7 @@ class RefundIntakePostgresTest extends RefundPostgresTestSupport {
         return results.getFirst();
     }
 
-    /** #378 KafkaRefundService.result·applyLocked가 검사하는 것을 그대로 본다. */
+    /** 봉투와 결과 계약의 payload 필드(요청 식별 3개 + Payment 7개)를 본다. */
     private static void assertCoreShape(
             JsonNode event, JsonNode request, String status, String failureCode) {
         assertThat(event.size()).isEqualTo(7);
