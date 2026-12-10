@@ -46,7 +46,8 @@ class CatalogSchemaPostgresTest {
     }
 
     @Test
-    @DisplayName("빈 Catalog DB에는 조회 사본, 스냅샷 적용 상태와 수신 원문, 검색 색인 작업과 잠금, 조회수 랭킹, 행동 기록 outbox만 생성한다")
+    @DisplayName(
+            "빈 Catalog DB에는 조회 사본, 스냅샷 적용 상태와 수신 원문, 검색 색인 작업과 잠금, 조회수 랭킹, 행동 기록 outbox, 홈 배너만 생성한다")
     void initializesOnlyReplicasAndSnapshotTracking() {
         assertThat(
                         jdbc.queryForList(
@@ -65,6 +66,8 @@ class CatalogSchemaPostgresTest {
                         "product_view_hourly",
                         "product_view_score",
                         "event_outbox",
+                        "banner",
+                        "banner_schedule",
                         "flyway_schema_history");
         assertThat(
                         jdbc.queryForObject(
