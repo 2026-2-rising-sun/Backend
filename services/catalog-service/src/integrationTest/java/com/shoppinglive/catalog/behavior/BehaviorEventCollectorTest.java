@@ -64,6 +64,11 @@ class BehaviorEventCollectorTest {
         switch (eventType) {
             case "PAGE_VIEW" -> item.put("referrerScreen", "HOME");
             case "PRODUCT_DETAIL_VIEW" -> item.put("productId", 501).put("entry", "HOME");
+            case "BANNER_IMPRESSION", "BANNER_CLICK" ->
+                    item.put("screen", "HOME")
+                            .put("bannerId", "sugyeol")
+                            .put("slot", "HOME_BRAND_TOP")
+                            .put("position", 1);
             default -> item.put("productId", 501).put("action", "BUY_NOW").put("quantity", 1);
         }
         return item;
@@ -162,9 +167,15 @@ class BehaviorEventCollectorTest {
     }
 
     @Test
-    @DisplayName("세 종류의 저장 본문을 YAML 계약 검증 표본으로 내보낸다")
+    @DisplayName("다섯 종류의 저장 본문을 YAML 계약 검증 표본으로 내보낸다")
     void exportsStoredPayloadsForContractValidation() throws Exception {
-        var types = List.of("PAGE_VIEW", "PRODUCT_DETAIL_VIEW", "PURCHASE_CLICK");
+        var types =
+                List.of(
+                        "PAGE_VIEW",
+                        "PRODUCT_DETAIL_VIEW",
+                        "PURCHASE_CLICK",
+                        "BANNER_IMPRESSION",
+                        "BANNER_CLICK");
         for (int index = 0; index < types.size(); index++) {
             collector.collect(
                     List.of(event("7b0e2c1a-4f1d-4c2e-9a51-3d7f6c0b8e2" + index, types.get(index))),
@@ -185,6 +196,6 @@ class BehaviorEventCollectorTest {
                             "payload",
                             payload));
         }
-        assertThat(rows()).hasSize(3);
+        assertThat(rows()).hasSize(types.size());
     }
 }

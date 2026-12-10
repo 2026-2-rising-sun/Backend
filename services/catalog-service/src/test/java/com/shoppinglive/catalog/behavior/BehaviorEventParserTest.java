@@ -143,6 +143,88 @@ class BehaviorEventParserTest {
                 .isEmpty();
     }
 
+    private static ObjectNode bannerClick() {
+        return MAPPER.createObjectNode()
+                .put("eventId", "8c1f3d2b-5a2e-4d3f-8b62-4e8a7d1c9f32")
+                .put("eventType", "BANNER_CLICK")
+                .put("occurredAt", "2026-12-09T03:12:30.500Z")
+                .put("visitorId", "0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c")
+                .put("sessionId", "c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e")
+                .put("screen", "HOME")
+                .put("bannerId", "promo-today")
+                .put("slot", "HOME_HERO")
+                .put("position", 1);
+    }
+
+    private static boolean bannerAccepted(Consumer<ObjectNode> change) {
+        ObjectNode item = bannerClick();
+        change.accept(item);
+        return BehaviorEventParser.parse(item, null, RECEIVED_AT).isPresent();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BANNER_IMPRESSION", "BANNER_CLICK"})
+    @DisplayName("배너 노출과 클릭은 bannerId, slot, position만 이벤트별 항목으로 담는다")
+    void buildsBannerEnvelope(String eventType) {
+        ObjectNode item =
+                bannerClick()
+                        .put("eventType", eventType)
+                        .put("productId", 501)
+                        .put("linkUrl", "/today");
+
+        var event = BehaviorEventParser.parse(item, MEMBER_ID, RECEIVED_AT).orElseThrow();
+
+        assertThat(event.eventType()).isEqualTo(eventType);
+        assertThat(event.payload())
+                .containsExactly(
+                        java.util.Map.entry("visitorId", "0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c"),
+                        java.util.Map.entry("sessionId", "c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e"),
+                        java.util.Map.entry("memberId", MEMBER_ID),
+                        java.util.Map.entry("screen", "HOME"),
+                        java.util.Map.entry("receivedAt", RECEIVED_AT),
+                        java.util.Map.entry("bannerId", "promo-today"),
+                        java.util.Map.entry("slot", "HOME_HERO"),
+                        java.util.Map.entry("position", 1));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"bannerId", "slot", "position"})
+    @DisplayName("배너 기록에 필수 항목이 없으면 버린다")
+    void rejectsBannerWithoutRequiredField(String field) {
+        assertThat(bannerAccepted(item -> item.remove(field))).isFalse();
+        assertThat(bannerAccepted(item -> item.putNull(field))).isFalse();
+    }
+
+    @Test
+    @DisplayName("배너 기록은 홈 화면, 정해진 bannerId 형식과 자리, 1~99 순서만 받는다")
+    void rejectsInvalidBannerValues() {
+        assertThat(bannerAccepted(item -> item.put("screen", "PRODUCT_DETAIL"))).isFalse();
+        assertThat(bannerAccepted(item -> item.put("bannerId", "Promo-Today"))).isFalse();
+        assertThat(bannerAccepted(item -> item.put("bannerId", "-promo"))).isFalse();
+        assertThat(bannerAccepted(item -> item.put("bannerId", "promo today"))).isFalse();
+        assertThat(bannerAccepted(item -> item.put("bannerId", ""))).isFalse();
+        assertThat(bannerAccepted(item -> item.put("bannerId", "a".repeat(65)))).isFalse();
+        assertThat(bannerAccepted(item -> item.put("bannerId", 7))).isFalse();
+        assertThat(bannerAccepted(item -> item.put("bannerId", "a".repeat(64)))).isTrue();
+        assertThat(bannerAccepted(item -> item.put("bannerId", "7"))).isTrue();
+        assertThat(bannerAccepted(item -> item.put("slot", "HOME_LIVE"))).isFalse();
+        assertThat(bannerAccepted(item -> item.put("slot", "home_hero"))).isFalse();
+        for (String slot :
+                new String[] {
+                    "HOME_HERO", "HOME_BRAND_TOP", "HOME_BRAND_BOTTOM", "HOME_EXHIBITION"
+                }) {
+            assertThat(bannerAccepted(item -> item.put("slot", slot))).isTrue();
+        }
+        assertThat(bannerAccepted(item -> item.put("position", 0))).isFalse();
+        assertThat(bannerAccepted(item -> item.put("position", 100))).isFalse();
+        assertThat(bannerAccepted(item -> item.put("position", "1"))).isFalse();
+        assertThat(bannerAccepted(item -> item.put("position", 1.5))).isFalse();
+        assertThat(bannerAccepted(item -> item.put("position", 99))).isTrue();
+        assertThat(bannerAccepted(item -> item.put("eventId", "not-a-uuid"))).isFalse();
+        assertThat(bannerAccepted(item -> item.put("occurredAt", "2026-12-09T03:17:47.005Z")))
+                .isFalse();
+    }
+
     @Test
     @DisplayName("받은 시각보다 5분 넘게 미래이거나 24시간 넘게 과거인 기록은 버리고 경계값은 받는다")
     void rejectsOccurredAtOutsideWindow() {

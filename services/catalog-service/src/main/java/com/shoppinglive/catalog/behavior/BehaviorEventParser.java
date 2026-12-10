@@ -37,6 +37,12 @@ final class BehaviorEventParser {
                     "OTHER");
     private static final Set<String> ENTRIES = Set.of("HOME", "LIVE", "CART", "DIRECT", "OTHER");
     private static final Set<String> ACTIONS = Set.of("BUY_NOW", "ADD_TO_CART");
+    private static final Set<String> BANNER_SLOTS =
+            Set.of("HOME_HERO", "HOME_BRAND_TOP", "HOME_BRAND_BOTTOM", "HOME_EXHIBITION");
+
+    /** GET /v1/banners 의 bannerId 와 같은 형식. 기획전 ID(숫자나 소문자 slug)도 이 형식에 맞는다. */
+    private static final Pattern BANNER_ID = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
+
     private static final Duration MAX_FUTURE = Duration.ofMinutes(5);
     private static final Duration MAX_PAST = Duration.ofHours(24);
 
@@ -101,25 +107,45 @@ final class BehaviorEventParser {
             case "PURCHASE_CLICK" -> {
                 Long productId = productId(item);
                 String action = oneOf(item, "action", ACTIONS);
-                JsonNode quantity = item.get("quantity");
-                if (productId == null
-                        || action == null
-                        || quantity == null
-                        || !quantity.isIntegralNumber()
-                        || !quantity.canConvertToInt()
-                        || quantity.intValue() < 1
-                        || quantity.intValue() > 99) {
-                    return false;
-                }
+                Integer quantity = intInRange(item, "quantity", 1, 99);
+                if (productId == null || action == null || quantity == null) return false;
                 payload.put("productId", productId);
                 payload.put("action", action);
-                payload.put("quantity", quantity.intValue());
+                payload.put("quantity", quantity);
+                return true;
+            }
+            case "BANNER_IMPRESSION", "BANNER_CLICK" -> {
+                String bannerId = text(item, "bannerId");
+                String slot = oneOf(item, "slot", BANNER_SLOTS);
+                Integer position = intInRange(item, "position", 1, 99);
+                if (!"HOME".equals(payload.get("screen"))
+                        || bannerId == null
+                        || !BANNER_ID.matcher(bannerId).matches()
+                        || slot == null
+                        || position == null) {
+                    return false;
+                }
+                payload.put("bannerId", bannerId);
+                payload.put("slot", slot);
+                payload.put("position", position);
                 return true;
             }
             default -> {
                 return false;
             }
         }
+    }
+
+    private static Integer intInRange(JsonNode item, String field, int min, int max) {
+        JsonNode value = item.get(field);
+        if (value == null
+                || !value.isIntegralNumber()
+                || !value.canConvertToInt()
+                || value.intValue() < min
+                || value.intValue() > max) {
+            return null;
+        }
+        return value.intValue();
     }
 
     private static boolean isAbsent(JsonNode item, String field) {
