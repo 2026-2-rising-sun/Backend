@@ -45,11 +45,11 @@ Payment 결과 계약은 [payment-refund-results.yaml](../../../contracts/events
 | 출발 | 도착 | 조건·처리 |
 |---|---|---|
 | Core `RefundRequested` | Payment 환불 PROCESSING | `commerce.refund.requests.v1`, 키 orderRef. 고객 환불(USER_REFUND)과 시스템 보상(SYSTEM_COMPENSATION)이 같은 토픽이다. `refundRequestId`로 한 번만 접수하고 원문을 저장한다. |
-| Payment 환불 | `RefundResultRecorded` | `payment.refund.results.v1`, 키 orderRef. payload는 요청 원문 그대로에 `executionId`(UUID, 요청당 고정)·`resultVersion`(1부터)·`status`·`refundedAmount`·`resolvedAt`·`nextActionAt`(null)·`failureCode`를 더한다. |
+| Payment 환불 | `RefundResultRecorded` | `payment.refund.results.v1`, 키 orderRef. payload는 `refundRequestId`·`orderRef`·`paymentId`와 `executionId`(UUID, 요청당 고정)·`resultVersion`(1부터)·`status`·`refundedAmount`·`resolvedAt`·`nextActionAt`(null)·`failureCode`만 담는다. 요청 원문은 싣지 않고 Core가 보관한 요청으로 반영한다. |
 | 요청 필드 | 계약 | `paymentId`는 USER_REFUND·SYSTEM_COMPENSATION 모두 필수다. 사유는 USER_REFUND의 `CUSTOMER_REQUEST`, SYSTEM_COMPENSATION의 `APPROVAL_UNKNOWN`·`LATE_APPROVAL`만 쓴다. |
 | 결제 없음·불일치 | FAILED 결과 | 돈을 움직이지 않는다. `failureCode` `PAYMENT_NOT_FOUND`·`PAYMENT_MISMATCH`. |
 | 같은 ID·같은 본문 | 저장 결과 재발행 | 같은 `resultVersion`·같은 payload, 새 eventId. 결과가 아직 없으면 보내지 않는다. |
-| 같은 ID·다른 본문 | 결과 없음 | Payment가 REQUEST_CONFLICT 수신으로 기록하고 ERROR 로그. Core가 원문과 다른 결과를 거부해 파티션이 막히는 것을 피한다(#389). |
+| 같은 ID·다른 본문 | 결과 없음 | Payment가 REQUEST_CONFLICT 수신으로 기록하고 ERROR 로그. 원래 요청과 결과는 건드리지 않는다. |
 | 시스템 보상 FAILED | 더 높은 버전 SUCCEEDED·NO_CHARGE | 시스템 보상만 허용한다. NO_CHARGE는 `failureCode: NO_CHARGE`, 환불 금액 0. |
 | 결과 불명 | 결과 없음 | Payment는 UNKNOWN을 보내지 않는다(`status`는 SUCCEEDED·FAILED·NO_CHARGE). 확정될 때 보낸다. `nextActionAt`은 항상 null이다. |
 | 미승인 종료 | NO_CHARGE | 시스템 보상만 쓴다. `failureCode: NO_CHARGE`, 환불 금액 0. |
