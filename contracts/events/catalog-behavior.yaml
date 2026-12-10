@@ -2,7 +2,7 @@ asyncapi: 3.1.0
 info:
   title: Catalog 구매자 행동 기록 이벤트 계약
   version: 1.0.0
-  description: 구매자 화면의 방문·상품 상세 조회·구매 클릭 기록. 운영자 지표(퍼널, 배너, 문구 비교)를 ClickHouse에서 배치로 계산할 때 쓴다.
+  description: 구매자 화면의 방문, 상품 상세 조회, 구매 클릭, 홈 배너 노출과 클릭 기록. 운영자 지표(퍼널, 배너, 문구 비교)를 ClickHouse에서 배치로 계산할 때 쓴다.
 defaultContentType: application/json
 channels:
   behavior:
@@ -23,6 +23,10 @@ channels:
         $ref: '#/components/messages/PRODUCT_DETAIL_VIEW'
       PURCHASE_CLICK:
         $ref: '#/components/messages/PURCHASE_CLICK'
+      BANNER_IMPRESSION:
+        $ref: '#/components/messages/BANNER_IMPRESSION'
+      BANNER_CLICK:
+        $ref: '#/components/messages/BANNER_CLICK'
 operations:
   publishBehavior:
     action: send
@@ -34,6 +38,8 @@ operations:
     - $ref: '#/channels/behavior/messages/PAGE_VIEW'
     - $ref: '#/channels/behavior/messages/PRODUCT_DETAIL_VIEW'
     - $ref: '#/channels/behavior/messages/PURCHASE_CLICK'
+    - $ref: '#/channels/behavior/messages/BANNER_IMPRESSION'
+    - $ref: '#/channels/behavior/messages/BANNER_CLICK'
 components:
   messageTraits:
     behavior:
@@ -118,6 +124,58 @@ components:
             productId: 501
             action: BUY_NOW
             quantity: 1
+    BANNER_IMPRESSION:
+      name: BANNER_IMPRESSION
+      title: 홈 배너 노출
+      summary: 홈 배너의 절반 이상이 보였을 때. 한 화면 방문 안에서 배너마다 한 번만 보낸다(화면이 지킨다).
+      traits:
+      - $ref: '#/components/messageTraits/behavior'
+      payload:
+        $ref: '#/components/schemas/BannerImpressionEnvelope'
+      examples:
+      - name: 추천상품아래브랜드배너노출
+        payload:
+          eventId: 9d2a4e3c-6b3f-4e4a-9c73-5f9b8e2d0a43
+          eventType: BANNER_IMPRESSION
+          schemaVersion: 1
+          source: catalog-service
+          aggregateId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+          occurredAt: '2026-12-09T03:12:30.100Z'
+          payload:
+            visitorId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+            sessionId: c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e
+            memberId: null
+            screen: HOME
+            receivedAt: '2026-12-09T03:12:37.004Z'
+            bannerId: sugyeol
+            slot: HOME_BRAND_TOP
+            position: 1
+    BANNER_CLICK:
+      name: BANNER_CLICK
+      title: 홈 배너 클릭
+      summary: 홈 배너를 눌렀을 때.
+      traits:
+      - $ref: '#/components/messageTraits/behavior'
+      payload:
+        $ref: '#/components/schemas/BannerClickEnvelope'
+      examples:
+      - name: 기획전카드클릭
+        payload:
+          eventId: 8c1f3d2b-5a2e-4d3f-8b62-4e8a7d1c9f32
+          eventType: BANNER_CLICK
+          schemaVersion: 1
+          source: catalog-service
+          aggregateId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+          occurredAt: '2026-12-09T03:12:35.500Z'
+          payload:
+            visitorId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+            sessionId: c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e
+            memberId: null
+            screen: HOME
+            receivedAt: '2026-12-09T03:12:37.004Z'
+            bannerId: '7'
+            slot: HOME_EXHIBITION
+            position: 3
   schemas:
     Uuid:
       type: string
@@ -261,3 +319,52 @@ components:
                   type: integer
                   minimum: 1
                   maximum: 99
+    BannerPayload:
+      type: object
+      required:
+      - bannerId
+      - slot
+      - position
+      properties:
+        screen:
+          const: HOME
+        bannerId:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,63}$
+          description: 배너 ID. 홈 배너는 GET /v1/banners의 bannerId, HOME_EXHIBITION은 기획전 ID를 문자열로 싣는다.
+        slot:
+          description: 배너 자리. HOME_HERO, HOME_BRAND_TOP, HOME_BRAND_BOTTOM은 GET /v1/banners의 slot과 같고 HOME_EXHIBITION은 Today's Brand 기획전 카드다.
+          enum:
+          - HOME_HERO
+          - HOME_BRAND_TOP
+          - HOME_BRAND_BOTTOM
+          - HOME_EXHIBITION
+        position:
+          type: integer
+          minimum: 1
+          maximum: 99
+          description: 자리 안에서 화면에 보인 순서(1부터). 기획전 카드는 한 쪽에 2장이라 쪽 번호는 ceil(position / 2)다.
+    BannerImpressionEnvelope:
+      allOf:
+      - $ref: '#/components/schemas/EnvelopeBase'
+      - type: object
+        properties:
+          eventType:
+            const: BANNER_IMPRESSION
+          payload:
+            unevaluatedProperties: false
+            allOf:
+            - $ref: '#/components/schemas/CommonPayload'
+            - $ref: '#/components/schemas/BannerPayload'
+    BannerClickEnvelope:
+      allOf:
+      - $ref: '#/components/schemas/EnvelopeBase'
+      - type: object
+        properties:
+          eventType:
+            const: BANNER_CLICK
+          payload:
+            unevaluatedProperties: false
+            allOf:
+            - $ref: '#/components/schemas/CommonPayload'
+            - $ref: '#/components/schemas/BannerPayload'
