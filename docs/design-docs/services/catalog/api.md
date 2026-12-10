@@ -800,7 +800,7 @@ responses:
 
 행동 기록 묶음 수집
 
-구매자 화면의 방문(PAGE_VIEW), 상품 상세 조회(PRODUCT_DETAIL_VIEW), 구매 클릭(PURCHASE_CLICK)을 묶어서 받는다. 비회원도 보낼 수 있다. Authorization이 있고 유효하면 그 회원 ID를 memberId로 붙이고, 틀리거나 만료된 토큰은 다른 공개 API처럼 401이다. 본문의 memberId는 무시한다. 한 번에 최대 50건, 본문 64KB까지이며 넘거나 본문이 JSON 객체와 events 배열이 아니면 400이다. 항목마다 검사해 틀린 항목만 버리고(rejected) 나머지는 저장한다. 필수 항목 누락, eventId·visitorId·sessionId가 UUID 형식이 아님, 모르는 eventType·screen·referrerScreen·entry·action, productId가 양의 정수가 아님, quantity가 1~99 밖, occurredAt이 받은 시각보다 5분 넘게 미래이거나 24시간 넘게 과거면 버린다. 같은 요청 안의 같은 eventId는 한 번만 저장하고, 이미 저장된 eventId는 건너뛰며 둘 다 accepted로 센다. 정해진 항목만 저장하며 이름·이메일·연락처, IP, User-Agent는 저장하지 않는다. 저장한 기록은 Kafka catalog.behavior.v1(contracts/events/catalog-behavior.yaml)로 나간다.
+구매자 화면의 방문(PAGE_VIEW), 상품 상세 조회(PRODUCT_DETAIL_VIEW), 구매 클릭(PURCHASE_CLICK), 홈 배너 노출(BANNER_IMPRESSION)과 클릭(BANNER_CLICK)을 묶어서 받는다. 비회원도 보낼 수 있다. Authorization이 있고 유효하면 그 회원 ID를 memberId로 붙이고, 틀리거나 만료된 토큰은 다른 공개 API처럼 401이다. 본문의 memberId는 무시한다. 한 번에 최대 50건, 본문 64KB까지이며 넘거나 본문이 JSON 객체와 events 배열이 아니면 400이다. 항목마다 검사해 틀린 항목만 버리고(rejected) 나머지는 저장한다. 필수 항목 누락, eventId·visitorId·sessionId가 UUID 형식이 아님, 모르는 eventType·screen·referrerScreen·entry·action, productId가 양의 정수가 아님, quantity가 1~99 밖, 배너 기록의 screen이 HOME이 아님, bannerId 형식이나 slot이 틀림, position이 1~99 밖, occurredAt이 받은 시각보다 5분 넘게 미래이거나 24시간 넘게 과거면 버린다. 같은 요청 안의 같은 eventId는 한 번만 저장하고, 이미 저장된 eventId는 건너뛰며 둘 다 accepted로 센다. 정해진 항목만 저장하며 이름·이메일·연락처, IP, User-Agent는 저장하지 않는다. 저장한 기록은 Kafka catalog.behavior.v1(contracts/events/catalog-behavior.yaml)로 나간다.
 
 **인증:** `[{}, {"BearerAuth": []}]`
 **태그:** Behavior Event
@@ -815,7 +815,7 @@ responses:
 |---|---|---|---|---|
 | events | array | 필수 | 형식이 틀린 항목은 요청 전체를 막지 않고 rejected로 센다. 본문 전체는 64KB 이하. | {&quot;maxItems&quot;: 50} |
 | events&#91;&#93;.eventId | string | 필수 | 화면이 만든 UUID. 재전송해도 같은 값이며 중복 제거 기준이다. | {&quot;format&quot;: &quot;uuid&quot;} |
-| events&#91;&#93;.eventType | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;PAGE_VIEW&quot;, &quot;PRODUCT_DETAIL_VIEW&quot;, &quot;PURCHASE_CLICK&quot;&#93;} |
+| events&#91;&#93;.eventType | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;PAGE_VIEW&quot;, &quot;PRODUCT_DETAIL_VIEW&quot;, &quot;PURCHASE_CLICK&quot;, &quot;BANNER_IMPRESSION&quot;, &quot;BANNER_CLICK&quot;&#93;} |
 | events&#91;&#93;.occurredAt | string | 필수 | 사용자가 행동한 시각(ISO-8601 UTC). | {&quot;format&quot;: &quot;date-time&quot;} |
 | events&#91;&#93;.visitorId | string | 필수 | 브라우저마다 하나인 방문자 ID. | {&quot;format&quot;: &quot;uuid&quot;} |
 | events&#91;&#93;.sessionId | string | 필수 | 방문 한 번의 ID. | {&quot;format&quot;: &quot;uuid&quot;} |
@@ -825,6 +825,9 @@ responses:
 | events&#91;&#93;.entry | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 선택 | PRODUCT_DETAIL_VIEW 선택 항목. 어디서 들어왔나. | {&quot;enum&quot;: &#91;&quot;HOME&quot;, &quot;LIVE&quot;, &quot;CART&quot;, &quot;DIRECT&quot;, &quot;OTHER&quot;, null&#93;} |
 | events&#91;&#93;.action | string | 선택 | PURCHASE_CLICK 필수. | {&quot;enum&quot;: &#91;&quot;BUY_NOW&quot;, &quot;ADD_TO_CART&quot;&#93;} |
 | events&#91;&#93;.quantity | integer | 선택 | PURCHASE_CLICK 필수. 고른 수량. | {&quot;minimum&quot;: 1, &quot;maximum&quot;: 99} |
+| events&#91;&#93;.bannerId | string | 선택 | BANNER_IMPRESSION, BANNER_CLICK 필수. 홈 배너는 GET /v1/banners의 bannerId, HOME_EXHIBITION은 기획전 ID를 문자열로 보낸다. | {&quot;pattern&quot;: &quot;^&#91;a-z0-9&#93;&#91;a-z0-9-&#93;{0,63}$&quot;} |
+| events&#91;&#93;.slot | string | 선택 | BANNER_IMPRESSION, BANNER_CLICK 필수. 배너 자리. HOME_EXHIBITION은 Today&#x27;s Brand 기획전 카드다. 두 배너 기록의 screen은 HOME이어야 한다. | {&quot;enum&quot;: &#91;&quot;HOME_HERO&quot;, &quot;HOME_BRAND_TOP&quot;, &quot;HOME_BRAND_BOTTOM&quot;, &quot;HOME_EXHIBITION&quot;&#93;} |
+| events&#91;&#93;.position | integer | 선택 | BANNER_IMPRESSION, BANNER_CLICK 필수. 자리 안에서 화면에 보인 순서(1부터). | {&quot;minimum&quot;: 1, &quot;maximum&quot;: 99} |
 
 ### 응답
 
@@ -876,15 +879,16 @@ tags:
 - Behavior Event
 summary: 행동 기록 묶음 수집
 operationId: collectBehaviorEvents
-description: 구매자 화면의 방문(PAGE_VIEW), 상품 상세 조회(PRODUCT_DETAIL_VIEW), 구매 클릭(PURCHASE_CLICK)을
-  묶어서 받는다. 비회원도 보낼 수 있다. Authorization이 있고 유효하면 그 회원 ID를 memberId로 붙이고, 틀리거나 만료된 토큰은
-  다른 공개 API처럼 401이다. 본문의 memberId는 무시한다. 한 번에 최대 50건, 본문 64KB까지이며 넘거나 본문이 JSON 객체와
-  events 배열이 아니면 400이다. 항목마다 검사해 틀린 항목만 버리고(rejected) 나머지는 저장한다. 필수 항목 누락, eventId·visitorId·sessionId가
-  UUID 형식이 아님, 모르는 eventType·screen·referrerScreen·entry·action, productId가 양의 정수가
-  아님, quantity가 1~99 밖, occurredAt이 받은 시각보다 5분 넘게 미래이거나 24시간 넘게 과거면 버린다. 같은 요청 안의
-  같은 eventId는 한 번만 저장하고, 이미 저장된 eventId는 건너뛰며 둘 다 accepted로 센다. 정해진 항목만 저장하며 이름·이메일·연락처,
-  IP, User-Agent는 저장하지 않는다. 저장한 기록은 Kafka catalog.behavior.v1(contracts/events/catalog-behavior.yaml)로
-  나간다.
+description: 구매자 화면의 방문(PAGE_VIEW), 상품 상세 조회(PRODUCT_DETAIL_VIEW), 구매 클릭(PURCHASE_CLICK),
+  홈 배너 노출(BANNER_IMPRESSION)과 클릭(BANNER_CLICK)을 묶어서 받는다. 비회원도 보낼 수 있다. Authorization이
+  있고 유효하면 그 회원 ID를 memberId로 붙이고, 틀리거나 만료된 토큰은 다른 공개 API처럼 401이다. 본문의 memberId는 무시한다.
+  한 번에 최대 50건, 본문 64KB까지이며 넘거나 본문이 JSON 객체와 events 배열이 아니면 400이다. 항목마다 검사해 틀린 항목만
+  버리고(rejected) 나머지는 저장한다. 필수 항목 누락, eventId·visitorId·sessionId가 UUID 형식이 아님, 모르는
+  eventType·screen·referrerScreen·entry·action, productId가 양의 정수가 아님, quantity가 1~99
+  밖, 배너 기록의 screen이 HOME이 아님, bannerId 형식이나 slot이 틀림, position이 1~99 밖, occurredAt이
+  받은 시각보다 5분 넘게 미래이거나 24시간 넘게 과거면 버린다. 같은 요청 안의 같은 eventId는 한 번만 저장하고, 이미 저장된 eventId는
+  건너뛰며 둘 다 accepted로 센다. 정해진 항목만 저장하며 이름·이메일·연락처, IP, User-Agent는 저장하지 않는다. 저장한 기록은
+  Kafka catalog.behavior.v1(contracts/events/catalog-behavior.yaml)로 나간다.
 requestBody:
   required: true
   content:
@@ -904,6 +908,18 @@ requestBody:
               productId: 501
               action: BUY_NOW
               quantity: 1
+        bannerClick:
+          value:
+            events:
+            - eventId: 8c1f3d2b-5a2e-4d3f-8b62-4e8a7d1c9f32
+              eventType: BANNER_CLICK
+              occurredAt: '2026-12-09T03:12:35.500Z'
+              visitorId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+              sessionId: c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e
+              screen: HOME
+              bannerId: promo-today
+              slot: HOME_HERO
+              position: 1
 responses:
   '202':
     description: 받음. accepted 건수는 이번에 저장했거나 이미 저장되어 있던 기록이다.
@@ -1604,6 +1620,8 @@ components:
           - PAGE_VIEW
           - PRODUCT_DETAIL_VIEW
           - PURCHASE_CLICK
+          - BANNER_IMPRESSION
+          - BANNER_CLICK
         occurredAt:
           type: string
           format: date-time
@@ -1651,6 +1669,25 @@ components:
           minimum: 1
           maximum: 99
           description: PURCHASE_CLICK 필수. 고른 수량.
+        bannerId:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,63}$
+          description: BANNER_IMPRESSION, BANNER_CLICK 필수. 홈 배너는 GET /v1/banners의
+            bannerId, HOME_EXHIBITION은 기획전 ID를 문자열로 보낸다.
+        slot:
+          type: string
+          enum:
+          - HOME_HERO
+          - HOME_BRAND_TOP
+          - HOME_BRAND_BOTTOM
+          - HOME_EXHIBITION
+          description: BANNER_IMPRESSION, BANNER_CLICK 필수. 배너 자리. HOME_EXHIBITION은
+            Today's Brand 기획전 카드다. 두 배너 기록의 screen은 HOME이어야 한다.
+        position:
+          type: integer
+          minimum: 1
+          maximum: 99
+          description: BANNER_IMPRESSION, BANNER_CLICK 필수. 자리 안에서 화면에 보인 순서(1부터).
     BehaviorScreen:
       type: string
       enum:
@@ -1820,4 +1857,4 @@ components:
           - 'null'
 ```
 
-입력 SHA-256: `2cf3016990f9e724c6e9cbe6450d0c2f09f1761cdf6327655cf0a6662dfdd3d3`
+입력 SHA-256: `99ef2c5ab7a183cc8282563e497c0e81ba3567d5aa6124f4519f44faaf9e9878`
