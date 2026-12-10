@@ -126,6 +126,7 @@ abstract class PaymentResultKafkaPostgresSupport extends OrderSheetPostgresSuppo
     String successfulRefundEvent(String orderNumber, JsonNode request)
             throws JsonProcessingException {
         ObjectNode result = (ObjectNode) request.path("payload").deepCopy();
+        result.retain("refundRequestId", "orderRef", "paymentId");
         result.put("executionId", UUID.randomUUID().toString())
                 .put("resultVersion", 1)
                 .put("status", "SUCCEEDED")

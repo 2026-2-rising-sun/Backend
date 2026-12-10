@@ -37,18 +37,12 @@ import org.springframework.test.context.DynamicPropertySource;
 class RefundIntakePostgresTest extends RefundPostgresTestSupport {
     static final String SCHEMA = "payment_refund_" + UUID.randomUUID().toString().replace("-", "");
 
-    /** Core 결과 소비자(#378 KafkaRefundService.result)가 허용하는 payload 필드 전부. */
+    /** 결과 계약(payment-refund-results.yaml)의 payload 필드 전부. 요청 원문은 싣지 않는다(#501). */
     static final Set<String> RESULT_FIELDS =
             Set.of(
                     "refundRequestId",
                     "orderRef",
                     "paymentId",
-                    "purpose",
-                    "reason",
-                    "currency",
-                    "amount",
-                    "items",
-                    "requestedAt",
                     "executionId",
                     "resultVersion",
                     "status",
@@ -98,7 +92,7 @@ class RefundIntakePostgresTest extends RefundPostgresTestSupport {
 
     @Test
     @DisplayName(
-            "[REF-ACCEPT-05][REF-EVENT-01] 결제가 없으면 돈을 움직이지 않고 요청 원문 그대로 FAILED(PAYMENT_NOT_FOUND)를 보낸다")
+            "[REF-ACCEPT-05][REF-EVENT-01] 결제가 없으면 돈을 움직이지 않고 요청 식별 필드만 담은 FAILED(PAYMENT_NOT_FOUND)를 보낸다")
     void paymentNotFound(CapturedOutput output) throws Exception {
         String orderRef = newOrderRef();
         ObjectNode request = request(orderRef, 7001L, "USER_REFUND");
@@ -362,7 +356,7 @@ class RefundIntakePostgresTest extends RefundPostgresTestSupport {
         return results.getFirst();
     }
 
-    /** #378 KafkaRefundService.result·applyLocked가 검사하는 것을 그대로 본다. */
+    /** 봉투와 결과 계약의 payload 필드(요청 식별 3개 + Payment 7개)를 본다. */
     private static void assertCoreShape(
             JsonNode event, JsonNode request, String status, String failureCode) {
         assertThat(event.size()).isEqualTo(7);
@@ -374,10 +368,10 @@ class RefundIntakePostgresTest extends RefundPostgresTestSupport {
         JsonNode payload = event.get("payload");
         Set<String> fields = new HashSet<>();
         payload.fieldNames().forEachRemaining(fields::add);
-        assertThat(RESULT_FIELDS).containsAll(fields);
-        // 요청 필드는 고치지 않고 그대로다(requestedAt 나노초 포함)
-        request.fields()
-                .forEachRemaining(f -> assertThat(payload.get(f.getKey())).isEqualTo(f.getValue()));
+        assertThat(fields).isEqualTo(RESULT_FIELDS);
+        for (String field : List.of("refundRequestId", "orderRef", "paymentId")) {
+            assertThat(payload.get(field)).isEqualTo(request.get(field));
+        }
         assertThat(UUID.fromString(payload.get("executionId").asText())).isNotNull();
         assertThat(payload.get("resultVersion").longValue()).isEqualTo(1);
         assertThat(payload.get("status").asText()).isEqualTo(status);
