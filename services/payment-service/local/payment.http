@@ -2,7 +2,9 @@
 ###
 ### [모드 A] 가짜 토스: Payment를 프로필 `local`로 띄운다. Infra/local의 toss-mock(59080)이 떠 있어야 한다.
 ###   1 → 4 실행 → 200 APPROVED. @paymentKey가 pk-*가 아니면 어떤 @ref든 승인한다.
-###   pk-*는 README 시나리오 전용이다. 시나리오 표의 @ref와 함께 써야 한다(다른 @ref면 금액·주문 불일치로 보상 취소).
+###   시나리오는 @paymentKey 접두어로 고른다: pk-ok-<uuid>, pk-decline-<uuid>, pk-retry-<uuid>, pk-slow-<uuid>, pk-5xx-<uuid>, pk-mismatch-<uuid>.
+###   응답의 orderId·금액은 요청 값을 따르므로 @ref는 아무 새 값이면 된다(pk-mismatch의 금액만 1). 시나리오 표는 README.md.
+###   paymentKey는 Payment DB에서 유일해야 하므로 고정 키(pk-ok)는 한 번 쓰면 못 쓴다. 매번 뒤에 새 값(uuid)을 붙인다.
 ### [모드 B] 실제 토스: Payment를 프로필 `local,toss-real`로 다시 띄운다(.env에 test_sk_·test_ck_).
 ###   1 실행 → serve.sh 결제창(http://localhost:8095/checkout.html?orderId=<@ref>-1)에서 결제
 ###   → 성공 페이지의 네 줄을 아래 변수에 붙여 넣기 → 10분 안에 4 실행 → 200 APPROVED.
@@ -13,7 +15,7 @@
 ### --- 바꿔 쓰는 값 ---
 ### 주문번호. 실행할 때마다 바꾼다(예: OD-LOCAL-1, OD-LOCAL-2, OD-LOCAL-REAL3)
 @ref = OD-LOCAL-1
-### 승인 값. 모드 A는 pgOrderId·amount 기본값 그대로 두고 paymentKey는 아무 값(시나리오는 pk-*). 모드 B는 성공 페이지 값을 붙여 넣는다
+### 승인 값. 모드 A는 pgOrderId·amount 기본값 그대로 두고 paymentKey는 아무 값(시나리오는 pk-<시나리오>-<uuid>). 모드 B는 성공 페이지 값을 붙여 넣는다
 @pgOrderId = {{ref}}-1
 @paymentKey = local-any-key
 @amount = 30000

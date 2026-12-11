@@ -5,7 +5,7 @@ Payment를 로컬에서 띄우고 내부 API로 결제 생성 → 결제창 → 
 | 파일 | 용도 |
 |---|---|
 | `payment.http` | IntelliJ HTTP Client 요청(생성·조회·결제창·승인). 위쪽 변수만 바꿔 시나리오를 돌린다 |
-| 가짜 토스 | Infra/local의 `toss-mock`(localhost:59080). 응답 정의는 Infra `local/mocks/toss/mappings`에 있다. 정해진 `paymentKey`로 거절·지연·5xx·금액 불일치를 고르고, 그 밖의 키는 요청 값 그대로 승인한다 |
+| 가짜 토스 | Infra/local의 `toss-mock`(localhost:59080). 응답 정의는 Infra `local/mocks/toss/mappings`에 있다. `paymentKey` 접두어(`pk-<시나리오>` 또는 `pk-<시나리오>-<아무값>`)로 거절·지연·5xx·금액 불일치를 고르고, 그 밖의 키는 요청 값 그대로 승인한다. 응답의 paymentKey·orderId·금액은 요청 값을 따른다 |
 | `toss-sandbox/` | 실제 토스 결제창 페이지. `serve.sh`가 `.env`의 클라이언트 키로 띄운다 |
 
 명령은 저장소 루트에서 실행한다.
@@ -42,17 +42,21 @@ Payment를 로컬에서 띄우고 내부 API로 결제 생성 → 결제창 → 
 
 local 프로필 기본값이라 따로 켤 것이 없다. Infra/local의 `toss-mock`이 떠 있어야 하고, 꺼져 있으면 승인은 503 `PG_UNAVAILABLE`이다.
 
-`payment.http`의 `@ref`·`@pgOrderId`·`@paymentKey` 등을 표대로 바꿔 요청을 보낸다. 기본값(`@pgOrderId = {{ref}}-1`, 금액 30000, 구매자 `@buyer`)과 다른 값만 적었다. stub 응답의 `orderId`가 표의 `pgOrderId`로 고정돼 있어 `@ref`를 바꾸면 S1~S5가 불일치로 바뀐다.
+`payment.http`의 `@ref`·`@pgOrderId`·`@paymentKey` 등을 표대로 바꿔 요청을 보낸다. 기본값(`@pgOrderId = {{ref}}-1`, 금액 30000, 구매자 `@buyer`)과 다른 값만 적었다. 시나리오는 `paymentKey`가 `pk-<시나리오>-<uuid>`(예: `pk-ok-3f2a9c1e`)인지로 고른다. 가짜 토스가 요청한 orderId·금액을 그대로 돌려주므로 `@ref`는 아무 새 값이면 된다.
+
+Payment DB는 `paymentKey`가 유일해야 하므로(`uq_payment_pg_provider_key`) `pk-ok` 같은 고정 키는 한 번 쓰면 다시 쓰지 못하고, 가짜 토스에 닿기 전에 거절된다. 시나리오를 돌릴 때마다 키 뒤에 새 값을 붙인다. 표의 `pk-ok` 등은 접두어이며 `@paymentKey`에는 `pk-ok-<uuid>`처럼 쓴다.
 
 | 시나리오 | 순서 (`payment.http` 번호) | 기대 |
 |---|---|---|
-| S1 정상·멱등 | `@ref = OD-LOCAL-OK`, `@paymentKey = pk-ok`: 1 → 4 → 4 | 201 → 200 APPROVED 두 번. `pg_call` 1행, 분개 1건 |
-| S2 거절 → 새 결제창 | `@ref = OD-LOCAL-DECLINE`, `pk-decline`: 1 → 4 → 4 → 3 → `@pgOrderId = {{ref}}-2`, `pk-retry`: 4 | 422 DECLINED → 409 STALE_CHECKOUT → 201 `-2` → 200 APPROVED |
-| S3 토스 지연 | `@ref = OD-LOCAL-SLOW`, `pk-slow`: 1 → 4 → 몇 초 뒤 2 | 약 8초에 202 PENDING → APPROVED (stub이 12초 늦게 답한다) |
-| S4 결과 불명 | `@ref = OD-LOCAL-UNKNOWN`, `pk-5xx`: 1 → 4 → 15초쯤 뒤 2 | 202 → UNKNOWN에서 조회로 APPROVED. `pg_call` CONFIRM·QUERY 2행 |
-| S5 응답 불일치 | `@ref = OD-LOCAL-MISMATCH`, `pk-mismatch`: 1 → 4 | 409 PAYMENT_CLOSED → CANCELED. `pg_call` CONFIRM·CANCEL, 분개 없음 |
-| S6 검증은 토스 전에 | `@ref = OD-LOCAL-VALID`, `pk-ok`: 1 → 4를 세 번 (`@pgOrderId = OTHER-1` / `@amount = 1` / `@approveBuyer = 00000000-0000-4000-8000-000000000000`), 마지막에 토큰 없는 5 | 400 ORDER_ID_MISMATCH · 400 AMOUNT_MISMATCH · 403 BUYER_MISMATCH · 401. `pg_call` 0행 |
-| S7 만료 | `@ref = OD-LOCAL-EXPIRE`, 1번 스크립트의 `minutes = 1`: 1 → 2분 뒤 2 → 3 | CANCELED → 409 PAYMENT_CLOSED (만료 검사는 1분 간격) |
+| S1 정상·멱등 | 새 `@ref`, `@paymentKey = pk-ok-<uuid>`: 1 → 4 → 4 | 201 → 200 APPROVED 두 번. `pg_call` 1행, 분개 1건 |
+| S2 거절 → 새 결제창 | 새 `@ref`, `pk-decline-<uuid>`: 1 → 4 → 4 → 3 → `@pgOrderId = {{ref}}-2`, `@paymentKey = pk-retry-<uuid>`: 4 | 422 DECLINED → 409 STALE_CHECKOUT → 201 `-2` → 200 APPROVED |
+| S3 토스 지연 | 새 `@ref`, `pk-slow-<uuid>`: 1 → 4 → 몇 초 뒤 2 | 약 8초에 202 PENDING → APPROVED (가짜 토스가 12초 늦게 답한다) |
+| S4 결과 불명 | 새 `@ref`, `pk-5xx-<uuid>`: 1 → 4 → 15초쯤 뒤 2 | 202 → UNKNOWN에서 조회로 APPROVED. `pg_call` CONFIRM·QUERY 2행 |
+| S5 응답 불일치 | 새 `@ref`, `pk-mismatch-<uuid>`: 1 → 4 | 409 PAYMENT_CLOSED → CANCELED. `pg_call` CONFIRM·CANCEL, 분개 없음 |
+| S6 검증은 토스 전에 | 새 `@ref`, `pk-ok-<uuid>`: 1 → 4를 세 번 (`@pgOrderId = OTHER-1` / `@amount = 1` / `@approveBuyer = 00000000-0000-4000-8000-000000000000`), 마지막에 토큰 없는 5 | 400 ORDER_ID_MISMATCH · 400 AMOUNT_MISMATCH · 403 BUYER_MISMATCH · 401. `pg_call` 0행 |
+| S7 만료 | 새 `@ref`, 1번 스크립트의 `minutes = 1`: 1 → 2분 뒤 2 → 3 | CANCELED → 409 PAYMENT_CLOSED (만료 검사는 1분 간격) |
+
+S4의 `pk-5xx`는 승인에 500을 주지만 가짜 토스는 요청한 orderId·금액을 DONE으로 저장하고, 이후 조회는 그 저장 상태를 돌려준다. S5의 `pk-mismatch`는 승인 응답·저장 상태의 금액이 1이다. 이 시나리오 값은 [Infra #122](https://github.com/2026-2-rising-sun/Infra/issues/122) 기준이다.
 
 같은 시나리오를 다시 하려면 아래 초기화 SQL을 실행한다.
 
@@ -84,7 +88,9 @@ local 프로필 기본값이라 따로 켤 것이 없다. Infra/local의 `toss-m
 - Infra `local/.env`의 `POSTGRES_MULTIPLE_DATABASES`가 예전 목록이면 새 볼륨에 payment DB가 생기지 않는다(`database "payment" does not exist`). Infra `local/.env.example`의 목록으로 바꾼다.
 - 예전 `.env`에 `PAYMENT_TOSS_BASE_URL=http://localhost:18080`이 남아 있으면 `toss-real`에서 그 주소로 가 모든 호출이 NotSent(503)다. 그 줄을 지운다. local 프로필에서는 읽지 않는다.
 - 결제창을 다시 열거나(3) 토스 호출이 NotSent로 끝난 뒤에는 `pgOrderId` 회차가 바뀐다. 이전 결제창에서 받은 인증은 쓰지 못하고, 새 회차로 결제창을 다시 연다.
-- 시나리오 stub(`pk-*`)은 `-1` 회차 orderId 기준이다(S2 `pk-retry`만 `-2`). 회차가 바뀐 채 승인하면 응답 불일치로 보상 취소가 일어난다. 그 밖의 paymentKey는 요청한 orderId·금액으로 승인한다.
+- 시나리오 키는 접두어로 고르고(`pk-ok`, `pk-ok-<uuid>`), 응답의 paymentKey·orderId·금액은 요청 값을 따른다. 그래서 결제창 회차가 바뀌어도 응답 불일치가 되지 않는다. 금액만 `pk-mismatch`에서 1로 고정이다.
+- `pk-ok`처럼 접미어 없는 고정 키는 한 번 승인하면 `uq_payment_pg_provider_key` 때문에 다른 결제에서 다시 쓰지 못한다. 매번 `pk-<시나리오>-<uuid>`를 쓴다.
+- `pk-5xx` 결제의 조회는 이 가짜 토스가 받은 승인 요청의 저장 상태를 읽는다. 승인 요청 없이 조회하거나 가짜 토스 재시작·만료(3600초) 뒤에 조회하면 404다.
 - 결제창 인증 후 승인은 제한 시간(토스 문서 기준 10분) 안에 보낸다.
 
 ## DB 확인·초기화
@@ -94,12 +100,12 @@ docker exec -it shoppinglive-postgres psql -U <POSTGRES_USER> -d payment
 ```
 
 ```sql
--- 결제·토스 호출·분개 (OD-LOCAL-OK 자리에 orderRef)
-SELECT id, status, pg_order_id, checkout_seq, pg_payment_key, pg_status, next_check_at FROM payment WHERE order_ref = 'OD-LOCAL-OK';
+-- 결제·토스 호출·분개 (<ref> 자리에 `@ref` 값)
+SELECT id, status, pg_order_id, checkout_seq, pg_payment_key, pg_status, next_check_at FROM payment WHERE order_ref = '<ref>';
 SELECT kind, idempotency_key, outcome, http_status, result_code FROM pg_call
- WHERE payment_id = (SELECT id FROM payment WHERE order_ref = 'OD-LOCAL-OK') ORDER BY id;
+ WHERE payment_id = (SELECT id FROM payment WHERE order_ref = '<ref>') ORDER BY id;
 SELECT j.id, e.account, e.debit, e.credit, e.seller_id FROM ledger_journal j JOIN ledger_entry e ON e.journal_id = j.id
- WHERE j.ref_id = (SELECT id FROM payment WHERE order_ref = 'OD-LOCAL-OK')::text ORDER BY e.id;
+ WHERE j.ref_id = (SELECT id FROM payment WHERE order_ref = '<ref>')::text ORDER BY e.id;
 -- 차변 합 = 대변 합
 SELECT sum(debit), sum(credit) FROM ledger_entry;
 -- 초기화(로컬 payment DB 전용)
