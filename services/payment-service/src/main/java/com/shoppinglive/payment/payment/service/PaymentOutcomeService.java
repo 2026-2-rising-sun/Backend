@@ -143,7 +143,7 @@ public class PaymentOutcomeService {
                                 com.shoppinglive.payment.client.PgProvider.valueOf(
                                         approved.getPgProvider())),
                         new Journal.Line(BUYER_DEPOSIT, 0, amount, null)));
-        outbox.append(
+        outbox.storeEvent(
                 PaymentApproved.TOPIC,
                 new PaymentApproved(
                                 paymentId, approved.getOrderRef(), amount, approved.getApprovedAt())

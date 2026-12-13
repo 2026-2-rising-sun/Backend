@@ -119,7 +119,7 @@ public class RefundResultService {
     }
 
     private void publish(String result) {
-        outbox.append(
+        outbox.storeEvent(
                 RefundResultRecorded.TOPIC,
                 RefundResultRecorded.envelope(read(result), Instant.now()));
     }
