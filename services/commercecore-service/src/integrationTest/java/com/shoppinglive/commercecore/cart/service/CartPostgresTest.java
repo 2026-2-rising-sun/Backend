@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.shoppinglive.commercecore.cart.entity.CartItem;
+import com.shoppinglive.commercecore.cart.exception.CartItemNotFoundException;
 import com.shoppinglive.commercecore.cart.exception.DuplicateCartItemException;
 import com.shoppinglive.commercecore.cart.repository.CartItemRepository;
 import com.shoppinglive.commercecore.sku.entity.Sku;
@@ -118,5 +119,23 @@ class CartPostgresTest {
         assertThat(cart.listItems(member))
                 .singleElement()
                 .satisfies(item -> assertThat(item.quantity()).isEqualTo(2));
+    }
+
+    @Test
+    @DisplayName("본인만 희망 수량을 교체하거나 항목을 삭제할 수 있다")
+    void editsOnlyOwnedItem() {
+        register(13);
+        long id = cart.addItem(member, 13, 2).itemId();
+        String other = UUID.randomUUID().toString();
+        assertThatThrownBy(() -> cart.changeQuantity(other, id, 4))
+                .isInstanceOf(CartItemNotFoundException.class);
+        assertThatThrownBy(() -> cart.removeItem(other, id))
+                .isInstanceOf(CartItemNotFoundException.class);
+        cart.changeQuantity(member, id, 3);
+        assertThatThrownBy(() -> cart.changeQuantity(member, id, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(cart.listItems(member).getFirst().quantity()).isEqualTo(3);
+        cart.removeItem(member, id);
+        assertThat(cart.listItems(member)).isEmpty();
     }
 }

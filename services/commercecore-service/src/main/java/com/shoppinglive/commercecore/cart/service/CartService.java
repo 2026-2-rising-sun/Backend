@@ -2,6 +2,7 @@ package com.shoppinglive.commercecore.cart.service;
 
 import com.shoppinglive.commercecore.cart.dto.CartItemView;
 import com.shoppinglive.commercecore.cart.entity.CartItem;
+import com.shoppinglive.commercecore.cart.exception.CartItemNotFoundException;
 import com.shoppinglive.commercecore.cart.exception.DuplicateCartItemException;
 import com.shoppinglive.commercecore.cart.repository.CartItemRepository;
 import com.shoppinglive.commercecore.sku.exception.SkuNotFoundException;
@@ -44,5 +45,22 @@ public class CartService {
         return items.findByMemberIdOrderByIdDesc(UUID.fromString(memberId).toString()).stream()
                 .map(CartItemView::from)
                 .toList();
+    }
+
+    @Transactional
+    public CartItemView changeQuantity(String memberId, long itemId, int quantity) {
+        CartItem item = lockOwnedItem(memberId, itemId);
+        item.changeQuantity(quantity);
+        return CartItemView.from(item);
+    }
+
+    @Transactional
+    public void removeItem(String memberId, long itemId) {
+        items.delete(lockOwnedItem(memberId, itemId));
+    }
+
+    private CartItem lockOwnedItem(String memberId, long itemId) {
+        return items.findLockedByMemberIdAndId(UUID.fromString(memberId).toString(), itemId)
+                .orElseThrow(CartItemNotFoundException::new);
     }
 }
