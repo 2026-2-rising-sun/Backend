@@ -7,10 +7,9 @@ import com.shoppinglive.commercecore.coupon.dto.*;
 import com.shoppinglive.commercecore.coupon.entity.CouponDefinition;
 import com.shoppinglive.commercecore.coupon.repository.CouponDefinitionRepository;
 import com.shoppinglive.commercecore.sku.dto.SellerSkuView;
+import com.shoppinglive.commercecore.sku.exception.SkuOwnershipConflictException;
 import com.shoppinglive.commercecore.sku.service.SkuService;
-import java.sql.DriverManager;
-import java.time.Instant;
-import java.util.*;
+
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -26,6 +25,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import java.sql.DriverManager;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 @Tag("postgres")
 @SpringBootTest(
@@ -43,7 +49,7 @@ class CouponPostgresTest {
     })
     @EntityScan(basePackageClasses = CouponDefinition.class)
     @EnableJpaRepositories(basePackageClasses = CouponDefinitionRepository.class)
-    @Import(CouponRegistrationService.class)
+    @Import({CouponRegistrationService.class, CouponClaimService.class})
     static class Config {
         @Bean
         SkuService skuService() {
@@ -118,10 +124,58 @@ class CouponPostgresTest {
                         new com.shoppinglive.commercecore.sku.exception
                                 .SkuOwnershipConflictException(3));
         assertThatThrownBy(() -> register(5, 1L, 3L))
-                .isInstanceOf(
-                        com.shoppinglive.commercecore.sku.exception.SkuOwnershipConflictException
-                                .class);
+                .isInstanceOf(SkuOwnershipConflictException.class);
         assertThat(jdbc.queryForObject("select count(*) from coupon_definition", Integer.class))
                 .isEqualTo(before);
+    }
+
+    @Autowired CouponClaimService claims;
+
+    @Test
+    @DisplayName("발급 한도 마지막 한 장은 한 회원만 받고 재요청은 기존 발급분을 반환한다")
+    void issuesLastCouponOnce() throws Exception {
+        String id = register(1, 1L);
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var attempts =
+                    List.of("first", "second").stream()
+                            .map(
+                                    member ->
+                                            pool.submit(
+                                                    () -> {
+                                                        start.await(5, TimeUnit.SECONDS);
+                                                        try {
+                                                            claims.claim(member, id);
+                                                            return member;
+                                                        } catch (
+                                                                com.shoppinglive.commercecore.coupon
+                                                                                .exception
+                                                                                .InvalidCouponException
+                                                                        exhausted) {
+                                                            return "";
+                                                        }
+                                                    }))
+                            .toList();
+            var winners = new ArrayList<String>();
+            for (var attempt : attempts) {
+                String member = attempt.get(10, TimeUnit.SECONDS);
+                if (!member.isEmpty()) winners.add(member);
+            }
+            assertThat(winners).hasSize(1);
+            var retry = claims.claim(winners.getFirst(), id);
+            assertThat(retry.created()).isFalse();
+            assertThat(
+                            jdbc.queryForList(
+                                    "select id from member_coupon where coupon_id=?",
+                                    String.class,
+                                    id))
+                    .containsExactly(retry.memberCouponId());
+            assertThat(
+                            jdbc.queryForObject(
+                                    "select issued_count from coupon_definition where coupon_id=?",
+                                    Integer.class,
+                                    id))
+                    .isOne();
+        }
     }
 }
