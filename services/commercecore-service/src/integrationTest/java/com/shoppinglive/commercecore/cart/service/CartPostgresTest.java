@@ -11,8 +11,10 @@ import com.shoppinglive.commercecore.sku.entity.Sku;
 import com.shoppinglive.commercecore.sku.exception.SkuNotFoundException;
 import com.shoppinglive.commercecore.sku.repository.SkuRepository;
 import java.sql.DriverManager;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.*;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -26,6 +28,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("postgres")
@@ -43,7 +46,7 @@ class CartPostgresTest {
     })
     @EntityScan(basePackageClasses = {CartItem.class, Sku.class})
     @EnableJpaRepositories(basePackageClasses = {CartItemRepository.class, SkuRepository.class})
-    @Import(CartService.class)
+    @Import({CartService.class, CartOrderService.class})
     static class Config {}
 
     static final String schema = "cart_test_" + UUID.randomUUID().toString().replace("-", "");
@@ -137,5 +140,50 @@ class CartPostgresTest {
         assertThat(cart.listItems(member).getFirst().quantity()).isEqualTo(3);
         cart.removeItem(member, id);
         assertThat(cart.listItems(member)).isEmpty();
+    }
+
+    @Autowired CartOrderService cartOrders;
+
+    @Test
+    @DisplayName("본인 행을 ID순으로 선택하고 주문에 넘긴 수량은 장바구니 변경에 영향받지 않는다")
+    void selectsOwnedSnapshot() {
+        register(14);
+        register(15);
+        var first = cart.addItem(member, 14, 2);
+        var second = cart.addItem(member, 15, 1);
+        var ids = List.of(second.itemId(), first.itemId());
+        var selected = transactions.execute(status -> cartOrders.selectItems(member, ids));
+        cart.changeQuantity(member, first.itemId(), 3);
+        assertThat(selected)
+                .extracting(item -> item.itemId())
+                .containsExactly(first.itemId(), second.itemId());
+        assertThat(selected.getFirst().quantity()).isEqualTo(2);
+        String other = UUID.randomUUID().toString();
+        assertThatThrownBy(() -> transactions.execute(status -> cartOrders.selectItems(other, ids)))
+                .isInstanceOf(CartItemNotFoundException.class);
+        assertThatThrownBy(() -> cartOrders.selectItems(member, ids))
+                .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    @Test
+    @DisplayName("선택 목록의 중복과 0건·101건을 거절하고 100건은 소유권을 확인한다")
+    void validatesSelectionSize() {
+        for (var ids :
+                List.of(
+                        List.<Long>of(),
+                        List.of(1L, 1L),
+                        LongStream.rangeClosed(1, 101).boxed().toList())) {
+            assertThatThrownBy(
+                            () ->
+                                    transactions.execute(
+                                            status -> cartOrders.selectItems(member, ids)))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        var hundred = LongStream.rangeClosed(1, 100).boxed().toList();
+        assertThatThrownBy(
+                        () ->
+                                transactions.execute(
+                                        status -> cartOrders.selectItems(member, hundred)))
+                .isInstanceOf(CartItemNotFoundException.class);
     }
 }
