@@ -3,6 +3,7 @@ package com.shoppinglive.commercecore.order.repository;
 import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.entity.OrderStatus;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
@@ -23,6 +24,8 @@ public interface OrderJpaRepository extends JpaRepository<Order, Long> {
     Optional<Order> findByOrderNumber(String orderNumber);
 
     List<Order> findByPaymentGroupIdOrderByIdAsc(Long groupId);
+
+    List<Order> findByPaymentGroupIdInOrderByPaymentGroupIdAscIdAsc(Collection<Long> groupIds);
 
     /**
      * 멱등키로 기존 주문을 조회한다 (주문 2).
