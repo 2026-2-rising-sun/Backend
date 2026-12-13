@@ -2,6 +2,7 @@ package com.shoppinglive.commercecore.sku.service;
 
 import com.shoppinglive.commercecore.sku.dto.SellerSkuView;
 import com.shoppinglive.commercecore.sku.entity.Sku;
+import com.shoppinglive.commercecore.sku.event.SkuSnapshotOutbox;
 import com.shoppinglive.commercecore.sku.exception.SkuNotFoundException;
 import com.shoppinglive.commercecore.sku.exception.SkuOwnershipConflictException;
 import com.shoppinglive.commercecore.sku.repository.SkuRepository;
@@ -14,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SkuService {
     private final SkuRepository skuRepository;
+    private final SkuSnapshotOutbox snapshotOutbox;
 
     /** 최초 저장이면 true, 동일 소속의 기존 SKU이면 false를 반환한다. */
     @Transactional
@@ -54,7 +56,9 @@ public class SkuService {
     @Transactional
     public void changePrice(final long skuId, final String sellerId, final long newPrice) {
         final Sku sku = findSellerSkuForUpdate(skuId, sellerId);
-        sku.changePrice(newPrice);
+        if (sku.changePrice(newPrice)) {
+            snapshotOutbox.recordPriceChange(sku);
+        }
     }
 
     @Transactional
