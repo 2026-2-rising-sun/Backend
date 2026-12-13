@@ -48,7 +48,7 @@ class OrderPostgresTest {
     })
     @EntityScan(basePackageClasses = {Order.class, Sku.class})
     @EnableJpaRepositories(basePackageClasses = {OrderRepository.class, SkuRepository.class})
-    @Import({OrderService.class, SkuService.class})
+    @Import({OrderService.class, OrderPaymentService.class, SkuService.class})
     static class Config {}
 
     static final String SCHEMA = "order_test_" + UUID.randomUUID().toString().replace("-", "");
@@ -179,5 +179,65 @@ class OrderPostgresTest {
         assertThatThrownBy(() -> orders.createOrder(other))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         assertThat(skus.getSellerSku(sku, "seller").reserved()).isEqualTo(2);
+    }
+
+    @Autowired OrderPaymentService payments;
+
+    @Test
+    @DisplayName("장바구니 주문의 중복 승인으로 재고·쿠폰·장바구니를 두 번 변경하지 않는다")
+    void cartApprovalOnce() {
+        when(carts.selectItems(member, List.of(11L)))
+                .thenReturn(
+                        List.of(
+                                new com.shoppinglive.commercecore.cart.dto.SelectedCartItem(
+                                        11, sku, 2)));
+        var line = new CreateOrderCommand.Item(11L, sku, 7, 2, member);
+        long id =
+                orders.createOrder(
+                                new CreateOrderCommand(member, "cart", true, List.of(line), 1900))
+                        .id();
+        payments.startApproval(id);
+        assertThat(payments.confirmApproval(id)).isEqualTo(Order.Status.PAID);
+        payments.confirmApproval(id);
+        verify(carts).removePurchasedSkus(member, List.of(sku));
+        verify(coupons).confirmUse(member, List.of(member));
+        assertThat(skus.getSellerSku(sku, "seller").reserved()).isZero();
+        assertThat(skus.getSellerSku(sku, "seller").available()).isEqualTo(8);
+    }
+
+    @Test
+    @DisplayName("승인 기한 뒤 도착한 성공은 보상 대기 후 확정 결과에 한 번만 예약을 해제한다")
+    void lateApproval() {
+        long id = orders.createOrder(command(2)).id();
+        payments.startApproval(id);
+        jdbc.update("update orders set processing_expires_at=clock_timestamp() where id=?", id);
+        assertThat(payments.confirmApproval(id)).isEqualTo(Order.Status.COMPENSATION_PENDING);
+        assertThat(skus.getSellerSku(sku, "seller").reserved()).isEqualTo(2);
+        verify(coupons, never()).release(anyString(), anyList());
+        payments.completeCompensation(id);
+        payments.completeCompensation(id);
+        verify(coupons).release(member, List.of(member));
+        assertThat(skus.getSellerSku(sku, "seller").available()).isEqualTo(10);
+        assertThat(
+                        jdbc.queryForObject(
+                                "select member_coupon_id from order_item where order_id=?",
+                                String.class,
+                                id))
+                .isNull();
+    }
+
+    @Test
+    @DisplayName("결제 전 취소와 기한 처리가 경합해도 예약은 한 번만 해제된다")
+    void cancelAndExpire() throws Exception {
+        long id = orders.createOrder(command(2)).id();
+        jdbc.update("update orders set expires_at=clock_timestamp() where id=?", id);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var a = pool.submit(() -> payments.processDeadline(id));
+            var b = pool.submit(() -> payments.cancelBeforePayment(member, id));
+            a.get(10, TimeUnit.SECONDS);
+            b.get(10, TimeUnit.SECONDS);
+        }
+        verify(coupons).release(member, List.of(member));
+        assertThat(skus.getSellerSku(sku, "seller").available()).isEqualTo(10);
     }
 }

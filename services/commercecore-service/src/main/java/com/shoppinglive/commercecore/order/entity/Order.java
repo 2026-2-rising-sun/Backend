@@ -101,6 +101,16 @@ public class Order {
         return false;
     }
 
+    public boolean finishCompensation(Instant now) {
+        if (status == Status.EXPIRED) {
+            return false;
+        }
+        if (status != Status.COMPENSATION_PENDING) {
+            throw new IllegalStateException("시스템 보상 결과를 기다리는 주문만 종료할 수 있습니다.");
+        }
+        return changeStatus(Status.EXPIRED, now);
+    }
+
     private boolean changeStatus(Status next, Instant now) {
         status = next;
         updatedAt = now;
