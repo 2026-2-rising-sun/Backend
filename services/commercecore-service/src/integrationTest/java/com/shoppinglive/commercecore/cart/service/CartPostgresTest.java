@@ -1,0 +1,122 @@
+package com.shoppinglive.commercecore.cart.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.shoppinglive.commercecore.cart.entity.CartItem;
+import com.shoppinglive.commercecore.cart.exception.DuplicateCartItemException;
+import com.shoppinglive.commercecore.cart.repository.CartItemRepository;
+import com.shoppinglive.commercecore.sku.entity.Sku;
+import com.shoppinglive.commercecore.sku.exception.SkuNotFoundException;
+import com.shoppinglive.commercecore.sku.repository.SkuRepository;
+import java.sql.DriverManager;
+import java.util.UUID;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
+import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
+import org.springframework.boot.autoconfigure.transaction.TransactionAutoConfiguration;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Tag("postgres")
+@SpringBootTest(
+        classes = CartPostgresTest.Config.class,
+        webEnvironment = SpringBootTest.WebEnvironment.NONE,
+        properties = "spring.jpa.hibernate.ddl-auto=validate")
+class CartPostgresTest {
+    @Configuration(proxyBeanMethods = false)
+    @ImportAutoConfiguration({
+        org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration.class,
+        DataSourceAutoConfiguration.class,
+        HibernateJpaAutoConfiguration.class,
+        TransactionAutoConfiguration.class
+    })
+    @EntityScan(basePackageClasses = {CartItem.class, Sku.class})
+    @EnableJpaRepositories(basePackageClasses = {CartItemRepository.class, SkuRepository.class})
+    @Import(CartService.class)
+    static class Config {}
+
+    static final String schema = "cart_test_" + UUID.randomUUID().toString().replace("-", "");
+    static final String url = System.getenv("COMMERCECORE_TEST_POSTGRES_URL");
+    static final String user = System.getenv("COMMERCECORE_TEST_POSTGRES_USER");
+    static final String password = System.getenv("COMMERCECORE_TEST_POSTGRES_PASSWORD");
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry properties) throws Exception {
+        properties.add("spring.flyway.schemas", () -> schema);
+        properties.add("spring.flyway.default-schema", () -> schema);
+        properties.add("spring.datasource.url", () -> url);
+        properties.add("spring.datasource.username", () -> user);
+        properties.add("spring.datasource.password", () -> password);
+        properties.add("spring.datasource.hikari.schema", () -> schema);
+    }
+
+    @AfterAll
+    static void cleanup() throws Exception {
+        try (var connection = DriverManager.getConnection(url, user, password);
+                var statement = connection.createStatement()) {
+            statement.execute("DROP SCHEMA " + schema + " CASCADE");
+        }
+    }
+
+    @Autowired CartService cart;
+    @Autowired SkuRepository skus;
+    @Autowired TransactionTemplate transactions;
+
+    final String member = UUID.randomUUID().toString();
+
+    void register(long skuId) {
+        skus.saveAndFlush(Sku.create(skuId, 100, "seller", 500, 10));
+    }
+
+    @Test
+    @DisplayName("SKU를 담으면 본인 목록만 바뀌고 재고는 그대로다")
+    void addsWithoutReservation() {
+        register(11);
+        var item = cart.addItem(member, 11, 2);
+        assertThat(cart.listItems(member)).containsExactly(item);
+        assertThat(cart.listItems(UUID.randomUUID().toString())).isEmpty();
+        var sku = skus.findById(11L).orElseThrow();
+        assertThat(sku.getAvailable()).isEqualTo(10);
+        assertThat(sku.getReserved()).isZero();
+        assertThatThrownBy(() -> cart.addItem(member, 999, 1))
+                .isInstanceOf(SkuNotFoundException.class);
+        assertThatThrownBy(() -> cart.addItem(member, 11, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("동시에 동일 SKU를 담으면 한 요청만 성공하고 중복 오류를 반환한다")
+    void rejectsConcurrentDuplicate() throws Exception {
+        register(12);
+        var start = new CyclicBarrier(2);
+        Callable<Boolean> add =
+                () -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    try {
+                        cart.addItem(member, 12, 2);
+                        return true;
+                    } catch (DuplicateCartItemException expected) {
+                        return false;
+                    }
+                };
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(add);
+            var second = pool.submit(add);
+            assertThat(first.get(10, TimeUnit.SECONDS))
+                    .isNotEqualTo(second.get(10, TimeUnit.SECONDS));
+        }
+        assertThat(cart.listItems(member))
+                .singleElement()
+                .satisfies(item -> assertThat(item.quantity()).isEqualTo(2));
+    }
+}
