@@ -22,7 +22,7 @@ CREATE TABLE order_item (
     quantity integer NOT NULL,
     unit_price bigint NOT NULL,
     discount_amount bigint NOT NULL,
-    member_coupon_id varchar(36),
+    member_coupon_id varchar(36) UNIQUE,
     status varchar(32) NOT NULL,
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL
