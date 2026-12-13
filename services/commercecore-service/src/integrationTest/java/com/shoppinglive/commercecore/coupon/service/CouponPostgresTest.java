@@ -5,11 +5,18 @@ import static org.mockito.Mockito.*;
 
 import com.shoppinglive.commercecore.coupon.dto.*;
 import com.shoppinglive.commercecore.coupon.entity.CouponDefinition;
+import com.shoppinglive.commercecore.coupon.exception.InvalidCouponException;
 import com.shoppinglive.commercecore.coupon.repository.CouponDefinitionRepository;
 import com.shoppinglive.commercecore.sku.dto.SellerSkuView;
 import com.shoppinglive.commercecore.sku.exception.SkuOwnershipConflictException;
 import com.shoppinglive.commercecore.sku.service.SkuService;
-
+import java.sql.DriverManager;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -25,13 +32,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
-
-import java.sql.DriverManager;
-import java.time.Instant;
-import java.util.*;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 @Tag("postgres")
 @SpringBootTest(
@@ -49,7 +49,11 @@ class CouponPostgresTest {
     })
     @EntityScan(basePackageClasses = CouponDefinition.class)
     @EnableJpaRepositories(basePackageClasses = CouponDefinitionRepository.class)
-    @Import({CouponRegistrationService.class, CouponClaimService.class})
+    @Import({
+        CouponRegistrationService.class,
+        CouponClaimService.class,
+        CouponRedemptionService.class
+    })
     static class Config {
         @Bean
         SkuService skuService() {
@@ -177,5 +181,87 @@ class CouponPostgresTest {
                                     id))
                     .isOne();
         }
+    }
+
+    @Autowired CouponRedemptionService redemption;
+
+    private CouponItemSelection shirt(String id) {
+        return new CouponItemSelection(10, 1, 4000, 3, id);
+    }
+
+    private CouponItemSelection hat(String id) {
+        return new CouponItemSelection(20, 2, 1200, 1, id);
+    }
+
+    private String claimFor(long skuId) {
+        return claims.claim("member", register(1, skuId)).memberCouponId();
+    }
+
+    private String status(String id) {
+        return jdbc.queryForObject("select status from member_coupon where id=?", String.class, id);
+    }
+
+    @Test
+    @DisplayName("품목별 한 장을 예약하고 품목 금액을 한도로 할인한다")
+    void reservesAndConfirmsTwoItems() {
+        String a = claimFor(1), b = claimFor(2);
+        var items = List.of(shirt(a), hat(b));
+        var discounts = redemption.preview("member", items);
+        assertThat(discounts)
+                .extracting(CouponItemDiscount::discountAmount)
+                .containsExactly(2000L, 1200L);
+        assertThat(status(a)).isEqualTo("AVAILABLE");
+        tx.executeWithoutResult(
+                s -> assertThat(redemption.reserve("member", items)).isEqualTo(discounts));
+        tx.executeWithoutResult(s -> redemption.confirmUse("member", List.of(a, b)));
+        assertThat(status(a)).isEqualTo("USED");
+        assertThat(status(b)).isEqualTo("USED");
+    }
+
+    @Test
+    @DisplayName("두 번째 품목의 대상 검증이 실패하면 첫 쿠폰 예약도 롤백한다")
+    void rollsBackBothSelections() {
+        String a = claimFor(1), b = claimFor(1);
+        assertThatThrownBy(
+                        () ->
+                                tx.executeWithoutResult(
+                                        s ->
+                                                redemption.reserve(
+                                                        "member", List.of(shirt(a), hat(b)))))
+                .isInstanceOf(InvalidCouponException.class);
+        assertThat(status(a)).isEqualTo("AVAILABLE");
+        assertThat(status(b)).isEqualTo("AVAILABLE");
+        assertThatThrownBy(() -> redemption.preview("member", List.of(shirt(a), hat(a))))
+                .isInstanceOf(InvalidCouponException.class);
+        assertThatThrownBy(() -> redemption.preview("another", List.of(shirt(a))))
+                .isInstanceOf(InvalidCouponException.class);
+    }
+
+    @Test
+    @DisplayName("동일 발급 쿠폰은 한 주문만 예약하고 해제 뒤 다시 예약할 수 있다")
+    void competesForReservation() throws Exception {
+        String a = claimFor(1);
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            Callable<Boolean> request =
+                    () -> {
+                        start.await(5, TimeUnit.SECONDS);
+                        try {
+                            tx.executeWithoutResult(
+                                    s -> redemption.reserve("member", List.of(shirt(a))));
+                            return true;
+                        } catch (InvalidCouponException conflict) {
+                            return false;
+                        }
+                    };
+            var first = pool.submit(request);
+            var second = pool.submit(request);
+            assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+        tx.executeWithoutResult(s -> redemption.release("member", List.of(a)));
+        assertThat(status(a)).isEqualTo("AVAILABLE");
+        tx.executeWithoutResult(s -> redemption.reserve("member", List.of(shirt(a))));
+        assertThat(status(a)).isEqualTo("RESERVED");
     }
 }

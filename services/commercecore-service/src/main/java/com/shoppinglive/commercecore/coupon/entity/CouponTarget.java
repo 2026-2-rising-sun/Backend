@@ -1,11 +1,9 @@
 package com.shoppinglive.commercecore.coupon.entity;
 
 import jakarta.persistence.*;
-
+import java.io.Serializable;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-
-import java.io.Serializable;
 
 @Entity
 @Table(name = "coupon_target")

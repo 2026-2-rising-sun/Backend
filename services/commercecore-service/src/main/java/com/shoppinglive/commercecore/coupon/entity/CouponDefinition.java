@@ -2,15 +2,12 @@ package com.shoppinglive.commercecore.coupon.entity;
 
 import com.shoppinglive.commercecore.coupon.dto.RegisterCouponRequest;
 import com.shoppinglive.commercecore.coupon.exception.InvalidCouponException;
-
 import jakarta.persistence.*;
-
+import java.time.Instant;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-
-import java.time.Instant;
-import java.util.UUID;
 
 @Entity
 @Table(name = "coupon_definition")
@@ -63,5 +60,12 @@ public class CouponDefinition {
         }
         issuedCount++;
         updatedAt = now;
+    }
+
+    public long discountFor(long unitPrice, int quantity, Instant now) {
+        if (now.isBefore(startsAt) || !now.isBefore(expiresAt)) {
+            throw new InvalidCouponException("쿠폰 사용 기간을 확인해 주세요.");
+        }
+        return Math.min(fixedDiscount, Math.multiplyExact(unitPrice, (long) quantity));
     }
 }
