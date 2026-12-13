@@ -4,6 +4,7 @@ import com.shoppinglive.commercecore.order.service.OrderSheetLifecycleService;
 import com.shoppinglive.common.security.AuthenticatedUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -42,6 +43,23 @@ public class OrderPaymentRelayController {
         return ResponseEntity.status(httpStatus)
                 .body(service.loadViewAfterDeadlineCheck(user.memberId(), created.number()));
     }
+
+    @GetMapping
+    public OrderSheetPage list(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        var result = service.listOrderSheets(user.memberId(), page, size);
+        return new OrderSheetPage(
+                result.getContent(), page, size, result.getTotalElements(), result.getTotalPages());
+    }
+
+    public record OrderSheetPage(
+            List<PaymentRelayService.View> items,
+            int page,
+            int size,
+            long totalElements,
+            int totalPages) {}
 
     @GetMapping("/active")
     public ResponseEntity<PaymentRelayService.View> active(

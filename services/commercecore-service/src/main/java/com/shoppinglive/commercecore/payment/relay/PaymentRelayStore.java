@@ -3,12 +3,16 @@ package com.shoppinglive.commercecore.payment.relay;
 import static com.shoppinglive.commercecore.payment.relay.PaymentRelayContract.*;
 
 import com.shoppinglive.commercecore.order.entity.Order;
+import com.shoppinglive.commercecore.order.entity.OrderStatus;
 import com.shoppinglive.commercecore.order.entity.PaymentGroup;
 import com.shoppinglive.common.core.*;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.*;
 
@@ -174,6 +178,41 @@ public class PaymentRelayStore {
                         Long.class)
                 .setParameter("id", deliveryId)
                 .getSingleResult();
+    }
+
+    // 결제 시도만 하고 끝난 FAILED·EXPIRED는 보상·늦은 승인 환불처럼 돈이 오간 흔적이 있을 때만 보인다.
+    private static final String LISTED_ORDER_SHEETS =
+            """
+            from PaymentGroup g
+            where g.memberId = :memberId and g.policyVersion = 1
+              and exists (select 1 from OrderPaymentRelay r where r.paymentGroupId = g.id)
+              and not (g.status in :unpaidClosedStatuses
+                and not exists (
+                    select 1 from CoreRefundIntent i
+                    where i.groupId = g.id and i.purpose = 'SYSTEM_COMPENSATION')
+                and not exists (
+                    select 1 from PaymentRelayRefund f where f.paymentGroupId = g.id))
+            """;
+
+    public Page<PaymentGroup> findListedOrderSheets(String memberId, Pageable pageable) {
+        var unpaidClosedStatuses = List.of(OrderStatus.FAILED, OrderStatus.EXPIRED);
+        var content =
+                entities.createQuery(
+                                "select g "
+                                        + LISTED_ORDER_SHEETS
+                                        + " order by g.createdAt desc, g.id desc",
+                                PaymentGroup.class)
+                        .setParameter("memberId", memberId)
+                        .setParameter("unpaidClosedStatuses", unpaidClosedStatuses)
+                        .setFirstResult((int) pageable.getOffset())
+                        .setMaxResults(pageable.getPageSize())
+                        .getResultList();
+        long total =
+                entities.createQuery("select count(g) " + LISTED_ORDER_SHEETS, Long.class)
+                        .setParameter("memberId", memberId)
+                        .setParameter("unpaidClosedStatuses", unpaidClosedStatuses)
+                        .getSingleResult();
+        return new PageImpl<>(content, pageable, total);
     }
 
     public String refundStatus(long groupId) {

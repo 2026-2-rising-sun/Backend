@@ -14,8 +14,12 @@ import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -518,6 +522,19 @@ public class PaymentRelayService {
                     }
                     return Optional.ofNullable(active);
                 });
+    }
+
+    @Transactional(readOnly = true)
+    public Page<View> listOrderSheets(String member, int page, int size) {
+        if (page < 0 || size < 1 || size > 100) throw invalid("page >= 0, size 1~100 이어야 합니다.");
+        var found = store.findListedOrderSheets(member, PageRequest.of(page, size));
+        var ordersByGroupId =
+                orders
+                        .findByPaymentGroupIdInOrderByPaymentGroupIdAscIdAsc(
+                                found.map(PaymentGroup::getId).getContent())
+                        .stream()
+                        .collect(Collectors.groupingBy(order -> order.getPaymentGroup().getId()));
+        return found.map(group -> view(group, ordersByGroupId.get(group.getId())));
     }
 
     private View viewLocked(PaymentGroup group) {
