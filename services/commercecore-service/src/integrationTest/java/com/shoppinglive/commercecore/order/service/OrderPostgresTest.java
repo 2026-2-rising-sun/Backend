@@ -171,7 +171,9 @@ class OrderPostgresTest {
     void catalogFailure() {
         when(catalog.exists(8, 7)).thenReturn(false).thenThrow(new IllegalStateException("조회 실패"));
         assertThatThrownBy(() -> orders.createOrder(command(2)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(
+                        com.shoppinglive.commercecore.order.exception
+                                .ProductVersionNotFoundException.class);
         assertThatThrownBy(() -> orders.createOrder(command(2)))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(skus.getSellerSku(sku, "seller").reserved()).isZero();
