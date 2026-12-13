@@ -11,6 +11,7 @@ import com.shoppinglive.commercecore.sku.entity.Sku;
 import com.shoppinglive.commercecore.sku.exception.SkuNotFoundException;
 import com.shoppinglive.commercecore.sku.repository.SkuRepository;
 import java.sql.DriverManager;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -261,5 +262,64 @@ class CartPostgresTest {
             }
         }
         assertThat(cart.listItems(member)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("본인 항목 100개를 한 번에 선택할 수 있다")
+    void selectsOneHundredOwnedItems() {
+        var ids = new ArrayList<Long>();
+        transactions.executeWithoutResult(
+                status -> {
+                    for (long skuId = 1000; skuId < 1100; skuId++) {
+                        register(skuId);
+                        ids.add(cart.addItem(member, skuId, 1).itemId());
+                    }
+                });
+        transactions.executeWithoutResult(
+                status ->
+                        assertThat(cartOrders.selectItems(member, ids.reversed()))
+                                .extracting(item -> item.itemId())
+                                .containsExactlyElementsOf(ids));
+    }
+
+    @Test
+    @Tag("migration")
+    @DisplayName("운영 마이그레이션은 장바구니 여섯 열과 기본 키·회원별 SKU 유일 제약을 생성한다")
+    void verifiesCartSchema() throws Exception {
+        try (var connection = DriverManager.getConnection(url, user, password)) {
+            var metadata = connection.getMetaData();
+            try (var columns = metadata.getColumns(null, schema, "cart_item", null)) {
+                var names = new ArrayList<String>();
+                while (columns.next()) {
+                    names.add(columns.getString("COLUMN_NAME"));
+                    assertThat(columns.getString("IS_NULLABLE")).isEqualTo("NO");
+                }
+                assertThat(names)
+                        .containsExactly(
+                                "id",
+                                "member_id",
+                                "sku_id",
+                                "quantity",
+                                "created_at",
+                                "updated_at");
+            }
+            try (var keys = metadata.getPrimaryKeys(null, schema, "cart_item")) {
+                assertThat(keys.next()).isTrue();
+                assertThat(keys.getString("COLUMN_NAME")).isEqualTo("id");
+                assertThat(keys.next()).isFalse();
+            }
+            try (var references = metadata.getImportedKeys(null, schema, "cart_item")) {
+                assertThat(references.next()).isFalse();
+            }
+            try (var indexes = metadata.getIndexInfo(null, schema, "cart_item", true, false)) {
+                var uniqueColumns = new ArrayList<String>();
+                while (indexes.next()) {
+                    if ("uk_cart_member_sku".equals(indexes.getString("INDEX_NAME"))) {
+                        uniqueColumns.add(indexes.getString("COLUMN_NAME"));
+                    }
+                }
+                assertThat(uniqueColumns).containsExactly("member_id", "sku_id");
+            }
+        }
     }
 }
