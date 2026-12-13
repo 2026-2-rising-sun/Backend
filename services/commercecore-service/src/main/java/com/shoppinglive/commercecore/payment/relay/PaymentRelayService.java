@@ -521,6 +521,11 @@ public class PaymentRelayService {
     }
 
     private View viewLocked(PaymentGroup group) {
+        return view(group, orders.findByPaymentGroupIdOrderByIdAsc(group.getId()));
+    }
+
+    // 잠금·기한 처리 없이 저장된 상태만 읽는다. 단건 조회는 잠금 안에서, 목록 조회는 그대로 부른다.
+    private View view(PaymentGroup group, List<Order> items) {
         var binding = store.binding(group.getId());
         var preparationDelivery = deliveries.findDelivery(group.getId(), "PREPARE");
         String paymentStatus;
@@ -567,10 +572,7 @@ public class PaymentRelayService {
                         group.getProcessingExpiresAt(),
                         refundStatus,
                         compensation);
-        return new View(
-                OrderSheetResponse.from(
-                        group, orders.findByPaymentGroupIdOrderByIdAsc(group.getId())),
-                payment);
+        return new View(OrderSheetResponse.from(group, items), payment);
     }
 
     public PaymentGroup deliveryGroup(PaymentDeliveryStore.Delivery delivery) {
