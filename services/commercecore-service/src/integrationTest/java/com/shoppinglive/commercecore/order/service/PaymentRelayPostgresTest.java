@@ -1194,6 +1194,27 @@ class PaymentRelayPostgresTest extends OrderSheetPostgresSupport {
     }
 
     @Test
+    @DisplayName("주문서 조회 응답의 order.createdAt은 주문서를 만든 시각이다")
+    void orderSheetViewIncludesCreatedAt() throws Exception {
+        String number = createRelay("created-at", false).number();
+        var createdAt =
+                groups.findByGroupNumberAndMemberId(number, MEMBER_A).orElseThrow().getCreatedAt();
+        var response =
+                mvc.perform(
+                                get("/v1/order-sheets/{number}", number)
+                                        .header("Authorization", bearer(MEMBER_A)))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        String responseCreatedAt =
+                mapper.readTree(response.getResponse().getContentAsString())
+                        .path("order")
+                        .path("createdAt")
+                        .asText();
+        assertThat(createdAt).isNotNull();
+        assertThat(Instant.parse(responseCreatedAt)).isEqualTo(createdAt);
+    }
+
+    @Test
     @DisplayName("다른 판매자의 쿠폰을 적용하면 전체 주문과 선점을 롤백한다")
     void rejectsCouponFromAnotherSeller() {
         assertThatThrownBy(
