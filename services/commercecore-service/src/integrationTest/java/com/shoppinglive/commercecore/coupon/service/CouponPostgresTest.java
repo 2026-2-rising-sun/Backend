@@ -3,12 +3,27 @@ package com.shoppinglive.commercecore.coupon.service;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.shoppinglive.commercecore.cart.service.CartOrderService;
 import com.shoppinglive.commercecore.coupon.dto.*;
 import com.shoppinglive.commercecore.coupon.entity.CouponDefinition;
 import com.shoppinglive.commercecore.coupon.exception.InvalidCouponException;
 import com.shoppinglive.commercecore.coupon.repository.CouponDefinitionRepository;
-import com.shoppinglive.commercecore.sku.dto.SellerSkuView;
+import com.shoppinglive.commercecore.order.client.catalog.CatalogProductVersionClient;
+import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
+import com.shoppinglive.commercecore.order.dto.OrderView;
+import com.shoppinglive.commercecore.order.entity.Order;
+import com.shoppinglive.commercecore.order.repository.OrderRepository;
+import com.shoppinglive.commercecore.order.service.OrderPaymentService;
+import com.shoppinglive.commercecore.order.service.OrderRefundService;
+import com.shoppinglive.commercecore.order.service.OrderService;
+import com.shoppinglive.commercecore.refund.dto.*;
+import com.shoppinglive.commercecore.refund.entity.*;
+import com.shoppinglive.commercecore.refund.repository.RefundRequestRepository;
+import com.shoppinglive.commercecore.refund.service.*;
+import com.shoppinglive.commercecore.sku.entity.Sku;
+import com.shoppinglive.commercecore.sku.event.SkuSnapshotOutbox;
 import com.shoppinglive.commercecore.sku.exception.SkuOwnershipConflictException;
+import com.shoppinglive.commercecore.sku.repository.SkuRepository;
 import com.shoppinglive.commercecore.sku.service.SkuService;
 import java.sql.DriverManager;
 import java.time.Instant;
@@ -31,6 +46,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("postgres")
@@ -47,20 +63,36 @@ class CouponPostgresTest {
         TransactionAutoConfiguration.class,
         FlywayAutoConfiguration.class
     })
-    @EntityScan(basePackageClasses = CouponDefinition.class)
-    @EnableJpaRepositories(basePackageClasses = CouponDefinitionRepository.class)
+    @EntityScan(
+            basePackageClasses = {
+                CouponDefinition.class,
+                Order.class,
+                Sku.class,
+                RefundRequest.class
+            })
+    @EnableJpaRepositories(
+            basePackageClasses = {
+                CouponDefinitionRepository.class,
+                OrderRepository.class,
+                SkuRepository.class,
+                RefundRequestRepository.class
+            })
     @Import({
         CouponRegistrationService.class,
         CouponClaimService.class,
-        CouponRedemptionService.class
+        CouponRedemptionService.class,
+        SkuService.class,
+        OrderService.class,
+        OrderRefundService.class,
+        OrderPaymentService.class,
+        RefundService.class
     })
-    static class Config {
-        @Bean
-        SkuService skuService() {
-            return mock(SkuService.class);
-        }
-    }
+    static class Config {}
 
+    @MockitoBean SkuSnapshotOutbox skuOutbox;
+    @MockitoBean CartOrderService carts;
+    @MockitoBean CatalogProductVersionClient catalog;
+    @Autowired OrderService orders;
     private static final String SCHEMA =
             "coupon_test_" + UUID.randomUUID().toString().replace("-", "");
     private static final String URL = System.getenv("COMMERCECORE_TEST_POSTGRES_URL");
@@ -106,10 +138,10 @@ class CouponPostgresTest {
 
     @BeforeEach
     void activeSkus() {
-        for (long id : List.of(1L, 2L)) {
-            when(skus.getSellerSku(id, "seller"))
-                    .thenReturn(new SellerSkuView(id, id, 4000, 10, 0, false));
-        }
+        skus.registerSku(1, 100, "seller", 4000, 100);
+        skus.registerSku(2, 200, "seller", 1200, 100);
+        skus.registerSku(3, 300, "other", 1000, 100);
+        when(catalog.exists(anyLong(), eq(1))).thenReturn(true);
     }
 
     @Test
@@ -123,10 +155,6 @@ class CouponPostgresTest {
                                 id))
                 .isEqualTo(2);
         int before = jdbc.queryForObject("select count(*) from coupon_definition", Integer.class);
-        when(skus.getSellerSku(3, "seller"))
-                .thenThrow(
-                        new com.shoppinglive.commercecore.sku.exception
-                                .SkuOwnershipConflictException(3));
         assertThatThrownBy(() -> register(5, 1L, 3L))
                 .isInstanceOf(SkuOwnershipConflictException.class);
         assertThat(jdbc.queryForObject("select count(*) from coupon_definition", Integer.class))
@@ -325,5 +353,172 @@ class CouponPostgresTest {
         assertThatThrownBy(() -> redemption.restore("member", List.of()))
                 .isInstanceOf(
                         org.springframework.transaction.IllegalTransactionStateException.class);
+    }
+
+    @Test
+    @DisplayName("실제 주문 생성에서 두 번째 쿠폰이 부적합하면 주문·재고·쿠폰 예약이 함께 롤백된다")
+    void rollsBackOrderWithInvalidHatCoupon() {
+        String member = UUID.randomUUID().toString();
+        String a = claims.claim(member, register(1, 1L)).memberCouponId();
+        String wrong = claims.claim(member, register(1, 1L)).memberCouponId();
+        long stock = skus.getSellerSku(1, "seller").available();
+        assertThatThrownBy(() -> order(member, List.of(shirt(a), hat(wrong)), 10000))
+                .isInstanceOf(InvalidCouponException.class);
+        assertThat(
+                        jdbc.queryForObject(
+                                "select count(*) from orders where member_id=?",
+                                Integer.class,
+                                member))
+                .isZero();
+        assertThat(skus.getSellerSku(1, "seller").available()).isEqualTo(stock);
+        assertThat(status(a)).isEqualTo("AVAILABLE");
+        assertThat(status(wrong)).isEqualTo("AVAILABLE");
+    }
+
+    private OrderView order(
+            String member, List<CouponItemSelection> selections, long expectedAmount) {
+        var lines =
+                selections.stream()
+                        .map(
+                                item ->
+                                        new CreateOrderCommand.Item(
+                                                null,
+                                                item.skuId(),
+                                                1,
+                                                item.quantity(),
+                                                item.memberCouponId()))
+                        .toList();
+        return orders.createOrder(
+                new CreateOrderCommand(
+                        member, UUID.randomUUID().toString(), false, lines, expectedAmount));
+    }
+
+    @Autowired OrderPaymentService orderPayments;
+    @Autowired RefundService refunds;
+    @MockitoBean RefundPaymentAccess paymentAccess;
+
+    @Test
+    @DisplayName("품목 전량 환불 뒤 새 주문에서 예약·사용한 쿠폰은 이전 성공 재수신에도 유지된다")
+    void keepsNewOrderLinkAfterReplayedRefund() {
+        String member = UUID.randomUUID().toString();
+        String a = claims.claim(member, register(1, 1L)).memberCouponId();
+        String b = claims.claim(member, register(1, 2L)).memberCouponId();
+        var original = order(member, List.of(shirt(a), hat(b)), 10000);
+        orderPayments.startApproval(original.id());
+        orderPayments.confirmApproval(original.id());
+        orderPayments.confirmApproval(original.id());
+        long shirtItem = original.items().getFirst().id();
+        long hatItem = original.items().getLast().id();
+        when(paymentAccess.requireRefundableApproval(member, original.orderNumber()))
+                .thenReturn(Instant.now().minusSeconds(2));
+        refunds.applyPaymentResult(success(member, original, shirtItem, 2));
+        assertThat(status(a)).isEqualTo("USED");
+        var lastShirt = success(member, original, shirtItem, 1);
+        refunds.applyPaymentResult(lastShirt);
+        assertThat(status(a)).isEqualTo("AVAILABLE");
+        assertThat(link(shirtItem)).isNull();
+        assertThat(link(hatItem)).isEqualTo(b);
+        assertThat(status(b)).isEqualTo("USED");
+        assertThat(
+                        jdbc.queryForObject(
+                                "select discount_amount from order_item where id=?",
+                                Long.class,
+                                shirtItem))
+                .isEqualTo(2000L);
+
+        var next = order(member, List.of(shirt(a)), 10000);
+        refunds.applyPaymentResult(lastShirt);
+        assertThat(status(a)).isEqualTo("RESERVED");
+        assertThat(link(next.items().getFirst().id())).isEqualTo(a);
+        orderPayments.startApproval(next.id());
+        orderPayments.confirmApproval(next.id());
+        refunds.applyPaymentResult(lastShirt);
+        assertThat(status(a)).isEqualTo("USED");
+        assertThat(link(next.items().getFirst().id())).isEqualTo(a);
+        refunds.applyPaymentResult(success(member, original, hatItem, 1));
+        assertThat(status(b)).isEqualTo("AVAILABLE");
+        assertThat(link(hatItem)).isNull();
+    }
+
+    private String link(long itemId) {
+        return jdbc.queryForObject(
+                "select member_coupon_id from order_item where id=?", String.class, itemId);
+    }
+
+    private RefundPaymentResult success(String member, OrderView order, long itemId, int quantity) {
+        var request =
+                refunds.requestRefund(
+                        new RefundCommand(
+                                member,
+                                order.orderNumber(),
+                                UUID.randomUUID().toString(),
+                                List.of(new RefundCommand.Item(itemId, quantity))));
+        return new RefundPaymentResult(
+                order.orderNumber(), request.requestId(), request.amount(), RefundStatus.SUCCEEDED);
+    }
+
+    @Test
+    @DisplayName("같은 회원의 동시 발급은 같은 한 장과 한 번의 발급 누계로 끝난다")
+    void concurrentClaimsByOneMember() throws Exception {
+        String definition = register(5, 1L);
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            Callable<CouponClaimResult> claim =
+                    () -> {
+                        start.await(5, TimeUnit.SECONDS);
+                        return claims.claim("member", definition);
+                    };
+            var first = pool.submit(claim);
+            var second = pool.submit(claim);
+            var results =
+                    List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
+            assertThat(results.getFirst().memberCouponId())
+                    .isEqualTo(results.getLast().memberCouponId());
+            assertThat(results)
+                    .extracting(CouponClaimResult::created)
+                    .containsExactlyInAnyOrder(true, false);
+            assertThat(
+                            jdbc.queryForObject(
+                                    "select issued_count from coupon_definition where coupon_id=?",
+                                    Integer.class,
+                                    definition))
+                    .isOne();
+        }
+    }
+
+    @Test
+    @DisplayName("같은 품목의 두 환불 성공이 동시에 도착해도 전량 쿠폰 복원과 재입고는 한 번씩 반영된다")
+    void appliesConcurrentRefundsOnce() throws Exception {
+        String member = UUID.randomUUID().toString();
+        String a = claims.claim(member, register(1, 1L)).memberCouponId();
+        int initialStock = skus.getSellerSku(1, "seller").available();
+        var original = order(member, List.of(shirt(a)), 10000);
+        orderPayments.startApproval(original.id());
+        orderPayments.confirmApproval(original.id());
+        when(paymentAccess.requireRefundableApproval(member, original.orderNumber()))
+                .thenReturn(Instant.now().minusSeconds(2));
+        long item = original.items().getFirst().id();
+        var two = success(member, original, item, 2);
+        var one = success(member, original, item, 1);
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var attempts =
+                    List.of(two, one).stream()
+                            .map(
+                                    result ->
+                                            pool.submit(
+                                                    () -> {
+                                                        start.await(5, TimeUnit.SECONDS);
+                                                        refunds.applyPaymentResult(result);
+                                                        return true;
+                                                    }))
+                            .toList();
+            for (var attempt : attempts) assertThat(attempt.get(10, TimeUnit.SECONDS)).isTrue();
+        }
+        refunds.applyPaymentResult(one);
+        refunds.applyPaymentResult(two);
+        assertThat(status(a)).isEqualTo("AVAILABLE");
+        assertThat(link(item)).isNull();
+        assertThat(skus.getSellerSku(1, "seller").available()).isEqualTo(initialStock);
     }
 }
