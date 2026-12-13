@@ -534,7 +534,8 @@ public class PaymentRelayService {
                                 found.map(PaymentGroup::getId).getContent())
                         .stream()
                         .collect(Collectors.groupingBy(order -> order.getPaymentGroup().getId()));
-        return found.map(group -> view(group, ordersByGroupId.get(group.getId())));
+        return found.map(
+                group -> view(group, ordersByGroupId.getOrDefault(group.getId(), List.of())));
     }
 
     private View viewLocked(PaymentGroup group) {
