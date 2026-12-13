@@ -1,7 +1,8 @@
 package com.shoppinglive.commercecore.refund.repository;
 
 import com.shoppinglive.commercecore.refund.entity.RefundRequest;
-
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 
@@ -22,4 +23,7 @@ public interface RefundRequestRepository extends JpaRepository<RefundRequest, Lo
             @Param("fingerprint") String fingerprint);
 
     RefundRequest findByMemberIdAndIdempotencyKey(String memberId, String idempotencyKey);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<RefundRequest> findLockedById(long id);
 }
