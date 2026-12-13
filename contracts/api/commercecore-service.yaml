@@ -44,7 +44,159 @@ tags:
     description: 상품 이미지 업로드와 공개 파일 조회
   - name: Internal Product
     description: Live가 호출하는 CommerceCore 상품 원본 스냅샷
+  - name: Internal SKU
+    description: Catalog에서 호출하는 SKU 관리
 paths:
+  /v1/internal/skus/{skuId}:
+    parameters:
+      - $ref: '#/components/parameters/InternalSkuId'
+    put:
+      operationId: registerInternalSku
+      tags: [Internal SKU]
+      summary: SKU 최초 등록
+      description: 같은 SKU ID와 소속으로 재요청하면 최초 등록 시각과 현재 가격·재고를 보존한다.
+      security:
+        - ServiceToken: []
+      x-allowed-callers: [catalog]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkuRegistrationRequest'
+      responses:
+        '201':
+          description: 최초 등록 완료. 본문 없음.
+        '204':
+          description: 동일 소속 SKU가 이미 등록되어 있음. 본문 없음.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      operationId: getInternalSku
+      tags: [Internal SKU]
+      summary: 판매자 SKU 조회
+      description: Core가 보유한 SKU 가격, 가용·예약 재고, 판매 종료 여부를 조회한다.
+      security:
+        - ServiceToken: []
+      x-allowed-callers: [catalog]
+      parameters:
+        - name: sellerId
+          in: query
+          required: true
+          schema: {type: string, minLength: 1}
+      responses:
+        '200':
+          description: 판매자 SKU 조회 성공
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalSellerSkuEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/internal/skus/{skuId}/price:
+    parameters:
+      - $ref: '#/components/parameters/InternalSkuId'
+    put:
+      operationId: changeInternalSkuPrice
+      tags: [Internal SKU]
+      summary: SKU 판매 가격 변경
+      description: 새 판매 가격을 지정한다. 가격이 이미 같으면 변경 이벤트를 추가하지 않는다.
+      security:
+        - ServiceToken: []
+      x-allowed-callers: [catalog]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkuPriceChangeRequest'
+      responses:
+        '204':
+          description: 처리 완료. 본문 없음.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/internal/skus/{skuId}/stock-adjustments:
+    parameters:
+      - $ref: '#/components/parameters/InternalSkuId'
+    post:
+      operationId: adjustInternalSkuStock
+      tags: [Internal SKU]
+      summary: SKU 가용 재고 조정
+      description: 부호 있는 증감량을 가용 재고에 적용한다. 동일한 요청을 다시 보내면 증감량을 다시 적용한다.
+      security:
+        - ServiceToken: []
+      x-allowed-callers: [catalog]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkuStockAdjustmentRequest'
+      responses:
+        '204':
+          description: 처리 완료. 본문 없음.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/internal/skus/{skuId}/sale-end:
+    parameters:
+      - $ref: '#/components/parameters/InternalSkuId'
+    put:
+      operationId: endInternalSkuSale
+      tags: [Internal SKU]
+      summary: SKU 판매 종료
+      description: 판매 종료 상태를 기록한다. 이미 종료된 SKU에도 같은 응답을 반환한다.
+      security:
+        - ServiceToken: []
+      x-allowed-callers: [catalog]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkuSaleEndRequest'
+      responses:
+        '204':
+          description: 처리 완료. 본문 없음.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/seller/products/registrations:
     post:
       x-required-roles: [SELLER]
@@ -1788,6 +1940,11 @@ components:
     BearerAuth: {$ref: './common.yaml#/components/securitySchemes/BearerAuth'}
     ServiceToken: {"type": "apiKey", "in": "header", "name": "X-Service-Token", "description": "대상 서비스가 설정한 opaque token으로 호출 서비스 신원을 판정한다. 사용자 JWT와 분리한다."}
   parameters:
+    InternalSkuId:
+      name: skuId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
     ProductId:
       name: productId
       in: path
@@ -1916,6 +2073,47 @@ components:
                   message: 인증 상태를 확인할 수 없습니다.
                   requestId: request-001
   schemas:
+    SkuRegistrationRequest:
+      type: object
+      required: [productId, sellerId, price, available]
+      properties:
+        productId: {type: integer, format: int64, minimum: 1}
+        sellerId: {type: string, minLength: 1, maxLength: 36}
+        price: {type: integer, format: int64, minimum: 1}
+        available: {type: integer, format: int32, minimum: 0}
+    SkuPriceChangeRequest:
+      type: object
+      required: [sellerId, price]
+      properties:
+        sellerId: {type: string, minLength: 1}
+        price: {type: integer, format: int64, minimum: 1}
+    SkuStockAdjustmentRequest:
+      type: object
+      required: [sellerId, quantityDelta]
+      properties:
+        sellerId: {type: string, minLength: 1}
+        quantityDelta: {type: integer, format: int32}
+    SkuSaleEndRequest:
+      type: object
+      required: [sellerId]
+      properties:
+        sellerId: {type: string, minLength: 1}
+    InternalSellerSkuEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: {type: boolean, const: true}
+        error: {type: 'null'}
+        data:
+          type: object
+          required: [skuId, productId, price, available, reserved, saleEnded]
+          properties:
+            skuId: {type: integer, format: int64, minimum: 1}
+            productId: {type: integer, format: int64, minimum: 1}
+            price: {type: integer, format: int64, minimum: 1}
+            available: {type: integer, format: int32, minimum: 0}
+            reserved: {type: integer, format: int32, minimum: 0}
+            saleEnded: {type: boolean}
     CartSkuView:
       type: object
       required:
