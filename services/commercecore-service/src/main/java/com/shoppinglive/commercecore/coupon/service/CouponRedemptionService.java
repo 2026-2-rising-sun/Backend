@@ -108,7 +108,7 @@ public class CouponRedemptionService {
 
     /** 전량 환불된 품목을 잠근 호출자가 현재 연결된 쿠폰만 전달하고 같은 트랜잭션에서 연결을 해제한다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void restore(String memberId, List<String> memberCouponIds) {
-        changeLinkedCoupons(UUID.fromString(memberId), memberCouponIds, MemberCoupon::restore);
+    public void restore(UUID memberId, List<String> memberCouponIds) {
+        changeLinkedCoupons(memberId, memberCouponIds, MemberCoupon::restore);
     }
 }

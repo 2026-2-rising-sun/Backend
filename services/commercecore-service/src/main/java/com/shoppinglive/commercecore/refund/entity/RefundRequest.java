@@ -3,7 +3,10 @@ package com.shoppinglive.commercecore.refund.entity;
 import com.shoppinglive.commercecore.refund.exception.RefundConflictException;
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.UUID;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "refund_request")
@@ -11,7 +14,10 @@ import lombok.*;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class RefundRequest {
     @Id private long id;
-    private String memberId;
+
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    private UUID memberId;
+
     private String idempotencyKey;
     private String requestFingerprint;
 

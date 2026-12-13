@@ -302,7 +302,7 @@ class CouponPostgresTest {
                     redemption.reserve(buyerId, List.of(shirt(a), hat(b)));
                     redemption.confirmUse(buyerId, List.of(a, b));
                 });
-        tx.executeWithoutResult(s -> redemption.restore(buyerId.toString(), List.of(a)));
+        tx.executeWithoutResult(s -> redemption.restore(buyerId, List.of(a)));
         assertThat(status(a)).isEqualTo("AVAILABLE");
         assertThat(status(b)).isEqualTo("USED");
         assertThat(expiry(a)).isEqualTo(originalExpiry);
@@ -313,7 +313,7 @@ class CouponPostgresTest {
                                 a))
                 .isOne();
         tx.executeWithoutResult(s -> redemption.reserve(buyerId, List.of(shirt(a))));
-        tx.executeWithoutResult(s -> redemption.restore(buyerId.toString(), List.of(b)));
+        tx.executeWithoutResult(s -> redemption.restore(buyerId, List.of(b)));
         assertThat(status(a)).isEqualTo("RESERVED");
         assertThat(status(b)).isEqualTo("AVAILABLE");
     }
@@ -339,7 +339,7 @@ class CouponPostgresTest {
                         () ->
                                 tx.executeWithoutResult(
                                         s -> {
-                                            redemption.restore(buyerId.toString(), List.of(a));
+                                            redemption.restore(buyerId, List.of(a));
                                             throw new IllegalStateException("품목 연결 해제 실패");
                                         }))
                 .isInstanceOf(IllegalStateException.class);
@@ -349,7 +349,7 @@ class CouponPostgresTest {
     @Test
     @DisplayName("호출자 트랜잭션 없이 쿠폰 상태를 변경할 수 없다")
     void requiresCallerTransaction() {
-        assertThatThrownBy(() -> redemption.restore(buyerId.toString(), List.of()))
+        assertThatThrownBy(() -> redemption.restore(buyerId, List.of()))
                 .isInstanceOf(
                         org.springframework.transaction.IllegalTransactionStateException.class);
     }
@@ -408,7 +408,7 @@ class CouponPostgresTest {
         orderPayments.confirmApproval(original.id());
         long shirtItem = original.items().getFirst().id();
         long hatItem = original.items().getLast().id();
-        when(paymentAccess.requireRefundableApproval(member.toString(), original.orderNumber()))
+        when(paymentAccess.requireRefundableApproval(member, original.orderNumber()))
                 .thenReturn(Instant.now().minusSeconds(2));
         refunds.applyPaymentResult(success(member, original, shirtItem, 2));
         assertThat(status(a)).isEqualTo("USED");
@@ -448,7 +448,7 @@ class CouponPostgresTest {
         var request =
                 refunds.requestRefund(
                         new RefundCommand(
-                                member.toString(),
+                                member,
                                 order.orderNumber(),
                                 UUID.randomUUID().toString(),
                                 List.of(new RefundCommand.Item(itemId, quantity))));
@@ -494,7 +494,7 @@ class CouponPostgresTest {
         var original = order(member, List.of(shirt(a)), 10000);
         orderPayments.startApproval(original.id());
         orderPayments.confirmApproval(original.id());
-        when(paymentAccess.requireRefundableApproval(member.toString(), original.orderNumber()))
+        when(paymentAccess.requireRefundableApproval(member, original.orderNumber()))
                 .thenReturn(Instant.now().minusSeconds(2));
         long item = original.items().getFirst().id();
         var two = success(member, original, item, 2);

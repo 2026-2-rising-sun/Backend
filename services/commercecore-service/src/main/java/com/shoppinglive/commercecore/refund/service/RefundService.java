@@ -29,13 +29,13 @@ public class RefundService {
     @Transactional
     public RefundReceipt requestRefund(RefundCommand command) {
         if (command == null
-                || !valid(command.memberId(), 36)
                 || !valid(command.orderRef(), 64)
                 || !valid(command.idempotencyKey(), 128)
                 || command.items() == null
                 || command.items().isEmpty()) {
             throw new IllegalArgumentException("환불 요청의 회원·주문·키·품목을 확인하세요.");
         }
+        UUID memberId = command.memberId();
         var quantities = new TreeMap<Long, Integer>();
         for (var item : command.items()) {
             if (item == null
@@ -47,10 +47,8 @@ public class RefundService {
         }
         String fingerprint = fingerprint(command.orderRef(), quantities);
         int inserted =
-                requests.insertIfAbsent(command.memberId(), command.idempotencyKey(), fingerprint);
-        var request =
-                requests.findByMemberIdAndIdempotencyKey(
-                        command.memberId(), command.idempotencyKey());
+                requests.insertIfAbsent(memberId.toString(), command.idempotencyKey(), fingerprint);
+        var request = requests.findByMemberIdAndIdempotencyKey(memberId, command.idempotencyKey());
         if (inserted == 0) {
             if (!fingerprint.equals(request.getRequestFingerprint())) {
                 throw new RefundConflictException("같은 키의 환불 대상 또는 수량이 다릅니다.");
@@ -59,8 +57,7 @@ public class RefundService {
                     request.getId(), request.getStatus(), total(storedItems(request.getId())));
         }
         var selected =
-                orders.lockItems(
-                        command.memberId(), command.orderRef(), List.copyOf(quantities.keySet()));
+                orders.lockItems(memberId, command.orderRef(), List.copyOf(quantities.keySet()));
         if (selected.size() != quantities.size()) {
             throw new RefundConflictException("같은 회원의 같은 원주문 품목만 신청할 수 있습니다.");
         }
@@ -68,8 +65,7 @@ public class RefundService {
         if (payments == null) {
             throw new IllegalStateException("고객 환불 Payment 연동이 구성되지 않았습니다.");
         }
-        Instant approvedAt =
-                payments.requireRefundableApproval(command.memberId(), command.orderRef());
+        Instant approvedAt = payments.requireRefundableApproval(memberId, command.orderRef());
         Instant now = Instant.now();
         if (approvedAt == null
                 || approvedAt.isAfter(now)

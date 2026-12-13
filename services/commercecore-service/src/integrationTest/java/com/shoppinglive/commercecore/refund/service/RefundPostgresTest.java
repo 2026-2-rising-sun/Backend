@@ -98,7 +98,7 @@ class RefundPostgresTest {
         }
     }
 
-    final String memberId = UUID.randomUUID().toString();
+    final UUID memberId = UUID.randomUUID();
 
     @Autowired RefundService refunds;
     @Autowired JdbcTemplate jdbc;
@@ -115,7 +115,7 @@ class RefundPostgresTest {
                     discount_amount, expires_at, created_at, updated_at)
                 VALUES (1,?,'ord','key',false,'PAID',13000,4000,now(),now(),now())
                 """,
-                memberId);
+                memberId.toString());
         jdbc.update(
                 """
                 INSERT INTO order_item(id,order_id,quantity,unit_price,discount_amount,sku_id,member_coupon_id,
@@ -133,8 +133,8 @@ class RefundPostgresTest {
                 INSERT INTO member_coupon(id,coupon_id,member_id,status,created_at,updated_at)
                 VALUES ('A','def-a',?,'USED',now(),now()),('B','def-b',?,'USED',now(),now())
                 """,
-                memberId,
-                memberId);
+                memberId.toString(),
+                memberId.toString());
         when(payments.requireRefundableApproval(memberId, "ord"))
                 .thenReturn(Instant.now().minusSeconds(30));
     }

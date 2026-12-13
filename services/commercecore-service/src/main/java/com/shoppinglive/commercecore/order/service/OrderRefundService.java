@@ -4,6 +4,7 @@ import com.shoppinglive.commercecore.order.entity.OrderItem;
 import com.shoppinglive.commercecore.order.repository.OrderItemRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -24,8 +25,8 @@ public class OrderRefundService {
             String memberCouponId,
             boolean refundable) {}
 
-    public List<Item> lockItems(String memberId, String orderNumber, List<Long> itemIds) {
-        return items.lockPaidOrderItems(memberId, orderNumber, itemIds).stream()
+    public List<Item> lockItems(UUID memberId, String orderNumber, List<Long> itemIds) {
+        return items.lockPaidOrderItems(memberId.toString(), orderNumber, itemIds).stream()
                 .map(
                         item ->
                                 new Item(
