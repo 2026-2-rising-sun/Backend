@@ -1,0 +1,183 @@
+package com.shoppinglive.commercecore.order.service;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.shoppinglive.commercecore.cart.service.CartOrderService;
+import com.shoppinglive.commercecore.coupon.dto.*;
+import com.shoppinglive.commercecore.coupon.service.CouponRedemptionService;
+import com.shoppinglive.commercecore.order.client.catalog.CatalogProductVersionClient;
+import com.shoppinglive.commercecore.order.dto.*;
+import com.shoppinglive.commercecore.order.entity.Order;
+import com.shoppinglive.commercecore.order.repository.OrderRepository;
+import com.shoppinglive.commercecore.sku.entity.Sku;
+import com.shoppinglive.commercecore.sku.event.SkuSnapshotOutbox;
+import com.shoppinglive.commercecore.sku.repository.SkuRepository;
+import com.shoppinglive.commercecore.sku.service.SkuService;
+import java.sql.DriverManager;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.*;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration;
+import org.springframework.boot.autoconfigure.jdbc.*;
+import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
+import org.springframework.boot.autoconfigure.transaction.TransactionAutoConfiguration;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.*;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.*;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+@Tag("postgres")
+@SpringBootTest(
+        classes = OrderPostgresTest.Config.class,
+        webEnvironment = SpringBootTest.WebEnvironment.NONE,
+        properties = "spring.jpa.hibernate.ddl-auto=validate")
+class OrderPostgresTest {
+    @Configuration(proxyBeanMethods = false)
+    @ImportAutoConfiguration({
+        DataSourceAutoConfiguration.class,
+        JdbcTemplateAutoConfiguration.class,
+        HibernateJpaAutoConfiguration.class,
+        TransactionAutoConfiguration.class,
+        FlywayAutoConfiguration.class
+    })
+    @EntityScan(basePackageClasses = {Order.class, Sku.class})
+    @EnableJpaRepositories(basePackageClasses = {OrderRepository.class, SkuRepository.class})
+    @Import({OrderService.class, SkuService.class})
+    static class Config {}
+
+    static final String SCHEMA = "order_test_" + UUID.randomUUID().toString().replace("-", "");
+    static final String URL = System.getenv("COMMERCECORE_TEST_POSTGRES_URL");
+    static final String USER = System.getenv("COMMERCECORE_TEST_POSTGRES_USER");
+    static final String PASSWORD = System.getenv("COMMERCECORE_TEST_POSTGRES_PASSWORD");
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry p) {
+        p.add("spring.datasource.url", () -> URL);
+        p.add("spring.datasource.username", () -> USER);
+        p.add("spring.datasource.password", () -> PASSWORD);
+        p.add("spring.flyway.schemas", () -> SCHEMA);
+        p.add("spring.datasource.hikari.schema", () -> SCHEMA);
+    }
+
+    @AfterAll
+    static void removeSchema() throws Exception {
+        try (var connection = DriverManager.getConnection(URL, USER, PASSWORD);
+                var statement = connection.createStatement()) {
+            statement.execute("DROP SCHEMA " + SCHEMA + " CASCADE");
+        }
+    }
+
+    @Autowired OrderService orders;
+    @Autowired SkuService skus;
+    @Autowired JdbcTemplate jdbc;
+    @MockitoBean CatalogProductVersionClient catalog;
+    @MockitoBean SkuSnapshotOutbox outbox;
+    @MockitoBean CouponRedemptionService coupons;
+    @MockitoBean CartOrderService carts;
+    final String member = UUID.randomUUID().toString();
+    final long sku = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE - 1);
+
+    @BeforeEach
+    void setup() {
+        skus.registerSku(sku, 8, "seller", 1000, 10);
+        when(catalog.exists(8, 7)).thenReturn(true);
+        when(coupons.reserve(eq(member), anyList()))
+                .thenAnswer(
+                        i -> {
+                            List<CouponItemSelection> selected = i.getArgument(1);
+                            return selected.stream()
+                                    .map(
+                                            s ->
+                                                    new CouponItemDiscount(
+                                                            s.itemId(), s.memberCouponId(), 100))
+                                    .toList();
+                        });
+    }
+
+    CreateOrderCommand command(int qty) {
+        return new CreateOrderCommand(
+                member,
+                "same",
+                false,
+                List.of(new CreateOrderCommand.Item(null, sku, 7, qty, member)),
+                1000L * qty - 100);
+    }
+
+    @Test
+    @DisplayName("두 개 주문을 세 개로 재전송해도 최초 구매 조건과 예약 한 번을 유지한다")
+    void replay() {
+        var first = orders.createOrder(command(2));
+        assertThat(orders.createOrder(command(3))).isEqualTo(first);
+        assertThat(first.items().getFirst().productVersion()).isEqualTo(7);
+        assertThat(skus.getSellerSku(sku, "seller").reserved()).isEqualTo(2);
+        verify(catalog).exists(8, 7);
+        verify(coupons).reserve(eq(member), anyList());
+    }
+
+    @Test
+    @DisplayName("동시 최초 요청 두 건이 같은 주문 한 건을 반환한다")
+    void concurrentReplay() throws Exception {
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            Callable<OrderView> submit =
+                    () -> {
+                        start.await();
+                        return orders.createOrder(command(2));
+                    };
+            var one = pool.submit(submit);
+            var two = pool.submit(submit);
+            start.countDown();
+            assertThat(one.get(10, TimeUnit.SECONDS)).isEqualTo(two.get(10, TimeUnit.SECONDS));
+        }
+        assertThat(skus.getSellerSku(sku, "seller").reserved()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("두 번째 SKU 재고 부족이면 앞 품목 예약과 주문 저장도 롤백한다")
+    void rollbackStock() {
+        skus.registerSku(sku + 1, 8, "seller", 1000, 1);
+        var lines =
+                List.of(
+                        new CreateOrderCommand.Item(null, sku, 7, 2, null),
+                        new CreateOrderCommand.Item(null, sku + 1, 7, 2, null));
+        assertThatThrownBy(
+                        () ->
+                                orders.createOrder(
+                                        new CreateOrderCommand(member, "same", false, lines, 4000)))
+                .isInstanceOf(RuntimeException.class);
+        assertThat(skus.getSellerSku(sku, "seller").reserved()).isZero();
+        assertThat(
+                        jdbc.queryForObject(
+                                "select count(*) from orders where member_id=?",
+                                Long.class,
+                                member))
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("없는 상품 버전 및 Catalog 조회 실패는 주문과 예약을 남기지 않는다")
+    void catalogFailure() {
+        when(catalog.exists(8, 7)).thenReturn(false).thenThrow(new IllegalStateException("조회 실패"));
+        assertThatThrownBy(() -> orders.createOrder(command(2)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> orders.createOrder(command(2)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(skus.getSellerSku(sku, "seller").reserved()).isZero();
+    }
+
+    @Test
+    @DisplayName("같은 발급 쿠폰을 다른 주문 품목에 중복 연결하면 예약도 롤백한다")
+    void uniqueCoupon() {
+        orders.createOrder(command(2));
+        var other = new CreateOrderCommand(member, "other", false, command(2).items(), 1900);
+        assertThatThrownBy(() -> orders.createOrder(other))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThat(skus.getSellerSku(sku, "seller").reserved()).isEqualTo(2);
+    }
+}
