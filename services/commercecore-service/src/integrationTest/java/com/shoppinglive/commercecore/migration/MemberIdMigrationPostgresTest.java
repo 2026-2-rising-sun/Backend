@@ -106,6 +106,24 @@ class MemberIdMigrationPostgresTest {
                 .isEqualTo(BUYER.toUpperCase(Locale.ROOT));
     }
 
+    @Test
+    @DisplayName("장바구니 복합 키 전환은 기존 SKU와 수량 및 생성·수정 시각을 보존한다")
+    void preservesCartItemsWhenReplacingPrimaryKey() {
+        migrateTo("2026121306");
+        var before =
+                jdbc.queryForMap(
+                        "select member_id, sku_id, quantity, created_at, updated_at from cart_item");
+        migrateTo("2026121307");
+
+        assertThat(jdbc.queryForMap("select * from cart_item")).isEqualTo(before);
+        assertThatThrownBy(
+                        () ->
+                                jdbc.update(
+                                        "insert into cart_item values (?, 1, 3, now(), now())",
+                                        BUYER))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
     private void insertCoupon(String id, String memberId) {
         jdbc.update(
                 "INSERT INTO member_coupon(id, coupon_id, member_id, status, created_at, updated_at) VALUES (?, 'definition', ?, 'USED', now(), now())",

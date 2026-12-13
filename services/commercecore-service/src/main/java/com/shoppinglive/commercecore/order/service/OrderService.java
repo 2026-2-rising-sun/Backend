@@ -1,6 +1,8 @@
 package com.shoppinglive.commercecore.order.service;
 
-import com.shoppinglive.commercecore.cart.service.CartOrderService;
+import com.shoppinglive.commercecore.cart.exception.CartItemNotFoundException;
+import com.shoppinglive.commercecore.cart.service.CartService;
+import com.shoppinglive.commercecore.coupon.dto.CouponItemDiscount;
 import com.shoppinglive.commercecore.coupon.dto.CouponItemSelection;
 import com.shoppinglive.commercecore.coupon.service.CouponRedemptionService;
 import com.shoppinglive.commercecore.order.client.catalog.CatalogProductVersionClient;
@@ -24,7 +26,7 @@ public class OrderService {
     private final OrderRepository orders;
     private final OrderItemRepository items;
     private final SkuService skus;
-    private final CartOrderService carts;
+    private final CartService carts;
     private final CouponRedemptionService coupons;
     private final ObjectProvider<CatalogProductVersionClient> catalogClients;
     private final JdbcTemplate jdbc;
@@ -42,17 +44,17 @@ public class OrderService {
                 (ResultSetExtractor<Void>) rs -> null,
                 memberId.toString(),
                 key);
-        var existing = orders.findByMemberIdAndRequestKey(memberId, key);
+        Optional<Order> existing = orders.findByMemberIdAndRequestKey(memberId, key);
         if (existing.isPresent()) {
-            var order = existing.get();
+            Order order = existing.get();
             return OrderView.from(order, items.findByOrderIdOrderBySkuId(order.getId()));
         }
-        var lines = validatedItems(command);
-        var catalog = catalogClients.getIfAvailable();
+        List<CreateOrderCommand.Item> lines = validatedItems(command);
+        CatalogProductVersionClient catalog = catalogClients.getIfAvailable();
         if (catalog == null) {
             throw new IllegalStateException("Catalog 상품 버전 조회가 구성되지 않았습니다.");
         }
-        for (var line : lines) {
+        for (CreateOrderCommand.Item line : lines) {
             long productId = skus.getOrderProductId(line.skuId());
             if (!catalog.exists(productId, line.productVersion())) {
                 throw new ProductVersionNotFoundException(productId, line.productVersion());
@@ -62,15 +64,15 @@ public class OrderService {
             validateCart(memberId, lines);
         }
         Instant now = orders.databaseTime();
-        var order =
+        Order order =
                 orders.save(
                         Order.create(
                                 memberId, key, command.cartOrder(), now, now.plusSeconds(600)));
-        var itemsById = new LinkedHashMap<Long, OrderItem>();
-        var selections = new ArrayList<CouponItemSelection>();
-        for (var line : lines) {
+        Map<Long, OrderItem> itemsById = new LinkedHashMap<>();
+        List<CouponItemSelection> selections = new ArrayList<>();
+        for (CreateOrderCommand.Item line : lines) {
             long price = skus.reserveForOrder(line.skuId(), line.quantity());
-            var item =
+            OrderItem item =
                     items.save(
                             OrderItem.create(
                                     order.getId(),
@@ -91,7 +93,7 @@ public class OrderService {
             }
         }
         if (!selections.isEmpty()) {
-            for (var discount : coupons.reserve(memberId, selections)) {
+            for (CouponItemDiscount discount : coupons.reserve(memberId, selections)) {
                 itemsById
                         .get(discount.itemId())
                         .applyCoupon(discount.memberCouponId(), discount.discountAmount());
@@ -108,15 +110,17 @@ public class OrderService {
         if (command.items() == null || command.items().isEmpty()) {
             throw new IllegalArgumentException("구매할 품목이 필요합니다.");
         }
+        if (command.cartOrder() && command.items().size() > 100) {
+            throw new IllegalArgumentException("장바구니 주문은 최대 100개 SKU를 선택할 수 있습니다.");
+        }
         Set<Long> selectedSkuIds = new HashSet<>();
-        for (var line : command.items()) {
+        for (CreateOrderCommand.Item line : command.items()) {
             if (line == null
                     || line.skuId() <= 0
                     || line.productVersion() <= 0
                     || line.quantity() <= 0
-                    || !selectedSkuIds.add(line.skuId())
-                    || command.cartOrder() != (line.cartItemId() != null)) {
-                throw new IllegalArgumentException("구매 품목의 SKU·버전·수량·장바구니 출처를 확인해 주세요.");
+                    || !selectedSkuIds.add(line.skuId())) {
+                throw new IllegalArgumentException("구매 품목의 SKU·버전·수량을 확인해 주세요.");
             }
         }
         return command.items().stream()
@@ -125,15 +129,16 @@ public class OrderService {
     }
 
     private void validateCart(UUID memberId, List<CreateOrderCommand.Item> lines) {
-        var itemsById = new HashMap<Long, CreateOrderCommand.Item>();
-        lines.forEach(line -> itemsById.put(line.cartItemId(), line));
-        var selected =
-                carts.selectItems(
-                        memberId, lines.stream().map(CreateOrderCommand.Item::cartItemId).toList());
-        for (var item : selected) {
-            var line = itemsById.get(item.itemId());
-            if (line.skuId() != item.skuId() || line.quantity() != item.quantity()) {
-                throw new IllegalArgumentException("장바구니 상품 또는 수량이 변경되었습니다.");
+        Map<Long, Integer> quantityBySkuId = new HashMap<>();
+        carts.listItems(memberId)
+                .forEach(item -> quantityBySkuId.put(item.skuId(), item.quantity()));
+        for (CreateOrderCommand.Item line : lines) {
+            Integer quantity = quantityBySkuId.get(line.skuId());
+            if (quantity == null) {
+                throw new CartItemNotFoundException();
+            }
+            if (quantity != line.quantity()) {
+                throw new IllegalArgumentException("장바구니 수량이 변경되었습니다.");
             }
         }
     }

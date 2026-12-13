@@ -3,7 +3,9 @@ package com.shoppinglive.commercecore.coupon.service;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.shoppinglive.commercecore.cart.service.CartOrderService;
+import com.shoppinglive.commercecore.cart.entity.CartItem;
+import com.shoppinglive.commercecore.cart.repository.CartItemRepository;
+import com.shoppinglive.commercecore.cart.service.CartService;
 import com.shoppinglive.commercecore.coupon.dto.*;
 import com.shoppinglive.commercecore.coupon.entity.CouponDefinition;
 import com.shoppinglive.commercecore.coupon.exception.InvalidCouponException;
@@ -14,10 +16,12 @@ import com.shoppinglive.commercecore.order.dto.OrderView;
 import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.repository.OrderRepository;
 import com.shoppinglive.commercecore.order.service.OrderPaymentService;
+import com.shoppinglive.commercecore.order.service.OrderQueryService;
 import com.shoppinglive.commercecore.order.service.OrderRefundService;
 import com.shoppinglive.commercecore.order.service.OrderService;
 import com.shoppinglive.commercecore.refund.dto.*;
 import com.shoppinglive.commercecore.refund.entity.*;
+import com.shoppinglive.commercecore.refund.exception.RefundConflictException;
 import com.shoppinglive.commercecore.refund.repository.RefundRequestRepository;
 import com.shoppinglive.commercecore.refund.service.*;
 import com.shoppinglive.commercecore.sku.entity.Sku;
@@ -32,6 +36,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -65,6 +70,7 @@ class CouponPostgresTest {
     })
     @EntityScan(
             basePackageClasses = {
+                CartItem.class,
                 CouponDefinition.class,
                 Order.class,
                 Sku.class,
@@ -72,12 +78,15 @@ class CouponPostgresTest {
             })
     @EnableJpaRepositories(
             basePackageClasses = {
+                CartItemRepository.class,
                 CouponDefinitionRepository.class,
                 OrderRepository.class,
                 SkuRepository.class,
                 RefundRequestRepository.class
             })
     @Import({
+        CartService.class,
+        OrderQueryService.class,
         CouponRegistrationService.class,
         CouponClaimService.class,
         CouponRedemptionService.class,
@@ -90,7 +99,8 @@ class CouponPostgresTest {
     static class Config {}
 
     @MockitoBean SkuSnapshotOutbox skuOutbox;
-    @MockitoBean CartOrderService carts;
+    @Autowired CartService cart;
+    @Autowired OrderQueryService orderQueries;
     final UUID buyerId = UUID.randomUUID();
     @MockitoBean CatalogProductVersionClient catalog;
     @Autowired OrderService orders;
@@ -381,7 +391,6 @@ class CouponPostgresTest {
                         .map(
                                 item ->
                                         new CreateOrderCommand.Item(
-                                                null,
                                                 item.skuId(),
                                                 1,
                                                 item.quantity(),
@@ -437,6 +446,94 @@ class CouponPostgresTest {
         refunds.applyPaymentResult(success(member, original, hatItem, 1));
         assertThat(status(b)).isEqualTo("AVAILABLE");
         assertThat(link(hatItem)).isNull();
+    }
+
+    @Test
+    @DisplayName("소문자 회원 ID 하나로 장바구니 구매와 품목 환불까지 처리하고 다른 회원의 접근을 거절한다")
+    void keepsMemberOwnershipThroughCartOrderAndRefund() {
+        UUID buyer = buyerId;
+        UUID other = UUID.randomUUID();
+        String coupon = claims.claim(buyer, register(1, 1L)).memberCouponId();
+        var cartItem = cart.addItem(buyer, 1, 1);
+        var line = new CreateOrderCommand.Item(1, 1, 1, coupon);
+        var command = new CreateOrderCommand(buyer, "checkout", true, List.of(line), 2000);
+        var order = orders.createOrder(command);
+        assertThat(orders.createOrder(command).id()).isEqualTo(order.id());
+        assertThat(orderQueries.getOrder(buyer, order.orderNumber()).id()).isEqualTo(order.id());
+        assertThatThrownBy(() -> orderQueries.getOrder(other, order.orderNumber()))
+                .isInstanceOf(NoSuchElementException.class);
+        assertThat(cart.listItems(buyer)).containsExactly(cartItem);
+        assertThat(cart.listItems(other)).isEmpty();
+
+        orderPayments.startApproval(order.id());
+        orderPayments.confirmApproval(order.id());
+        assertThat(cart.listItems(buyer)).isEmpty();
+        assertThat(status(coupon)).isEqualTo("USED");
+
+        var item = new RefundCommand.Item(order.items().getFirst().id(), 1);
+        assertThatThrownBy(
+                        () ->
+                                refunds.requestRefund(
+                                        new RefundCommand(
+                                                other,
+                                                order.orderNumber(),
+                                                "refund",
+                                                List.of(item))))
+                .isInstanceOf(RefundConflictException.class);
+        when(paymentAccess.requireRefundableApproval(buyer, order.orderNumber()))
+                .thenReturn(Instant.now().minusSeconds(2));
+        var refund = new RefundCommand(buyer, order.orderNumber(), "refund", List.of(item));
+        var receipt = refunds.requestRefund(refund);
+        assertThat(refunds.requestRefund(refund)).isEqualTo(receipt);
+        refunds.applyPaymentResult(
+                new RefundPaymentResult(
+                        order.orderNumber(),
+                        receipt.requestId(),
+                        receipt.amount(),
+                        RefundStatus.SUCCEEDED));
+        assertThat(status(coupon)).isEqualTo("AVAILABLE");
+        verify(paymentAccess).enqueue(order.orderNumber(), receipt.requestId(), 2000);
+    }
+
+    @Test
+    @DisplayName("회원 ID가 없으면 네 도메인 모두 조회나 저장 전에 요청을 거절한다")
+    void rejectsMissingMemberAcrossDomains() {
+        String rowCounts =
+                """
+                SELECT (SELECT COUNT(*) FROM cart_item) AS cart_items,
+                       (SELECT COUNT(*) FROM orders) AS orders,
+                       (SELECT COUNT(*) FROM refund_request) AS refunds
+                """;
+        var countsBefore = jdbc.queryForMap(rowCounts);
+        String definition = register(1, 1L);
+        var line = new CreateOrderCommand.Item(1, 1, 1, null);
+        var refundItem = new RefundCommand.Item(1, 1);
+        for (ThrowingCallable action :
+                List.<ThrowingCallable>of(
+                        () -> cart.addItem(null, 1, 1),
+                        () -> claims.claim(null, definition),
+                        () -> redemption.preview(null, List.of()),
+                        () ->
+                                orders.createOrder(
+                                        new CreateOrderCommand(
+                                                null, "key", false, List.of(line), 4000)),
+                        () -> orderQueries.getOrder(null, "order"),
+                        () ->
+                                refunds.requestRefund(
+                                        new RefundCommand(
+                                                null, "order", "key", List.of(refundItem))))) {
+            assertThatThrownBy(action)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("회원 ID");
+        }
+        assertThat(jdbc.queryForMap(rowCounts)).isEqualTo(countsBefore);
+        assertThat(
+                        jdbc.queryForObject(
+                                "select issued_count from coupon_definition where coupon_id = ?",
+                                Integer.class,
+                                definition))
+                .isZero();
+        verifyNoInteractions(paymentAccess);
     }
 
     private String link(long itemId) {

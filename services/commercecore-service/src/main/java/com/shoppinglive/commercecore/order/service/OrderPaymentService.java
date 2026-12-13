@@ -1,6 +1,6 @@
 package com.shoppinglive.commercecore.order.service;
 
-import com.shoppinglive.commercecore.cart.service.CartOrderService;
+import com.shoppinglive.commercecore.cart.service.CartService;
 import com.shoppinglive.commercecore.coupon.service.CouponRedemptionService;
 import com.shoppinglive.commercecore.order.entity.*;
 import com.shoppinglive.commercecore.order.repository.*;
@@ -19,10 +19,10 @@ public class OrderPaymentService {
     private final OrderItemRepository items;
     private final SkuService skus;
     private final CouponRedemptionService coupons;
-    private final CartOrderService carts;
+    private final CartService carts;
 
     public Order.Status startApproval(long orderId) {
-        var order = locked(orderId);
+        Order order = locked(orderId);
         Instant now = orders.databaseTime();
         if (processDeadline(order, now)) {
             return order.getStatus();
@@ -33,7 +33,7 @@ public class OrderPaymentService {
 
     /** 승인 사실을 확인한 호출자가 사용한다. 늦은 승인은 예약을 유지하고 보상 대기로 돌린다. */
     public Order.Status confirmApproval(long orderId) {
-        var order = locked(orderId);
+        Order order = locked(orderId);
         Instant now = orders.databaseTime();
         processDeadline(order, now);
         if (order.getStatus() == Order.Status.COMPENSATION_PENDING
@@ -41,12 +41,12 @@ public class OrderPaymentService {
             return order.getStatus();
         }
         if (order.pay(now)) {
-            var lines = items.findByOrderIdOrderBySkuId(orderId);
+            List<OrderItem> lines = items.findByOrderIdOrderBySkuId(orderId);
             if (order.isCartOrder()) {
-                carts.removePurchasedSkus(
+                carts.removeItems(
                         order.getMemberId(), lines.stream().map(OrderItem::getSkuId).toList());
             }
-            for (var item : lines) {
+            for (OrderItem item : lines) {
                 skus.consume(item.getSkuId(), item.getQuantity());
                 item.markPaid(now);
             }
@@ -61,7 +61,7 @@ public class OrderPaymentService {
 
     /** 미승인 확정 또는 늦은 승인 취소 완료를 확인한 뒤에만 예약을 해제한다. */
     public void completeCompensation(long orderId) {
-        var order = locked(orderId);
+        Order order = locked(orderId);
         Instant now = orders.databaseTime();
         if (order.finishCompensation(now)) {
             release(order, now);
@@ -79,9 +79,9 @@ public class OrderPaymentService {
     }
 
     private void release(Order order, Instant now) {
-        var lines = items.findByOrderIdOrderBySkuId(order.getId());
-        var ids = couponIds(lines);
-        for (var item : lines) {
+        List<OrderItem> lines = items.findByOrderIdOrderBySkuId(order.getId());
+        List<String> ids = couponIds(lines);
+        for (OrderItem item : lines) {
             skus.release(item.getSkuId(), item.getQuantity());
             item.cancel(now);
         }

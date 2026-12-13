@@ -14,6 +14,5 @@ public record CreateOrderCommand(
         Assert.notNull(memberId, "회원 ID가 필요합니다.");
     }
 
-    public record Item(
-            Long cartItemId, long skuId, int productVersion, int quantity, String memberCouponId) {}
+    public record Item(long skuId, int productVersion, int quantity, String memberCouponId) {}
 }
