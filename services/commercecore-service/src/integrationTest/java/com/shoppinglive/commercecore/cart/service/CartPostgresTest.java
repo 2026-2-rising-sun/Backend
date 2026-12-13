@@ -186,4 +186,80 @@ class CartPostgresTest {
                                         status -> cartOrders.selectItems(member, hundred)))
                 .isInstanceOf(CartItemNotFoundException.class);
     }
+
+    @Test
+    @DisplayName("구매 SKU를 다시 담아도 해당 회원의 현재 행만 삭제하고 정리 롤백 시 복구한다")
+    void removesOnlyPurchasedRowsInCallerTransaction() {
+        register(16);
+        register(17);
+        var original = cart.addItem(member, 16, 2);
+        var kept = cart.addItem(member, 17, 1);
+        String other = UUID.randomUUID().toString();
+        var otherItem = cart.addItem(other, 16, 2);
+        cart.removeItem(member, original.itemId());
+        var readded = cart.addItem(member, 16, 3);
+        var purchased = List.of(16L);
+        assertThatThrownBy(() -> cartOrders.removePurchasedSkus(member, purchased))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        transactions.executeWithoutResult(
+                status -> {
+                    assertThat(cartOrders.removePurchasedSkus(member, purchased)).isOne();
+                    status.setRollbackOnly();
+                });
+        assertThat(cart.listItems(member)).containsExactly(readded, kept);
+        transactions.executeWithoutResult(
+                status -> assertThat(cartOrders.removePurchasedSkus(member, purchased)).isOne());
+        transactions.executeWithoutResult(
+                status -> assertThat(cartOrders.removePurchasedSkus(member, purchased)).isZero());
+        assertThat(cart.listItems(member)).containsExactly(kept);
+        assertThat(cart.listItems(other)).containsExactly(otherItem);
+    }
+
+    @Test
+    @DisplayName("다른 기기의 수량 변경이 먼저 잠그면 구매 SKU 정리는 커밋 후 변경된 행을 삭제한다")
+    void cleanupWaitsForQuantityEdit() throws Exception {
+        register(18);
+        long id = cart.addItem(member, 18, 2).itemId();
+        var editing = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var deleting = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var edit =
+                    pool.submit(
+                            () ->
+                                    transactions.executeWithoutResult(
+                                            status -> {
+                                                cart.changeQuantity(member, id, 3);
+                                                editing.countDown();
+                                                try {
+                                                    if (!release.await(10, TimeUnit.SECONDS))
+                                                        throw new AssertionError("수량 변경 대기 시간 초과");
+                                                } catch (InterruptedException exception) {
+                                                    Thread.currentThread().interrupt();
+                                                    throw new AssertionError(exception);
+                                                }
+                                            }));
+            try {
+                assertThat(editing.await(5, TimeUnit.SECONDS)).isTrue();
+                var cleanup =
+                        pool.submit(
+                                () ->
+                                        transactions.execute(
+                                                status -> {
+                                                    deleting.countDown();
+                                                    return cartOrders.removePurchasedSkus(
+                                                            member, List.of(18L));
+                                                }));
+                assertThat(deleting.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> cleanup.get(200, TimeUnit.MILLISECONDS))
+                        .isInstanceOf(TimeoutException.class);
+                release.countDown();
+                edit.get(5, TimeUnit.SECONDS);
+                assertThat(cleanup.get(5, TimeUnit.SECONDS)).isOne();
+            } finally {
+                release.countDown();
+            }
+        }
+        assertThat(cart.listItems(member)).isEmpty();
+    }
 }

@@ -31,4 +31,13 @@ public class CartOrderService {
         }
         return List.copyOf(selected);
     }
+
+    public int removePurchasedSkus(String memberId, List<Long> skuIds) {
+        if (skuIds == null
+                || skuIds.isEmpty()
+                || skuIds.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw new IllegalArgumentException("구매한 SKU ID 목록이 필요합니다.");
+        }
+        return items.removePurchasedSkus(UUID.fromString(memberId).toString(), skuIds);
+    }
 }
