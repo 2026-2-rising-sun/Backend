@@ -280,9 +280,7 @@ class OrderPostgresTest {
         payments.confirmApproval(order.id());
         transactions.executeWithoutResult(
                 tx -> {
-                    var locked =
-                            refunds.lockItems(
-                                    memberId.toString(), order.orderNumber(), List.of(itemId));
+                    var locked = refunds.lockItems(memberId, order.orderNumber(), List.of(itemId));
                     assertThat(locked.getFirst().memberCouponId()).isEqualTo(memberCouponId);
                     refunds.recordRefund(itemId, 1);
                 });
