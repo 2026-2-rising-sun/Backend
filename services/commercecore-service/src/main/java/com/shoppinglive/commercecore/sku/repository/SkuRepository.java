@@ -11,6 +11,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface SkuRepository extends JpaRepository<Sku, Long> {
+    @Query("select s.productId from Sku s where s.skuId = :skuId")
+    Optional<Long> findProductId(@Param("skuId") long skuId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Sku> findLockedBySkuId(final long skuId);
 
