@@ -27,8 +27,8 @@ public class CouponRedemptionService {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<CouponItemDiscount> reserve(String memberId, List<CouponItemSelection> items) {
-        return applySelections(UUID.fromString(memberId), items, true);
+    public List<CouponItemDiscount> reserve(UUID memberId, List<CouponItemSelection> items) {
+        return applySelections(memberId, items, true);
     }
 
     private List<CouponItemDiscount> applySelections(
@@ -78,13 +78,13 @@ public class CouponRedemptionService {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void confirmUse(String memberId, List<String> memberCouponIds) {
-        changeLinkedCoupons(UUID.fromString(memberId), memberCouponIds, MemberCoupon::confirmUse);
+    public void confirmUse(UUID memberId, List<String> memberCouponIds) {
+        changeLinkedCoupons(memberId, memberCouponIds, MemberCoupon::confirmUse);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void release(String memberId, List<String> memberCouponIds) {
-        changeLinkedCoupons(UUID.fromString(memberId), memberCouponIds, MemberCoupon::release);
+    public void release(UUID memberId, List<String> memberCouponIds) {
+        changeLinkedCoupons(memberId, memberCouponIds, MemberCoupon::release);
     }
 
     private void changeLinkedCoupons(

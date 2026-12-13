@@ -82,7 +82,6 @@ class CartPostgresTest {
     @Autowired TransactionTemplate transactions;
 
     final UUID memberId = UUID.randomUUID();
-    final String member = memberId.toString();
 
     void register(long skuId) {
         skus.saveAndFlush(Sku.create(skuId, 100, "seller", 500, 10));
@@ -158,19 +157,16 @@ class CartPostgresTest {
         var first = cart.addItem(memberId, 14, 2);
         var second = cart.addItem(memberId, 15, 1);
         var ids = List.of(second.itemId(), first.itemId());
-        var selected = transactions.execute(status -> cartOrders.selectItems(member, ids));
+        var selected = transactions.execute(status -> cartOrders.selectItems(memberId, ids));
         cart.changeQuantity(memberId, first.itemId(), 3);
         assertThat(selected)
                 .extracting(item -> item.itemId())
                 .containsExactly(first.itemId(), second.itemId());
         assertThat(selected.getFirst().quantity()).isEqualTo(2);
         UUID other = UUID.randomUUID();
-        assertThatThrownBy(
-                        () ->
-                                transactions.execute(
-                                        status -> cartOrders.selectItems(other.toString(), ids)))
+        assertThatThrownBy(() -> transactions.execute(status -> cartOrders.selectItems(other, ids)))
                 .isInstanceOf(CartItemNotFoundException.class);
-        assertThatThrownBy(() -> cartOrders.selectItems(member, ids))
+        assertThatThrownBy(() -> cartOrders.selectItems(memberId, ids))
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 
@@ -185,14 +181,14 @@ class CartPostgresTest {
             assertThatThrownBy(
                             () ->
                                     transactions.execute(
-                                            status -> cartOrders.selectItems(member, ids)))
+                                            status -> cartOrders.selectItems(memberId, ids)))
                     .isInstanceOf(IllegalArgumentException.class);
         }
         var hundred = LongStream.rangeClosed(1, 100).boxed().toList();
         assertThatThrownBy(
                         () ->
                                 transactions.execute(
-                                        status -> cartOrders.selectItems(member, hundred)))
+                                        status -> cartOrders.selectItems(memberId, hundred)))
                 .isInstanceOf(CartItemNotFoundException.class);
     }
 
@@ -208,18 +204,18 @@ class CartPostgresTest {
         cart.removeItem(memberId, original.itemId());
         var readded = cart.addItem(memberId, 16, 3);
         var purchased = List.of(16L);
-        assertThatThrownBy(() -> cartOrders.removePurchasedSkus(member, purchased))
+        assertThatThrownBy(() -> cartOrders.removePurchasedSkus(memberId, purchased))
                 .isInstanceOf(IllegalTransactionStateException.class);
         transactions.executeWithoutResult(
                 status -> {
-                    assertThat(cartOrders.removePurchasedSkus(member, purchased)).isOne();
+                    assertThat(cartOrders.removePurchasedSkus(memberId, purchased)).isOne();
                     status.setRollbackOnly();
                 });
         assertThat(cart.listItems(memberId)).containsExactly(readded, kept);
         transactions.executeWithoutResult(
-                status -> assertThat(cartOrders.removePurchasedSkus(member, purchased)).isOne());
+                status -> assertThat(cartOrders.removePurchasedSkus(memberId, purchased)).isOne());
         transactions.executeWithoutResult(
-                status -> assertThat(cartOrders.removePurchasedSkus(member, purchased)).isZero());
+                status -> assertThat(cartOrders.removePurchasedSkus(memberId, purchased)).isZero());
         assertThat(cart.listItems(memberId)).containsExactly(kept);
         assertThat(cart.listItems(other)).containsExactly(otherItem);
     }
@@ -257,7 +253,7 @@ class CartPostgresTest {
                                                 status -> {
                                                     deleting.countDown();
                                                     return cartOrders.removePurchasedSkus(
-                                                            member, List.of(18L));
+                                                            memberId, List.of(18L));
                                                 }));
                 assertThat(deleting.await(5, TimeUnit.SECONDS)).isTrue();
                 assertThatThrownBy(() -> cleanup.get(200, TimeUnit.MILLISECONDS))
@@ -285,7 +281,7 @@ class CartPostgresTest {
                 });
         transactions.executeWithoutResult(
                 status ->
-                        assertThat(cartOrders.selectItems(member, ids.reversed()))
+                        assertThat(cartOrders.selectItems(memberId, ids.reversed()))
                                 .extracting(item -> item.itemId())
                                 .containsExactlyElementsOf(ids));
     }

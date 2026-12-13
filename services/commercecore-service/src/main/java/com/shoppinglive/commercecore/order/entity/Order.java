@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(
@@ -27,7 +29,10 @@ public class Order {
     private Long id;
 
     private String orderNumber;
-    private String memberId;
+
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    private UUID memberId;
+
     private String requestKey;
 
     @Column(name = "is_cart_order")
@@ -44,7 +49,7 @@ public class Order {
     private Instant updatedAt;
 
     public static Order create(
-            String memberId, String requestKey, boolean cartOrder, Instant now, Instant expiresAt) {
+            UUID memberId, String requestKey, boolean cartOrder, Instant now, Instant expiresAt) {
         Order order = new Order();
         order.memberId = memberId;
         order.requestKey = requestKey;

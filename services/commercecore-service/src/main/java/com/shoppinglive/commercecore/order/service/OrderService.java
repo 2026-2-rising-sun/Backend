@@ -31,7 +31,7 @@ public class OrderService {
 
     @Transactional
     public OrderView createOrder(CreateOrderCommand command) {
-        String member = UUID.fromString(command.memberId()).toString();
+        UUID memberId = command.memberId();
         String key = command.requestKey();
         if (key == null || key.isBlank() || key.length() > 128) {
             throw new IllegalArgumentException("주문 키가 올바르지 않습니다.");
@@ -40,9 +40,9 @@ public class OrderService {
         jdbc.query(
                 "select pg_advisory_xact_lock(hashtext(?), hashtext(?))",
                 (ResultSetExtractor<Void>) rs -> null,
-                member,
+                memberId.toString(),
                 key);
-        var existing = orders.findByMemberIdAndRequestKey(member, key);
+        var existing = orders.findByMemberIdAndRequestKey(memberId, key);
         if (existing.isPresent()) {
             var order = existing.get();
             return OrderView.from(order, items.findByOrderIdOrderBySkuId(order.getId()));
@@ -59,12 +59,13 @@ public class OrderService {
             }
         }
         if (command.cartOrder()) {
-            validateCart(member, lines);
+            validateCart(memberId, lines);
         }
         Instant now = orders.databaseTime();
         var order =
                 orders.save(
-                        Order.create(member, key, command.cartOrder(), now, now.plusSeconds(600)));
+                        Order.create(
+                                memberId, key, command.cartOrder(), now, now.plusSeconds(600)));
         var itemsById = new LinkedHashMap<Long, OrderItem>();
         var selections = new ArrayList<CouponItemSelection>();
         for (var line : lines) {
@@ -90,7 +91,7 @@ public class OrderService {
             }
         }
         if (!selections.isEmpty()) {
-            for (var discount : coupons.reserve(member, selections)) {
+            for (var discount : coupons.reserve(memberId, selections)) {
                 itemsById
                         .get(discount.itemId())
                         .applyCoupon(discount.memberCouponId(), discount.discountAmount());
@@ -123,12 +124,12 @@ public class OrderService {
                 .toList();
     }
 
-    private void validateCart(String member, List<CreateOrderCommand.Item> lines) {
+    private void validateCart(UUID memberId, List<CreateOrderCommand.Item> lines) {
         var itemsById = new HashMap<Long, CreateOrderCommand.Item>();
         lines.forEach(line -> itemsById.put(line.cartItemId(), line));
         var selected =
                 carts.selectItems(
-                        member, lines.stream().map(CreateOrderCommand.Item::cartItemId).toList());
+                        memberId, lines.stream().map(CreateOrderCommand.Item::cartItemId).toList());
         for (var item : selected) {
             var line = itemsById.get(item.itemId());
             if (line.skuId() != item.skuId() || line.quantity() != item.quantity()) {

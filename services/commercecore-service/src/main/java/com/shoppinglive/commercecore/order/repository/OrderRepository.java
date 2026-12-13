@@ -4,12 +4,13 @@ import com.shoppinglive.commercecore.order.entity.Order;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.*;
 
 public interface OrderRepository extends JpaRepository<Order, Long> {
-    Optional<Order> findByMemberIdAndRequestKey(String memberId, String requestKey);
+    Optional<Order> findByMemberIdAndRequestKey(UUID memberId, String requestKey);
 
-    Optional<Order> findByMemberIdAndOrderNumber(String memberId, String orderNumber);
+    Optional<Order> findByMemberIdAndOrderNumber(UUID memberId, String orderNumber);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Order> findLockedById(long id);

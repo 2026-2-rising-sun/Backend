@@ -86,14 +86,15 @@ class OrderPostgresTest {
     @MockitoBean SkuSnapshotOutbox outbox;
     @MockitoBean CouponRedemptionService coupons;
     @MockitoBean CartOrderService carts;
-    final String member = UUID.randomUUID().toString();
+    final UUID memberId = UUID.randomUUID();
+    final String memberCouponId = UUID.randomUUID().toString();
     final long sku = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE - 1);
 
     @BeforeEach
     void setup() {
         skus.registerSku(sku, 8, "seller", 1000, 10);
         when(catalog.exists(8, 7)).thenReturn(true);
-        when(coupons.reserve(eq(member), anyList()))
+        when(coupons.reserve(eq(memberId), anyList()))
                 .thenAnswer(
                         i -> {
                             List<CouponItemSelection> selected = i.getArgument(1);
@@ -108,10 +109,10 @@ class OrderPostgresTest {
 
     CreateOrderCommand command(int qty) {
         return new CreateOrderCommand(
-                member,
+                memberId,
                 "same",
                 false,
-                List.of(new CreateOrderCommand.Item(null, sku, 7, qty, member)),
+                List.of(new CreateOrderCommand.Item(null, sku, 7, qty, memberCouponId)),
                 1000L * qty - 100);
     }
 
@@ -123,7 +124,7 @@ class OrderPostgresTest {
         assertThat(first.items().getFirst().productVersion()).isEqualTo(7);
         assertThat(skus.getSellerSku(sku, "seller").reserved()).isEqualTo(2);
         verify(catalog).exists(8, 7);
-        verify(coupons).reserve(eq(member), anyList());
+        verify(coupons).reserve(eq(memberId), anyList());
     }
 
     @Test
@@ -155,14 +156,15 @@ class OrderPostgresTest {
         assertThatThrownBy(
                         () ->
                                 orders.createOrder(
-                                        new CreateOrderCommand(member, "same", false, lines, 4000)))
+                                        new CreateOrderCommand(
+                                                memberId, "same", false, lines, 4000)))
                 .isInstanceOf(RuntimeException.class);
         assertThat(skus.getSellerSku(sku, "seller").reserved()).isZero();
         assertThat(
                         jdbc.queryForObject(
                                 "select count(*) from orders where member_id=?",
                                 Long.class,
-                                member))
+                                memberId.toString()))
                 .isZero();
     }
 
@@ -183,7 +185,7 @@ class OrderPostgresTest {
     @DisplayName("같은 발급 쿠폰을 다른 주문 품목에 중복 연결하면 예약도 롤백한다")
     void uniqueCoupon() {
         orders.createOrder(command(2));
-        var other = new CreateOrderCommand(member, "other", false, command(2).items(), 1900);
+        var other = new CreateOrderCommand(memberId, "other", false, command(2).items(), 1900);
         assertThatThrownBy(() -> orders.createOrder(other))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         assertThat(skus.getSellerSku(sku, "seller").reserved()).isEqualTo(2);
@@ -194,21 +196,21 @@ class OrderPostgresTest {
     @Test
     @DisplayName("장바구니 주문의 중복 승인으로 재고·쿠폰·장바구니를 두 번 변경하지 않는다")
     void cartApprovalOnce() {
-        when(carts.selectItems(member, List.of(11L)))
+        when(carts.selectItems(memberId, List.of(11L)))
                 .thenReturn(
                         List.of(
                                 new com.shoppinglive.commercecore.cart.dto.SelectedCartItem(
                                         11, sku, 2)));
-        var line = new CreateOrderCommand.Item(11L, sku, 7, 2, member);
+        var line = new CreateOrderCommand.Item(11L, sku, 7, 2, memberCouponId);
         long id =
                 orders.createOrder(
-                                new CreateOrderCommand(member, "cart", true, List.of(line), 1900))
+                                new CreateOrderCommand(memberId, "cart", true, List.of(line), 1900))
                         .id();
         payments.startApproval(id);
         assertThat(payments.confirmApproval(id)).isEqualTo(Order.Status.PAID);
         payments.confirmApproval(id);
-        verify(carts).removePurchasedSkus(member, List.of(sku));
-        verify(coupons).confirmUse(member, List.of(member));
+        verify(carts).removePurchasedSkus(memberId, List.of(sku));
+        verify(coupons).confirmUse(memberId, List.of(memberCouponId));
         assertThat(skus.getSellerSku(sku, "seller").reserved()).isZero();
         assertThat(skus.getSellerSku(sku, "seller").available()).isEqualTo(8);
     }
@@ -222,12 +224,12 @@ class OrderPostgresTest {
         assertThat(payments.confirmApproval(id)).isEqualTo(Order.Status.COMPENSATION_PENDING);
         payments.processDeadline(id);
         assertThat(payments.confirmApproval(id)).isEqualTo(Order.Status.COMPENSATION_PENDING);
-        verify(coupons, never()).confirmUse(anyString(), anyList());
+        verify(coupons, never()).confirmUse(any(UUID.class), anyList());
         assertThat(skus.getSellerSku(sku, "seller").reserved()).isEqualTo(2);
-        verify(coupons, never()).release(anyString(), anyList());
+        verify(coupons, never()).release(any(UUID.class), anyList());
         payments.completeCompensation(id);
         payments.completeCompensation(id);
-        verify(coupons).release(member, List.of(member));
+        verify(coupons).release(memberId, List.of(memberCouponId));
         assertThat(skus.getSellerSku(sku, "seller").available()).isEqualTo(10);
         assertThat(
                         jdbc.queryForObject(
@@ -249,7 +251,7 @@ class OrderPostgresTest {
                                 id))
                 .isTrue();
         payments.processDeadline(id);
-        assertThat(queries.getOrder(member, order.orderNumber()).status())
+        assertThat(queries.getOrder(memberId, order.orderNumber()).status())
                 .isEqualTo(Order.Status.PENDING);
         jdbc.update("update orders set expires_at=clock_timestamp() where id=?", id);
         try (var pool = Executors.newFixedThreadPool(2)) {
@@ -258,10 +260,10 @@ class OrderPostgresTest {
             a.get(10, TimeUnit.SECONDS);
             b.get(10, TimeUnit.SECONDS);
         }
-        assertThat(queries.getOrder(member, order.orderNumber()).status())
+        assertThat(queries.getOrder(memberId, order.orderNumber()).status())
                 .isEqualTo(Order.Status.EXPIRED);
         assertThat(skus.getSellerSku(sku, "seller").reserved()).isZero();
-        verify(coupons).release(member, List.of(member));
+        verify(coupons).release(memberId, List.of(memberCouponId));
         assertThat(skus.getSellerSku(sku, "seller").available()).isEqualTo(10);
     }
 
@@ -278,14 +280,16 @@ class OrderPostgresTest {
         payments.confirmApproval(order.id());
         transactions.executeWithoutResult(
                 tx -> {
-                    var locked = refunds.lockItems(member, order.orderNumber(), List.of(itemId));
-                    assertThat(locked.getFirst().memberCouponId()).isEqualTo(member);
+                    var locked =
+                            refunds.lockItems(
+                                    memberId.toString(), order.orderNumber(), List.of(itemId));
+                    assertThat(locked.getFirst().memberCouponId()).isEqualTo(memberCouponId);
                     refunds.recordRefund(itemId, 1);
                 });
-        assertThat(queries.getOrder(member, order.orderNumber()).refundStatus())
+        assertThat(queries.getOrder(memberId, order.orderNumber()).refundStatus())
                 .isEqualTo("PARTIALLY_REFUNDED");
         transactions.executeWithoutResult(tx -> refunds.recordRefund(itemId, 2));
-        var completed = queries.getOrder(member, order.orderNumber());
+        var completed = queries.getOrder(memberId, order.orderNumber());
         assertThat(completed.refundStatus()).isEqualTo("REFUNDED");
         assertThat(completed.status()).isEqualTo(Order.Status.PAID);
         assertThat(completed.items().getFirst().discountAmount()).isEqualTo(100);
@@ -295,8 +299,7 @@ class OrderPostgresTest {
                                 String.class,
                                 itemId))
                 .isNull();
-        assertThatThrownBy(
-                        () -> queries.getOrder(UUID.randomUUID().toString(), order.orderNumber()))
+        assertThatThrownBy(() -> queries.getOrder(UUID.randomUUID(), order.orderNumber()))
                 .isInstanceOf(NoSuchElementException.class);
     }
 
@@ -308,7 +311,7 @@ class OrderPostgresTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("결제 금액");
         assertThat(skus.getSellerSku(sku, "seller").reserved()).isZero();
-        var refreshed = new CreateOrderCommand(member, "same", false, command(2).items(), 2300);
+        var refreshed = new CreateOrderCommand(memberId, "same", false, command(2).items(), 2300);
         assertThat(orders.createOrder(refreshed).items().getFirst().unitPrice()).isEqualTo(1200);
     }
 }
