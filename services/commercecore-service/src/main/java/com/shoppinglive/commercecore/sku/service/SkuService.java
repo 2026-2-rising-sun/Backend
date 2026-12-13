@@ -86,7 +86,9 @@ public class SkuService {
 
     @Transactional(readOnly = true)
     public long getOrderProductId(final long skuId) {
-        return skuRepository.findProductId(skuId).orElseThrow(() -> new SkuNotFoundException(skuId));
+        return skuRepository
+                .findProductId(skuId)
+                .orElseThrow(() -> new SkuNotFoundException(skuId));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
