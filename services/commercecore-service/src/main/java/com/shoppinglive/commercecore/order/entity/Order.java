@@ -16,6 +16,7 @@ public class Order {
         PENDING,
         PROCESSING,
         PAID,
+        // 이전에 고객 취소로 종료된 주문을 조회하기 위한 상태다.
         CANCELLED,
         EXPIRED,
         COMPENSATION_PENDING
@@ -79,16 +80,6 @@ public class Order {
             throw new IllegalStateException("승인 대기 중인 주문만 결제를 확정할 수 있습니다.");
         }
         return changeStatus(Status.PAID, now);
-    }
-
-    public boolean cancel(Instant now) {
-        if (status == Status.CANCELLED) {
-            return false;
-        }
-        if (status != Status.PENDING) {
-            throw new IllegalStateException("결제 시작 전에만 취소할 수 있습니다.");
-        }
-        return changeStatus(Status.CANCELLED, now);
     }
 
     public boolean expireIfDue(Instant now) {

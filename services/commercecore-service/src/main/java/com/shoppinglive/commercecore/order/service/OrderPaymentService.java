@@ -55,18 +55,6 @@ public class OrderPaymentService {
         return order.getStatus();
     }
 
-    public void cancelBeforePayment(String memberId, long orderId) {
-        var order = locked(orderId);
-        if (!order.getMemberId().equals(memberId)) {
-            throw new NoSuchElementException("회원의 주문을 찾을 수 없습니다.");
-        }
-        Instant now = orders.databaseTime();
-        processDeadline(order, now);
-        if (order.getStatus() != Order.Status.EXPIRED && order.cancel(now)) {
-            release(order, now);
-        }
-    }
-
     public void processDeadline(long orderId) {
         processDeadline(locked(orderId), orders.databaseTime());
     }
