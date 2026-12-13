@@ -74,7 +74,19 @@ public class SkuService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void reserve(final long skuId, final int quantity) {
-        findSkuForUpdate(skuId).reserve(quantity);
+        reserveForOrder(skuId, quantity);
+    }
+
+    @Transactional(readOnly = true)
+    public long getOrderProductId(final long skuId) {
+        return skuRepository.findProductId(skuId).orElseThrow(() -> new SkuNotFoundException(skuId));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long reserveForOrder(final long skuId, final int quantity) {
+        final Sku sku = findSkuForUpdate(skuId);
+        sku.reserve(quantity);
+        return sku.getPrice();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
