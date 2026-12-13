@@ -220,6 +220,9 @@ class OrderPostgresTest {
         payments.startApproval(id);
         jdbc.update("update orders set processing_expires_at=clock_timestamp() where id=?", id);
         assertThat(payments.confirmApproval(id)).isEqualTo(Order.Status.COMPENSATION_PENDING);
+        payments.processDeadline(id);
+        assertThat(payments.confirmApproval(id)).isEqualTo(Order.Status.COMPENSATION_PENDING);
+        verify(coupons, never()).confirmUse(anyString(), anyList());
         assertThat(skus.getSellerSku(sku, "seller").reserved()).isEqualTo(2);
         verify(coupons, never()).release(anyString(), anyList());
         payments.completeCompensation(id);
@@ -235,16 +238,29 @@ class OrderPostgresTest {
     }
 
     @Test
-    @DisplayName("결제 전 취소와 기한 처리가 경합해도 예약은 한 번만 해제된다")
-    void cancelAndExpire() throws Exception {
-        long id = orders.createOrder(command(2)).id();
+    @DisplayName("승인을 시작하지 않은 주문은 10분 기한에 만료되고 중복 처리에도 예약을 한 번만 해제한다")
+    void duplicateExpiration() throws Exception {
+        var order = orders.createOrder(command(2));
+        long id = order.id();
+        assertThat(
+                        jdbc.queryForObject(
+                                "select expires_at = created_at + interval '10 minutes' from orders where id=?",
+                                Boolean.class,
+                                id))
+                .isTrue();
+        payments.processDeadline(id);
+        assertThat(queries.getOrder(member, order.orderNumber()).status())
+                .isEqualTo(Order.Status.PENDING);
         jdbc.update("update orders set expires_at=clock_timestamp() where id=?", id);
         try (var pool = Executors.newFixedThreadPool(2)) {
             var a = pool.submit(() -> payments.processDeadline(id));
-            var b = pool.submit(() -> payments.cancelBeforePayment(member, id));
+            var b = pool.submit(() -> payments.processDeadline(id));
             a.get(10, TimeUnit.SECONDS);
             b.get(10, TimeUnit.SECONDS);
         }
+        assertThat(queries.getOrder(member, order.orderNumber()).status())
+                .isEqualTo(Order.Status.EXPIRED);
+        assertThat(skus.getSellerSku(sku, "seller").reserved()).isZero();
         verify(coupons).release(member, List.of(member));
         assertThat(skus.getSellerSku(sku, "seller").available()).isEqualTo(10);
     }
