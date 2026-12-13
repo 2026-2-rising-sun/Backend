@@ -17,6 +17,13 @@ public class SkuService {
     private final SkuRepository skuRepository;
     private final SkuSnapshotOutbox snapshotOutbox;
 
+    @Transactional(readOnly = true)
+    public void requireExistingSku(final long skuId) {
+        if (!skuRepository.existsById(skuId)) {
+            throw new SkuNotFoundException(skuId);
+        }
+    }
+
     /** 최초 저장이면 true, 동일 소속의 기존 SKU이면 false를 반환한다. */
     @Transactional
     public boolean registerSku(

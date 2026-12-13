@@ -8,8 +8,10 @@ import com.shoppinglive.commercecore.cart.exception.CartItemNotFoundException;
 import com.shoppinglive.commercecore.cart.exception.DuplicateCartItemException;
 import com.shoppinglive.commercecore.cart.repository.CartItemRepository;
 import com.shoppinglive.commercecore.sku.entity.Sku;
+import com.shoppinglive.commercecore.sku.event.SkuSnapshotOutbox;
 import com.shoppinglive.commercecore.sku.exception.SkuNotFoundException;
 import com.shoppinglive.commercecore.sku.repository.SkuRepository;
+import com.shoppinglive.commercecore.sku.service.SkuService;
 import java.sql.DriverManager;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +31,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -47,7 +50,7 @@ class CartPostgresTest {
     })
     @EntityScan(basePackageClasses = {CartItem.class, Sku.class})
     @EnableJpaRepositories(basePackageClasses = {CartItemRepository.class, SkuRepository.class})
-    @Import({CartService.class, CartOrderService.class})
+    @Import({CartService.class, CartOrderService.class, SkuService.class})
     static class Config {}
 
     static final String schema = "cart_test_" + UUID.randomUUID().toString().replace("-", "");
@@ -73,6 +76,7 @@ class CartPostgresTest {
         }
     }
 
+    @MockitoBean SkuSnapshotOutbox skuOutbox;
     @Autowired CartService cart;
     @Autowired SkuRepository skus;
     @Autowired TransactionTemplate transactions;
