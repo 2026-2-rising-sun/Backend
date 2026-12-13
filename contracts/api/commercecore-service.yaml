@@ -2829,7 +2829,7 @@ components:
         payment: {$ref: '#/components/schemas/RelayPaymentState'}
     RelayOrderSheet:
       type: object
-      required: [orderNumber, status, failureReason, totalAmount, discountAmount, payableAmount, expiresAt, processingExpiresAt, paymentId, couponId, couponOrderItemId, items]
+      required: [orderNumber, status, failureReason, totalAmount, discountAmount, payableAmount, createdAt, expiresAt, processingExpiresAt, paymentId, couponId, couponOrderItemId, items]
       properties:
         orderNumber: {type: string}
         status: {type: string, enum: [PENDING, PROCESSING, PAID, FAILED, EXPIRED, CANCELLED, REFUNDED, PARTIALLY_REFUNDED, CANCEL_PENDING, COMPENSATION_PENDING]}
@@ -2837,6 +2837,7 @@ components:
         totalAmount: {type: integer, format: int64, minimum: 1}
         discountAmount: {type: integer, format: int64, minimum: 0}
         payableAmount: {type: integer, format: int64, minimum: 1}
+        createdAt: {type: string, format: date-time, description: 주문서를 만든 시각(UTC)}
         expiresAt: {type: string, format: date-time}
         processingExpiresAt: {type: [string, 'null'], format: date-time}
         paymentId: {type: [integer, 'null'], format: int64, minimum: 1}
