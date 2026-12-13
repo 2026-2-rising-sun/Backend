@@ -13,6 +13,7 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.Assert;
 
 @Service
 @RequiredArgsConstructor
@@ -21,7 +22,8 @@ public class CartService {
     private final SkuService skus;
 
     @Transactional
-    public CartItemView addItem(String memberId, long skuId, int quantity) {
+    public CartItemView addItem(UUID memberId, long skuId, int quantity) {
+        Assert.notNull(memberId, "회원 ID가 필요합니다.");
         CartItem item = new CartItem(memberId, skuId, quantity);
         skus.requireExistingSku(skuId);
         try {
@@ -38,26 +40,29 @@ public class CartService {
     }
 
     @Transactional(readOnly = true)
-    public List<CartItemView> listItems(String memberId) {
-        return items.findByMemberIdOrderByIdDesc(UUID.fromString(memberId).toString()).stream()
+    public List<CartItemView> listItems(UUID memberId) {
+        Assert.notNull(memberId, "회원 ID가 필요합니다.");
+        return items.findByMemberIdOrderByIdDesc(memberId).stream()
                 .map(CartItemView::from)
                 .toList();
     }
 
     @Transactional
-    public CartItemView changeQuantity(String memberId, long itemId, int quantity) {
+    public CartItemView changeQuantity(UUID memberId, long itemId, int quantity) {
+        Assert.notNull(memberId, "회원 ID가 필요합니다.");
         CartItem item = lockOwnedItem(memberId, itemId);
         item.changeQuantity(quantity);
         return CartItemView.from(item);
     }
 
     @Transactional
-    public void removeItem(String memberId, long itemId) {
+    public void removeItem(UUID memberId, long itemId) {
+        Assert.notNull(memberId, "회원 ID가 필요합니다.");
         items.delete(lockOwnedItem(memberId, itemId));
     }
 
-    private CartItem lockOwnedItem(String memberId, long itemId) {
-        return items.findLockedByMemberIdAndId(UUID.fromString(memberId).toString(), itemId)
+    private CartItem lockOwnedItem(UUID memberId, long itemId) {
+        return items.findLockedByMemberIdAndId(memberId, itemId)
                 .orElseThrow(CartItemNotFoundException::new);
     }
 }

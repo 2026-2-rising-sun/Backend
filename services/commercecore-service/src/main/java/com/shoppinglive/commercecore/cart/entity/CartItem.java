@@ -6,6 +6,8 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(
@@ -22,7 +24,8 @@ public class CartItem {
     private Long id;
 
     @Column(name = "member_id", nullable = false, updatable = false, length = 36)
-    private String memberId;
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    private UUID memberId;
 
     @Column(name = "sku_id", nullable = false, updatable = false)
     private long skuId;
@@ -36,8 +39,8 @@ public class CartItem {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    public CartItem(String memberId, long skuId, int quantity) {
-        this.memberId = UUID.fromString(memberId).toString();
+    public CartItem(UUID memberId, long skuId, int quantity) {
+        this.memberId = memberId;
         if (skuId <= 0) {
             throw new IllegalArgumentException("SKU ID는 양수여야 합니다.");
         }
