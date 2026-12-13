@@ -9,8 +9,21 @@ import org.springframework.data.jpa.repository.*;
 public interface OrderRepository extends JpaRepository<Order, Long> {
     Optional<Order> findByMemberIdAndRequestKey(String memberId, String requestKey);
 
+    Optional<Order> findByMemberIdAndOrderNumber(String memberId, String orderNumber);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Order> findLockedById(long id);
+
+    @Query(
+            value =
+                    """
+            select id from orders
+            where (status = 'PENDING' and expires_at <= clock_timestamp())
+               or (status = 'PROCESSING' and processing_expires_at <= clock_timestamp())
+            order by id limit 200
+            """,
+            nativeQuery = true)
+    java.util.List<Long> findDueIds();
 
     @Query(value = "select clock_timestamp()", nativeQuery = true)
     Instant databaseTime();
