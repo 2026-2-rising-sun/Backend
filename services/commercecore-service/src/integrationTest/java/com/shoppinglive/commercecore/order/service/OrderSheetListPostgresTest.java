@@ -187,6 +187,20 @@ class OrderSheetListPostgresTest extends OrderSheetPostgresSupport {
     }
 
     @Test
+    @DisplayName("상품 주문 행이 없는 주문서가 섞여도 목록 전체가 실패하지 않고 빈 상품 목록으로 보인다")
+    void listsOrderSheetWithoutOrderRowsAsEmptyItems() throws Exception {
+        String number = createRelay(MEMBER_A, "no-orders");
+        long groupId = paymentGroupId(number);
+        jdbc.update("DELETE FROM payment_delivery_request WHERE payment_group_id=?", groupId);
+        jdbc.update("DELETE FROM orders WHERE payment_group_id=?", groupId);
+
+        var item = list(MEMBER_A, 0, 20).path("items").get(0);
+
+        assertThat(item.path("order").path("orderNumber").asText()).isEqualTo(number);
+        assertThat(item.path("order").path("items")).isEmpty();
+    }
+
+    @Test
     @DisplayName("목록의 원소는 주문서 단건 조회 응답과 필드 단위로 같다")
     void itemMatchesSingleOrderSheetView() throws Exception {
         String number = createRelay(MEMBER_A, "same-view");
