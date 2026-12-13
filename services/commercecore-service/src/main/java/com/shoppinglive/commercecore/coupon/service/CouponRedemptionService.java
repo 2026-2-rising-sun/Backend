@@ -1,0 +1,106 @@
+package com.shoppinglive.commercecore.coupon.service;
+
+import com.shoppinglive.commercecore.coupon.dto.CouponItemDiscount;
+import com.shoppinglive.commercecore.coupon.dto.CouponItemSelection;
+import com.shoppinglive.commercecore.coupon.entity.*;
+import com.shoppinglive.commercecore.coupon.exception.InvalidCouponException;
+import com.shoppinglive.commercecore.coupon.repository.*;
+import java.time.Instant;
+import java.util.*;
+import java.util.function.BiConsumer;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.*;
+
+@Service
+@RequiredArgsConstructor
+public class CouponRedemptionService {
+    private final MemberCouponRepository coupons;
+    private final CouponDefinitionRepository definitions;
+    private final CouponTargetRepository targets;
+
+    @Transactional(readOnly = true)
+    public List<CouponItemDiscount> preview(String memberId, List<CouponItemSelection> items) {
+        return applySelections(memberId, items, false);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<CouponItemDiscount> reserve(String memberId, List<CouponItemSelection> items) {
+        return applySelections(memberId, items, true);
+    }
+
+    private List<CouponItemDiscount> applySelections(
+            String memberId, List<CouponItemSelection> items, boolean reserve) {
+        var selectedCouponIds = new TreeSet<String>();
+        var itemIds = new HashSet<Long>();
+        for (var item : items) {
+            if (!itemIds.add(item.itemId()) || item.quantity() <= 0 || item.unitPrice() <= 0) {
+                throw new InvalidCouponException("품목 번호, 수량과 단가를 확인해 주세요.");
+            }
+            if (item.memberCouponId() != null && !selectedCouponIds.add(item.memberCouponId())) {
+                throw new InvalidCouponException("같은 발급 쿠폰을 두 품목에 적용할 수 없습니다.");
+            }
+        }
+        // 같은 쿠폰들을 서로 다른 품목 순서로 요청해도 잠금 순서를 유지한다.
+        var couponsById = new HashMap<String, MemberCoupon>();
+        for (String id : selectedCouponIds) {
+            var owned =
+                    reserve
+                            ? coupons.findLockedByIdAndMemberId(id, memberId)
+                            : coupons.findByIdAndMemberId(id, memberId);
+            couponsById.put(id, owned.orElseThrow(CouponRedemptionService::missingCoupon));
+        }
+        var result = new ArrayList<CouponItemDiscount>();
+        var now = Instant.now();
+        for (var item : items) {
+            long discount = 0;
+            if (item.memberCouponId() != null) {
+                var coupon = couponsById.get(item.memberCouponId());
+                coupon.requireAvailable();
+                var key = new CouponTarget.Key(coupon.getCouponId(), item.skuId());
+                if (!targets.existsById(key)) {
+                    throw new InvalidCouponException("쿠폰 적용 대상 SKU가 아닙니다.");
+                }
+                var definition =
+                        definitions
+                                .findById(coupon.getCouponId())
+                                .orElseThrow(CouponRedemptionService::missingCoupon);
+                discount = definition.discountFor(item.unitPrice(), item.quantity(), now);
+                if (reserve) {
+                    coupon.reserve(now);
+                }
+            }
+            result.add(new CouponItemDiscount(item.itemId(), item.memberCouponId(), discount));
+        }
+        return List.copyOf(result);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void confirmUse(String memberId, List<String> memberCouponIds) {
+        changeLinkedCoupons(memberId, memberCouponIds, MemberCoupon::confirmUse);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void release(String memberId, List<String> memberCouponIds) {
+        changeLinkedCoupons(memberId, memberCouponIds, MemberCoupon::release);
+    }
+
+    private void changeLinkedCoupons(
+            String memberId, List<String> ids, BiConsumer<MemberCoupon, Instant> change) {
+        var sortedCouponIds = new TreeSet<>(ids);
+        if (sortedCouponIds.size() != ids.size()) {
+            throw new InvalidCouponException("발급 쿠폰이 중복되었습니다.");
+        }
+        Instant now = Instant.now();
+        for (String id : sortedCouponIds) {
+            var coupon =
+                    coupons.findLockedByIdAndMemberId(id, memberId)
+                            .orElseThrow(CouponRedemptionService::missingCoupon);
+            change.accept(coupon, now);
+        }
+    }
+
+    private static InvalidCouponException missingCoupon() {
+        return new InvalidCouponException("적용할 쿠폰을 찾을 수 없습니다.");
+    }
+}
