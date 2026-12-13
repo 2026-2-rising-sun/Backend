@@ -7,7 +7,10 @@ import com.shoppinglive.commercecore.refund.dto.*;
 import com.shoppinglive.commercecore.refund.entity.*;
 import com.shoppinglive.commercecore.refund.exception.RefundConflictException;
 import com.shoppinglive.commercecore.refund.repository.*;
-
+import java.sql.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -23,16 +26,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-import java.sql.*;
-import java.time.*;
-import java.util.*;
-import java.util.concurrent.*;
-
 @Tag("postgres")
 @SpringBootTest(
         classes = RefundPostgresTest.Config.class,
         properties = {
-            "spring.flyway.locations=classpath:refund-schema",
+            "spring.flyway.locations=classpath:db/migration",
             "spring.jpa.hibernate.ddl-auto=validate"
         },
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
@@ -45,7 +43,11 @@ class RefundPostgresTest {
         HibernateJpaAutoConfiguration.class,
         TransactionAutoConfiguration.class
     })
-    @EntityScan(basePackageClasses = {RefundRequest.class, com.shoppinglive.commercecore.order.entity.OrderItem.class})
+    @EntityScan(
+            basePackageClasses = {
+                RefundRequest.class,
+                com.shoppinglive.commercecore.order.entity.OrderItem.class
+            })
     @EnableJpaRepositories(basePackageClasses = RefundRequestRepository.class)
     @Import(RefundService.class)
     static class Config {}
@@ -80,11 +82,19 @@ class RefundPostgresTest {
     @BeforeEach
     void setUp() {
         jdbc.execute("TRUNCATE orders, order_item, refund_request, refund_item");
-        jdbc.update("INSERT INTO orders(id,member_id,order_number) VALUES (1, 'member', 'ord')");
         jdbc.update(
-                "INSERT INTO"
-                    + " order_item(id,order_id,quantity,unit_price,discount_amount,sku_id,member_coupon_id)"
-                    + " VALUES (10,1,3,4000,4000,100,'A'),(20,1,1,1000,0,200,'B')");
+                """
+                INSERT INTO orders(id, member_id, order_number, request_key, is_cart_order, status, total_amount,
+                    discount_amount, expires_at, created_at, updated_at)
+                VALUES (1,'member','ord','key',false,'PAID',13000,4000,now(),now(),now())
+                """);
+        jdbc.update(
+                """
+                INSERT INTO order_item(id,order_id,quantity,unit_price,discount_amount,sku_id,member_coupon_id,
+                    product_version,status,created_at,updated_at)
+                VALUES (10,1,3,4000,4000,100,'A',1,'PAID',now(),now()),
+                       (20,1,1,1000,0,200,'B',1,'PAID',now(),now())
+                """);
         when(payments.requireRefundableApproval("member", "ord"))
                 .thenReturn(Instant.now().minusSeconds(30));
     }
