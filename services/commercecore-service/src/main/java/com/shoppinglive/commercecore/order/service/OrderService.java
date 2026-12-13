@@ -6,6 +6,7 @@ import com.shoppinglive.commercecore.coupon.service.CouponRedemptionService;
 import com.shoppinglive.commercecore.order.client.catalog.CatalogProductVersionClient;
 import com.shoppinglive.commercecore.order.dto.*;
 import com.shoppinglive.commercecore.order.entity.*;
+import com.shoppinglive.commercecore.order.exception.ProductVersionNotFoundException;
 import com.shoppinglive.commercecore.order.repository.*;
 import com.shoppinglive.commercecore.sku.service.SkuService;
 import java.time.Instant;
@@ -52,8 +53,9 @@ public class OrderService {
             throw new IllegalStateException("Catalog 상품 버전 조회가 구성되지 않았습니다.");
         }
         for (var line : lines) {
-            if (!catalog.exists(skus.getOrderProductId(line.skuId()), line.productVersion())) {
-                throw new IllegalArgumentException("해당 상품 버전이 존재하지 않습니다.");
+            long productId = skus.getOrderProductId(line.skuId());
+            if (!catalog.exists(productId, line.productVersion())) {
+                throw new ProductVersionNotFoundException(productId, line.productVersion());
             }
         }
         if (command.cartOrder()) {
