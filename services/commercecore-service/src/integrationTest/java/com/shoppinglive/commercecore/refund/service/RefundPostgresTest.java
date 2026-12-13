@@ -98,6 +98,8 @@ class RefundPostgresTest {
         }
     }
 
+    final String memberId = UUID.randomUUID().toString();
+
     @Autowired RefundService refunds;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean RefundPaymentAccess payments;
@@ -111,8 +113,9 @@ class RefundPostgresTest {
                 """
                 INSERT INTO orders(id, member_id, order_number, request_key, is_cart_order, status, total_amount,
                     discount_amount, expires_at, created_at, updated_at)
-                VALUES (1,'member','ord','key',false,'PAID',13000,4000,now(),now(),now())
-                """);
+                VALUES (1,?,'ord','key',false,'PAID',13000,4000,now(),now(),now())
+                """,
+                memberId);
         jdbc.update(
                 """
                 INSERT INTO order_item(id,order_id,quantity,unit_price,discount_amount,sku_id,member_coupon_id,
@@ -128,14 +131,16 @@ class RefundPostgresTest {
         jdbc.update(
                 """
                 INSERT INTO member_coupon(id,coupon_id,member_id,status,created_at,updated_at)
-                VALUES ('A','def-a','member','USED',now(),now()),('B','def-b','member','USED',now(),now())
-                """);
-        when(payments.requireRefundableApproval("member", "ord"))
+                VALUES ('A','def-a',?,'USED',now(),now()),('B','def-b',?,'USED',now(),now())
+                """,
+                memberId,
+                memberId);
+        when(payments.requireRefundableApproval(memberId, "ord"))
                 .thenReturn(Instant.now().minusSeconds(30));
     }
 
     private RefundCommand command(String key, RefundCommand.Item... items) {
-        return new RefundCommand("member", "ord", key, List.of(items));
+        return new RefundCommand(memberId, "ord", key, List.of(items));
     }
 
     private RefundCommand.Item item(long id, int quantity) {
@@ -172,7 +177,7 @@ class RefundPostgresTest {
     @DisplayName("같은 키는 입력 순서와 승인 기한에 관계없이 재조회하고 다른 내용은 거절한다")
     void replaysEquivalentSelection() {
         var first = refunds.requestRefund(command("same", item(10, 1), item(20, 1)));
-        when(payments.requireRefundableApproval("member", "ord"))
+        when(payments.requireRefundableApproval(memberId, "ord"))
                 .thenReturn(Instant.now().minus(Duration.ofHours(168)));
         assertThat(refunds.requestRefund(command("same", item(20, 1), item(10, 1))))
                 .isEqualTo(first);
