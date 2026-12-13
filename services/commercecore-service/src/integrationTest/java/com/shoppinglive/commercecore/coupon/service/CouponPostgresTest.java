@@ -239,10 +239,8 @@ class CouponPostgresTest {
                 .containsExactly(2000L, 1200L);
         assertThat(status(a)).isEqualTo("AVAILABLE");
         tx.executeWithoutResult(
-                s ->
-                        assertThat(redemption.reserve(buyerId.toString(), items))
-                                .isEqualTo(discounts));
-        tx.executeWithoutResult(s -> redemption.confirmUse(buyerId.toString(), List.of(a, b)));
+                s -> assertThat(redemption.reserve(buyerId, items)).isEqualTo(discounts));
+        tx.executeWithoutResult(s -> redemption.confirmUse(buyerId, List.of(a, b)));
         assertThat(status(a)).isEqualTo("USED");
         assertThat(status(b)).isEqualTo("USED");
     }
@@ -256,8 +254,7 @@ class CouponPostgresTest {
                                 tx.executeWithoutResult(
                                         s ->
                                                 redemption.reserve(
-                                                        buyerId.toString(),
-                                                        List.of(shirt(a), hat(b)))))
+                                                        buyerId, List.of(shirt(a), hat(b)))))
                 .isInstanceOf(InvalidCouponException.class);
         assertThat(status(a)).isEqualTo("AVAILABLE");
         assertThat(status(b)).isEqualTo("AVAILABLE");
@@ -278,7 +275,7 @@ class CouponPostgresTest {
                         start.await(5, TimeUnit.SECONDS);
                         try {
                             tx.executeWithoutResult(
-                                    s -> redemption.reserve(buyerId.toString(), List.of(shirt(a))));
+                                    s -> redemption.reserve(buyerId, List.of(shirt(a))));
                             return true;
                         } catch (InvalidCouponException conflict) {
                             return false;
@@ -289,9 +286,9 @@ class CouponPostgresTest {
             assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(true, false);
         }
-        tx.executeWithoutResult(s -> redemption.release(buyerId.toString(), List.of(a)));
+        tx.executeWithoutResult(s -> redemption.release(buyerId, List.of(a)));
         assertThat(status(a)).isEqualTo("AVAILABLE");
-        tx.executeWithoutResult(s -> redemption.reserve(buyerId.toString(), List.of(shirt(a))));
+        tx.executeWithoutResult(s -> redemption.reserve(buyerId, List.of(shirt(a))));
         assertThat(status(a)).isEqualTo("RESERVED");
     }
 
@@ -302,8 +299,8 @@ class CouponPostgresTest {
         var originalExpiry = expiry(a);
         tx.executeWithoutResult(
                 s -> {
-                    redemption.reserve(buyerId.toString(), List.of(shirt(a), hat(b)));
-                    redemption.confirmUse(buyerId.toString(), List.of(a, b));
+                    redemption.reserve(buyerId, List.of(shirt(a), hat(b)));
+                    redemption.confirmUse(buyerId, List.of(a, b));
                 });
         tx.executeWithoutResult(s -> redemption.restore(buyerId.toString(), List.of(a)));
         assertThat(status(a)).isEqualTo("AVAILABLE");
@@ -315,7 +312,7 @@ class CouponPostgresTest {
                                 Integer.class,
                                 a))
                 .isOne();
-        tx.executeWithoutResult(s -> redemption.reserve(buyerId.toString(), List.of(shirt(a))));
+        tx.executeWithoutResult(s -> redemption.reserve(buyerId, List.of(shirt(a))));
         tx.executeWithoutResult(s -> redemption.restore(buyerId.toString(), List.of(b)));
         assertThat(status(a)).isEqualTo("RESERVED");
         assertThat(status(b)).isEqualTo("AVAILABLE");
@@ -335,8 +332,8 @@ class CouponPostgresTest {
         String a = claimFor(1);
         tx.executeWithoutResult(
                 s -> {
-                    redemption.reserve(buyerId.toString(), List.of(shirt(a)));
-                    redemption.confirmUse(buyerId.toString(), List.of(a));
+                    redemption.reserve(buyerId, List.of(shirt(a)));
+                    redemption.confirmUse(buyerId, List.of(a));
                 });
         assertThatThrownBy(
                         () ->
@@ -392,11 +389,7 @@ class CouponPostgresTest {
                         .toList();
         return orders.createOrder(
                 new CreateOrderCommand(
-                        member.toString(),
-                        UUID.randomUUID().toString(),
-                        false,
-                        lines,
-                        expectedAmount));
+                        member, UUID.randomUUID().toString(), false, lines, expectedAmount));
     }
 
     @Autowired OrderPaymentService orderPayments;
