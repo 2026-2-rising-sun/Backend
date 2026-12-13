@@ -10,23 +10,17 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 @Entity
-@Table(
-        name = "cart_item",
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uk_cart_member_sku",
-                        columnNames = {"member_id", "sku_id"}))
+@Table(name = "cart_item")
+@IdClass(CartItemKey.class)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class CartItem {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-
     @Column(name = "member_id", nullable = false, updatable = false, length = 36)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     private UUID memberId;
 
+    @Id
     @Column(name = "sku_id", nullable = false, updatable = false)
     private long skuId;
 
@@ -45,15 +39,15 @@ public class CartItem {
             throw new IllegalArgumentException("SKU ID는 양수여야 합니다.");
         }
         this.skuId = skuId;
-        changeQuantity(quantity);
-        createdAt = updatedAt;
+        requirePositiveQuantity(quantity);
+        this.quantity = quantity;
+        createdAt = Instant.now();
+        updatedAt = createdAt;
     }
 
-    public void changeQuantity(int quantity) {
+    public static void requirePositiveQuantity(int quantity) {
         if (quantity <= 0) {
             throw new IllegalArgumentException("장바구니 수량은 양수여야 합니다.");
         }
-        this.quantity = quantity;
-        updatedAt = Instant.now();
     }
 }

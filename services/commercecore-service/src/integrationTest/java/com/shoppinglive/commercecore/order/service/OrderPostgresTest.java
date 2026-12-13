@@ -3,7 +3,9 @@ package com.shoppinglive.commercecore.order.service;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.shoppinglive.commercecore.cart.service.CartOrderService;
+import com.shoppinglive.commercecore.cart.dto.CartItemView;
+import com.shoppinglive.commercecore.cart.exception.CartItemNotFoundException;
+import com.shoppinglive.commercecore.cart.service.CartService;
 import com.shoppinglive.commercecore.coupon.dto.*;
 import com.shoppinglive.commercecore.coupon.service.CouponRedemptionService;
 import com.shoppinglive.commercecore.order.client.catalog.CatalogProductVersionClient;
@@ -85,7 +87,7 @@ class OrderPostgresTest {
     @MockitoBean CatalogProductVersionClient catalog;
     @MockitoBean SkuSnapshotOutbox outbox;
     @MockitoBean CouponRedemptionService coupons;
-    @MockitoBean CartOrderService carts;
+    @MockitoBean CartService carts;
     final UUID memberId = UUID.randomUUID();
     final String memberCouponId = UUID.randomUUID().toString();
     final long sku = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE - 1);
@@ -112,7 +114,7 @@ class OrderPostgresTest {
                 memberId,
                 "same",
                 false,
-                List.of(new CreateOrderCommand.Item(null, sku, 7, qty, memberCouponId)),
+                List.of(new CreateOrderCommand.Item(sku, 7, qty, memberCouponId)),
                 1000L * qty - 100);
     }
 
@@ -151,8 +153,8 @@ class OrderPostgresTest {
         skus.registerSku(sku + 1, 8, "seller", 1000, 1);
         var lines =
                 List.of(
-                        new CreateOrderCommand.Item(null, sku, 7, 2, null),
-                        new CreateOrderCommand.Item(null, sku + 1, 7, 2, null));
+                        new CreateOrderCommand.Item(sku, 7, 2, null),
+                        new CreateOrderCommand.Item(sku + 1, 7, 2, null));
         assertThatThrownBy(
                         () ->
                                 orders.createOrder(
@@ -194,14 +196,52 @@ class OrderPostgresTest {
     @Autowired OrderPaymentService payments;
 
     @Test
+    @DisplayName("장바구니에 없거나 수량이 달라진 SKU는 주문과 재고 예약을 만들지 않는다")
+    void cartOrderRejectsMissingOrChangedSku() {
+        CreateOrderCommand.Item line = new CreateOrderCommand.Item(sku, 7, 2, null);
+        CreateOrderCommand command =
+                new CreateOrderCommand(memberId, "cart", true, List.of(line), 2000);
+        when(carts.listItems(memberId)).thenReturn(List.of(new CartItemView(sku + 1, 2)));
+        assertThatThrownBy(() -> orders.createOrder(command))
+                .isInstanceOf(CartItemNotFoundException.class);
+
+        when(carts.listItems(memberId)).thenReturn(List.of(new CartItemView(sku, 3)));
+        assertThatThrownBy(() -> orders.createOrder(command))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("장바구니 수량이 변경되었습니다.");
+        assertThat(skus.getSellerSku(sku, "seller").reserved()).isZero();
+        assertThat(
+                        jdbc.queryForObject(
+                                "select count(*) from orders where member_id = ?",
+                                Long.class,
+                                memberId.toString()))
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("장바구니 주문에 SKU가 101개면 조회와 예약 전에 거절한다")
+    void rejectsMoreThanOneHundredCartSkus() {
+        List<CreateOrderCommand.Item> lines =
+                java.util.stream.LongStream.rangeClosed(1, 101)
+                        .mapToObj(id -> new CreateOrderCommand.Item(id, 7, 1, null))
+                        .toList();
+        assertThatThrownBy(
+                        () ->
+                                orders.createOrder(
+                                        new CreateOrderCommand(
+                                                memberId, "cart", true, lines, 101000)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("장바구니 주문은 최대 100개 SKU를 선택할 수 있습니다.");
+        verifyNoInteractions(carts);
+        assertThat(skus.getSellerSku(sku, "seller").reserved()).isZero();
+    }
+
+    @Test
     @DisplayName("장바구니 주문의 중복 승인으로 재고·쿠폰·장바구니를 두 번 변경하지 않는다")
     void cartApprovalOnce() {
-        when(carts.selectItems(memberId, List.of(11L)))
-                .thenReturn(
-                        List.of(
-                                new com.shoppinglive.commercecore.cart.dto.SelectedCartItem(
-                                        11, sku, 2)));
-        var line = new CreateOrderCommand.Item(11L, sku, 7, 2, memberCouponId);
+        when(carts.listItems(memberId))
+                .thenReturn(List.of(new CartItemView(sku, 2), new CartItemView(sku + 1, 1)));
+        CreateOrderCommand.Item line = new CreateOrderCommand.Item(sku, 7, 2, memberCouponId);
         long id =
                 orders.createOrder(
                                 new CreateOrderCommand(memberId, "cart", true, List.of(line), 1900))
@@ -209,7 +249,7 @@ class OrderPostgresTest {
         payments.startApproval(id);
         assertThat(payments.confirmApproval(id)).isEqualTo(Order.Status.PAID);
         payments.confirmApproval(id);
-        verify(carts).removePurchasedSkus(memberId, List.of(sku));
+        verify(carts).removeItems(memberId, List.of(sku));
         verify(coupons).confirmUse(memberId, List.of(memberCouponId));
         assertThat(skus.getSellerSku(sku, "seller").reserved()).isZero();
         assertThat(skus.getSellerSku(sku, "seller").available()).isEqualTo(8);
