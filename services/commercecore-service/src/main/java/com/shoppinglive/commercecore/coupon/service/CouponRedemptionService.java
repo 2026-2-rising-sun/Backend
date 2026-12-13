@@ -11,6 +11,7 @@ import java.util.function.BiConsumer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
+import org.springframework.util.Assert;
 
 @Service
 @RequiredArgsConstructor
@@ -20,17 +21,18 @@ public class CouponRedemptionService {
     private final CouponTargetRepository targets;
 
     @Transactional(readOnly = true)
-    public List<CouponItemDiscount> preview(String memberId, List<CouponItemSelection> items) {
+    public List<CouponItemDiscount> preview(UUID memberId, List<CouponItemSelection> items) {
+        Assert.notNull(memberId, "회원 ID가 필요합니다.");
         return applySelections(memberId, items, false);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public List<CouponItemDiscount> reserve(String memberId, List<CouponItemSelection> items) {
-        return applySelections(memberId, items, true);
+        return applySelections(UUID.fromString(memberId), items, true);
     }
 
     private List<CouponItemDiscount> applySelections(
-            String memberId, List<CouponItemSelection> items, boolean reserve) {
+            UUID memberId, List<CouponItemSelection> items, boolean reserve) {
         var selectedCouponIds = new TreeSet<String>();
         var itemIds = new HashSet<Long>();
         for (var item : items) {
@@ -77,16 +79,16 @@ public class CouponRedemptionService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void confirmUse(String memberId, List<String> memberCouponIds) {
-        changeLinkedCoupons(memberId, memberCouponIds, MemberCoupon::confirmUse);
+        changeLinkedCoupons(UUID.fromString(memberId), memberCouponIds, MemberCoupon::confirmUse);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void release(String memberId, List<String> memberCouponIds) {
-        changeLinkedCoupons(memberId, memberCouponIds, MemberCoupon::release);
+        changeLinkedCoupons(UUID.fromString(memberId), memberCouponIds, MemberCoupon::release);
     }
 
     private void changeLinkedCoupons(
-            String memberId, List<String> ids, BiConsumer<MemberCoupon, Instant> change) {
+            UUID memberId, List<String> ids, BiConsumer<MemberCoupon, Instant> change) {
         var sortedCouponIds = new TreeSet<>(ids);
         if (sortedCouponIds.size() != ids.size()) {
             throw new InvalidCouponException("발급 쿠폰이 중복되었습니다.");
@@ -107,6 +109,6 @@ public class CouponRedemptionService {
     /** 전량 환불된 품목을 잠근 호출자가 현재 연결된 쿠폰만 전달하고 같은 트랜잭션에서 연결을 해제한다. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void restore(String memberId, List<String> memberCouponIds) {
-        changeLinkedCoupons(memberId, memberCouponIds, MemberCoupon::restore);
+        changeLinkedCoupons(UUID.fromString(memberId), memberCouponIds, MemberCoupon::restore);
     }
 }

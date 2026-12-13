@@ -7,6 +7,8 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "member_coupon")
@@ -14,12 +16,15 @@ import lombok.NoArgsConstructor;
 public class MemberCoupon {
     @Id @Getter private String id;
     @Getter private String couponId;
-    private String memberId;
+
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    private UUID memberId;
+
     private String status;
     private Instant createdAt;
     private Instant updatedAt;
 
-    public MemberCoupon(String couponId, String memberId, Instant now) {
+    public MemberCoupon(String couponId, UUID memberId, Instant now) {
         this.id = UUID.randomUUID().toString();
         this.couponId = couponId;
         this.memberId = memberId;

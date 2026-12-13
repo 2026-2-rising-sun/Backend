@@ -5,9 +5,11 @@ import com.shoppinglive.commercecore.coupon.entity.MemberCoupon;
 import com.shoppinglive.commercecore.coupon.exception.InvalidCouponException;
 import com.shoppinglive.commercecore.coupon.repository.*;
 import java.time.Instant;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.Assert;
 
 @Service
 @RequiredArgsConstructor
@@ -16,10 +18,8 @@ public class CouponClaimService {
     private final MemberCouponRepository coupons;
 
     @Transactional
-    public CouponClaimResult claim(String memberId, String couponId) {
-        if (memberId == null || memberId.isBlank() || memberId.length() > 36) {
-            throw new InvalidCouponException("회원 번호를 확인해 주세요.");
-        }
+    public CouponClaimResult claim(UUID memberId, String couponId) {
+        Assert.notNull(memberId, "회원 ID가 필요합니다.");
         var definition =
                 definitions
                         .findLockedByCouponId(couponId)
