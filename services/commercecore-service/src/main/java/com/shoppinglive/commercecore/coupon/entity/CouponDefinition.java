@@ -3,7 +3,9 @@ package com.shoppinglive.commercecore.coupon.entity;
 import com.shoppinglive.commercecore.coupon.dto.RegisterCouponRequest;
 import com.shoppinglive.commercecore.coupon.exception.InvalidCouponException;
 import jakarta.persistence.*;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -29,17 +31,26 @@ public class CouponDefinition {
         if (sellerId == null
                 || sellerId.isBlank()
                 || sellerId.length() > 36
+                || request == null
                 || request.name() == null
                 || request.name().isBlank()
                 || request.name().length() > 100
                 || request.fixedDiscount() <= 0
-                || request.issuanceLimit() <= 0) {
+                || request.issuanceLimit() <= 0
+                || request.issuanceLimit() > 10_000) {
             throw new InvalidCouponException("쿠폰 판매자, 이름, 할인액과 발급 한도를 확인해 주세요.");
         }
         if (request.startsAt() == null
                 || request.endsAt() == null
                 || request.expiresAt() == null
-                || !request.startsAt().isBefore(request.endsAt())
+                || request.startsAt().isBefore(Instant.parse("0001-01-01T00:00:00Z"))
+                || request.expiresAt().isAfter(Instant.parse("9999-12-31T23:59:59.999999Z"))
+                || Duration.between(request.startsAt(), request.endsAt())
+                                .compareTo(Duration.ofDays(30))
+                        > 0
+                || !request.startsAt()
+                        .truncatedTo(ChronoUnit.MICROS)
+                        .isBefore(request.endsAt().truncatedTo(ChronoUnit.MICROS))
                 || request.expiresAt().isBefore(request.endsAt())) {
             throw new InvalidCouponException("쿠폰 발급 기간과 사용 기한을 확인해 주세요.");
         }
@@ -48,9 +59,9 @@ public class CouponDefinition {
         name = request.name();
         fixedDiscount = request.fixedDiscount();
         issuanceLimit = request.issuanceLimit();
-        startsAt = request.startsAt();
-        endsAt = request.endsAt();
-        expiresAt = request.expiresAt();
+        startsAt = request.startsAt().truncatedTo(ChronoUnit.MICROS);
+        endsAt = request.endsAt().truncatedTo(ChronoUnit.MICROS);
+        expiresAt = request.expiresAt().truncatedTo(ChronoUnit.MICROS);
         createdAt = updatedAt = now;
     }
 
