@@ -5,8 +5,7 @@ import com.shoppinglive.commercecore.cart.entity.CartItem;
 import com.shoppinglive.commercecore.cart.exception.CartItemNotFoundException;
 import com.shoppinglive.commercecore.cart.exception.DuplicateCartItemException;
 import com.shoppinglive.commercecore.cart.repository.CartItemRepository;
-import com.shoppinglive.commercecore.sku.exception.SkuNotFoundException;
-import com.shoppinglive.commercecore.sku.repository.SkuRepository;
+import com.shoppinglive.commercecore.sku.service.SkuService;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -19,14 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CartService {
     private final CartItemRepository items;
-    private final SkuRepository skus;
+    private final SkuService skus;
 
     @Transactional
     public CartItemView addItem(String memberId, long skuId, int quantity) {
         CartItem item = new CartItem(memberId, skuId, quantity);
-        if (!skus.existsById(skuId)) {
-            throw new SkuNotFoundException(skuId);
-        }
+        skus.requireExistingSku(skuId);
         try {
             return CartItemView.from(items.saveAndFlush(item));
         } catch (DataIntegrityViolationException exception) {
