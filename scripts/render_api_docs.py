@@ -99,7 +99,7 @@ def module_for(route):
     if 'coupon' in route: return 'coupon'
     if '/cart/' in route or route.endswith('/cart'): return 'cart'
     if '/product' in route: return 'product'
-    if '/sales' in route: return 'sku'
+    if '/sales' in route or route.startswith('/v1/internal/skus/'): return 'sku'
     if any(part in route for part in ('/order', '/payment', '/refund')): return 'order'
     raise ValueError('CommerceCore API의 모듈 분류가 필요합니다: ' + route)
 
