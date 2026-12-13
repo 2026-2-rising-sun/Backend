@@ -283,4 +283,16 @@ class OrderPostgresTest {
                         () -> queries.getOrder(UUID.randomUUID().toString(), order.orderNumber()))
                 .isInstanceOf(NoSuchElementException.class);
     }
+
+    @Test
+    @DisplayName("SKU 단가가 바뀐 주문서는 예약 시점 가격으로 검증하고 전체를 롤백한다")
+    void rejectsStalePrice() {
+        skus.changePrice(sku, "seller", 1200);
+        assertThatThrownBy(() -> orders.createOrder(command(2)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("결제 금액");
+        assertThat(skus.getSellerSku(sku, "seller").reserved()).isZero();
+        var refreshed = new CreateOrderCommand(member, "same", false, command(2).items(), 2300);
+        assertThat(orders.createOrder(refreshed).items().getFirst().unitPrice()).isEqualTo(1200);
+    }
 }
