@@ -1,197 +1,179 @@
 package com.shoppinglive.commercecore.sku.entity;
 
-import com.shoppinglive.commercecore.sales.exception.InsufficientStockException;
-import jakarta.persistence.*;
+import com.shoppinglive.commercecore.sku.exception.InsufficientSkuStockException;
+import com.shoppinglive.commercecore.sku.exception.InvalidSkuInitializationException;
+import com.shoppinglive.commercecore.sku.exception.InvalidSkuUpdateException;
+import com.shoppinglive.commercecore.sku.exception.SkuSaleEndedException;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import java.time.Instant;
 import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.ColumnDefault;
-import org.hibernate.annotations.Generated;
 
 @Entity
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "sku")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class Sku {
+    private static final int MAX_SELLER_ID_LENGTH = 36;
+
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Getter
-    @Column(name = "id")
-    private Long skuId;
+    @Column(name = "sku_id", nullable = false, updatable = false)
+    private long skuId;
 
-    @Column(nullable = false)
-    @Getter
-    private Long productId;
+    @Column(name = "product_id", nullable = false, updatable = false)
+    private long productId;
 
-    @Column(nullable = false)
-    @Getter
+    @Column(name = "seller_id", nullable = false, updatable = false, length = MAX_SELLER_ID_LENGTH)
+    private String sellerId;
+
+    @Column(name = "price", nullable = false)
     private long price;
 
-    @Column(nullable = false)
-    @Getter
+    @Column(name = "available", nullable = false)
     private int available;
 
-    @Column(nullable = false)
-    @Getter
+    @Column(name = "reserved", nullable = false)
     private int reserved;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 32)
-    @Getter
-    private SkuSaleStatus saleStatus;
+    @Column(name = "is_sale_ended", nullable = false)
+    private boolean saleEnded;
 
-    @Getter
-    @Column(nullable = false)
-    private long snapshotVersion = 1;
-
-    @Column(nullable = false, length = 255)
-    @Getter
-    private String productNameSnapshot;
-
-    @Column(length = 255)
-    private String optionLabel;
-
-    // 최초 메타데이터 수정 시각의 DB 기본값과 같은 트랜잭션 시각을 사용한다.
-    @Generated(sql = "current_timestamp")
-    @Column(nullable = false, updatable = false)
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    @Column(nullable = false)
+    @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    @Column(nullable = false, updatable = false)
-    @ColumnDefault("0")
-    private long metadataProductVersion;
-
-    @Column(nullable = false)
-    @ColumnDefault("0")
-    private long inventoryVersion;
-
-    @Column(nullable = false)
-    @ColumnDefault("CURRENT_TIMESTAMP")
-    private Instant inventoryChangedAt;
-
-    private Instant deletedAt;
-
-    public void advanceSnapshotVersion() {
-        snapshotVersion++;
-    }
-
-    private Sku(
-            Long productId,
-            long price,
-            int available,
-            String productName,
-            SkuSaleStatus status,
-            String optionLabel) {
-        if (price <= 0 || available < 0) {
-            throw new IllegalArgumentException("가격·초기 재고가 올바르지 않습니다.");
+    public static Sku create(
+            final long skuId,
+            final long productId,
+            final String sellerId,
+            final long price,
+            final int available) {
+        final boolean invalidIdentity = skuId <= 0 || productId <= 0;
+        if (invalidIdentity) {
+            throw new InvalidSkuInitializationException("SKU와 상품 ID는 양수여야 합니다.");
         }
-        this.productId = productId;
-        this.price = price;
-        this.available = available;
-        this.productNameSnapshot = productName;
-        this.saleStatus = status;
-        this.optionLabel = optionLabel;
-        updatedAt = Instant.now();
-        inventoryChangedAt = updatedAt;
-    }
 
-    public static Sku create(Long productId, long price, int available, String productName) {
-        if (productName == null || productName.length() > 255) {
-            throw new IllegalArgumentException("상품명이 올바르지 않습니다.");
+        final boolean invalidSellerId =
+                sellerId == null
+                        || sellerId.isBlank()
+                        || sellerId.codePointCount(0, sellerId.length()) > MAX_SELLER_ID_LENGTH;
+        if (invalidSellerId) {
+            throw new InvalidSkuInitializationException("판매자 ID는 1~36자여야 합니다.");
         }
-        return new Sku(productId, price, available, productName, SkuSaleStatus.READY, null);
-    }
 
-    public static Sku createOnSale(
-            Long productId, long price, int available, String productName, String optionLabel) {
+        if (price <= 0) {
+            throw new InvalidSkuInitializationException("판매 가격은 1원 이상이어야 합니다.");
+        }
+
+        if (available < 0) {
+            throw new InvalidSkuInitializationException("가용 재고는 음수일 수 없습니다.");
+        }
+
+        final Instant initializedAt = Instant.now();
         return new Sku(
-                productId, price, available, productName, SkuSaleStatus.ON_SALE, optionLabel);
+                skuId,
+                productId,
+                sellerId,
+                price,
+                available,
+                0,
+                false,
+                initializedAt,
+                initializedAt);
     }
 
-    public boolean changePrice(long price) {
-        if (price <= 0) throw new IllegalArgumentException("가격은 KRW 1원 이상이어야 합니다.");
-        if (this.price == price) return false;
-        this.price = price;
+    public boolean changePrice(final long newPrice) {
+        if (newPrice <= 0) {
+            throw new InvalidSkuUpdateException("판매 가격은 1원 이상이어야 합니다.");
+        }
+        if (price == newPrice) {
+            return false;
+        }
+
+        price = newPrice;
         updatedAt = Instant.now();
         return true;
     }
 
-    public boolean changeSaleStatus(SkuSaleStatus status) {
-        if (status == null || status == SkuSaleStatus.READY) {
-            throw new IllegalArgumentException("판매자는 ON_SALE 또는 PRIVATE만 지정할 수 있습니다.");
+    public void adjustAvailableStock(final int quantityDelta) {
+        final long adjustedAvailable = (long) available + quantityDelta;
+        if (adjustedAvailable < 0 || adjustedAvailable + reserved > Integer.MAX_VALUE) {
+            throw new InvalidSkuUpdateException("조정 후 재고가 저장 가능한 범위를 벗어났습니다.");
         }
-        if (saleStatus == status) return false;
-        saleStatus = status;
+        if (quantityDelta == 0) {
+            return;
+        }
+
+        available = (int) adjustedAvailable;
         updatedAt = Instant.now();
-        return true;
     }
 
-    public void adjustAvailable(int delta) {
-        if (delta == 0) return;
-        if (!canAdjustAvailable(delta)) {
-            throw new InsufficientStockException("재고 증감 범위를 벗어났습니다: skuId=" + skuId);
+    public void endSale() {
+        if (saleEnded) {
+            return;
         }
-        available += delta;
-        recordInventoryChange();
+
+        saleEnded = true;
+        updatedAt = Instant.now();
     }
 
-    public void reserve(int quantity) {
-        requirePositiveQuantity(quantity);
-        if (saleStatus != SkuSaleStatus.ON_SALE
-                || available < quantity
-                || (long) reserved + quantity > Integer.MAX_VALUE) {
-            throw new InsufficientStockException("판매 상태 또는 예약 가능 재고가 부족합니다: skuId=" + skuId);
+    public void reserve(final int quantity) {
+        verifyPositiveQuantity(quantity);
+        if (saleEnded) {
+            throw new SkuSaleEndedException(skuId);
         }
+        if (quantity > available) {
+            throw new InsufficientSkuStockException(skuId);
+        }
+        if ((long) reserved + quantity > Integer.MAX_VALUE) {
+            throw new InvalidSkuUpdateException("예약 후 재고가 저장 가능한 범위를 벗어났습니다.");
+        }
+
         available -= quantity;
         reserved += quantity;
-        recordInventoryChange();
+        updatedAt = Instant.now();
     }
 
-    public void consume(int quantity) {
-        requirePositiveQuantity(quantity);
-        if (reserved < quantity)
-            throw new IllegalStateException("소진할 예약 재고가 부족합니다: skuId=" + skuId);
+    public void consume(final int quantity) {
+        verifyReservedQuantity(quantity);
         reserved -= quantity;
-        recordInventoryChange();
+        updatedAt = Instant.now();
     }
 
-    public void release(int quantity) {
-        requirePositiveQuantity(quantity);
-        if (!canRelease(quantity)) {
-            throw new IllegalStateException("해제할 예약 재고가 부족하거나 복구 범위를 벗어났습니다: skuId=" + skuId);
+    public void release(final int quantity) {
+        verifyReservedQuantity(quantity);
+        if ((long) available + quantity > Integer.MAX_VALUE) {
+            throw new InvalidSkuUpdateException("해제 후 가용 재고가 저장 가능한 범위를 벗어났습니다.");
         }
-        available += quantity;
+
         reserved -= quantity;
-        recordInventoryChange();
-    }
-
-    public boolean canRelease(long quantity) {
-        return quantity > 0 && quantity <= reserved && quantity <= Integer.MAX_VALUE - available;
-    }
-
-    public void restock(int quantity) {
-        requirePositiveQuantity(quantity);
-        if (!canAdjustAvailable(quantity)) {
-            throw new IllegalStateException("환불 재고 복구 범위를 벗어났습니다: skuId=" + skuId);
-        }
         available += quantity;
-        recordInventoryChange();
+        updatedAt = Instant.now();
     }
 
-    private boolean canAdjustAvailable(int delta) {
-        long remaining = (long) available + delta;
-        return remaining >= 0 && remaining + reserved <= Integer.MAX_VALUE;
+    public void restock(final int quantity) {
+        verifyPositiveQuantity(quantity);
+        adjustAvailableStock(quantity);
     }
 
-    private static void requirePositiveQuantity(int quantity) {
-        if (quantity <= 0) throw new IllegalArgumentException("수량은 양수여야 합니다.");
+    private void verifyReservedQuantity(final int quantity) {
+        verifyPositiveQuantity(quantity);
+        if (quantity > reserved) {
+            throw new InvalidSkuUpdateException("처리 수량이 예약 재고보다 많습니다.");
+        }
     }
 
-    private void recordInventoryChange() {
-        inventoryVersion++;
-        inventoryChangedAt = Instant.now();
-        updatedAt = inventoryChangedAt;
+    private void verifyPositiveQuantity(final int quantity) {
+        if (quantity <= 0) {
+            throw new InvalidSkuUpdateException("재고 처리 수량은 1개 이상이어야 합니다.");
+        }
     }
 }
