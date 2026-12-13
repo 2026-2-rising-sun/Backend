@@ -264,4 +264,66 @@ class CouponPostgresTest {
         tx.executeWithoutResult(s -> redemption.reserve("member", List.of(shirt(a))));
         assertThat(status(a)).isEqualTo("RESERVED");
     }
+
+    @Test
+    @DisplayName("복원은 선택한 사용 쿠폰만 되돌리며 사용 기한과 발급 누계를 보존한다")
+    void restoresOnlySelectedCoupon() {
+        String a = claimFor(1), b = claimFor(2);
+        var originalExpiry = expiry(a);
+        tx.executeWithoutResult(
+                s -> {
+                    redemption.reserve("member", List.of(shirt(a), hat(b)));
+                    redemption.confirmUse("member", List.of(a, b));
+                });
+        tx.executeWithoutResult(s -> redemption.restore("member", List.of(a)));
+        assertThat(status(a)).isEqualTo("AVAILABLE");
+        assertThat(status(b)).isEqualTo("USED");
+        assertThat(expiry(a)).isEqualTo(originalExpiry);
+        assertThat(
+                        jdbc.queryForObject(
+                                "select issued_count from coupon_definition where coupon_id=(select coupon_id from member_coupon where id=?)",
+                                Integer.class,
+                                a))
+                .isOne();
+        tx.executeWithoutResult(s -> redemption.reserve("member", List.of(shirt(a))));
+        tx.executeWithoutResult(s -> redemption.restore("member", List.of(b)));
+        assertThat(status(a)).isEqualTo("RESERVED");
+        assertThat(status(b)).isEqualTo("AVAILABLE");
+    }
+
+    private Instant expiry(String id) {
+        return jdbc.queryForObject(
+                        "select d.expires_at from coupon_definition d join member_coupon m on m.coupon_id=d.coupon_id where m.id=?",
+                        java.sql.Timestamp.class,
+                        id)
+                .toInstant();
+    }
+
+    @Test
+    @DisplayName("복원 도중 실패하면 이미 복원한 쿠폰도 사용 상태로 롤백한다")
+    void rollsBackRestoration() {
+        String a = claimFor(1);
+        tx.executeWithoutResult(
+                s -> {
+                    redemption.reserve("member", List.of(shirt(a)));
+                    redemption.confirmUse("member", List.of(a));
+                });
+        assertThatThrownBy(
+                        () ->
+                                tx.executeWithoutResult(
+                                        s -> {
+                                            redemption.restore("member", List.of(a));
+                                            throw new IllegalStateException("품목 연결 해제 실패");
+                                        }))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(status(a)).isEqualTo("USED");
+    }
+
+    @Test
+    @DisplayName("호출자 트랜잭션 없이 쿠폰 상태를 변경할 수 없다")
+    void requiresCallerTransaction() {
+        assertThatThrownBy(() -> redemption.restore("member", List.of()))
+                .isInstanceOf(
+                        org.springframework.transaction.IllegalTransactionStateException.class);
+    }
 }

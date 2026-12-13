@@ -54,4 +54,10 @@ public class MemberCoupon {
             throw new InvalidCouponException("쿠폰의 현재 상태에서는 요청을 처리할 수 없습니다.");
         }
     }
+
+    public void restore(Instant now) {
+        requireStatus("USED");
+        status = "AVAILABLE";
+        updatedAt = now;
+    }
 }
