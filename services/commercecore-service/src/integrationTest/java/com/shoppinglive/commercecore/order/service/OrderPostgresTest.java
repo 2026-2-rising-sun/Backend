@@ -48,7 +48,13 @@ class OrderPostgresTest {
     })
     @EntityScan(basePackageClasses = {Order.class, Sku.class})
     @EnableJpaRepositories(basePackageClasses = {OrderRepository.class, SkuRepository.class})
-    @Import({OrderService.class, OrderPaymentService.class, SkuService.class})
+    @Import({
+        OrderService.class,
+        OrderPaymentService.class,
+        OrderQueryService.class,
+        OrderRefundService.class,
+        SkuService.class
+    })
     static class Config {}
 
     static final String SCHEMA = "order_test_" + UUID.randomUUID().toString().replace("-", "");
@@ -239,5 +245,40 @@ class OrderPostgresTest {
         }
         verify(coupons).release(member, List.of(member));
         assertThat(skus.getSellerSku(sku, "seller").available()).isEqualTo(10);
+    }
+
+    @Autowired OrderQueryService queries;
+    @Autowired OrderRefundService refunds;
+    @Autowired org.springframework.transaction.support.TransactionTemplate transactions;
+
+    @Test
+    @DisplayName("품목 성공 누계로 부분·전량 환불을 조회하고 헤더 결제 상태와 당시 할인을 보존한다")
+    void queryRefundProgress() {
+        var order = orders.createOrder(command(2));
+        long itemId = order.items().getFirst().id();
+        payments.startApproval(order.id());
+        payments.confirmApproval(order.id());
+        transactions.executeWithoutResult(
+                tx -> {
+                    var locked = refunds.lockItems(member, order.orderNumber(), List.of(itemId));
+                    assertThat(locked.getFirst().memberCouponId()).isEqualTo(member);
+                    refunds.recordRefund(itemId, 1);
+                });
+        assertThat(queries.getOrder(member, order.orderNumber()).refundStatus())
+                .isEqualTo("PARTIALLY_REFUNDED");
+        transactions.executeWithoutResult(tx -> refunds.recordRefund(itemId, 2));
+        var completed = queries.getOrder(member, order.orderNumber());
+        assertThat(completed.refundStatus()).isEqualTo("REFUNDED");
+        assertThat(completed.status()).isEqualTo(Order.Status.PAID);
+        assertThat(completed.items().getFirst().discountAmount()).isEqualTo(100);
+        assertThat(
+                        jdbc.queryForObject(
+                                "select member_coupon_id from order_item where id=?",
+                                String.class,
+                                itemId))
+                .isNull();
+        assertThatThrownBy(
+                        () -> queries.getOrder(UUID.randomUUID().toString(), order.orderNumber()))
+                .isInstanceOf(NoSuchElementException.class);
     }
 }
