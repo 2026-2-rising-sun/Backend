@@ -153,7 +153,7 @@ public class RefundIntakeService {
 
     /** 저장한 결과 문자열을 그대로 싣는다. 같은 resultVersion은 같은 payload여야 Core가 중복으로 받는다. */
     private void publish(String result) {
-        outbox.append(
+        outbox.storeEvent(
                 RefundResultRecorded.TOPIC,
                 RefundResultRecorded.envelope(read(result), Instant.now()));
     }

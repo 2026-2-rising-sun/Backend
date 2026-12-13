@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-/** 서비스별 payload와 독립적인 이벤트 메타데이터. 전송·중복 제거·순서 처리는 별도 구현이 필요하다. */
+/** 공통 이벤트 메타데이터와 서비스별 본문을 담는 메시지 봉투. 같은 봉투를 다른 목적지에도 전달할 수 있도록 발행 대상은 Outbox 저장 시 별도로 지정한다. */
 public record EventEnvelope<P>(
         String eventId,
         String eventType,
