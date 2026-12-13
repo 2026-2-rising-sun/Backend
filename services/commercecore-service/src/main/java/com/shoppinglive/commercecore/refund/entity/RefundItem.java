@@ -1,7 +1,6 @@
 package com.shoppinglive.commercecore.refund.entity;
 
 import jakarta.persistence.*;
-
 import lombok.*;
 
 @Entity
