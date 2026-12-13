@@ -50,6 +50,15 @@ public class Sku {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "price_version", nullable = false)
+    private long priceVersion;
+
+    @Column(name = "inventory_version", nullable = false)
+    private long inventoryVersion;
+
+    @Column(name = "inventory_dirty", nullable = false)
+    private boolean inventoryDirty;
+
     public static Sku create(
             final long skuId,
             final long productId,
@@ -87,7 +96,10 @@ public class Sku {
                 0,
                 false,
                 initializedAt,
-                initializedAt);
+                initializedAt,
+                0,
+                0,
+                false);
     }
 
     public boolean changePrice(final long newPrice) {
@@ -99,6 +111,7 @@ public class Sku {
         }
 
         price = newPrice;
+        priceVersion++;
         updatedAt = Instant.now();
         return true;
     }
@@ -113,7 +126,7 @@ public class Sku {
         }
 
         available = (int) adjustedAvailable;
-        updatedAt = Instant.now();
+        markInventoryChanged();
     }
 
     public void endSale() {
@@ -139,7 +152,7 @@ public class Sku {
 
         available -= quantity;
         reserved += quantity;
-        updatedAt = Instant.now();
+        markInventoryChanged();
     }
 
     public void consume(final int quantity) {
@@ -156,12 +169,22 @@ public class Sku {
 
         reserved -= quantity;
         available += quantity;
-        updatedAt = Instant.now();
+        markInventoryChanged();
     }
 
     public void restock(final int quantity) {
         verifyPositiveQuantity(quantity);
         adjustAvailableStock(quantity);
+    }
+
+    public void markInventoryRecorded() {
+        inventoryDirty = false;
+    }
+
+    private void markInventoryChanged() {
+        inventoryVersion++;
+        inventoryDirty = true;
+        updatedAt = Instant.now();
     }
 
     private void verifyReservedQuantity(final int quantity) {

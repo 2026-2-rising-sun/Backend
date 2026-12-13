@@ -1,0 +1,94 @@
+asyncapi: 3.1.0
+info:
+  title: CommerceCore SKU 가격·가용 재고 변경
+  version: 1.0.0
+defaultContentType: application/json
+channels:
+  skuChanges:
+    address: commerce.catalog.sku-changes.v1
+    description: >-
+      키와 aggregateId는 sku:{skuId}다. 가격과 가용 재고는 각각 독립적인 버전으로 갱신한다.
+      Core는 가격 변경을 즉시 기록하고 가용 재고는 배치에서 최신 수량을 기록한다.
+      Debezium이 Core Outbox에서 이 토픽으로 전달한다.
+    messages:
+      SkuPriceChanged:
+        $ref: '#/components/messages/SkuPriceChanged'
+      SkuInventorySnapshotChanged:
+        $ref: '#/components/messages/SkuInventorySnapshotChanged'
+operations:
+  publishSkuChanges:
+    action: send
+    channel:
+      $ref: '#/channels/skuChanges'
+    messages:
+      - $ref: '#/channels/skuChanges/messages/SkuPriceChanged'
+      - $ref: '#/channels/skuChanges/messages/SkuInventorySnapshotChanged'
+components:
+  messages:
+    SkuPriceChanged:
+      name: SkuPriceChanged
+      bindings: &skuBindings
+        kafka:
+          key:
+            type: string
+            pattern: '^sku:[1-9][0-9]*$'
+          bindingVersion: 0.5.0
+      payload:
+        type: object
+        additionalProperties: false
+        required: &envelopeFields [eventId, eventType, schemaVersion, source, aggregateId, occurredAt, payload]
+        properties:
+          eventId: &eventId {type: string, format: uuid}
+          schemaVersion: &schemaVersion {type: integer, const: 1}
+          source: &source {type: string, const: commercecore-service}
+          aggregateId: &aggregateId {type: string, pattern: '^sku:[1-9][0-9]*$'}
+          occurredAt: &occurredAt {type: string, format: date-time}
+          eventType: {type: string, const: SkuPriceChanged}
+          payload:
+            type: object
+            additionalProperties: false
+            required: [skuId, price, priceVersion]
+            properties:
+              skuId: {type: integer, minimum: 1}
+              price: {type: integer, minimum: 1, description: 판매 단가(원)}
+              priceVersion: {type: integer, minimum: 1}
+      examples:
+        - payload:
+            eventId: 67b2d053-9bf1-4327-837f-42d0c0858871
+            eventType: SkuPriceChanged
+            schemaVersion: 1
+            source: commercecore-service
+            aggregateId: 'sku:505'
+            occurredAt: '2026-12-13T01:00:00Z'
+            payload: {skuId: 505, price: 20000, priceVersion: 1}
+    SkuInventorySnapshotChanged:
+      name: SkuInventorySnapshotChanged
+      bindings: *skuBindings
+      payload:
+        type: object
+        additionalProperties: false
+        required: *envelopeFields
+        properties:
+          eventId: *eventId
+          schemaVersion: *schemaVersion
+          source: *source
+          aggregateId: *aggregateId
+          occurredAt: *occurredAt
+          eventType: {type: string, const: SkuInventorySnapshotChanged}
+          payload:
+            type: object
+            additionalProperties: false
+            required: [skuId, available, inventoryVersion]
+            properties:
+              skuId: {type: integer, minimum: 1}
+              available: {type: integer, minimum: 0, maximum: 2147483647}
+              inventoryVersion: {type: integer, minimum: 1}
+      examples:
+        - payload:
+            eventId: 35d4ce97-dbe8-4866-b7eb-acde979c8668
+            eventType: SkuInventorySnapshotChanged
+            schemaVersion: 1
+            source: commercecore-service
+            aggregateId: 'sku:505'
+            occurredAt: '2026-12-13T01:01:00Z'
+            payload: {skuId: 505, available: 9, inventoryVersion: 2}

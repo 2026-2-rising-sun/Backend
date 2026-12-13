@@ -33,3 +33,29 @@ dependencies {
 tasks.named<Jar>("jar") { enabled = false }
 
 tasks.named<Test>("test") { outputs.dir(layout.buildDirectory.dir("contract-samples")) }
+
+tasks.named<Test>("integrationTest") { useJUnitPlatform { excludeTags("sku-cdc") } }
+
+tasks.named<Test>("postgresTest") { useJUnitPlatform { excludeTags("sku-cdc") } }
+
+tasks.register<Test>("skuCdcTest") {
+    description = "격리된 PostgreSQL·Debezium·Kafka에서 SKU 이벤트 도착을 확인한다."
+    group = "verification"
+    val integration = sourceSets["integrationTest"]
+    testClassesDirs = integration.output.classesDirs
+    classpath = integration.runtimeClasspath
+    useJUnitPlatform { includeTags("sku-cdc") }
+    outputs.upToDateWhen { false }
+    doFirst {
+        check(
+            listOf(
+                    "SPRING_DATASOURCE_URL",
+                    "SPRING_DATASOURCE_USERNAME",
+                    "SPRING_KAFKA_BOOTSTRAP_SERVERS",
+                )
+                .all { !System.getenv(it).isNullOrBlank() }
+        ) {
+            "격리 PostgreSQL과 Kafka 접속 환경을 지정해야 합니다."
+        }
+    }
+}

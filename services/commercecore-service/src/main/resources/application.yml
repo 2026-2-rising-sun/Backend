@@ -5,3 +5,9 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+
+shoppinglive:
+  outbox:
+    relay:
+      excluded-topics:
+        - commerce.catalog.sku-changes.v1

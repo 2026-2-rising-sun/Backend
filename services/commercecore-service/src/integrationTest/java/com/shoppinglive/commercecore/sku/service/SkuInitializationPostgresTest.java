@@ -3,14 +3,21 @@ package com.shoppinglive.commercecore.sku.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.commercecore.sku.dto.SellerSkuView;
 import com.shoppinglive.commercecore.sku.entity.Sku;
+import com.shoppinglive.commercecore.sku.event.InventorySnapshotBatch;
+import com.shoppinglive.commercecore.sku.event.SkuSnapshotOutbox;
 import com.shoppinglive.commercecore.sku.exception.InsufficientSkuStockException;
 import com.shoppinglive.commercecore.sku.exception.InvalidSkuUpdateException;
 import com.shoppinglive.commercecore.sku.exception.SkuNotFoundException;
 import com.shoppinglive.commercecore.sku.exception.SkuOwnershipConflictException;
 import com.shoppinglive.commercecore.sku.exception.SkuSaleEndedException;
 import com.shoppinglive.commercecore.sku.repository.SkuRepository;
+import com.shoppinglive.common.outbox.OutboxConfiguration;
+import com.shoppinglive.common.outbox.OutboxMessage;
+import com.shoppinglive.common.outbox.OutboxMessageRepository;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
@@ -22,7 +29,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration;
+import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.autoconfigure.jdbc.*;
+import org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration;
 import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
 import org.springframework.boot.autoconfigure.transaction.TransactionAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -41,7 +50,7 @@ import org.springframework.transaction.support.TransactionTemplate;
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
         properties = {
             "spring.jpa.hibernate.ddl-auto=validate",
-            "spring.flyway.locations=classpath:sku-schema"
+            "shoppinglive.outbox.relay.enabled=false"
         })
 class SkuInitializationPostgresTest {
     @Configuration(proxyBeanMethods = false)
@@ -50,11 +59,19 @@ class SkuInitializationPostgresTest {
         JdbcTemplateAutoConfiguration.class,
         HibernateJpaAutoConfiguration.class,
         TransactionAutoConfiguration.class,
+        JacksonAutoConfiguration.class,
+        KafkaAutoConfiguration.class,
         FlywayAutoConfiguration.class
     })
-    @EntityScan(basePackageClasses = Sku.class)
-    @EnableJpaRepositories(basePackageClasses = SkuRepository.class)
-    @Import(SkuService.class)
+    @EntityScan(basePackageClasses = {Sku.class, OutboxMessage.class})
+    @EnableJpaRepositories(
+            basePackageClasses = {SkuRepository.class, OutboxMessageRepository.class})
+    @Import({
+        SkuService.class,
+        SkuSnapshotOutbox.class,
+        InventorySnapshotBatch.class,
+        OutboxConfiguration.class
+    })
     static class TestConfig {}
 
     private static final String SCHEMA =
@@ -85,6 +102,70 @@ class SkuInitializationPostgresTest {
     @Autowired SkuRepository repository;
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate transactions;
+    @Autowired InventorySnapshotBatch inventorySnapshotBatch;
+    @Autowired ObjectMapper objectMapper;
+
+    @Test
+    @DisplayName("실제로 바뀐 가격만 Outbox에 기록하고 SKU 변경과 함께 롤백한다")
+    void recordsPriceChangesInSameTransaction() throws Exception {
+        service.registerSku(515, 72, "seller", 1000, 10);
+        service.changePrice(515, "seller", 1200);
+        service.changePrice(515, "seller", 1200);
+        transactions.executeWithoutResult(
+                status -> {
+                    service.changePrice(515, "seller", 1300);
+                    status.setRollbackOnly();
+                });
+
+        final List<String> messages = findSnapshots(515);
+        assertThat(messages).hasSize(1);
+        final JsonNode event = objectMapper.readTree(messages.getFirst());
+        assertThat(event.path("aggregateId").asText()).isEqualTo("sku:515");
+        assertThat(event.path("eventType").asText()).isEqualTo("SkuPriceChanged");
+        assertThat(event.path("payload").path("skuId").asLong()).isEqualTo(515);
+        assertThat(event.path("payload").path("price").asLong()).isEqualTo(1200);
+        assertThat(event.path("payload").path("priceVersion").asLong()).isEqualTo(1);
+        assertThat(service.getSellerSku(515, "seller").price()).isEqualTo(1200);
+    }
+
+    @Test
+    @DisplayName("재고 배치는 최신 가용 수량을 한 건만 기록하고 롤백한 기록을 재시도한다")
+    void recordsLatestAvailableStock() throws Exception {
+        service.registerSku(516, 72, "seller", 1000, 10);
+        transactions.executeWithoutResult(
+                status -> {
+                    service.reserve(516, 3);
+                    service.consume(516, 3);
+                });
+        service.adjustAvailableStock(516, "seller", 2);
+        assertThat(findSnapshots(516)).isEmpty();
+
+        transactions.executeWithoutResult(
+                status -> {
+                    inventorySnapshotBatch.recordPendingSnapshots();
+                    status.setRollbackOnly();
+                });
+        assertThat(findSnapshots(516)).isEmpty();
+
+        inventorySnapshotBatch.recordPendingSnapshots();
+        inventorySnapshotBatch.recordPendingSnapshots();
+
+        final List<String> messages = findSnapshots(516);
+        assertThat(messages).hasSize(1);
+        final JsonNode event = objectMapper.readTree(messages.getFirst());
+        assertThat(event.path("aggregateId").asText()).isEqualTo("sku:516");
+        assertThat(event.path("eventType").asText()).isEqualTo("SkuInventorySnapshotChanged");
+        assertThat(event.path("payload").path("skuId").asLong()).isEqualTo(516);
+        assertThat(event.path("payload").path("available").asInt()).isEqualTo(9);
+        assertThat(event.path("payload").path("inventoryVersion").asLong()).isEqualTo(2);
+    }
+
+    private List<String> findSnapshots(final long skuId) {
+        return jdbc.queryForList(
+                "SELECT payload FROM event_outbox WHERE message_key = ? ORDER BY id",
+                String.class,
+                "sku:" + skuId);
+    }
 
     @Test
     @DisplayName("최초 초기화 값을 커밋하고 새 조회에서 Catalog ID와 거래 값을 복원한다")
