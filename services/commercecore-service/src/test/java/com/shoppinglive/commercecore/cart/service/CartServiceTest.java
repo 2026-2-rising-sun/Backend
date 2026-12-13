@@ -19,7 +19,7 @@ class CartServiceTest {
         doThrow(new SkuNotFoundException(11)).when(skus).requireExistingSku(11);
         var cart = new CartService(items, skus);
 
-        assertThatThrownBy(() -> cart.addItem(UUID.randomUUID().toString(), 11, 1))
+        assertThatThrownBy(() -> cart.addItem(UUID.randomUUID(), 11, 1))
                 .isInstanceOf(SkuNotFoundException.class);
         verify(skus).requireExistingSku(11);
         verifyNoMoreInteractions(skus);
