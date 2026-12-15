@@ -2,7 +2,7 @@ package com.shoppinglive.commercecore.order.entity;
 
 import java.util.List;
 
-/** 품목별 환불 성공 상태로 계산하는 주문 전체의 환불 진행 상태다. */
+/** DB에 저장하지 않고 조회할 때 품목 상태로 계산한다. */
 public enum OrderRefundStatus {
     NONE,
     PARTIALLY_REFUNDED,
