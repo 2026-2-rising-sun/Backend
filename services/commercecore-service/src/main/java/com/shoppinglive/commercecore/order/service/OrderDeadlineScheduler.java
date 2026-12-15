@@ -18,7 +18,7 @@ class OrderDeadlineScheduler {
     private final OrderRepository orderRepository;
     private final OrderPaymentService orderPaymentService;
 
-    @Scheduled(fixedDelayString = "${commercecore.order.deadline-delay:60s}")
+    @Scheduled(fixedDelayString = "${commercecore.order.deadline-delay:10s}")
     void processDueOrders() {
         Instant now = orderRepository.databaseTime();
         List<Long> dueOrderIds = orderRepository.findDueIds(now, 0, BATCH_LIMIT);
