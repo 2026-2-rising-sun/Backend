@@ -4,6 +4,7 @@ import com.shoppinglive.commercecore.cart.service.CartService;
 import com.shoppinglive.commercecore.coupon.service.CouponRedemptionService;
 import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.entity.OrderItem;
+import com.shoppinglive.commercecore.order.exception.OrderNotFoundException;
 import com.shoppinglive.commercecore.order.repository.OrderItemRepository;
 import com.shoppinglive.commercecore.order.repository.OrderRepository;
 import com.shoppinglive.commercecore.sku.service.SkuService;
@@ -27,23 +28,27 @@ public class OrderPaymentService {
     private final CouponRedemptionService coupons;
     private final CartService carts;
 
+    /** 기한이 지난 주문은 승인을 시작하지 않고 EXPIRED 또는 COMPENSATION_PENDING을 반환한다. */
     public Order.Status startApproval(long orderId) {
         Order order = findOrderForUpdate(orderId);
         Instant now = orders.databaseTime();
-        if (applyDeadlineIfDue(order, now)) {
+        applyDeadlineIfDue(order, now);
+        if (isClosedByDeadline(order)) {
             return order.getStatus();
         }
         order.startApproval(now, now.plus(APPROVAL_RESULT_LIMIT));
         return order.getStatus();
     }
 
-    /** 승인 사실을 확인한 호출자가 사용한다. 늦은 승인은 예약을 유지하고 보상 대기로 돌린다. */
+    /**
+     * 승인 사실을 확인한 호출자가 사용한다. PAID가 아니면 구매로 확정되지 않았으므로 승인을 취소해야 한다. COMPENSATION_PENDING은 예약을 유지하고,
+     * EXPIRED는 이미 예약을 해제한 상태다.
+     */
     public Order.Status confirmApproval(long orderId) {
         Order order = findOrderForUpdate(orderId);
         Instant now = orders.databaseTime();
         applyDeadlineIfDue(order, now);
-        if (order.getStatus() == Order.Status.COMPENSATION_PENDING
-                || order.getStatus() == Order.Status.EXPIRED) {
+        if (isClosedByDeadline(order)) {
             return order.getStatus();
         }
         if (order.pay(now)) {
@@ -66,14 +71,15 @@ public class OrderPaymentService {
         }
     }
 
-    private boolean applyDeadlineIfDue(Order order, Instant now) {
-        if (!order.expireIfDue(now)) {
-            return false;
-        }
-        if (order.getStatus() == Order.Status.EXPIRED) {
+    private void applyDeadlineIfDue(Order order, Instant now) {
+        if (order.expireIfDue(now) && order.getStatus() == Order.Status.EXPIRED) {
             releaseReservations(order, now);
         }
-        return true;
+    }
+
+    private boolean isClosedByDeadline(Order order) {
+        return order.getStatus() == Order.Status.EXPIRED
+                || order.getStatus() == Order.Status.COMPENSATION_PENDING;
     }
 
     private void completePurchase(Order order, Instant now) {
@@ -108,6 +114,7 @@ public class OrderPaymentService {
     }
 
     private Order findOrderForUpdate(long orderId) {
-        return orders.findLockedById(orderId).orElseThrow();
+        return orders.findLockedById(orderId)
+                .orElseThrow(() -> new OrderNotFoundException(orderId));
     }
 }
