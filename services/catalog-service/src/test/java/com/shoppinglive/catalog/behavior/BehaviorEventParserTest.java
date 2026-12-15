@@ -137,6 +137,13 @@ class BehaviorEventParserTest {
                         accepted(
                                 item ->
                                         item.put("eventType", "PAGE_VIEW")
+                                                .put("referrerScreen", "ORDER_RESULT")))
+                .isFalse();
+        assertThat(accepted(item -> item.put("screen", "ORDER_RESULT"))).isFalse();
+        assertThat(
+                        accepted(
+                                item ->
+                                        item.put("eventType", "PAGE_VIEW")
                                                 .put("referrerScreen", "CART")))
                 .isTrue();
         assertThat(BehaviorEventParser.parse(MAPPER.createArrayNode(), null, RECEIVED_AT))
@@ -298,16 +305,10 @@ class BehaviorEventParserTest {
         assertThat(copyAccepted(item -> item.put("productId", "501"))).isFalse();
         assertThat(copyAccepted(item -> item.put("productId", 1.5))).isFalse();
         assertThat(copyAccepted(item -> item.put("screen", "UNKNOWN"))).isFalse();
+        assertThat(copyAccepted(item -> item.put("screen", "ORDER_RESULT"))).isFalse();
         for (String screen :
                 new String[] {
-                    "HOME",
-                    "PRODUCT_DETAIL",
-                    "CART",
-                    "CHECKOUT",
-                    "ORDER_RESULT",
-                    "COUPONS",
-                    "LIVE",
-                    "OTHER"
+                    "HOME", "PRODUCT_DETAIL", "CART", "CHECKOUT", "COUPONS", "LIVE", "OTHER"
                 }) {
             assertThat(copyAccepted(item -> item.put("screen", screen))).isTrue();
         }

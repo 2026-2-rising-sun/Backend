@@ -26,15 +26,7 @@ final class BehaviorEventParser {
             Pattern.compile(
                     "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
     private static final Set<String> SCREENS =
-            Set.of(
-                    "HOME",
-                    "PRODUCT_DETAIL",
-                    "CART",
-                    "CHECKOUT",
-                    "ORDER_RESULT",
-                    "COUPONS",
-                    "LIVE",
-                    "OTHER");
+            Set.of("HOME", "PRODUCT_DETAIL", "CART", "CHECKOUT", "COUPONS", "LIVE", "OTHER");
     private static final Set<String> ENTRIES = Set.of("HOME", "LIVE", "CART", "DIRECT", "OTHER");
     private static final Set<String> ACTIONS = Set.of("BUY_NOW", "ADD_TO_CART");
     private static final Set<String> BANNER_SLOTS =
