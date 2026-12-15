@@ -81,29 +81,29 @@ class CartPostgresTest {
     }
 
     @MockitoBean SkuSnapshotOutbox skuOutbox;
-    @Autowired CartService cart;
-    @Autowired SkuRepository skus;
+    @Autowired CartService cartService;
+    @Autowired SkuRepository skuRepository;
     @Autowired TransactionTemplate transactions;
 
     final UUID memberId = UUID.randomUUID();
 
     void register(long skuId) {
-        skus.saveAndFlush(Sku.create(skuId, 100, "seller", 500, 10));
+        skuRepository.saveAndFlush(Sku.create(skuId, 100, "seller", 500, 10));
     }
 
     @Test
     @DisplayName("SKU를 담으면 본인 목록만 바뀌고 재고는 그대로다")
     void addsWithoutReservation() {
         register(11);
-        CartItemView item = cart.addItem(memberId, 11, 2);
-        assertThat(cart.listItems(memberId)).containsExactly(item);
-        assertThat(cart.listItems(UUID.randomUUID())).isEmpty();
-        Sku sku = skus.findById(11L).orElseThrow();
+        CartItemView item = cartService.addItem(memberId, 11, 2);
+        assertThat(cartService.listItems(memberId)).containsExactly(item);
+        assertThat(cartService.listItems(UUID.randomUUID())).isEmpty();
+        Sku sku = skuRepository.findById(11L).orElseThrow();
         assertThat(sku.getAvailable()).isEqualTo(10);
         assertThat(sku.getReserved()).isZero();
-        assertThatThrownBy(() -> cart.addItem(memberId, 999, 1))
+        assertThatThrownBy(() -> cartService.addItem(memberId, 999, 1))
                 .isInstanceOf(SkuNotFoundException.class);
-        assertThatThrownBy(() -> cart.addItem(memberId, 11, 0))
+        assertThatThrownBy(() -> cartService.addItem(memberId, 11, 0))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -116,7 +116,7 @@ class CartPostgresTest {
                 () -> {
                     start.await(5, TimeUnit.SECONDS);
                     try {
-                        cart.addItem(memberId, 12, 2);
+                        cartService.addItem(memberId, 12, 2);
                         return true;
                     } catch (DuplicateCartItemException expected) {
                         return false;
@@ -128,7 +128,7 @@ class CartPostgresTest {
             assertThat(first.get(10, TimeUnit.SECONDS))
                     .isNotEqualTo(second.get(10, TimeUnit.SECONDS));
         }
-        assertThat(cart.listItems(memberId))
+        assertThat(cartService.listItems(memberId))
                 .singleElement()
                 .satisfies(item -> assertThat(item.quantity()).isEqualTo(2));
     }
@@ -137,40 +137,40 @@ class CartPostgresTest {
     @DisplayName("본인만 희망 수량을 교체하거나 항목을 삭제할 수 있다")
     void editsOnlyOwnedItem() {
         register(13);
-        long id = cart.addItem(memberId, 13, 2).skuId();
+        long id = cartService.addItem(memberId, 13, 2).skuId();
         UUID other = UUID.randomUUID();
-        assertThatThrownBy(() -> cart.changeQuantity(other, id, 4))
+        assertThatThrownBy(() -> cartService.changeQuantity(other, id, 4))
                 .isInstanceOf(CartItemNotFoundException.class);
-        assertThat(cart.removeItems(other, List.of(id))).isZero();
+        assertThat(cartService.removeItems(other, List.of(id))).isZero();
         transactions.executeWithoutResult(
                 status -> {
-                    assertThat(cart.listItems(memberId).getFirst().quantity()).isEqualTo(2);
-                    cart.changeQuantity(memberId, id, 3);
-                    assertThat(cart.listItems(memberId).getFirst().quantity()).isEqualTo(3);
+                    assertThat(cartService.listItems(memberId).getFirst().quantity()).isEqualTo(2);
+                    cartService.changeQuantity(memberId, id, 3);
+                    assertThat(cartService.listItems(memberId).getFirst().quantity()).isEqualTo(3);
                 });
-        assertThatThrownBy(() -> cart.changeQuantity(memberId, id, 0))
+        assertThatThrownBy(() -> cartService.changeQuantity(memberId, id, 0))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(cart.listItems(memberId).getFirst().quantity()).isEqualTo(3);
-        assertThat(cart.removeItems(memberId, List.of(id))).isOne();
-        assertThat(cart.listItems(memberId)).isEmpty();
+        assertThat(cartService.listItems(memberId).getFirst().quantity()).isEqualTo(3);
+        assertThat(cartService.removeItems(memberId, List.of(id))).isOne();
+        assertThat(cartService.listItems(memberId)).isEmpty();
     }
 
     @Test
     @DisplayName("주문이 장바구니를 읽은 뒤 트랜잭션을 유지해도 다른 기기는 해당 행을 삭제할 수 있다")
     void deletionCommitsWhileSelectionTransactionIsStillOpen() {
         register(19);
-        cart.addItem(memberId, 19, 2);
+        cartService.addItem(memberId, 19, 2);
         try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
             transactions.executeWithoutResult(
                     status -> {
-                        List<CartItemView> selected = cart.listItems(memberId);
+                        List<CartItemView> selected = cartService.listItems(memberId);
                         Future<Integer> deletion =
-                                pool.submit(() -> cart.removeItems(memberId, List.of(19L)));
+                                pool.submit(() -> cartService.removeItems(memberId, List.of(19L)));
                         assertThat(deletion).succeedsWithin(Duration.ofSeconds(5));
                         assertThat(selected.getFirst().quantity()).isEqualTo(2);
                     });
         }
-        assertThat(cart.listItems(memberId)).isEmpty();
+        assertThat(cartService.listItems(memberId)).isEmpty();
     }
 
     @Test
@@ -178,32 +178,32 @@ class CartPostgresTest {
     void removesOnlyPurchasedRowsInCallerTransaction() {
         register(16);
         register(17);
-        CartItemView original = cart.addItem(memberId, 16, 2);
-        CartItemView kept = cart.addItem(memberId, 17, 1);
+        CartItemView original = cartService.addItem(memberId, 16, 2);
+        CartItemView kept = cartService.addItem(memberId, 17, 1);
         UUID other = UUID.randomUUID();
-        CartItemView otherItem = cart.addItem(other, 16, 2);
-        assertThat(cart.removeItems(memberId, List.of(original.skuId()))).isOne();
-        CartItemView readded = cart.addItem(memberId, 16, 3);
+        CartItemView otherItem = cartService.addItem(other, 16, 2);
+        assertThat(cartService.removeItems(memberId, List.of(original.skuId()))).isOne();
+        CartItemView readded = cartService.addItem(memberId, 16, 3);
         List<Long> purchased = List.of(16L);
         transactions.executeWithoutResult(
                 status -> {
-                    assertThat(cart.removeItems(memberId, purchased)).isOne();
+                    assertThat(cartService.removeItems(memberId, purchased)).isOne();
                     status.setRollbackOnly();
                 });
-        assertThat(cart.listItems(memberId)).containsExactly(readded, kept);
+        assertThat(cartService.listItems(memberId)).containsExactly(readded, kept);
         transactions.executeWithoutResult(
-                status -> assertThat(cart.removeItems(memberId, purchased)).isOne());
+                status -> assertThat(cartService.removeItems(memberId, purchased)).isOne());
         transactions.executeWithoutResult(
-                status -> assertThat(cart.removeItems(memberId, purchased)).isZero());
-        assertThat(cart.listItems(memberId)).containsExactly(kept);
-        assertThat(cart.listItems(other)).containsExactly(otherItem);
+                status -> assertThat(cartService.removeItems(memberId, purchased)).isZero());
+        assertThat(cartService.listItems(memberId)).containsExactly(kept);
+        assertThat(cartService.listItems(other)).containsExactly(otherItem);
     }
 
     @Test
     @DisplayName("다른 기기의 수량 변경이 먼저 잠그면 구매 SKU 정리는 커밋 후 변경된 행을 삭제한다")
     void cleanupWaitsForQuantityEdit() throws Exception {
         register(18);
-        long id = cart.addItem(memberId, 18, 2).skuId();
+        long id = cartService.addItem(memberId, 18, 2).skuId();
         CountDownLatch editing = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         CountDownLatch deleting = new CountDownLatch(1);
@@ -213,7 +213,7 @@ class CartPostgresTest {
                             () ->
                                     transactions.executeWithoutResult(
                                             status -> {
-                                                cart.changeQuantity(memberId, id, 3);
+                                                cartService.changeQuantity(memberId, id, 3);
                                                 editing.countDown();
                                                 try {
                                                     if (!release.await(10, TimeUnit.SECONDS))
@@ -231,7 +231,8 @@ class CartPostgresTest {
                                         transactions.execute(
                                                 status -> {
                                                     deleting.countDown();
-                                                    return cart.removeItems(memberId, List.of(18L));
+                                                    return cartService.removeItems(
+                                                            memberId, List.of(18L));
                                                 }));
                 assertThat(deleting.await(5, TimeUnit.SECONDS)).isTrue();
                 assertThatThrownBy(() -> cleanup.get(200, TimeUnit.MILLISECONDS))
@@ -243,7 +244,7 @@ class CartPostgresTest {
                 release.countDown();
             }
         }
-        assertThat(cart.listItems(memberId)).isEmpty();
+        assertThat(cartService.listItems(memberId)).isEmpty();
     }
 
     @Test

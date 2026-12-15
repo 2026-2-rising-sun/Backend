@@ -15,15 +15,16 @@ import org.springframework.util.Assert;
 @Service
 @RequiredArgsConstructor
 public class OrderQueryService {
-    private final OrderRepository orders;
-    private final OrderItemRepository items;
+    private final OrderRepository orderRepository;
+    private final OrderItemRepository orderItemRepository;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OrderView getOrder(UUID memberId, String orderNumber) {
         Assert.notNull(memberId, "회원 ID가 필요합니다.");
         Order order =
-                orders.findByMemberIdAndOrderNumber(memberId, orderNumber)
+                orderRepository
+                        .findByMemberIdAndOrderNumber(memberId, orderNumber)
                         .orElseThrow(() -> new OrderNotFoundException(orderNumber));
-        return OrderView.from(order, items.findByOrderIdOrderBySkuId(order.getId()));
+        return OrderView.from(order, orderItemRepository.findByOrderIdOrderBySkuId(order.getId()));
     }
 }

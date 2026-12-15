@@ -108,27 +108,27 @@ class OrderPostgresTest {
         }
     }
 
-    @Autowired OrderService orders;
-    @Autowired OrderPaymentService payments;
+    @Autowired OrderService orderService;
+    @Autowired OrderPaymentService orderPaymentService;
     @Autowired OrderRepository orderRepository;
-    @Autowired OrderQueryService queries;
-    @Autowired OrderRefundService refunds;
-    @Autowired SkuService skus;
+    @Autowired OrderQueryService orderQueryService;
+    @Autowired OrderRefundService orderRefundService;
+    @Autowired SkuService skuService;
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate transactions;
-    @MockitoBean CatalogProductVersionClient catalog;
+    @MockitoBean CatalogProductVersionClient catalogProductVersionClient;
     @MockitoBean SkuSnapshotOutbox outbox;
-    @MockitoBean CouponRedemptionService coupons;
-    @MockitoBean CartService carts;
+    @MockitoBean CouponRedemptionService couponRedemptionService;
+    @MockitoBean CartService cartService;
     final UUID memberId = UUID.randomUUID();
     final String memberCouponId = UUID.randomUUID().toString();
     final long skuId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE - 1);
 
     @BeforeEach
     void registerSkuAndStubExternalResults() {
-        skus.registerSku(skuId, 8, "seller", 1000, 10);
-        when(catalog.exists(8, 7)).thenReturn(true);
-        when(coupons.reserve(eq(memberId), anyList()))
+        skuService.registerSku(skuId, 8, "seller", 1000, 10);
+        when(catalogProductVersionClient.exists(8, 7)).thenReturn(true);
+        when(couponRedemptionService.reserve(eq(memberId), anyList()))
                 .thenAnswer(
                         invocation -> {
                             List<CouponItemSelection> selections = invocation.getArgument(1);
@@ -155,20 +155,20 @@ class OrderPostgresTest {
     @Test
     @DisplayName("두 개 주문을 세 개로 재전송해도 최초 구매 조건과 예약 한 번을 유지한다")
     void returnsFirstOrderWhenSameKeyIsResent() {
-        OrderView first = orders.createOrder(command(2));
-        assertThat(orders.createOrder(command(3))).isEqualTo(first);
+        OrderView first = orderService.createOrder(command(2));
+        assertThat(orderService.createOrder(command(3))).isEqualTo(first);
         assertThat(first.items().getFirst().productVersion()).isEqualTo(7);
-        assertThat(skus.getSellerSku(skuId, "seller").reserved()).isEqualTo(2);
-        verify(catalog).exists(8, 7);
-        verify(coupons).reserve(eq(memberId), anyList());
+        assertThat(skuService.getSellerSku(skuId, "seller").reserved()).isEqualTo(2);
+        verify(catalogProductVersionClient).exists(8, 7);
+        verify(couponRedemptionService).reserve(eq(memberId), anyList());
     }
 
     @Test
     @DisplayName("같은 키로 품목이 빈 요청을 재전송해도 최초 주문을 반환한다")
     void returnsFirstOrderWhenResentItemsAreInvalid() {
-        OrderView first = orders.createOrder(command(2));
+        OrderView first = orderService.createOrder(command(2));
         CreateOrderCommand resent = new CreateOrderCommand(memberId, "same", false, List.of(), 0);
-        assertThat(orders.createOrder(resent)).isEqualTo(first);
+        assertThat(orderService.createOrder(resent)).isEqualTo(first);
     }
 
     @Test
@@ -179,7 +179,7 @@ class OrderPostgresTest {
             Callable<OrderView> submit =
                     () -> {
                         start.await();
-                        return orders.createOrder(command(2));
+                        return orderService.createOrder(command(2));
                     };
             Future<OrderView> firstRequest = pool.submit(submit);
             Future<OrderView> secondRequest = pool.submit(submit);
@@ -187,24 +187,24 @@ class OrderPostgresTest {
             assertThat(firstRequest.get(10, TimeUnit.SECONDS))
                     .isEqualTo(secondRequest.get(10, TimeUnit.SECONDS));
         }
-        assertThat(skus.getSellerSku(skuId, "seller").reserved()).isEqualTo(2);
+        assertThat(skuService.getSellerSku(skuId, "seller").reserved()).isEqualTo(2);
     }
 
     @Test
     @DisplayName("두 번째 SKU 재고 부족이면 앞 품목 예약과 주문 저장도 롤백한다")
     void rollsBackWhenLaterSkuIsOutOfStock() {
-        skus.registerSku(skuId + 1, 8, "seller", 1000, 1);
+        skuService.registerSku(skuId + 1, 8, "seller", 1000, 1);
         List<CreateOrderCommand.Item> requestedItems =
                 List.of(
                         new CreateOrderCommand.Item(skuId, 7, 2, null),
                         new CreateOrderCommand.Item(skuId + 1, 7, 2, null));
         assertThatThrownBy(
                         () ->
-                                orders.createOrder(
+                                orderService.createOrder(
                                         new CreateOrderCommand(
                                                 memberId, "same", false, requestedItems, 4000)))
                 .isInstanceOf(RuntimeException.class);
-        assertThat(skus.getSellerSku(skuId, "seller").reserved()).isZero();
+        assertThat(skuService.getSellerSku(skuId, "seller").reserved()).isZero();
         assertThat(
                         jdbc.queryForObject(
                                 "select count(*) from orders where member_id=?",
@@ -216,23 +216,25 @@ class OrderPostgresTest {
     @Test
     @DisplayName("없는 상품 버전 및 Catalog 조회 실패는 주문과 예약을 남기지 않는다")
     void leavesNothingWhenProductVersionCheckFails() {
-        when(catalog.exists(8, 7)).thenReturn(false).thenThrow(new IllegalStateException("조회 실패"));
-        assertThatThrownBy(() -> orders.createOrder(command(2)))
+        when(catalogProductVersionClient.exists(8, 7))
+                .thenReturn(false)
+                .thenThrow(new IllegalStateException("조회 실패"));
+        assertThatThrownBy(() -> orderService.createOrder(command(2)))
                 .isInstanceOf(ProductVersionNotFoundException.class);
-        assertThatThrownBy(() -> orders.createOrder(command(2)))
+        assertThatThrownBy(() -> orderService.createOrder(command(2)))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(skus.getSellerSku(skuId, "seller").reserved()).isZero();
+        assertThat(skuService.getSellerSku(skuId, "seller").reserved()).isZero();
     }
 
     @Test
     @DisplayName("같은 발급 쿠폰을 다른 주문 품목에 중복 연결하면 예약도 롤백한다")
     void rejectsCouponLinkedToAnotherOrderItem() {
-        orders.createOrder(command(2));
+        orderService.createOrder(command(2));
         CreateOrderCommand other =
                 new CreateOrderCommand(memberId, "other", false, command(2).items(), 1900);
-        assertThatThrownBy(() -> orders.createOrder(other))
+        assertThatThrownBy(() -> orderService.createOrder(other))
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(skus.getSellerSku(skuId, "seller").reserved()).isEqualTo(2);
+        assertThat(skuService.getSellerSku(skuId, "seller").reserved()).isEqualTo(2);
     }
 
     @Test
@@ -241,14 +243,14 @@ class OrderPostgresTest {
         CreateOrderCommand.Item requestedItem = new CreateOrderCommand.Item(skuId, 7, 2, null);
         CreateOrderCommand command =
                 new CreateOrderCommand(memberId, "cart", true, List.of(requestedItem), 2000);
-        when(carts.listItems(memberId)).thenReturn(List.of(new CartItemView(skuId + 1, 2)));
-        assertThatThrownBy(() -> orders.createOrder(command))
+        when(cartService.listItems(memberId)).thenReturn(List.of(new CartItemView(skuId + 1, 2)));
+        assertThatThrownBy(() -> orderService.createOrder(command))
                 .isInstanceOf(CartItemNotFoundException.class);
 
-        when(carts.listItems(memberId)).thenReturn(List.of(new CartItemView(skuId, 3)));
-        assertThatThrownBy(() -> orders.createOrder(command))
+        when(cartService.listItems(memberId)).thenReturn(List.of(new CartItemView(skuId, 3)));
+        assertThatThrownBy(() -> orderService.createOrder(command))
                 .isInstanceOf(CartQuantityChangedException.class);
-        assertThat(skus.getSellerSku(skuId, "seller").reserved()).isZero();
+        assertThat(skuService.getSellerSku(skuId, "seller").reserved()).isZero();
         assertThat(
                         jdbc.queryForObject(
                                 "select count(*) from orders where member_id = ?",
@@ -266,52 +268,55 @@ class OrderPostgresTest {
                         .toList();
         assertThatThrownBy(
                         () ->
-                                orders.createOrder(
+                                orderService.createOrder(
                                         new CreateOrderCommand(
                                                 memberId, "cart", true, requestedItems, 101000)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("장바구니 주문은 최대 100개 SKU를 선택할 수 있습니다.");
-        verifyNoInteractions(carts);
-        assertThat(skus.getSellerSku(skuId, "seller").reserved()).isZero();
+        verifyNoInteractions(cartService);
+        assertThat(skuService.getSellerSku(skuId, "seller").reserved()).isZero();
     }
 
     @Test
     @DisplayName("장바구니 주문의 중복 승인으로 재고·쿠폰·장바구니를 두 번 변경하지 않는다")
     void completesCartPurchaseOnceForDuplicateApproval() {
-        when(carts.listItems(memberId))
+        when(cartService.listItems(memberId))
                 .thenReturn(List.of(new CartItemView(skuId, 2), new CartItemView(skuId + 1, 1)));
         CreateOrderCommand.Item requestedItem =
                 new CreateOrderCommand.Item(skuId, 7, 2, memberCouponId);
         long id =
-                orders.createOrder(
+                orderService
+                        .createOrder(
                                 new CreateOrderCommand(
                                         memberId, "cart", true, List.of(requestedItem), 1900))
                         .id();
-        payments.startApproval(id);
-        assertThat(payments.confirmApproval(id)).isEqualTo(Order.Status.PAID);
-        payments.confirmApproval(id);
-        verify(carts).removeItems(memberId, List.of(skuId));
-        verify(coupons).confirmUse(memberId, List.of(memberCouponId));
-        assertThat(skus.getSellerSku(skuId, "seller").reserved()).isZero();
-        assertThat(skus.getSellerSku(skuId, "seller").available()).isEqualTo(8);
+        orderPaymentService.startApproval(id);
+        assertThat(orderPaymentService.confirmApproval(id)).isEqualTo(Order.Status.PAID);
+        orderPaymentService.confirmApproval(id);
+        verify(cartService).removeItems(memberId, List.of(skuId));
+        verify(couponRedemptionService).confirmUse(memberId, List.of(memberCouponId));
+        assertThat(skuService.getSellerSku(skuId, "seller").reserved()).isZero();
+        assertThat(skuService.getSellerSku(skuId, "seller").available()).isEqualTo(8);
     }
 
     @Test
     @DisplayName("승인 기한 뒤 도착한 성공은 보상 대기 후 확정 결과에 한 번만 예약을 해제한다")
     void keepsReservationsUntilLateApprovalIsCompensated() {
-        long id = orders.createOrder(command(2)).id();
-        payments.startApproval(id);
+        long id = orderService.createOrder(command(2)).id();
+        orderPaymentService.startApproval(id);
         jdbc.update("update orders set processing_expires_at=clock_timestamp() where id=?", id);
-        assertThat(payments.confirmApproval(id)).isEqualTo(Order.Status.COMPENSATION_PENDING);
-        payments.processDeadline(id);
-        assertThat(payments.confirmApproval(id)).isEqualTo(Order.Status.COMPENSATION_PENDING);
-        verify(coupons, never()).confirmUse(any(UUID.class), anyList());
-        assertThat(skus.getSellerSku(skuId, "seller").reserved()).isEqualTo(2);
-        verify(coupons, never()).release(any(UUID.class), anyList());
-        payments.completeCompensation(id);
-        payments.completeCompensation(id);
-        verify(coupons).release(memberId, List.of(memberCouponId));
-        assertThat(skus.getSellerSku(skuId, "seller").available()).isEqualTo(10);
+        assertThat(orderPaymentService.confirmApproval(id))
+                .isEqualTo(Order.Status.COMPENSATION_PENDING);
+        orderPaymentService.processDeadline(id);
+        assertThat(orderPaymentService.confirmApproval(id))
+                .isEqualTo(Order.Status.COMPENSATION_PENDING);
+        verify(couponRedemptionService, never()).confirmUse(any(UUID.class), anyList());
+        assertThat(skuService.getSellerSku(skuId, "seller").reserved()).isEqualTo(2);
+        verify(couponRedemptionService, never()).release(any(UUID.class), anyList());
+        orderPaymentService.completeCompensation(id);
+        orderPaymentService.completeCompensation(id);
+        verify(couponRedemptionService).release(memberId, List.of(memberCouponId));
+        assertThat(skuService.getSellerSku(skuId, "seller").available()).isEqualTo(10);
         assertThat(
                         jdbc.queryForObject(
                                 "select member_coupon_id from order_item where order_id=?",
@@ -323,7 +328,7 @@ class OrderPostgresTest {
     @Test
     @DisplayName("승인을 시작하지 않은 주문은 10분 기한에 만료되고 중복 처리에도 예약을 한 번만 해제한다")
     void releasesReservationsOnceForDuplicateExpiration() throws Exception {
-        OrderView order = orders.createOrder(command(2));
+        OrderView order = orderService.createOrder(command(2));
         long id = order.id();
         assertThat(
                         jdbc.queryForObject(
@@ -331,41 +336,42 @@ class OrderPostgresTest {
                                 Boolean.class,
                                 id))
                 .isTrue();
-        payments.processDeadline(id);
-        assertThat(queries.getOrder(memberId, order.orderNumber()).status())
+        orderPaymentService.processDeadline(id);
+        assertThat(orderQueryService.getOrder(memberId, order.orderNumber()).status())
                 .isEqualTo(Order.Status.PENDING);
         jdbc.update("update orders set expires_at=clock_timestamp() where id=?", id);
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
-            Future<?> firstRun = pool.submit(() -> payments.processDeadline(id));
-            Future<?> secondRun = pool.submit(() -> payments.processDeadline(id));
+            Future<?> firstRun = pool.submit(() -> orderPaymentService.processDeadline(id));
+            Future<?> secondRun = pool.submit(() -> orderPaymentService.processDeadline(id));
             firstRun.get(10, TimeUnit.SECONDS);
             secondRun.get(10, TimeUnit.SECONDS);
         }
-        assertThat(queries.getOrder(memberId, order.orderNumber()).status())
+        assertThat(orderQueryService.getOrder(memberId, order.orderNumber()).status())
                 .isEqualTo(Order.Status.EXPIRED);
-        assertThat(skus.getSellerSku(skuId, "seller").reserved()).isZero();
-        verify(coupons).release(memberId, List.of(memberCouponId));
-        assertThat(skus.getSellerSku(skuId, "seller").available()).isEqualTo(10);
+        assertThat(skuService.getSellerSku(skuId, "seller").reserved()).isZero();
+        verify(couponRedemptionService).release(memberId, List.of(memberCouponId));
+        assertThat(skuService.getSellerSku(skuId, "seller").available()).isEqualTo(10);
     }
 
     @Test
     @DisplayName("품목 성공 누계로 부분·전량 환불을 조회하고 헤더 결제 상태와 당시 할인을 보존한다")
     void showsRefundProgressFromItemTotals() {
-        OrderView order = orders.createOrder(command(2));
+        OrderView order = orderService.createOrder(command(2));
         long itemId = order.items().getFirst().id();
-        payments.startApproval(order.id());
-        payments.confirmApproval(order.id());
+        orderPaymentService.startApproval(order.id());
+        orderPaymentService.confirmApproval(order.id());
         transactions.executeWithoutResult(
                 tx -> {
                     List<OrderRefundService.Item> lockedItems =
-                            refunds.lockItems(memberId, order.orderNumber(), List.of(itemId));
+                            orderRefundService.lockItems(
+                                    memberId, order.orderNumber(), List.of(itemId));
                     assertThat(lockedItems.getFirst().memberCouponId()).isEqualTo(memberCouponId);
-                    refunds.recordRefund(itemId, 1);
+                    orderRefundService.recordRefund(itemId, 1);
                 });
-        assertThat(queries.getOrder(memberId, order.orderNumber()).refundStatus())
+        assertThat(orderQueryService.getOrder(memberId, order.orderNumber()).refundStatus())
                 .isEqualTo(OrderRefundStatus.PARTIALLY_REFUNDED);
-        transactions.executeWithoutResult(tx -> refunds.recordRefund(itemId, 2));
-        OrderView completed = queries.getOrder(memberId, order.orderNumber());
+        transactions.executeWithoutResult(tx -> orderRefundService.recordRefund(itemId, 2));
+        OrderView completed = orderQueryService.getOrder(memberId, order.orderNumber());
         assertThat(completed.refundStatus()).isEqualTo(OrderRefundStatus.REFUNDED);
         assertThat(completed.status()).isEqualTo(Order.Status.PAID);
         assertThat(completed.items().getFirst().discountAmount()).isEqualTo(100);
@@ -375,26 +381,27 @@ class OrderPostgresTest {
                                 String.class,
                                 itemId))
                 .isNull();
-        assertThatThrownBy(() -> queries.getOrder(UUID.randomUUID(), order.orderNumber()))
+        assertThatThrownBy(() -> orderQueryService.getOrder(UUID.randomUUID(), order.orderNumber()))
                 .isInstanceOf(OrderNotFoundException.class);
     }
 
     @Test
     @DisplayName("SKU 단가가 바뀐 주문서는 예약 시점 가격으로 검증하고 전체를 롤백한다")
     void rejectsStalePrice() {
-        skus.changePrice(skuId, "seller", 1200);
-        assertThatThrownBy(() -> orders.createOrder(command(2)))
+        skuService.changePrice(skuId, "seller", 1200);
+        assertThatThrownBy(() -> orderService.createOrder(command(2)))
                 .isInstanceOf(OrderAmountChangedException.class);
-        assertThat(skus.getSellerSku(skuId, "seller").reserved()).isZero();
+        assertThat(skuService.getSellerSku(skuId, "seller").reserved()).isZero();
         CreateOrderCommand refreshed =
                 new CreateOrderCommand(memberId, "same", false, command(2).items(), 2300);
-        assertThat(orders.createOrder(refreshed).items().getFirst().unitPrice()).isEqualTo(1200);
+        assertThat(orderService.createOrder(refreshed).items().getFirst().unitPrice())
+                .isEqualTo(1200);
     }
 
     @Test
     @DisplayName("쿠폰 할인으로 결제 금액이 0원이면 주문과 재고 예약을 만들지 않는다")
     void rejectsZeroPaymentAmount() {
-        when(coupons.reserve(eq(memberId), anyList()))
+        when(couponRedemptionService.reserve(eq(memberId), anyList()))
                 .thenAnswer(
                         invocation -> {
                             List<CouponItemSelection> selections = invocation.getArgument(1);
@@ -405,32 +412,32 @@ class OrderPostgresTest {
                         });
         CreateOrderCommand free =
                 new CreateOrderCommand(memberId, "free", false, command(2).items(), 0);
-        assertThatThrownBy(() -> orders.createOrder(free))
+        assertThatThrownBy(() -> orderService.createOrder(free))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("결제 금액은 1원 이상이어야 합니다.");
-        assertThat(skus.getSellerSku(skuId, "seller").reserved()).isZero();
+        assertThat(skuService.getSellerSku(skuId, "seller").reserved()).isZero();
         assertThat(orderRepository.findByMemberIdAndRequestKey(memberId, "free")).isEmpty();
     }
 
     @Test
     @DisplayName("이미 만료된 주문의 승인 시작과 승인 확정은 예외 없이 EXPIRED를 반환한다")
     void returnsExpiredForAlreadyExpiredOrder() {
-        long id = orders.createOrder(command(2)).id();
+        long id = orderService.createOrder(command(2)).id();
         jdbc.update("update orders set expires_at=clock_timestamp() where id=?", id);
-        payments.processDeadline(id);
-        assertThat(payments.startApproval(id)).isEqualTo(Order.Status.EXPIRED);
-        assertThat(payments.confirmApproval(id)).isEqualTo(Order.Status.EXPIRED);
-        verify(coupons).release(memberId, List.of(memberCouponId));
-        assertThat(skus.getSellerSku(skuId, "seller").available()).isEqualTo(10);
+        orderPaymentService.processDeadline(id);
+        assertThat(orderPaymentService.startApproval(id)).isEqualTo(Order.Status.EXPIRED);
+        assertThat(orderPaymentService.confirmApproval(id)).isEqualTo(Order.Status.EXPIRED);
+        verify(couponRedemptionService).release(memberId, List.of(memberCouponId));
+        assertThat(skuService.getSellerSku(skuId, "seller").available()).isEqualTo(10);
     }
 
     @Test
     @DisplayName("앞 주문의 처리가 실패해도 200건을 넘는 만료 주문을 한 번의 실행에서 모두 처리한다")
     void expiresEveryDueOrderInOneRun() {
-        long failingId = orders.createOrder(command(2)).id();
+        long failingId = orderService.createOrder(command(2)).id();
         jdbc.update("update orders set expires_at=clock_timestamp() where id=?", failingId);
         doThrow(new IllegalStateException("쿠폰 해제 실패"))
-                .when(coupons)
+                .when(couponRedemptionService)
                 .release(memberId, List.of(memberCouponId));
         jdbc.update(
                 """
@@ -443,24 +450,26 @@ class OrderPostgresTest {
                 memberId.toString().substring(0, 8),
                 memberId.toString());
 
-        new OrderDeadlineScheduler(orderRepository, payments).processDueOrders();
+        new OrderDeadlineScheduler(orderRepository, orderPaymentService).processDueOrders();
 
         assertThat(countOrders("EXPIRED")).isEqualTo(401);
         assertThat(countOrders("PENDING")).isEqualTo(1);
-        assertThat(skus.getSellerSku(skuId, "seller").reserved()).isEqualTo(2);
+        assertThat(skuService.getSellerSku(skuId, "seller").reserved()).isEqualTo(2);
         jdbc.update("delete from orders where id=?", failingId);
     }
 
     @Test
     @DisplayName("환불 품목을 잠가도 주문 행은 잠그지 않고 같은 품목의 동시 환불만 기다리게 한다")
     void locksOnlyOrderItemsForRefund() {
-        OrderView order = orders.createOrder(command(2));
+        OrderView order = orderService.createOrder(command(2));
         long itemId = order.items().getFirst().id();
-        payments.startApproval(order.id());
-        payments.confirmApproval(order.id());
+        orderPaymentService.startApproval(order.id());
+        orderPaymentService.confirmApproval(order.id());
         transactions.executeWithoutResult(
                 tx -> {
-                    assertThat(refunds.lockItems(memberId, order.orderNumber(), List.of(itemId)))
+                    assertThat(
+                                    orderRefundService.lockItems(
+                                            memberId, order.orderNumber(), List.of(itemId)))
                             .hasSize(1);
                     assertThat(lockableFromAnotherConnection("orders", order.id())).isTrue();
                     assertThat(lockableFromAnotherConnection("order_item", itemId)).isFalse();

@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class OrderRefundService {
-    private final OrderItemRepository items;
+    private final OrderItemRepository orderItemRepository;
 
     public record Item(
             long id,
@@ -26,7 +26,7 @@ public class OrderRefundService {
             boolean refundable) {}
 
     public List<Item> lockItems(UUID memberId, String orderNumber, List<Long> itemIds) {
-        return items.lockPaidOrderItems(memberId, orderNumber, itemIds).stream()
+        return orderItemRepository.lockPaidOrderItems(memberId, orderNumber, itemIds).stream()
                 .map(
                         item ->
                                 new Item(
@@ -44,6 +44,9 @@ public class OrderRefundService {
 
     /** 환불 결과를 최초 반영하는 트랜잭션이 품목 잠금과 쿠폰 복원 후 호출한다. */
     public void recordRefund(long itemId, int successfulQuantity) {
-        items.findLockedById(itemId).orElseThrow().recordRefund(successfulQuantity, Instant.now());
+        orderItemRepository
+                .findLockedById(itemId)
+                .orElseThrow()
+                .recordRefund(successfulQuantity, Instant.now());
     }
 }

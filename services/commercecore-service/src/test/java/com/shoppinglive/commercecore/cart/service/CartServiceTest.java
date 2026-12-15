@@ -14,15 +14,15 @@ class CartServiceTest {
     @Test
     @DisplayName("SKU 존재 확인이 실패하면 재고를 변경하거나 장바구니를 저장하지 않는다")
     void rejectsMissingSkuBeforeSaving() {
-        SkuService skus = mock(SkuService.class);
-        CartItemRepository items = mock(CartItemRepository.class);
-        doThrow(new SkuNotFoundException(11)).when(skus).requireExistingSku(11);
-        CartService cart = new CartService(items, skus);
+        SkuService skuService = mock(SkuService.class);
+        CartItemRepository cartItemRepository = mock(CartItemRepository.class);
+        doThrow(new SkuNotFoundException(11)).when(skuService).requireExistingSku(11);
+        CartService cartService = new CartService(cartItemRepository, skuService);
 
-        assertThatThrownBy(() -> cart.addItem(UUID.randomUUID(), 11, 1))
+        assertThatThrownBy(() -> cartService.addItem(UUID.randomUUID(), 11, 1))
                 .isInstanceOf(SkuNotFoundException.class);
-        verify(skus).requireExistingSku(11);
-        verifyNoMoreInteractions(skus);
-        verifyNoInteractions(items);
+        verify(skuService).requireExistingSku(11);
+        verifyNoMoreInteractions(skuService);
+        verifyNoInteractions(cartItemRepository);
     }
 }

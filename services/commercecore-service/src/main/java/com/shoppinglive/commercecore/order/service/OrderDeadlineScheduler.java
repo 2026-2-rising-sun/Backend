@@ -15,23 +15,23 @@ import org.springframework.stereotype.Component;
 class OrderDeadlineScheduler {
     private static final Limit BATCH_LIMIT = Limit.of(200);
 
-    private final OrderRepository orders;
-    private final OrderPaymentService payments;
+    private final OrderRepository orderRepository;
+    private final OrderPaymentService orderPaymentService;
 
     @Scheduled(fixedDelayString = "${commercecore.order.deadline-delay:60s}")
     void processDueOrders() {
-        Instant now = orders.databaseTime();
-        List<Long> dueOrderIds = orders.findDueIds(now, 0, BATCH_LIMIT);
+        Instant now = orderRepository.databaseTime();
+        List<Long> dueOrderIds = orderRepository.findDueIds(now, 0, BATCH_LIMIT);
         while (!dueOrderIds.isEmpty()) {
             dueOrderIds.forEach(this::processDeadline);
             // 처리에 실패한 주문이 뒤의 주문을 막지 않도록 마지막 ID 다음부터 조회한다.
-            dueOrderIds = orders.findDueIds(now, dueOrderIds.getLast(), BATCH_LIMIT);
+            dueOrderIds = orderRepository.findDueIds(now, dueOrderIds.getLast(), BATCH_LIMIT);
         }
     }
 
     private void processDeadline(long orderId) {
         try {
-            payments.processDeadline(orderId);
+            orderPaymentService.processDeadline(orderId);
         } catch (RuntimeException failure) {
             log.warn("주문 기한 처리 실패. 주문 ID={}", orderId, failure);
         }
