@@ -13,6 +13,7 @@ import com.shoppinglive.commercecore.order.client.catalog.CatalogProductVersionC
 import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
 import com.shoppinglive.commercecore.order.dto.OrderView;
 import com.shoppinglive.commercecore.order.entity.Order;
+import com.shoppinglive.commercecore.order.entity.OrderRefundStatus;
 import com.shoppinglive.commercecore.order.exception.ProductVersionNotFoundException;
 import com.shoppinglive.commercecore.order.repository.OrderRepository;
 import com.shoppinglive.commercecore.sku.entity.Sku;
@@ -156,6 +157,14 @@ class OrderPostgresTest {
         assertThat(skus.getSellerSku(skuId, "seller").reserved()).isEqualTo(2);
         verify(catalog).exists(8, 7);
         verify(coupons).reserve(eq(memberId), anyList());
+    }
+
+    @Test
+    @DisplayName("같은 키로 품목이 빈 요청을 재전송해도 최초 주문을 반환한다")
+    void returnsFirstOrderWhenResentItemsAreInvalid() {
+        OrderView first = orders.createOrder(command(2));
+        CreateOrderCommand resent = new CreateOrderCommand(memberId, "same", false, List.of(), 0);
+        assertThat(orders.createOrder(resent)).isEqualTo(first);
     }
 
     @Test
@@ -351,10 +360,10 @@ class OrderPostgresTest {
                     refunds.recordRefund(itemId, 1);
                 });
         assertThat(queries.getOrder(memberId, order.orderNumber()).refundStatus())
-                .isEqualTo("PARTIALLY_REFUNDED");
+                .isEqualTo(OrderRefundStatus.PARTIALLY_REFUNDED);
         transactions.executeWithoutResult(tx -> refunds.recordRefund(itemId, 2));
         OrderView completed = queries.getOrder(memberId, order.orderNumber());
-        assertThat(completed.refundStatus()).isEqualTo("REFUNDED");
+        assertThat(completed.refundStatus()).isEqualTo(OrderRefundStatus.REFUNDED);
         assertThat(completed.status()).isEqualTo(Order.Status.PAID);
         assertThat(completed.items().getFirst().discountAmount()).isEqualTo(100);
         assertThat(

@@ -36,7 +36,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class OrderService {
     private static final Duration APPROVAL_START_LIMIT = Duration.ofMinutes(10);
-    private static final int MAX_REQUEST_KEY_LENGTH = 128;
     private static final int MAX_CART_ORDER_ITEMS = 100;
 
     private final OrderRepository orders;
@@ -51,7 +50,6 @@ public class OrderService {
     public OrderView createOrder(CreateOrderCommand command) {
         UUID memberId = command.memberId();
         String requestKey = command.requestKey();
-        validateRequestKey(requestKey);
         lockRequestKey(memberId, requestKey);
         Optional<Order> existingOrder = orders.findByMemberIdAndRequestKey(memberId, requestKey);
         if (existingOrder.isPresent()) {
@@ -86,14 +84,6 @@ public class OrderService {
             throw new IllegalArgumentException("주문서에서 확인한 결제 금액이 변경되었습니다.");
         }
         return OrderView.from(order, orderItems);
-    }
-
-    private void validateRequestKey(String requestKey) {
-        if (requestKey == null
-                || requestKey.isBlank()
-                || requestKey.length() > MAX_REQUEST_KEY_LENGTH) {
-            throw new IllegalArgumentException("주문 키가 올바르지 않습니다.");
-        }
     }
 
     /** 아직 주문 행이 없는 최초 요청도 같은 회원·키 단위로 직렬화한다. */
