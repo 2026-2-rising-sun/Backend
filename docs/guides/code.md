@@ -49,6 +49,17 @@ items.sort(comparing(Item::productId));
 - 모양이 비슷한 코드보다 의미와 변경 이유가 같은 코드를 공통화한다. 서비스 고유 업무 규칙은 해당 서비스가 소유한다.
 - 공통 모듈 변경 전 소비 서비스를 확인한다. 공통 엔티티·삭제 정책 변경 전 대상 엔티티, ID·시간·삭제/복구 동작, 조회·유일성·API·이벤트 영향을 조사한다.
 
+## DB 접근 방식의 판단 기준
+
+| 상황 | 사용 기술 |
+|---|---|
+| 기본 CRUD | `JpaRepository` |
+| 간단한 조건 조회 | Query Method (`findByEmail` 등) |
+| 복잡한 정적 쿼리 | `@Query` + JPQL |
+| 복잡한 동적 쿼리 | QueryDSL |
+| 영속성 컨텍스트 직접 제어 | `EntityManager` |
+| 대량 데이터 처리 및 특수 SQL | JDBC, Native Query 등 |
+
 ## 패키지의 판단 기준
 
 - 업무 도메인 아래 `controller`, `service`, `repository`, `entity`, `dto`를 기본으로 필요한 역할만 둔다. 빈 폴더와 형식적인 계층을 만들지 않는다.

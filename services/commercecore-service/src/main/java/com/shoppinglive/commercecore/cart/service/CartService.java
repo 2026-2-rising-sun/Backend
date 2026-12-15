@@ -34,7 +34,7 @@ public class CartService {
     @Transactional(readOnly = true)
     public List<CartItemView> listItems(UUID memberId) {
         Assert.notNull(memberId, "회원 ID가 필요합니다.");
-        return items.findOwnedItems(memberId);
+        return items.findByMemberIdOrderByCreatedAtDescSkuIdAsc(memberId);
     }
 
     @Transactional

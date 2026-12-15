@@ -26,7 +26,7 @@ public class OrderRefundService {
             boolean refundable) {}
 
     public List<Item> lockItems(UUID memberId, String orderNumber, List<Long> itemIds) {
-        return items.lockPaidOrderItems(memberId.toString(), orderNumber, itemIds).stream()
+        return items.lockPaidOrderItems(memberId, orderNumber, itemIds).stream()
                 .map(
                         item ->
                                 new Item(

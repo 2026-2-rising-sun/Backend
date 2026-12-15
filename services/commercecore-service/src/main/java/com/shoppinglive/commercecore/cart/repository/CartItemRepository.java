@@ -24,13 +24,7 @@ public interface CartItemRepository extends JpaRepository<CartItem, CartItemKey>
             nativeQuery = true)
     int insertIfAbsent(@Param("item") CartItem item);
 
-    @Query(
-            """
-            SELECT new com.shoppinglive.commercecore.cart.dto.CartItemView(item.skuId, item.quantity)
-            FROM CartItem item WHERE item.memberId = :memberId
-            ORDER BY item.createdAt DESC, item.skuId
-            """)
-    List<CartItemView> findOwnedItems(UUID memberId);
+    List<CartItemView> findByMemberIdOrderByCreatedAtDescSkuIdAsc(UUID memberId);
 
     @Modifying(flushAutomatically = true)
     @Query(
