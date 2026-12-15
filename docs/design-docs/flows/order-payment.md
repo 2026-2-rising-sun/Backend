@@ -24,7 +24,7 @@
 | 처리 기한 도달 | COMPENSATION_PENDING | PAYMENT_CONFIRMING이 600초 처리 기한에 닿으면 같은 TX에서 재고·쿠폰 예약을 해제하고 시스템 보상(사유 `APPROVAL_UNKNOWN`)을 요청한다(#417). COMPENSATION_PENDING 전환은 기한 판정만 만든다 |
 | 보상 없이 닫힌 주문의 늦은 승인 | 시스템 보상 요청+Outbox | EXPIRED/CANCELLED/FAILED 주문에 승인 사실이 오면 주문 부활 없이 `core_refund_intent`(SYSTEM_COMPENSATION, 사유 LATE_APPROVAL)와 `commerce.refund.requests.v1`의 RefundRequested Outbox를 같은 TX에 저장한다. 이미 보상 중인 주문은 승인 사실만 남기고 기존 보상으로 수렴한다 |
 | Core 환불 요청 발행 | Payment 환불 소비 | Payment가 `commerce.refund.requests.v1`을 소비해 refundRequestId로 한 번만 접수하고 토스 취소를 실행한다. 발행 성공은 환불 완료가 아님 |
-| Payment 환불 결과 | Core 환불 상태 | payment.refund.results.v1의 RefundResultRecorded를 core_refund_intent 원요청과 대조해 반영. 구 payment.refund-results.v1 구독은 #390에서 삭제됨 |
+| Payment 환불 결과 | Core 환불 상태 | payment.refund.results.v1의 RefundResultRecorded의 refundRequestId로 core_refund_intent 원요청을 찾아 그 요청의 대상·수량·금액으로 반영. 구 payment.refund-results.v1 구독은 #390에서 삭제됨 |
 
 과거 실행 기록에서는 Payment 복구 커밋 2c6aa250의 변경 없는 앱과 실제 Core/PostgreSQL/Kafka로 정상 승인, 처리 중 만료 뒤 늦은 승인, 실제8초202 뒤 Kafka만으로 PAID 반영을 확인했다. #416~#418은 Mock 토스(WireMock)와 실제 Core·Payment jar로 1차 77건 중 71건 통과(부분 3·실패 1·미검증 2)했고, 실패 1건은 고친 뒤 재검증했으며 최종 코드는 회귀 20건이 통과했다([기록](../../worklog/2026-11-27-core-payment-retry.md)). 이 기록은 Mock 토스까지이고, 토스 테스트 환경의 승인·환불 확인은 #367에 있다. 운영 PG는 미확인이다.
 
