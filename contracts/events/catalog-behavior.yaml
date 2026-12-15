@@ -251,7 +251,6 @@ components:
       - PRODUCT_DETAIL
       - CART
       - CHECKOUT
-      - ORDER_RESULT
       - COUPONS
       - LIVE
       - OTHER

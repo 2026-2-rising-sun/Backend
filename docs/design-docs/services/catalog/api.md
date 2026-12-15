@@ -819,7 +819,7 @@ responses:
 | events&#91;&#93;.occurredAt | string | 필수 | 사용자가 행동한 시각(ISO-8601 UTC). | {&quot;format&quot;: &quot;date-time&quot;} |
 | events&#91;&#93;.visitorId | string | 필수 | 브라우저마다 하나인 방문자 ID. | {&quot;format&quot;: &quot;uuid&quot;} |
 | events&#91;&#93;.sessionId | string | 필수 | 방문 한 번의 ID. | {&quot;format&quot;: &quot;uuid&quot;} |
-| events&#91;&#93;.screen | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;HOME&quot;, &quot;PRODUCT_DETAIL&quot;, &quot;CART&quot;, &quot;CHECKOUT&quot;, &quot;ORDER_RESULT&quot;, &quot;COUPONS&quot;, &quot;LIVE&quot;, &quot;OTHER&quot;&#93;} |
+| events&#91;&#93;.screen | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;HOME&quot;, &quot;PRODUCT_DETAIL&quot;, &quot;CART&quot;, &quot;CHECKOUT&quot;, &quot;COUPONS&quot;, &quot;LIVE&quot;, &quot;OTHER&quot;&#93;} |
 | events&#91;&#93;.referrerScreen | schema | 선택 | PAGE_VIEW 선택 항목. 직전 화면 이름. | — |
 | events&#91;&#93;.productId | integer | 선택 | PRODUCT_DETAIL_VIEW, PURCHASE_CLICK, COPY_IMPRESSION, COPY_CLICK 필수. | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | events&#91;&#93;.entry | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 선택 | PRODUCT_DETAIL_VIEW 선택 항목. 어디서 들어왔나. | {&quot;enum&quot;: &#91;&quot;HOME&quot;, &quot;LIVE&quot;, &quot;CART&quot;, &quot;DIRECT&quot;, &quot;OTHER&quot;, null&#93;} |
@@ -1732,7 +1732,6 @@ components:
       - PRODUCT_DETAIL
       - CART
       - CHECKOUT
-      - ORDER_RESULT
       - COUPONS
       - LIVE
       - OTHER
@@ -1894,4 +1893,4 @@ components:
           - 'null'
 ```
 
-입력 SHA-256: `7766e6c84b6ea856b75c8d4d45edce3742c8f544f6fe7c83bd87cc6376d23b94`
+입력 SHA-256: `ff13c183cd569f5cda9859fa4c9b175cc39132a874d5707bcdd5cc591a4cea32`
