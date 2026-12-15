@@ -14,6 +14,7 @@ import com.shoppinglive.commercecore.order.client.catalog.CatalogProductVersionC
 import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
 import com.shoppinglive.commercecore.order.dto.OrderView;
 import com.shoppinglive.commercecore.order.entity.Order;
+import com.shoppinglive.commercecore.order.exception.OrderNotFoundException;
 import com.shoppinglive.commercecore.order.repository.OrderRepository;
 import com.shoppinglive.commercecore.order.service.OrderPaymentService;
 import com.shoppinglive.commercecore.order.service.OrderQueryService;
@@ -461,7 +462,7 @@ class CouponPostgresTest {
         assertThat(orders.createOrder(command).id()).isEqualTo(order.id());
         assertThat(orderQueries.getOrder(buyer, order.orderNumber()).id()).isEqualTo(order.id());
         assertThatThrownBy(() -> orderQueries.getOrder(other, order.orderNumber()))
-                .isInstanceOf(NoSuchElementException.class);
+                .isInstanceOf(OrderNotFoundException.class);
         assertThat(cart.listItems(buyer)).containsExactly(cartItem);
         assertThat(cart.listItems(other)).isEmpty();
 

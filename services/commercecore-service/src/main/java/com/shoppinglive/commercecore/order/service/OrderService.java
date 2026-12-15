@@ -10,6 +10,8 @@ import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
 import com.shoppinglive.commercecore.order.dto.OrderView;
 import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.entity.OrderItem;
+import com.shoppinglive.commercecore.order.exception.CartQuantityChangedException;
+import com.shoppinglive.commercecore.order.exception.OrderAmountChangedException;
 import com.shoppinglive.commercecore.order.exception.ProductVersionNotFoundException;
 import com.shoppinglive.commercecore.order.repository.OrderItemRepository;
 import com.shoppinglive.commercecore.order.repository.OrderRepository;
@@ -27,8 +29,6 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,13 +44,12 @@ public class OrderService {
     private final CartService carts;
     private final CouponRedemptionService coupons;
     private final ObjectProvider<CatalogProductVersionClient> catalogClients;
-    private final JdbcTemplate jdbc;
 
     @Transactional
     public OrderView createOrder(CreateOrderCommand command) {
         UUID memberId = command.memberId();
         String requestKey = command.requestKey();
-        lockRequestKey(memberId, requestKey);
+        orders.lockRequestKey(memberId.toString(), requestKey);
         Optional<Order> existingOrder = orders.findByMemberIdAndRequestKey(memberId, requestKey);
         if (existingOrder.isPresent()) {
             Order order = existingOrder.get();
@@ -80,19 +79,19 @@ public class OrderService {
         List<OrderItem> orderItems = reserveItems(order.getId(), requestedItems, now);
         reserveCoupons(memberId, requestedItems, orderItems);
         orderItems.forEach(order::include);
-        if (order.getTotalAmount() - order.getDiscountAmount() != command.expectedAmount()) {
-            throw new IllegalArgumentException("주문서에서 확인한 결제 금액이 변경되었습니다.");
-        }
+        validatePaymentAmount(order, command.expectedAmount());
         return OrderView.from(order, orderItems);
     }
 
-    // 아직 주문 행이 없는 최초 요청도 같은 회원·키 단위로 직렬화한다.
-    private void lockRequestKey(UUID memberId, String requestKey) {
-        jdbc.query(
-                "select pg_advisory_xact_lock(hashtext(?), hashtext(?))",
-                (ResultSetExtractor<Void>) resultSet -> null,
-                memberId.toString(),
-                requestKey);
+    private void validatePaymentAmount(Order order, long expectedAmount) {
+        long paymentAmount = order.getTotalAmount() - order.getDiscountAmount();
+        if (paymentAmount != expectedAmount) {
+            throw new OrderAmountChangedException();
+        }
+        // Payment는 1원 이상만 승인하므로 결제할 수 없는 주문이 재고와 쿠폰을 예약하지 않게 한다.
+        if (paymentAmount <= 0) {
+            throw new IllegalArgumentException("결제 금액은 1원 이상이어야 합니다.");
+        }
     }
 
     private void validateItems(CreateOrderCommand command) {
@@ -139,7 +138,7 @@ public class OrderService {
                 throw new CartItemNotFoundException();
             }
             if (cartQuantity != item.quantity()) {
-                throw new IllegalArgumentException("장바구니 수량이 변경되었습니다.");
+                throw new CartQuantityChangedException();
             }
         }
     }
