@@ -2,7 +2,7 @@ package com.shoppinglive.commercecore.order.entity;
 
 import java.util.List;
 
-/** DB에 저장하지 않고 조회할 때 품목 상태로 계산한다. */
+/** 품목 상태와 어긋나지 않도록 주문에 저장하지 않고 조회할 때 계산한다. */
 public enum OrderRefundStatus {
     NONE,
     PARTIALLY_REFUNDED,
