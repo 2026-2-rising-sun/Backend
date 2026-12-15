@@ -14,8 +14,12 @@ import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -520,7 +524,27 @@ public class PaymentRelayService {
                 });
     }
 
+    @Transactional(readOnly = true)
+    public Page<View> listOrderSheets(String member, int page, int size) {
+        if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE)
+            throw invalid("page >= 0, size 1~100, page × size ≤ 2147483647 이어야 합니다.");
+        var found = store.findListedOrderSheets(member, PageRequest.of(page, size));
+        var ordersByGroupId =
+                orders
+                        .findByPaymentGroupIdInOrderByPaymentGroupIdAscIdAsc(
+                                found.map(PaymentGroup::getId).getContent())
+                        .stream()
+                        .collect(Collectors.groupingBy(order -> order.getPaymentGroup().getId()));
+        return found.map(
+                group -> view(group, ordersByGroupId.getOrDefault(group.getId(), List.of())));
+    }
+
     private View viewLocked(PaymentGroup group) {
+        return view(group, orders.findByPaymentGroupIdOrderByIdAsc(group.getId()));
+    }
+
+    // 잠금·기한 처리 없이 저장된 상태만 읽는다. 단건 조회는 잠금 안에서, 목록 조회는 그대로 부른다.
+    private View view(PaymentGroup group, List<Order> items) {
         var binding = store.binding(group.getId());
         var preparationDelivery = deliveries.findDelivery(group.getId(), "PREPARE");
         String paymentStatus;
@@ -567,10 +591,7 @@ public class PaymentRelayService {
                         group.getProcessingExpiresAt(),
                         refundStatus,
                         compensation);
-        return new View(
-                OrderSheetResponse.from(
-                        group, orders.findByPaymentGroupIdOrderByIdAsc(group.getId())),
-                payment);
+        return new View(OrderSheetResponse.from(group, items), payment);
     }
 
     public PaymentGroup deliveryGroup(PaymentDeliveryStore.Delivery delivery) {

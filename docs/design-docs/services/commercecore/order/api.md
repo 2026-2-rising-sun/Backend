@@ -2723,6 +2723,264 @@ responses:
   description: dev 네임스페이스 내부 Service 주소
 ```
 
+## GET /v1/order-sheets
+
+본인 주문서 목록
+
+본인 주문서를 createdAt·id 내림차순으로 페이지 조회한다. 각 원소는 GET /v1/order-sheets/{number} 응답과 같은 모양이다. 결제 연동 행이 있는 새 주문서(policy1)만 대상이며 예전 결제 묶음은 GET /v1/orders로 본다. FAILED·EXPIRED·CANCELLED이면서 시스템 보상(늦은 승인 포함)이나 예전 늦은 승인 환불 이력이 없는 주문서는 결제 시도나 결제 전 취소로 보고 빼며 totalElements·totalPages에도 세지 않는다. 흔적이 있으면 주문 상태가 FAILED·EXPIRED·CANCELLED여도 넣고 compensation·refundStatus로 자동 취소를 알린다. 결제 전 취소 뒤 늦은 승인이 오거나 처리 기한 보상이 완료되어 CANCELLED가 된 주문서는 보상 이력이 있으므로 보인다. 읽기 전용이라 결제 기한 처리·잠금을 하지 않으므로 기한이 지난 PENDING은 만료 작업이나 단건 조회 전까지 PENDING으로 보일 수 있다. page × size가 2147483647을 초과하면 400이다.
+
+**인증:** `[{"BearerAuth": []}]`
+**태그:** Orders
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| page | query | 선택 | integer |  |
+| size | query | 선택 | integer |  |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | 본인 주문서 페이지 |
+| 400 | 요청 값·형식 또는 금액 범위 오류 |
+| 401 | 인증 누락·위조·만료 토큰. 사용자 JWT와 서비스 토큰은 대체되지 않는다. |
+| 403 | 검증된 주체의 권한 부족 또는 비활성 개발 API |
+
+#### 200 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| items | array | 필수 |  | — |
+| items&#91;&#93;.order | object | 필수 |  | — |
+| items&#91;&#93;.order.orderNumber | string | 필수 |  | — |
+| items&#91;&#93;.order.status | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;PENDING&quot;, &quot;PROCESSING&quot;, &quot;PAID&quot;, &quot;FAILED&quot;, &quot;EXPIRED&quot;, &quot;CANCELLED&quot;, &quot;REFUNDED&quot;, &quot;PARTIALLY_REFUNDED&quot;, &quot;CANCEL_PENDING&quot;, &quot;COMPENSATION_PENDING&quot;&#93;} |
+| items&#91;&#93;.order.failureReason | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| items&#91;&#93;.order.totalAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| items&#91;&#93;.order.discountAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| items&#91;&#93;.order.payableAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| items&#91;&#93;.order.createdAt | string | 필수 | 주문서를 만든 시각(UTC) | {&quot;format&quot;: &quot;date-time&quot;} |
+| items&#91;&#93;.order.expiresAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
+| items&#91;&#93;.order.processingExpiresAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
+| items&#91;&#93;.order.paymentId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| items&#91;&#93;.order.couponId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| items&#91;&#93;.order.couponOrderItemId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| items&#91;&#93;.order.items | array | 필수 |  | {&quot;minItems&quot;: 1} |
+| items&#91;&#93;.payment | object | 필수 |  | — |
+| items&#91;&#93;.payment.orderNumber | string | 필수 |  | — |
+| items&#91;&#93;.payment.orderStatus | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;PENDING&quot;, &quot;PROCESSING&quot;, &quot;PAID&quot;, &quot;FAILED&quot;, &quot;EXPIRED&quot;, &quot;CANCELLED&quot;, &quot;REFUNDED&quot;, &quot;PARTIALLY_REFUNDED&quot;, &quot;CANCEL_PENDING&quot;, &quot;COMPENSATION_PENDING&quot;&#93;} |
+| items&#91;&#93;.payment.paymentId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| items&#91;&#93;.payment.paymentStatus | string | 필수 | PREPARING·PREPARATION_FAILED 또는 Payment에서 마지막으로 확인한 CREATED·APPROVING·PENDING·UNKNOWN·APPROVED·DECLINED 등. 주문 상태와 구분한다. | — |
+| items&#91;&#93;.payment.pgOrderId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+| items&#91;&#93;.payment.pgProvider | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | Payment가 이 결제창에 고른 PG. 프론트는 이 PG의 결제창을 연다. pgOrderId와 함께 저장·변경·비움되며 pgOrderId가 null이면(준비 전·승인 거절 뒤) null이다. Core는 PG를 고르지 않고 Payment 응답 값을 그대로 전달하며 모르는 값은 계약 위반으로 거부한다. | {&quot;enum&quot;: &#91;null, &quot;TOSS&quot;, &quot;MOCK_2&quot;&#93;} |
+| items&#91;&#93;.payment.amount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| items&#91;&#93;.payment.expiresAt | string | 필수 | 변경하지 않는 PENDING 생성 기한 | {&quot;format&quot;: &quot;date-time&quot;} |
+| items&#91;&#93;.payment.processingExpiresAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 승인 시도 접수+600초. 준비 단계와 거절로 PENDING에 돌아온 동안은 null이며 같은 시도의 재요청으로 연장하지 않는다. | {&quot;format&quot;: &quot;date-time&quot;} |
+| items&#91;&#93;.payment.refundStatus | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 시스템 보상 상태. 구 late 승인 이력 SUCCEEDED는 호환 보존한다. | {&quot;enum&quot;: &#91;null, &quot;REQUESTED&quot;, &quot;UNKNOWN&quot;, &quot;COMPLETED&quot;, &quot;SUCCEEDED&quot;, &quot;FAILED&quot;&#93;} |
+| items&#91;&#93;.payment.compensation | &#91;&#x27;object&#x27;, &#x27;null&#x27;&#93; | 선택 | 시스템 보상은 사용자 환불 예약과 별도다. 주문 상태 CANCEL_PENDING은 이전 정책 데이터의 결과 대기에만 남는다. 승인 시도의 600초 처리 기한에 닿을 때만 COMPENSATION_PENDING과 보상 요청(UUID)·Outbox를 함께 저장하고 같은 트랜잭션에서 재고·쿠폰 예약을 한 번 해제한다. 명시적 UNKNOWN·통신 오류·정상202는 기한까지 PROCESSING을 유지한다. REQUESTED/UNKNOWN/FAILED는 보상대기를 유지하고 검증된 SUCCEEDED/NO_CHARGE에서 CANCELLED로 확정하며, 전환 때 해제하지 못한 예약만 이때 해제한다. 보상 없이 닫힌 주문(EXPIRED·CANCELLED·FAILED)의 LATE_APPROVAL 보상은 결과가 와도 주문 상태와 예약을 바꾸지 않는다. FAILED 뒤에도 같은 요청·실행의 더 높은 버전 완료 결과는 재검증한다. 이미 종료한 과거 주문은 유지한다. | — |
+| items&#91;&#93;.payment.compensation.requestId | string | 필수 |  | {&quot;pattern&quot;: &quot;^&#91;A-Za-z0-9_-&#93;{1,64}$&quot;} |
+| items&#91;&#93;.payment.compensation.status | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;REQUESTED&quot;, &quot;UNKNOWN&quot;, &quot;COMPLETED&quot;, &quot;FAILED&quot;&#93;} |
+| items&#91;&#93;.payment.compensation.outcome | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;enum&quot;: &#91;null, &quot;UNKNOWN&quot;, &quot;SUCCEEDED&quot;, &quot;FAILED&quot;, &quot;NO_CHARGE&quot;&#93;} |
+| items&#91;&#93;.payment.compensation.completedAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
+| page | integer | 필수 |  | {&quot;minimum&quot;: 0} |
+| size | integer | 필수 |  | {&quot;minimum&quot;: 1, &quot;maximum&quot;: 100} |
+| totalElements | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| totalPages | integer | 필수 |  | {&quot;minimum&quot;: 0} |
+
+```json
+{
+  "items": [
+    {
+      "order": {
+        "orderNumber": "PG-00000000-0000-0000-0000-000000000510",
+        "status": "PAID",
+        "failureReason": null,
+        "totalAmount": 8000,
+        "discountAmount": 0,
+        "payableAmount": 8000,
+        "createdAt": "2026-12-14T01:00:00Z",
+        "expiresAt": "2026-12-14T01:10:00Z",
+        "processingExpiresAt": null,
+        "paymentId": 7001,
+        "couponId": null,
+        "couponOrderItemId": null,
+        "items": [
+          {
+            "orderItemId": 1,
+            "skuId": 501,
+            "productId": 101,
+            "productName": "가을 니트",
+            "sellerId": "33333333-3333-4333-8333-333333333333",
+            "mainImageUrl": null,
+            "selectedOptions": null,
+            "quantity": 2,
+            "unitPrice": 4000,
+            "totalAmount": 8000,
+            "discountAmount": 0,
+            "payableAmount": 8000,
+            "sourceCartItemId": null,
+            "sourceCartVersion": null,
+            "status": "PAID"
+          }
+        ]
+      },
+      "payment": {
+        "orderNumber": "PG-00000000-0000-0000-0000-000000000510",
+        "orderStatus": "PAID",
+        "paymentId": 7001,
+        "paymentStatus": "APPROVED",
+        "pgOrderId": "PG-00000000-0000-0000-0000-000000000510-1",
+        "pgProvider": "TOSS",
+        "amount": 8000,
+        "expiresAt": "2026-12-14T01:10:00Z",
+        "processingExpiresAt": null,
+        "refundStatus": null,
+        "compensation": null
+      }
+    }
+  ],
+  "page": 0,
+  "size": 20,
+  "totalElements": 1,
+  "totalPages": 1
+}
+```
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 403 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+tags:
+- Orders
+operationId: listRelayOrderSheets
+summary: 본인 주문서 목록
+description: 본인 주문서를 createdAt·id 내림차순으로 페이지 조회한다. 각 원소는 GET /v1/order-sheets/{number}
+  응답과 같은 모양이다. 결제 연동 행이 있는 새 주문서(policy1)만 대상이며 예전 결제 묶음은 GET /v1/orders로 본다. FAILED·EXPIRED·CANCELLED이면서
+  시스템 보상(늦은 승인 포함)이나 예전 늦은 승인 환불 이력이 없는 주문서는 결제 시도나 결제 전 취소로 보고 빼며 totalElements·totalPages에도
+  세지 않는다. 흔적이 있으면 주문 상태가 FAILED·EXPIRED·CANCELLED여도 넣고 compensation·refundStatus로
+  자동 취소를 알린다. 결제 전 취소 뒤 늦은 승인이 오거나 처리 기한 보상이 완료되어 CANCELLED가 된 주문서는 보상 이력이 있으므로 보인다.
+  읽기 전용이라 결제 기한 처리·잠금을 하지 않으므로 기한이 지난 PENDING은 만료 작업이나 단건 조회 전까지 PENDING으로 보일 수 있다.
+  page × size가 2147483647을 초과하면 400이다.
+x-required-roles:
+- USER
+- SELLER
+parameters:
+- name: page
+  in: query
+  required: false
+  schema:
+    type: integer
+    minimum: 0
+    default: 0
+- name: size
+  in: query
+  required: false
+  schema:
+    type: integer
+    minimum: 1
+    maximum: 100
+    default: 20
+responses:
+  '200':
+    description: 본인 주문서 페이지
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/RelayOrderSheetPage'
+        example:
+          items:
+          - order:
+              orderNumber: PG-00000000-0000-0000-0000-000000000510
+              status: PAID
+              failureReason: null
+              totalAmount: 8000
+              discountAmount: 0
+              payableAmount: 8000
+              createdAt: '2026-12-14T01:00:00Z'
+              expiresAt: '2026-12-14T01:10:00Z'
+              processingExpiresAt: null
+              paymentId: 7001
+              couponId: null
+              couponOrderItemId: null
+              items:
+              - orderItemId: 1
+                skuId: 501
+                productId: 101
+                productName: 가을 니트
+                sellerId: 33333333-3333-4333-8333-333333333333
+                mainImageUrl: null
+                selectedOptions: null
+                quantity: 2
+                unitPrice: 4000
+                totalAmount: 8000
+                discountAmount: 0
+                payableAmount: 8000
+                sourceCartItemId: null
+                sourceCartVersion: null
+                status: PAID
+            payment:
+              orderNumber: PG-00000000-0000-0000-0000-000000000510
+              orderStatus: PAID
+              paymentId: 7001
+              paymentStatus: APPROVED
+              pgOrderId: PG-00000000-0000-0000-0000-000000000510-1
+              pgProvider: TOSS
+              amount: 8000
+              expiresAt: '2026-12-14T01:10:00Z'
+              processingExpiresAt: null
+              refundStatus: null
+              compensation: null
+          page: 0
+          size: 20
+          totalElements: 1
+          totalPages: 1
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8083
+  description: CommerceCore 서비스 로컬 직접 호출
+- url: http://dev-commercecore-service:8080
+  description: dev 네임스페이스 내부 Service 주소
+```
+
 ## GET /v1/order-sheets/active
 
 본인의 유효한 새 활성 주문서 복구
@@ -4647,6 +4905,33 @@ components:
               - string
               - 'null'
               format: date-time
+    RelayOrderSheetPage:
+      type: object
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RelayOrderView'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
   responses:
     BadRequest:
       description: 요청 값·형식 또는 금액 범위 오류
@@ -4876,4 +5161,4 @@ components:
         세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 ```
 
-입력 SHA-256: `34e8d2d9225ebed0d51acba19a6c9eeac9cc4757be7eff95f2e6b2d79db2d75b`
+입력 SHA-256: `fb3ea38c06ffd951c9e4ad03f72baaf2a296a7803f2bdc7f96ab2969ea91e4e2`

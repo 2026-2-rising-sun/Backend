@@ -1969,4 +1969,4 @@ components:
         세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 ```
 
-입력 SHA-256: `34e8d2d9225ebed0d51acba19a6c9eeac9cc4757be7eff95f2e6b2d79db2d75b`
+입력 SHA-256: `fb3ea38c06ffd951c9e4ad03f72baaf2a296a7803f2bdc7f96ab2969ea91e4e2`
