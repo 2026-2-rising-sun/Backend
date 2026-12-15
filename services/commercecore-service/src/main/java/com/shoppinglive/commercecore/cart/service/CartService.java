@@ -17,15 +17,15 @@ import org.springframework.util.Assert;
 @Service
 @RequiredArgsConstructor
 public class CartService {
-    private final CartItemRepository items;
-    private final SkuService skus;
+    private final CartItemRepository cartItemRepository;
+    private final SkuService skuService;
 
     @Transactional
     public CartItemView addItem(UUID memberId, long skuId, int quantity) {
         Assert.notNull(memberId, "회원 ID가 필요합니다.");
         CartItem item = new CartItem(memberId, skuId, quantity);
-        skus.requireExistingSku(skuId);
-        if (items.insertIfAbsent(item) == 0) {
+        skuService.requireExistingSku(skuId);
+        if (cartItemRepository.insertIfAbsent(item) == 0) {
             throw new DuplicateCartItemException();
         }
         return CartItemView.from(item);
@@ -34,7 +34,7 @@ public class CartService {
     @Transactional(readOnly = true)
     public List<CartItemView> listItems(UUID memberId) {
         Assert.notNull(memberId, "회원 ID가 필요합니다.");
-        return items.findByMemberIdOrderByCreatedAtDescSkuIdAsc(memberId);
+        return cartItemRepository.findByMemberIdOrderByCreatedAtDescSkuIdAsc(memberId);
     }
 
     @Transactional
@@ -42,7 +42,7 @@ public class CartService {
         Assert.notNull(memberId, "회원 ID가 필요합니다.");
 
         CartItem.requirePositiveQuantity(quantity);
-        if (items.updateQuantity(memberId, skuId, quantity, Instant.now()) == 0) {
+        if (cartItemRepository.updateQuantity(memberId, skuId, quantity, Instant.now()) == 0) {
             throw new CartItemNotFoundException();
         }
         return new CartItemView(skuId, quantity);
@@ -57,6 +57,6 @@ public class CartService {
                 || skuIds.stream().anyMatch(skuId -> skuId == null || skuId <= 0)) {
             throw new IllegalArgumentException("삭제할 SKU ID 목록이 필요합니다.");
         }
-        return items.deleteOwnedItems(memberId, skuIds);
+        return cartItemRepository.deleteOwnedItems(memberId, skuIds);
     }
 }

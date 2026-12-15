@@ -38,22 +38,24 @@ public class OrderService {
     private static final Duration APPROVAL_START_LIMIT = Duration.ofMinutes(10);
     private static final int MAX_CART_ORDER_ITEMS = 100;
 
-    private final OrderRepository orders;
-    private final OrderItemRepository items;
-    private final SkuService skus;
-    private final CartService carts;
-    private final CouponRedemptionService coupons;
-    private final ObjectProvider<CatalogProductVersionClient> catalogClients;
+    private final OrderRepository orderRepository;
+    private final OrderItemRepository orderItemRepository;
+    private final SkuService skuService;
+    private final CartService cartService;
+    private final CouponRedemptionService couponRedemptionService;
+    private final ObjectProvider<CatalogProductVersionClient> catalogProductVersionClientProvider;
 
     @Transactional
     public OrderView createOrder(CreateOrderCommand command) {
         UUID memberId = command.memberId();
         String requestKey = command.requestKey();
-        orders.lockRequestKey(memberId.toString(), requestKey);
-        Optional<Order> existingOrder = orders.findByMemberIdAndRequestKey(memberId, requestKey);
+        orderRepository.lockRequestKey(memberId.toString(), requestKey);
+        Optional<Order> existingOrder =
+                orderRepository.findByMemberIdAndRequestKey(memberId, requestKey);
         if (existingOrder.isPresent()) {
             Order order = existingOrder.get();
-            return OrderView.from(order, items.findByOrderIdOrderBySkuId(order.getId()));
+            return OrderView.from(
+                    order, orderItemRepository.findByOrderIdOrderBySkuId(order.getId()));
         }
 
         validateItems(command);
@@ -67,9 +69,9 @@ public class OrderService {
             validateCart(memberId, requestedItems);
         }
 
-        Instant now = orders.databaseTime();
+        Instant now = orderRepository.databaseTime();
         Order order =
-                orders.save(
+                orderRepository.save(
                         Order.create(
                                 memberId,
                                 requestKey,
@@ -114,13 +116,14 @@ public class OrderService {
     }
 
     private void validateProductVersions(List<CreateOrderCommand.Item> requestedItems) {
-        CatalogProductVersionClient catalog = catalogClients.getIfAvailable();
-        if (catalog == null) {
+        CatalogProductVersionClient catalogProductVersionClient =
+                catalogProductVersionClientProvider.getIfAvailable();
+        if (catalogProductVersionClient == null) {
             throw new IllegalStateException("Catalog 상품 버전 조회가 구성되지 않았습니다.");
         }
         for (CreateOrderCommand.Item item : requestedItems) {
-            long productId = skus.getOrderProductId(item.skuId());
-            if (!catalog.exists(productId, item.productVersion())) {
+            long productId = skuService.getOrderProductId(item.skuId());
+            if (!catalogProductVersionClient.exists(productId, item.productVersion())) {
                 throw new ProductVersionNotFoundException(productId, item.productVersion());
             }
         }
@@ -128,7 +131,8 @@ public class OrderService {
 
     private void validateCart(UUID memberId, List<CreateOrderCommand.Item> requestedItems) {
         Map<Long, Integer> cartQuantitiesBySkuId = new HashMap<>();
-        carts.listItems(memberId)
+        cartService
+                .listItems(memberId)
                 .forEach(
                         cartItem ->
                                 cartQuantitiesBySkuId.put(cartItem.skuId(), cartItem.quantity()));
@@ -147,9 +151,9 @@ public class OrderService {
             long orderId, List<CreateOrderCommand.Item> requestedItems, Instant now) {
         List<OrderItem> orderItems = new ArrayList<>();
         for (CreateOrderCommand.Item item : requestedItems) {
-            long unitPrice = skus.reserveForOrder(item.skuId(), item.quantity());
+            long unitPrice = skuService.reserveForOrder(item.skuId(), item.quantity());
             orderItems.add(
-                    items.save(
+                    orderItemRepository.save(
                             OrderItem.create(
                                     orderId,
                                     item.skuId(),
@@ -190,7 +194,7 @@ public class OrderService {
                                 memberCouponId));
             }
         }
-        for (CouponItemDiscount discount : coupons.reserve(memberId, selections)) {
+        for (CouponItemDiscount discount : couponRedemptionService.reserve(memberId, selections)) {
             discountedItemsById
                     .get(discount.itemId())
                     .applyCoupon(discount.memberCouponId(), discount.discountAmount());
