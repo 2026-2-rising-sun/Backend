@@ -180,7 +180,8 @@ public class PaymentRelayStore {
                 .getSingleResult();
     }
 
-    // 결제 시도만 하고 끝난 FAILED·EXPIRED는 보상·늦은 승인 환불처럼 돈이 오간 흔적이 있을 때만 보인다.
+    // 결제 시도만 하고 끝난 FAILED·EXPIRED와 결제 전 취소된 CANCELLED는 보상·늦은 승인 환불처럼 돈이 오간 흔적이 있을 때만 보인다.
+    // 보상 완료로 CANCELLED가 된 주문서는 시스템 보상 의도가 있으므로 그대로 보인다.
     private static final String LISTED_ORDER_SHEETS =
             """
             from PaymentGroup g
@@ -195,7 +196,8 @@ public class PaymentRelayStore {
             """;
 
     public Page<PaymentGroup> findListedOrderSheets(String memberId, Pageable pageable) {
-        var unpaidClosedStatuses = List.of(OrderStatus.FAILED, OrderStatus.EXPIRED);
+        var unpaidClosedStatuses =
+                List.of(OrderStatus.FAILED, OrderStatus.EXPIRED, OrderStatus.CANCELLED);
         var content =
                 entities.createQuery(
                                 "select g "

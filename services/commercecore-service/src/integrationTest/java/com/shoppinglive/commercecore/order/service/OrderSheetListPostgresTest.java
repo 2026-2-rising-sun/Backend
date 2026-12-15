@@ -105,8 +105,8 @@ class OrderSheetListPostgresTest extends OrderSheetPostgresSupport {
     }
 
     @Test
-    @DisplayName("보상·늦은 승인 환불이 없는 FAILED·EXPIRED 주문서는 목록과 전체 건수에서 빠진다")
-    void excludesFailedAndExpiredAttemptsWithoutMoneyTrace() throws Exception {
+    @DisplayName("보상·늦은 승인 환불이 없는 FAILED·EXPIRED·결제 전 CANCELLED 주문서는 목록과 전체 건수에서 빠진다")
+    void excludesFailedExpiredAndCancelledWithoutMoneyTrace() throws Exception {
         String expired = createRelay(MEMBER_A, "expired");
         expire(expired);
         String cancelled = createRelay(MEMBER_A, "cancelled");
@@ -116,9 +116,31 @@ class OrderSheetListPostgresTest extends OrderSheetPostgresSupport {
 
         var page = list(MEMBER_A, 0, 20);
 
-        assertThat(numbers(page)).containsExactly(cancelled);
+        assertThat(page.path("items")).isEmpty();
+        assertThat(page.path("totalElements").asLong()).isZero();
+        assertThat(page.path("totalPages").asInt()).isZero();
+    }
+
+    @Test
+    @DisplayName("결제 전 취소 뒤 늦은 승인으로 보상된 CANCELLED 주문서는 목록에 나오고 보상 상태를 함께 보인다")
+    void includesCancelledOrderSheetCompensatedForLateApproval() throws Exception {
+        String number = createRelay(MEMBER_A, "cancelled-late");
+        relayDispatcher.dispatch(relay.prepare(MEMBER_A, number));
+        lifecycle.cancel(MEMBER_A, number);
+        assertThat(
+                        relay.applyPaymentApproval(
+                                new Approved(PAYMENT_ID, number, PAYABLE_AMOUNT, Instant.now())))
+                .isTrue();
+
+        var page = list(MEMBER_A, 0, 20);
+        var item = page.path("items").get(0);
+
         assertThat(page.path("totalElements").asLong()).isEqualTo(1);
-        assertThat(page.path("totalPages").asInt()).isEqualTo(1);
+        assertThat(item.path("order").path("orderNumber").asText()).isEqualTo(number);
+        assertThat(item.path("order").path("status").asText()).isEqualTo("CANCELLED");
+        assertThat(item.path("payment").path("compensation").path("requestId").asText())
+                .isNotBlank();
+        assertThat(item.path("payment").path("refundStatus").asText()).isEqualTo("REQUESTED");
     }
 
     @Test
@@ -160,10 +182,11 @@ class OrderSheetListPostgresTest extends OrderSheetPostgresSupport {
     @Test
     @DisplayName("최신순으로 페이지를 나누고 한 주문서의 상품 주문은 한 원소에 모두 담으며 상품 주문은 페이지당 한 번만 조회한다")
     void pagesNewestFirstWithAllItemsOfEachOrderSheet() throws Exception {
+        // 결제 전 취소는 목록에서 빠지므로 활성 주문서 자리만 비우도록 PAID로 닫는다.
         String first = createRelay(MEMBER_A, "first");
-        lifecycle.cancel(MEMBER_A, first);
+        jdbc.update("UPDATE payment_group SET status='PAID' WHERE group_number=?", first);
         String second = createRelay(MEMBER_A, "second");
-        lifecycle.cancel(MEMBER_A, second);
+        jdbc.update("UPDATE payment_group SET status='PAID' WHERE group_number=?", second);
         String third = createRelay(MEMBER_A, "third");
         clearInvocations(orderRepository);
 
@@ -221,9 +244,10 @@ class OrderSheetListPostgresTest extends OrderSheetPostgresSupport {
     }
 
     @Test
-    @DisplayName("페이지 범위를 벗어나면 400, 인증이 없으면 401이다")
+    @DisplayName("페이지 범위를 벗어나거나 page × size가 int 범위를 넘으면 400, 인증이 없으면 401이다")
     void rejectsOutOfRangePageAndMissingToken() throws Exception {
-        for (String[] query : new String[][] {{"-1", "20"}, {"0", "0"}, {"0", "101"}})
+        for (String[] query :
+                new String[][] {{"-1", "20"}, {"0", "0"}, {"0", "101"}, {"21474837", "100"}})
             mvc.perform(
                             get("/v1/order-sheets")
                                     .param("page", query[0])

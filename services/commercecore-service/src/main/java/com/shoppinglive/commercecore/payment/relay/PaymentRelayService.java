@@ -526,7 +526,8 @@ public class PaymentRelayService {
 
     @Transactional(readOnly = true)
     public Page<View> listOrderSheets(String member, int page, int size) {
-        if (page < 0 || size < 1 || size > 100) throw invalid("page >= 0, size 1~100 이어야 합니다.");
+        if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE)
+            throw invalid("page >= 0, size 1~100, page × size ≤ 2147483647 이어야 합니다.");
         var found = store.findListedOrderSheets(member, PageRequest.of(page, size));
         var ordersByGroupId =
                 orders

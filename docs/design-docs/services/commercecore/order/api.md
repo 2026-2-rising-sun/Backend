@@ -2727,7 +2727,7 @@ responses:
 
 본인 주문서 목록
 
-본인 주문서를 createdAt·id 내림차순으로 페이지 조회한다. 각 원소는 GET /v1/order-sheets/{number} 응답과 같은 모양이다. 결제 연동 행이 있는 새 주문서(policy1)만 대상이며 예전 결제 묶음은 GET /v1/orders로 본다. FAILED·EXPIRED이면서 시스템 보상(늦은 승인 포함)이나 예전 늦은 승인 환불 이력이 없는 주문서는 결제 시도로 보고 빼며 totalElements·totalPages에도 세지 않는다. 흔적이 있으면 주문 상태가 FAILED·EXPIRED여도 넣고 compensation·refundStatus로 자동 취소를 알린다. 읽기 전용이라 결제 기한 처리·잠금을 하지 않으므로 기한이 지난 PENDING은 만료 작업이나 단건 조회 전까지 PENDING으로 보일 수 있다.
+본인 주문서를 createdAt·id 내림차순으로 페이지 조회한다. 각 원소는 GET /v1/order-sheets/{number} 응답과 같은 모양이다. 결제 연동 행이 있는 새 주문서(policy1)만 대상이며 예전 결제 묶음은 GET /v1/orders로 본다. FAILED·EXPIRED·CANCELLED이면서 시스템 보상(늦은 승인 포함)이나 예전 늦은 승인 환불 이력이 없는 주문서는 결제 시도나 결제 전 취소로 보고 빼며 totalElements·totalPages에도 세지 않는다. 흔적이 있으면 주문 상태가 FAILED·EXPIRED·CANCELLED여도 넣고 compensation·refundStatus로 자동 취소를 알린다. 결제 전 취소 뒤 늦은 승인이 오거나 처리 기한 보상이 완료되어 CANCELLED가 된 주문서는 보상 이력이 있으므로 보인다. 읽기 전용이라 결제 기한 처리·잠금을 하지 않으므로 기한이 지난 PENDING은 만료 작업이나 단건 조회 전까지 PENDING으로 보일 수 있다. page × size가 2147483647을 초과하면 400이다.
 
 **인증:** `[{"BearerAuth": []}]`
 **태그:** Orders
@@ -2888,10 +2888,12 @@ tags:
 operationId: listRelayOrderSheets
 summary: 본인 주문서 목록
 description: 본인 주문서를 createdAt·id 내림차순으로 페이지 조회한다. 각 원소는 GET /v1/order-sheets/{number}
-  응답과 같은 모양이다. 결제 연동 행이 있는 새 주문서(policy1)만 대상이며 예전 결제 묶음은 GET /v1/orders로 본다. FAILED·EXPIRED이면서
-  시스템 보상(늦은 승인 포함)이나 예전 늦은 승인 환불 이력이 없는 주문서는 결제 시도로 보고 빼며 totalElements·totalPages에도
-  세지 않는다. 흔적이 있으면 주문 상태가 FAILED·EXPIRED여도 넣고 compensation·refundStatus로 자동 취소를 알린다.
+  응답과 같은 모양이다. 결제 연동 행이 있는 새 주문서(policy1)만 대상이며 예전 결제 묶음은 GET /v1/orders로 본다. FAILED·EXPIRED·CANCELLED이면서
+  시스템 보상(늦은 승인 포함)이나 예전 늦은 승인 환불 이력이 없는 주문서는 결제 시도나 결제 전 취소로 보고 빼며 totalElements·totalPages에도
+  세지 않는다. 흔적이 있으면 주문 상태가 FAILED·EXPIRED·CANCELLED여도 넣고 compensation·refundStatus로
+  자동 취소를 알린다. 결제 전 취소 뒤 늦은 승인이 오거나 처리 기한 보상이 완료되어 CANCELLED가 된 주문서는 보상 이력이 있으므로 보인다.
   읽기 전용이라 결제 기한 처리·잠금을 하지 않으므로 기한이 지난 PENDING은 만료 작업이나 단건 조회 전까지 PENDING으로 보일 수 있다.
+  page × size가 2147483647을 초과하면 400이다.
 x-required-roles:
 - USER
 - SELLER
@@ -5159,4 +5161,4 @@ components:
         세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 ```
 
-입력 SHA-256: `031d46da4baa5cab130db03f6715094a6b6c720ba854334bdaf91d3d3a7fdf85`
+입력 SHA-256: `fb3ea38c06ffd951c9e4ad03f72baaf2a296a7803f2bdc7f96ab2969ea91e4e2`
