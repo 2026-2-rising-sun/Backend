@@ -2524,6 +2524,7 @@ SKU 또는 장바구니 선택으로 주문과 재고·쿠폰 선점, 판매자�
 | order.totalAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | order.discountAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
 | order.payableAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| order.createdAt | string | 필수 | 주문서를 만든 시각(UTC) | {&quot;format&quot;: &quot;date-time&quot;} |
 | order.expiresAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
 | order.processingExpiresAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
 | order.paymentId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
@@ -2573,6 +2574,7 @@ SKU 또는 장바구니 선택으로 주문과 재고·쿠폰 선점, 판매자�
 | order.totalAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | order.discountAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
 | order.payableAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| order.createdAt | string | 필수 | 주문서를 만든 시각(UTC) | {&quot;format&quot;: &quot;date-time&quot;} |
 | order.expiresAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
 | order.processingExpiresAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
 | order.paymentId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
@@ -2751,6 +2753,7 @@ responses:
 | order.totalAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | order.discountAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
 | order.payableAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| order.createdAt | string | 필수 | 주문서를 만든 시각(UTC) | {&quot;format&quot;: &quot;date-time&quot;} |
 | order.expiresAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
 | order.processingExpiresAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
 | order.paymentId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
@@ -2893,6 +2896,7 @@ responses:
 | order.totalAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | order.discountAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
 | order.payableAmount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| order.createdAt | string | 필수 | 주문서를 만든 시각(UTC) | {&quot;format&quot;: &quot;date-time&quot;} |
 | order.expiresAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
 | order.processingExpiresAt | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
 | order.paymentId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
@@ -4362,6 +4366,7 @@ components:
       - totalAmount
       - discountAmount
       - payableAmount
+      - createdAt
       - expiresAt
       - processingExpiresAt
       - paymentId
@@ -4400,6 +4405,10 @@ components:
           type: integer
           format: int64
           minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+          description: 주문서를 만든 시각(UTC)
         expiresAt:
           type: string
           format: date-time
@@ -4867,4 +4876,4 @@ components:
         세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 ```
 
-입력 SHA-256: `a6a999751744ab2521b5990aa2c75152f2c645ff457599d38d4cdff807a3f891`
+입력 SHA-256: `34e8d2d9225ebed0d51acba19a6c9eeac9cc4757be7eff95f2e6b2d79db2d75b`
