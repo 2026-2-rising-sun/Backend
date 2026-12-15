@@ -21,41 +21,45 @@ public record OrderView(
             int quantity,
             long unitPrice,
             long discountAmount,
-            OrderItem.Status status) {}
+            OrderItem.Status status) {
+        private static Item from(OrderItem item) {
+            return new Item(
+                    item.getId(),
+                    item.getSkuId(),
+                    item.getProductVersion(),
+                    item.getQuantity(),
+                    item.getUnitPrice(),
+                    item.getDiscountAmount(),
+                    item.getStatus());
+        }
+    }
 
-    public static OrderView from(Order order, List<OrderItem> items) {
-        var lines =
-                items.stream()
-                        .map(
-                                i ->
-                                        new Item(
-                                                i.getId(),
-                                                i.getSkuId(),
-                                                i.getProductVersion(),
-                                                i.getQuantity(),
-                                                i.getUnitPrice(),
-                                                i.getDiscountAmount(),
-                                                i.getStatus()))
-                        .toList();
-        boolean full =
-                !items.isEmpty()
-                        && items.stream().allMatch(i -> i.getStatus() == OrderItem.Status.REFUNDED);
-        boolean partial =
-                items.stream()
-                        .anyMatch(
-                                i ->
-                                        i.getStatus() == OrderItem.Status.PARTIALLY_REFUNDED
-                                                || i.getStatus() == OrderItem.Status.REFUNDED);
-        String refundStatus = full ? "REFUNDED" : partial ? "PARTIALLY_REFUNDED" : "NONE";
+    public static OrderView from(Order order, List<OrderItem> orderItems) {
         return new OrderView(
                 order.getId(),
                 order.getOrderNumber(),
                 order.getStatus(),
-                refundStatus,
+                refundStatus(orderItems),
                 order.getTotalAmount(),
                 order.getDiscountAmount(),
                 order.getExpiresAt(),
                 order.getProcessingExpiresAt(),
-                lines);
+                orderItems.stream().map(Item::from).toList());
+    }
+
+    private static String refundStatus(List<OrderItem> orderItems) {
+        long refundedItems = countByStatus(orderItems, OrderItem.Status.REFUNDED);
+        if (refundedItems > 0 && refundedItems == orderItems.size()) {
+            return "REFUNDED";
+        }
+        if (refundedItems > 0
+                || countByStatus(orderItems, OrderItem.Status.PARTIALLY_REFUNDED) > 0) {
+            return "PARTIALLY_REFUNDED";
+        }
+        return "NONE";
+    }
+
+    private static long countByStatus(List<OrderItem> orderItems, OrderItem.Status status) {
+        return orderItems.stream().filter(item -> item.getStatus() == status).count();
     }
 }

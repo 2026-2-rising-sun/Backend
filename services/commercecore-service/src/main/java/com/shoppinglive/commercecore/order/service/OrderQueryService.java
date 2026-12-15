@@ -1,6 +1,7 @@
 package com.shoppinglive.commercecore.order.service;
 
 import com.shoppinglive.commercecore.order.dto.OrderView;
+import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.repository.OrderItemRepository;
 import com.shoppinglive.commercecore.order.repository.OrderRepository;
 import java.util.UUID;
@@ -19,7 +20,7 @@ public class OrderQueryService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OrderView getOrder(UUID memberId, String orderNumber) {
         Assert.notNull(memberId, "회원 ID가 필요합니다.");
-        var order = orders.findByMemberIdAndOrderNumber(memberId, orderNumber).orElseThrow();
+        Order order = orders.findByMemberIdAndOrderNumber(memberId, orderNumber).orElseThrow();
         return OrderView.from(order, items.findByOrderIdOrderBySkuId(order.getId()));
     }
 }

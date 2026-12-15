@@ -1,8 +1,17 @@
 package com.shoppinglive.commercecore.order.entity;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import java.time.Instant;
-import lombok.*;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "order_item")
@@ -54,16 +63,21 @@ public class OrderItem {
     private Instant updatedAt;
 
     public static OrderItem create(
-            long orderId, long skuId, int version, int quantity, long price, Instant now) {
-        if (quantity <= 0 || price < 0 || version <= 0) {
+            long orderId,
+            long skuId,
+            int productVersion,
+            int quantity,
+            long unitPrice,
+            Instant now) {
+        if (quantity <= 0 || unitPrice < 0 || productVersion <= 0) {
             throw new IllegalArgumentException("주문 품목의 버전·가격·수량이 올바르지 않습니다.");
         }
         OrderItem item = new OrderItem();
         item.orderId = orderId;
         item.skuId = skuId;
-        item.productVersion = version;
+        item.productVersion = productVersion;
         item.quantity = quantity;
-        item.unitPrice = price;
+        item.unitPrice = unitPrice;
         item.createdAt = item.updatedAt = now;
         item.status = Status.PENDING;
         return item;
@@ -73,16 +87,16 @@ public class OrderItem {
         return Math.multiplyExact(unitPrice, quantity);
     }
 
-    public void applyCoupon(String couponId, long discount) {
+    public void applyCoupon(String memberCouponId, long discountAmount) {
         if (status != Status.PENDING
-                || memberCouponId != null
-                || couponId == null
-                || discount < 0
-                || discount > grossAmount()) {
+                || this.memberCouponId != null
+                || memberCouponId == null
+                || discountAmount < 0
+                || discountAmount > grossAmount()) {
             throw new IllegalArgumentException("주문 품목에 적용할 수 없는 할인입니다.");
         }
-        memberCouponId = couponId;
-        discountAmount = discount;
+        this.memberCouponId = memberCouponId;
+        this.discountAmount = discountAmount;
     }
 
     public void markPaid(Instant now) {

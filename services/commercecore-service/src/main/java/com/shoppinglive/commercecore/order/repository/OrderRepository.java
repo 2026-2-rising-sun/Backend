@@ -3,9 +3,12 @@ package com.shoppinglive.commercecore.order.repository;
 import com.shoppinglive.commercecore.order.entity.Order;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.data.jpa.repository.*;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 
 public interface OrderRepository extends JpaRepository<Order, Long> {
     Optional<Order> findByMemberIdAndRequestKey(UUID memberId, String requestKey);
@@ -24,7 +27,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             order by id limit 200
             """,
             nativeQuery = true)
-    java.util.List<Long> findDueIds();
+    List<Long> findDueIds();
 
     @Query(value = "select clock_timestamp()", nativeQuery = true)
     Instant databaseTime();
