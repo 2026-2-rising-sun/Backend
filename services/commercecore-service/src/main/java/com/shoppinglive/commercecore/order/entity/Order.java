@@ -1,9 +1,19 @@
 package com.shoppinglive.commercecore.order.entity;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.UUID;
-import lombok.*;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -90,7 +100,8 @@ public class Order {
             throw new IllegalStateException("승인을 시작할 수 없는 주문입니다.");
         }
         processingExpiresAt = deadline;
-        return changeStatus(Status.PROCESSING, now);
+        changeStatus(Status.PROCESSING, now);
+        return true;
     }
 
     public boolean pay(Instant now) {
@@ -100,15 +111,18 @@ public class Order {
         if (status != Status.PROCESSING || !now.isBefore(processingExpiresAt)) {
             throw new IllegalStateException("승인 대기 중인 주문만 결제를 확정할 수 있습니다.");
         }
-        return changeStatus(Status.PAID, now);
+        changeStatus(Status.PAID, now);
+        return true;
     }
 
     public boolean expireIfDue(Instant now) {
         if (status == Status.PENDING && !now.isBefore(expiresAt)) {
-            return changeStatus(Status.EXPIRED, now);
+            changeStatus(Status.EXPIRED, now);
+            return true;
         }
         if (status == Status.PROCESSING && !now.isBefore(processingExpiresAt)) {
-            return changeStatus(Status.COMPENSATION_PENDING, now);
+            changeStatus(Status.COMPENSATION_PENDING, now);
+            return true;
         }
         return false;
     }
@@ -120,12 +134,12 @@ public class Order {
         if (status != Status.COMPENSATION_PENDING) {
             throw new IllegalStateException("시스템 보상 결과를 기다리는 주문만 종료할 수 있습니다.");
         }
-        return changeStatus(Status.EXPIRED, now);
+        changeStatus(Status.EXPIRED, now);
+        return true;
     }
 
-    private boolean changeStatus(Status next, Instant now) {
+    private void changeStatus(Status next, Instant now) {
         status = next;
         updatedAt = now;
-        return true;
     }
 }
