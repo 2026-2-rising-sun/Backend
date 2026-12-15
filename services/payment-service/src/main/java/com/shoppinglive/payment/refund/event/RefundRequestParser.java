@@ -14,9 +14,8 @@ import java.util.regex.Pattern;
  * {@code commerce.refund.requests.v1} 메시지를 읽어 요청 payload를 고치지 않고 돌려준다. 계약 원본은 {@code
  * contracts/events/commerce-refund-requests.yaml}.
  *
- * <p>요청 payload는 결과에 그대로 실린다. 그래서 요청 계약을 어긴 메시지(봉투·키·필드 집합·값 형식)는 결과를 만들지 않고 {@link
- * InvalidRefundRequestException}으로 DLT에 보낸다. 어긴 원문을 결과에 실으면 Core가 거부하고 무한 재시도해 파티션이 막힌다(#389). 결제
- * 없음 같은 업무 판단은 하지 않는다.
+ * <p>요청 계약을 어긴 메시지(봉투·키·필드 집합·값 형식)는 결과를 만들지 않고 {@link InvalidRefundRequestException}으로 DLT에 보낸다.
+ * 요청 원문은 결과에 싣지 않으므로(#501) Payment가 쓰지 않는 {@code orderItems} 내부는 검사하지 않는다. 결제 없음 같은 업무 판단은 하지 않는다.
  */
 public final class RefundRequestParser {
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -29,7 +28,7 @@ public final class RefundRequestParser {
                     "aggregateId",
                     "occurredAt",
                     "payload");
-    // 결과에 그대로 실리므로 Core 결과 소비자가 받는 요청 필드만 허용한다. #384 계약: paymentId는 필수다.
+    // 요청 계약의 필드만 허용한다. #384 계약: paymentId는 필수다.
     private static final Set<String> REQUIRED =
             Set.of(
                     "paymentId",
@@ -41,9 +40,6 @@ public final class RefundRequestParser {
                     "amount",
                     "items",
                     "requestedAt");
-    private static final Set<String> SELLER_ITEM =
-            Set.of("sellerOrderNumber", "amount", "orderItems");
-    private static final Set<String> ORDER_ITEM = Set.of("orderItemId", "quantity", "amount");
     private static final Pattern ORDER_REF = Pattern.compile("[A-Za-z0-9_-]{6,50}");
     private static final Pattern REFUND_REQUEST_ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
     private static final Set<String> PURPOSES = Set.of("USER_REFUND", "SYSTEM_COMPENSATION");
@@ -104,14 +100,15 @@ public final class RefundRequestParser {
         return payload;
     }
 
-    /** Core가 결과의 items를 정규화할 때 요구하는 모양과 합계다. 0원 항목은 정상이다. */
+    /**
+     * 정산에 쓰는 판매자 주문 번호와 판매자별 금액, 그 합계만 본다. {@code orderItems}(주문 항목 ID·수량·항목 금액)는 Payment가 쓰지 않아 읽지
+     * 않는다. 0원 항목은 정상이다.
+     */
     private static void requireItems(JsonNode items, long amount) {
         require(items.isArray() && !items.isEmpty() && items.size() <= 100, "items 개수가 다릅니다.");
         Set<String> sellerNumbers = new HashSet<>();
-        Set<Long> orderItemIds = new HashSet<>();
         long total = 0;
         for (JsonNode seller : items) {
-            require(hasExactly(seller, SELLER_ITEM), "판매자 항목 필드가 다릅니다.");
             String number = seller.path("sellerOrderNumber").asText();
             require(
                     seller.path("sellerOrderNumber").isTextual()
@@ -120,25 +117,7 @@ public final class RefundRequestParser {
                     "sellerOrderNumber 형식이 다릅니다.");
             require(sellerNumbers.add(number), "sellerOrderNumber가 중복됩니다.");
             require(isMoney(seller.path("amount")), "판매자 항목 금액이 다릅니다.");
-            JsonNode orderItems = seller.path("orderItems");
-            require(
-                    orderItems.isArray() && !orderItems.isEmpty() && orderItems.size() <= 100,
-                    "orderItems 개수가 다릅니다.");
-            long sellerTotal = 0;
-            for (JsonNode item : orderItems) {
-                require(hasExactly(item, ORDER_ITEM), "주문 항목 필드가 다릅니다.");
-                require(isPositiveId(item.path("orderItemId")), "orderItemId가 양의 정수가 아닙니다.");
-                require(
-                        item.path("quantity").isInt() && item.path("quantity").intValue() >= 1,
-                        "quantity가 1 이상 정수가 아닙니다.");
-                require(isMoney(item.path("amount")), "주문 항목 금액이 다릅니다.");
-                require(
-                        orderItemIds.add(item.path("orderItemId").longValue()),
-                        "orderItemId가 중복됩니다.");
-                sellerTotal = add(sellerTotal, item.path("amount").longValue());
-            }
-            require(sellerTotal == seller.path("amount").longValue(), "판매자 금액과 항목 합계가 다릅니다.");
-            total = add(total, sellerTotal);
+            total = add(total, seller.path("amount").longValue());
         }
         require(total == amount, "요청 금액과 판매자 합계가 다릅니다.");
     }

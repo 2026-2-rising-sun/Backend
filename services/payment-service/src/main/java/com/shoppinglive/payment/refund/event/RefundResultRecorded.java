@@ -1,17 +1,19 @@
 package com.shoppinglive.payment.refund.event;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.shoppinglive.common.events.EventEnvelope;
 import com.shoppinglive.payment.refund.entity.RefundStatus;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
  * 환불 확정 결과 이벤트. 계약 원본은 {@code contracts/events/payment-refund-results.yaml}.
  *
- * <p>payload는 받은 요청 payload에 Payment 필드 7개를 더한 것이다. Core는 요청 필드를 원문과 JSON 값으로 비교하고, 맞지 않으면 결과를 무한
- * 재시도해 파티션이 막힌다(#389). 그래서 요청 필드를 다시 만들지 않고 원문 노드를 복사한다.
+ * <p>payload는 요청을 가리키는 {@code refundRequestId}·{@code orderRef}·{@code paymentId}와 Payment 필드 7개다.
+ * 요청 원문은 싣지 않는다. Core가 {@code refundRequestId}로 보관한 요청을 찾아 대상·수량·금액을 반영한다(#500).
  */
 public final class RefundResultRecorded {
     public static final String TOPIC = "payment.refund.results.v1";
@@ -25,7 +27,7 @@ public final class RefundResultRecorded {
         return result(request, executionId, 1, RefundStatus.FAILED, 0, resolvedAt, failureCode);
     }
 
-    /** 요청 원문 노드를 복사해 Payment 필드 7개를 더한다. nextActionAt은 확정 결과라 항상 null이다. */
+    /** 요청에서는 식별 필드 3개만 옮긴다. nextActionAt은 확정 결과라 항상 null이다. */
     public static ObjectNode result(
             JsonNode request,
             UUID executionId,
@@ -34,7 +36,10 @@ public final class RefundResultRecorded {
             long refundedAmount,
             Instant resolvedAt,
             String failureCode) {
-        ObjectNode result = request.deepCopy();
+        ObjectNode result = JsonNodeFactory.instance.objectNode();
+        for (String field : List.of("refundRequestId", "orderRef", "paymentId")) {
+            result.set(field, request.get(field));
+        }
         result.put("executionId", executionId.toString());
         result.put("resultVersion", resultVersion);
         result.put("status", status.name());
