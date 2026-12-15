@@ -1,6 +1,8 @@
 package com.shoppinglive.commercecore.order.dto;
 
-import com.shoppinglive.commercecore.order.entity.*;
+import com.shoppinglive.commercecore.order.entity.Order;
+import com.shoppinglive.commercecore.order.entity.OrderItem;
+import com.shoppinglive.commercecore.order.entity.OrderRefundStatus;
 import java.time.Instant;
 import java.util.List;
 
@@ -8,7 +10,7 @@ public record OrderView(
         long id,
         String orderNumber,
         Order.Status status,
-        String refundStatus,
+        OrderRefundStatus refundStatus,
         long totalAmount,
         long discountAmount,
         Instant expiresAt,
@@ -39,27 +41,11 @@ public record OrderView(
                 order.getId(),
                 order.getOrderNumber(),
                 order.getStatus(),
-                refundStatus(orderItems),
+                OrderRefundStatus.from(orderItems),
                 order.getTotalAmount(),
                 order.getDiscountAmount(),
                 order.getExpiresAt(),
                 order.getProcessingExpiresAt(),
                 orderItems.stream().map(Item::from).toList());
-    }
-
-    private static String refundStatus(List<OrderItem> orderItems) {
-        long refundedItems = countByStatus(orderItems, OrderItem.Status.REFUNDED);
-        if (refundedItems > 0 && refundedItems == orderItems.size()) {
-            return "REFUNDED";
-        }
-        if (refundedItems > 0
-                || countByStatus(orderItems, OrderItem.Status.PARTIALLY_REFUNDED) > 0) {
-            return "PARTIALLY_REFUNDED";
-        }
-        return "NONE";
-    }
-
-    private static long countByStatus(List<OrderItem> orderItems, OrderItem.Status status) {
-        return orderItems.stream().filter(item -> item.getStatus() == status).count();
     }
 }
