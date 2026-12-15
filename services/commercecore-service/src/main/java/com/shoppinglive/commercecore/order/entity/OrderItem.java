@@ -19,20 +19,38 @@ public class OrderItem {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id", nullable = false, updatable = false)
     private Long id;
 
+    @Column(name = "order_id", nullable = false, updatable = false)
     private long orderId;
+
+    @Column(name = "sku_id", nullable = false, updatable = false)
     private long skuId;
+
+    @Column(name = "product_version", nullable = false, updatable = false)
     private int productVersion;
+
+    @Column(name = "quantity", nullable = false, updatable = false)
     private int quantity;
+
+    @Column(name = "unit_price", nullable = false, updatable = false)
     private long unitPrice;
+
+    @Column(name = "discount_amount", nullable = false)
     private long discountAmount;
+
+    @Column(name = "member_coupon_id", length = 36, unique = true)
     private String memberCouponId;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 32)
     private Status status;
 
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
     public static OrderItem create(

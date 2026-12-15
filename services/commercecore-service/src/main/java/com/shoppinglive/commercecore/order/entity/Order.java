@@ -26,26 +26,42 @@ public class Order {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id", nullable = false, updatable = false)
     private Long id;
 
+    @Column(name = "order_number", nullable = false, updatable = false, length = 64, unique = true)
     private String orderNumber;
 
     @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "member_id", nullable = false, updatable = false, length = 36)
     private UUID memberId;
 
+    @Column(name = "request_key", nullable = false, updatable = false, length = 128)
     private String requestKey;
 
-    @Column(name = "is_cart_order")
+    @Column(name = "is_cart_order", nullable = false, updatable = false)
     private boolean cartOrder;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 32)
     private Status status;
 
+    @Column(name = "total_amount", nullable = false)
     private long totalAmount;
+
+    @Column(name = "discount_amount", nullable = false)
     private long discountAmount;
+
+    @Column(name = "expires_at", nullable = false, updatable = false)
     private Instant expiresAt;
+
+    @Column(name = "processing_expires_at")
     private Instant processingExpiresAt;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
     public static Order create(
