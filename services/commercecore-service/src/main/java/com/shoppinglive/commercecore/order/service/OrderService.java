@@ -86,7 +86,7 @@ public class OrderService {
         return OrderView.from(order, orderItems);
     }
 
-    /** 아직 주문 행이 없는 최초 요청도 같은 회원·키 단위로 직렬화한다. */
+    // 아직 주문 행이 없는 최초 요청도 같은 회원·키 단위로 직렬화한다.
     private void lockRequestKey(UUID memberId, String requestKey) {
         jdbc.query(
                 "select pg_advisory_xact_lock(hashtext(?), hashtext(?))",
