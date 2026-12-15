@@ -182,11 +182,11 @@ class OrderSheetListPostgresTest extends OrderSheetPostgresSupport {
     @Test
     @DisplayName("최신순으로 페이지를 나누고 한 주문서의 상품 주문은 한 원소에 모두 담으며 상품 주문은 페이지당 한 번만 조회한다")
     void pagesNewestFirstWithAllItemsOfEachOrderSheet() throws Exception {
-        // 결제 전 취소는 목록에서 빠지므로 활성 주문서 자리만 비우도록 PAID로 닫는다.
+        // 결제 전 취소만으로는 목록에서 빠지므로 늦은 승인 환불 이력을 남겨 보이게 한다.
         String first = createRelay(MEMBER_A, "first");
-        jdbc.update("UPDATE payment_group SET status='PAID' WHERE group_number=?", first);
+        cancelWithLateApprovalRefund(first);
         String second = createRelay(MEMBER_A, "second");
-        jdbc.update("UPDATE payment_group SET status='PAID' WHERE group_number=?", second);
+        cancelWithLateApprovalRefund(second);
         String third = createRelay(MEMBER_A, "third");
         clearInvocations(orderRepository);
 
@@ -272,6 +272,15 @@ class OrderSheetListPostgresTest extends OrderSheetPostgresSupport {
                                 null,
                                 null))
                 .number();
+    }
+
+    void cancelWithLateApprovalRefund(String number) {
+        lifecycle.cancel(MEMBER_A, number);
+        jdbc.update(
+                "INSERT INTO payment_relay_refund(refund_request_id,payment_group_id,remote_payment_id,amount,reason,status,approved_at,requested_at) VALUES(?,?,?,11000,'LATE_APPROVAL','REQUESTED',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+                "late-" + number,
+                paymentGroupId(number),
+                PAYMENT_ID + paymentGroupId(number));
     }
 
     void expire(String number) {
