@@ -3,15 +3,18 @@ package com.shoppinglive.catalog.product.controller;
 import com.shoppinglive.catalog.image.ProductImageStorage;
 import com.shoppinglive.catalog.product.dto.ProductDisplays;
 import com.shoppinglive.catalog.product.repository.ManagedProductRepository;
+import com.shoppinglive.catalog.product.repository.ManagedProductRepository.DisplayRow;
 import com.shoppinglive.common.core.ApiResponse;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 import jakarta.validation.Valid;
+import java.util.HashSet;
+import java.util.List;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Core가 주문 품목의 상품 버전을 확인하고 당시 이름과 사진을 조회한다. 숨기거나 삭제한 상품도 이력이 있으면 반환한다. */
+/** Core가 주문 품목의 당시 상품 정보와 장바구니의 현재 상품 정보를 조회한다. 숨기거나 삭제한 상품도 orderable=false로 반환한다. */
 @RestController
 public class InternalProductDisplayController {
     private final ManagedProductRepository products;
@@ -37,9 +40,23 @@ public class InternalProductDisplayController {
             throw new BusinessException(
                     ErrorCode.INVALID_REQUEST, "skuId와 version이 같은 항목을 두 번 조회할 수 없습니다.");
         }
+        return respond(products.findDisplays(request.items()));
+    }
+
+    /** 장바구니처럼 SKU ID만 아는 곳에서 현재 상품 정보를 찾는다. 고객은 응답의 version으로 주문한다. */
+    @PostMapping("/v1/internal/product-displays/current")
+    public ApiResponse<ProductDisplays.Response> findCurrent(
+            @Valid @RequestBody ProductDisplays.CurrentRequest request) {
+        if (new HashSet<>(request.skuIds()).size() != request.skuIds().size()) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "같은 skuId를 두 번 조회할 수 없습니다.");
+        }
+        return respond(products.findCurrentDisplays(request.skuIds()));
+    }
+
+    private ApiResponse<ProductDisplays.Response> respond(List<DisplayRow> rows) {
         return ApiResponse.ok(
                 new ProductDisplays.Response(
-                        products.findDisplays(request.items()).stream()
+                        rows.stream()
                                 .map(
                                         row ->
                                                 new ProductDisplays.Display(

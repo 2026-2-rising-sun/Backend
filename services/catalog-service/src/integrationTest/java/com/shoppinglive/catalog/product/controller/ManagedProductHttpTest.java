@@ -25,7 +25,9 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,6 +38,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.LongStream;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -431,6 +434,11 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
                                 return null;
                             });
             do {
+                JsonNode current = currentDisplays(created.at("/skus/0/skuId").asLong()).path(0);
+                int currentVersion = current.path("version").asInt();
+                assertThat(current.path("name").asText()).isEqualTo("이름 " + currentVersion);
+                assertThat(current.path("imageUrl").asText().equals(white))
+                        .isEqualTo(currentVersion % 2 == 1);
                 JsonNode detail = detail(productId);
                 int version = detail.path("version").asInt();
                 assertThat(detail.path("name").asText()).isEqualTo("이름 " + version);
@@ -468,6 +476,77 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
     }
 
     @Test
+    @DisplayName("SKU ID만으로 현재 버전의 이름·사진·옵션을 조회하고 없는 SKU는 뺀다")
+    void findsCurrentDisplaysBySku() throws Exception {
+        JsonNode shirt = registered("key-1", shirt("반팔"), WHITE);
+        JsonNode pants = registered("key-2", plain("바지"), BLACK);
+        long shirtId = shirt.path("productId").asLong();
+        long shirtSku = shirt.at("/skus/0/skuId").asLong();
+        long pantsSku = pants.at("/skus/0/skuId").asLong();
+        update(shirtId, "{\"version\":1,\"name\":\"긴팔\"}", BLACK).andExpect(status().isOk());
+
+        JsonNode found = currentDisplays(999_999_999L, shirtSku, pantsSku);
+
+        assertThat(found).hasSize(2);
+        JsonNode current = sku(found, shirtSku);
+        assertThat(current.path("version").asInt()).isEqualTo(2);
+        assertThat(current.path("name").asText()).isEqualTo("긴팔");
+        assertThat(image(current)).isEqualTo(BLACK);
+        // 받은 버전으로 주문 품목을 조회하면 같은 내용이 나온다.
+        assertThat(current).isEqualTo(displays(item(shirtSku, shirtId, 2)).path(0));
+        assertThat(sku(found, pantsSku).path("version").asInt()).isEqualTo(1);
+        assertThat(sku(found, pantsSku).path("options")).isEmpty();
+        assertThat(currentDisplays(999_999_999L)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("현재 정보 조회는 숨기거나 삭제한 상품도 이름과 함께 주문 불가로 반환한다")
+    void returnsUnavailableProductsAsNotOrderable() throws Exception {
+        JsonNode onSale = registered("key-1", shirt("판매 중"), WHITE);
+        JsonNode hidden = registered("key-2", shirt("숨김"), WHITE);
+        JsonNode deleted = registered("key-3", shirt("삭제"), WHITE);
+        jdbc.update(
+                "UPDATE product SET publication_status = 'PRIVATE' WHERE id = ?",
+                hidden.path("productId").asLong());
+        remove(deleted.path("productId").asLong(), 1, sellerBearer())
+                .andExpect(status().isNoContent());
+
+        JsonNode found =
+                currentDisplays(
+                        onSale.at("/skus/0/skuId").asLong(),
+                        hidden.at("/skus/0/skuId").asLong(),
+                        deleted.at("/skus/0/skuId").asLong());
+
+        Map<String, Boolean> orderable = new HashMap<>();
+        for (JsonNode display : found) {
+            orderable.put(display.path("name").asText(), display.path("orderable").booleanValue());
+        }
+        assertThat(orderable).isEqualTo(Map.of("판매 중", true, "숨김", false, "삭제", false));
+    }
+
+    @Test
+    @DisplayName("현재 정보 조회는 서로 다른 양수 SKU ID 1~100개와 Core의 서비스 토큰만 받는다")
+    void validatesCurrentDisplayRequest() throws Exception {
+        currentDisplays(LongStream.rangeClosed(1, 100).toArray());
+        for (String body :
+                List.of(
+                        "{}",
+                        "{\"skuIds\":[]}",
+                        "{\"skuIds\":[1,1]}",
+                        "{\"skuIds\":[0]}",
+                        "{\"skuIds\":[null]}",
+                        "{\"skuIds\":"
+                                + Arrays.toString(LongStream.rangeClosed(1, 101).toArray())
+                                + "}")) {
+            findCurrent(body, COMMERCECORE_KEY).andExpect(status().isBadRequest());
+        }
+        findCurrent("{\"skuIds\":[1]}", null).andExpect(status().isUnauthorized());
+        findCurrent("{\"skuIds\":[1]}", "wrong-token-000000000000000000000000000001")
+                .andExpect(status().isUnauthorized());
+        findCurrent("{\"skuIds\":[1]}", LIVE_KEY).andExpect(status().isForbidden());
+    }
+
+    @Test
     @DisplayName("DB 조회에 실패하면 빈 목록이 아니라 5xx로 응답한다")
     void reportsQueryFailureAsServerError() throws Exception {
         jdbc.execute("ALTER TABLE product_display_history RENAME TO product_display_history_moved");
@@ -481,6 +560,17 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
         } finally {
             jdbc.execute(
                     "ALTER TABLE product_display_history_moved RENAME TO product_display_history");
+        }
+        jdbc.execute("ALTER TABLE display_sku RENAME TO display_sku_moved");
+        try {
+            assertThat(
+                            findCurrent("{\"skuIds\":[1]}", COMMERCECORE_KEY)
+                                    .andReturn()
+                                    .getResponse()
+                                    .getStatus())
+                    .isGreaterThanOrEqualTo(500);
+        } finally {
+            jdbc.execute("ALTER TABLE display_sku_moved RENAME TO display_sku");
         }
     }
 
@@ -661,11 +751,31 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
         throw new AssertionError("응답에 버전이 없음: " + version);
     }
 
+    private JsonNode currentDisplays(long... skuIds) throws Exception {
+        return data(findCurrent("{\"skuIds\":" + Arrays.toString(skuIds) + "}", COMMERCECORE_KEY)
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse())
+                .path("items");
+    }
+
+    private static JsonNode sku(JsonNode displays, long skuId) {
+        for (JsonNode display : displays) {
+            if (display.path("skuId").asLong() == skuId) return display;
+        }
+        throw new AssertionError("응답에 SKU가 없음: " + skuId);
+    }
+
     private ResultActions find(String body, String token) throws Exception {
-        var request =
-                post("/v1/internal/product-displays")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body);
+        return postInternal("/v1/internal/product-displays", body, token);
+    }
+
+    private ResultActions findCurrent(String body, String token) throws Exception {
+        return postInternal("/v1/internal/product-displays/current", body, token);
+    }
+
+    private ResultActions postInternal(String path, String body, String token) throws Exception {
+        var request = post(path).contentType(MediaType.APPLICATION_JSON).content(body);
         return mvc.perform(token == null ? request : request.header("X-Service-Token", token));
     }
 
