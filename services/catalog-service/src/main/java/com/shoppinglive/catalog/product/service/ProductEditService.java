@@ -99,8 +99,7 @@ public class ProductEditService {
         return requireEditable(products.lock(productId).orElse(null), sellerId, productId);
     }
 
-    private static ManagedProduct requireEditable(
-            ManagedProduct product, String sellerId, long productId) {
+    static ManagedProduct requireEditable(ManagedProduct product, String sellerId, long productId) {
         requireOwned(product, sellerId, productId);
         if (product.deleted()) throw notFound(productId);
         return product;

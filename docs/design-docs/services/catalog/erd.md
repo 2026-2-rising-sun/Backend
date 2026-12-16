@@ -61,7 +61,7 @@ product 테이블에는 두 종류의 행이 있다. registration_key가 있으�
 - 같은 판매자가 같은 registration_key로 다시 등록해도 상품은 하나다. UNIQUE(seller_id, registration_key)가 동시 요청도 막는다.
 - product.version은 등록할 때 1이고 이름·설명·사진이 바뀔 때만 1 오른다. 상품 수정과 product_display_history 추가는 한 트랜잭션이며, 상품 행을 잠가 동시 수정을 차례로 처리한다.
 - 상품을 삭제해도 이력과 사진 파일은 남긴다. Core 주문이 (product_id, product_version)으로 당시 이름과 사진을 조회하기 때문이다. 이전 Core 사본에는 이력을 만들지 않는다.
-- display_sku의 가격과 재고는 등록할 때 입력한 값이다. 원본은 Core이며 이후 Core의 변경은 아직 반영하지 않는다.
+- display_sku의 가격과 재고는 화면에 보여줄 값이며 원본은 Core다. 가격은 판매자가 바꾸면 함께 바뀌고, 재고는 등록할 때 입력한 값에서 아직 바뀌지 않는다.
 - sku_code는 판매자가 쓰는 SKU 코드를 둘 자리이며 아직 값을 넣지 않는다.
 
 ## 원본과 매핑

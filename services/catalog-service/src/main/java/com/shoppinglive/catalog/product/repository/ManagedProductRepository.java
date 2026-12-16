@@ -405,6 +405,24 @@ public class ManagedProductRepository {
                 rs.getBoolean("deleted"));
     }
 
+    /** 상품에 속한 SKU가 Core 등록을 마쳤는지. 상품에 없는 SKU면 빈 값이다. */
+    public Optional<Boolean> findCoreSynced(long productId, long skuId) {
+        return jdbc
+                .queryForList(
+                        "SELECT core_synced FROM display_sku WHERE product_id = :product AND sku_id = :sku",
+                        Map.of("product", productId, "sku", skuId),
+                        Boolean.class)
+                .stream()
+                .findFirst();
+    }
+
+    /** Core에서 이미 바뀐 가격을 화면에 보여줄 값으로 저장한다. 버전과 상태를 바꾸지 않으므로 상품 행을 잠그지 않는다. */
+    public void updatePrice(long skuId, long price) {
+        jdbc.update(
+                "UPDATE display_sku SET unit_price = :price WHERE sku_id = :id",
+                Map.of("price", price, "id", skuId));
+    }
+
     /** SKU를 처리 완료로 표시하고 상품의 공개 상태를 다시 정한다. 상품 행을 잠근 뒤 호출한다. */
     public void markSynced(ManagedProduct product, long skuId) {
         jdbc.update(

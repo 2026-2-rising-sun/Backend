@@ -50,13 +50,22 @@ Core는 주문서를 만들거나 품목을 바꿀 때만 이 값을 확인한�
 
 사진은 파일 내용의 SHA-256으로 만든 키로 `catalog.image.dir`에 저장한다. 사진을 바꾸면 주소도 바뀌고 이전 파일은 남는다. DB 저장에 실패하면 쓰이지 않는 파일이 남을 수 있다.
 
-공개 상세와 구매 사전확인은 Catalog에 등록한 상품이면 product와 display_sku를 읽고, 그 밖의 상품이면 product_sales 사본을 읽는다. 상세는 주문에 필요한 현재 버전과 SKU별 옵션·가격을 함께 반환한다. 이름·사진·버전은 상품 한 행을 한 번에 읽어 서로 다른 버전이 섞이지 않는다. 이전 Core 사본의 version은 이전 Core가 매긴 변경 번호라 이력의 버전과 뜻이 다르므로 상세에는 null로, SKU는 빈 목록으로 반환한다. 가격과 재고는 등록할 때 입력한 값이며 Core에서 바뀐 값은 아직 반영하지 않는다.
+공개 상세와 구매 사전확인은 Catalog에 등록한 상품이면 product와 display_sku를 읽고, 그 밖의 상품이면 product_sales 사본을 읽는다. 상세는 주문에 필요한 현재 버전과 SKU별 옵션·가격을 함께 반환한다. 이름·사진·버전은 상품 한 행을 한 번에 읽어 서로 다른 버전이 섞이지 않는다. 이전 Core 사본의 version은 이전 Core가 매긴 변경 번호라 이력의 버전과 뜻이 다르므로 상세에는 null로, SKU는 빈 목록으로 반환한다. 가격은 등록하거나 판매자가 마지막으로 바꾼 값이다. 재고는 등록할 때 입력한 값이며 주문이나 판매자의 재고 변경은 아직 반영하지 않는다.
 
 판매자는 `GET /v1/seller/products`로 본인이 Catalog에 등록한 상품을 최근 등록한 순서로 조회한다. 상품 관리 목록과 쿠폰 대상 SKU 선택에 쓴다. 삭제한 상품은 빼고 품절·등록 중인 상품은 포함한다. 상품 수와 관계없이 쿼리 네 번(상품, SKU, 옵션, 전체 개수)으로 조회한다.
 
-Catalog에 등록한 상품은 공개 목록·검색에는 아직 나타나지 않는다. 목록이 product_sales 사본을 기준으로 하기 때문이며 목록 전환은 다음 단계다. 숨기기·다시 공개·가격·재고 변경 API도 아직 없다.
+가격과 재고의 원본은 Core이므로 판매자의 변경 요청은 소유자를 확인한 뒤 Core에 전달한다. Core 등록을 마치지 않은 SKU는 409로 거절한다. Core를 호출하는 동안에는 DB 트랜잭션을 열지 않는다.
 
-구현: [등록](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/ProductRegistrationService.java) · [수정·삭제](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/ProductEditService.java) · [판매자 목록](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/SellerProductQueryService.java) · [Core 연결](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/CoreSkuSync.java) · [저장](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/repository/ManagedProductRepository.java). 테스트: [HTTP 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/ManagedProductHttpTest.java) · [PostgreSQL 동일 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/ManagedProductPostgresTest.java).
+| 변경 | 성공 | 결과를 알 수 없음(시간 초과, 연결 실패, Core 5xx·인증 실패) |
+|---|---|---|
+| 가격 | Core를 바꾼 뒤 display_sku.unit_price를 저장한다. 버전과 이력은 바꾸지 않는다. | 503. 같은 가격으로 다시 보내면 된다. Core만 바뀌고 Catalog 저장이 실패했을 때도 같은 방법으로 맞춘다. |
+| 재고 | Core만 바꾼다. 화면의 재고와 품절 상태는 바뀌지 않는다. | 503. 다시 보내면 두 번 적용될 수 있어 자동으로 재시도하지 않고 현재 재고를 확인하도록 안내한다. |
+
+같은 SKU의 가격을 동시에 다르게 바꾸면 Core와 Catalog에 남는 가격이 다를 수 있다. 주문 금액은 Core가 계산하며, 가격을 다시 저장하면 맞춰진다.
+
+Catalog에 등록한 상품은 공개 목록·검색에는 아직 나타나지 않는다. 목록이 product_sales 사본을 기준으로 하기 때문이며 목록 전환은 다음 단계다. 숨기기·다시 공개 API도 아직 없다.
+
+구현: [등록](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/ProductRegistrationService.java) · [수정·삭제](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/ProductEditService.java) · [판매자 목록](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/SellerProductQueryService.java) · [가격·재고](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/SellerSkuService.java) · [Core 연결](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/CoreSkuSync.java) · [저장](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/repository/ManagedProductRepository.java). 테스트: [HTTP 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/ManagedProductHttpTest.java) · [PostgreSQL 동일 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/ManagedProductPostgresTest.java).
 
 ## Catalog 판매 사본·표시 상태
 
