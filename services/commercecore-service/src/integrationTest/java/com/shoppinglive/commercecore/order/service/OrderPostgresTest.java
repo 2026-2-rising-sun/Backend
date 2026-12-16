@@ -11,12 +11,16 @@ import com.shoppinglive.commercecore.cart.service.CartService;
 import com.shoppinglive.commercecore.coupon.dto.CouponItemDiscount;
 import com.shoppinglive.commercecore.coupon.dto.CouponItemSelection;
 import com.shoppinglive.commercecore.coupon.service.CouponRedemptionService;
-import com.shoppinglive.commercecore.order.client.catalog.CatalogProductVersionClient;
+import com.shoppinglive.commercecore.order.client.catalog.CatalogClient;
+import com.shoppinglive.commercecore.order.client.catalog.CatalogRequestFailedException;
+import com.shoppinglive.commercecore.order.client.catalog.ProductDisplay;
+import com.shoppinglive.commercecore.order.client.catalog.ProductVersion;
 import com.shoppinglive.commercecore.order.client.payment.ApprovalResult;
 import com.shoppinglive.commercecore.order.client.payment.PaymentClient;
 import com.shoppinglive.commercecore.order.dto.ApprovalStart;
 import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
 import com.shoppinglive.commercecore.order.dto.OrderApproval;
+import com.shoppinglive.commercecore.order.dto.OrderDetail;
 import com.shoppinglive.commercecore.order.dto.OrderPayment;
 import com.shoppinglive.commercecore.order.dto.OrderView;
 import com.shoppinglive.commercecore.order.dto.PaymentWindow;
@@ -42,7 +46,9 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -51,6 +57,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,6 +83,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.ResourceAccessException;
 
@@ -111,6 +119,7 @@ class OrderPostgresTest {
         PaymentCompensationOutbox.class,
         EventOutbox.class,
         OrderQueryService.class,
+        OrderDetailService.class,
         OrderRefundService.class,
         SkuService.class
     })
@@ -149,7 +158,8 @@ class OrderPostgresTest {
     @Autowired SkuService skuService;
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate transactions;
-    @MockitoBean CatalogProductVersionClient catalogProductVersionClient;
+    @Autowired OrderDetailService orderDetailService;
+    @MockitoBean CatalogClient catalogClient;
     @MockitoBean SkuSnapshotOutbox outbox;
     @MockitoBean CouponRedemptionService couponRedemptionService;
     @MockitoBean CartService cartService;
@@ -160,8 +170,25 @@ class OrderPostgresTest {
     @BeforeEach
     void registerSkuAndStubExternalResults() {
         skuService.registerSku(skuId, 8, SELLER_ID, 1000, 10);
-        when(catalogProductVersionClient.exists(8, 7)).thenReturn(true);
+        stubCatalogProducts();
         stubCouponDiscount(100);
+    }
+
+    /** Catalog에는 버전 7만 있다. */
+    private void stubCatalogProducts() {
+        when(catalogClient.findProducts(anyList()))
+                .thenAnswer(
+                        invocation -> {
+                            List<ProductVersion> requested = invocation.getArgument(0);
+                            return requested.stream()
+                                    .filter(product -> product.version() == 7)
+                                    .collect(
+                                            Collectors.toMap(ProductVersion::skuId, this::product));
+                        });
+    }
+
+    private ProductDisplay product(ProductVersion version) {
+        return new ProductDisplay(version.skuId(), "반팔 티셔츠", "https://cdn/7.png", List.of());
     }
 
     private void stubCouponDiscount(long discountAmount) {
@@ -447,14 +474,81 @@ class OrderPostgresTest {
     @Test
     @DisplayName("없는 상품 버전 및 Catalog 조회 실패는 주문을 남기지 않는다")
     void leavesNothingWhenProductVersionCheckFails() {
-        when(catalogProductVersionClient.exists(8, 7))
-                .thenReturn(false)
-                .thenThrow(new IllegalStateException("조회 실패"));
+        when(catalogClient.findProducts(List.of(new ProductVersion(skuId, 8, 7))))
+                .thenReturn(Map.of())
+                .thenThrow(new CatalogRequestFailedException("HTTP 503"));
         assertThatThrownBy(() -> orderService.createOrder(command(2)))
                 .isInstanceOf(ProductVersionNotFoundException.class);
         assertThatThrownBy(() -> orderService.createOrder(command(2)))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(CatalogRequestFailedException.class);
         assertThat(orderRepository.findByMemberIdAndRequestKey(memberId, "same")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Catalog에 장애가 나도 이미 만든 주문은 같은 요청 키로 다시 받을 수 있다")
+    void returnsExistingOrderWithoutCatalog() {
+        OrderView draft = orderService.createOrder(command(2));
+        reset(catalogClient);
+        when(catalogClient.findProducts(anyList()))
+                .thenThrow(new CatalogRequestFailedException("HTTP 503"));
+        assertThat(orderService.createOrder(command(2)).orderNumber())
+                .isEqualTo(draft.orderNumber());
+        verifyNoInteractions(catalogClient);
+    }
+
+    @Test
+    @DisplayName("바꿀 상품의 버전을 확인하지 못하면 결제 대기 주문과 재고 예약을 그대로 둔다")
+    void keepsPendingOrderWhenCatalogFailsOnChange() {
+        OrderView pending = pendingOrder();
+        when(catalogClient.findProducts(anyList()))
+                .thenThrow(new CatalogRequestFailedException("HTTP 503"));
+        assertThatThrownBy(
+                        () ->
+                                orderService.changeItems(
+                                        memberId, pending.orderNumber(), List.of(item(skuId, 1))))
+                .isInstanceOf(CatalogRequestFailedException.class);
+        assertThat(findOrder(pending.orderNumber()).status()).isEqualTo(Order.Status.PENDING);
+        assertThat(reserved()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("Catalog를 기다리는 동안 같은 요청이 먼저 주문을 만들었으면 그 주문을 반환한다")
+    void returnsOrderCreatedWhileWaitingForCatalog() {
+        List<OrderView> createdFirst = new ArrayList<>();
+        Map<Long, ProductDisplay> products =
+                Map.of(skuId, product(new ProductVersion(skuId, 8, 7)));
+        when(catalogClient.findProducts(anyList()))
+                .thenAnswer(
+                        invocation -> {
+                            // DB 트랜잭션을 연 채 Catalog를 기다리지 않는다.
+                            assertThat(
+                                            TransactionSynchronizationManager
+                                                    .isActualTransactionActive())
+                                    .isFalse();
+                            createdFirst.add(orderService.createOrder(command(2)));
+                            return products;
+                        })
+                .thenReturn(products);
+        OrderView order = orderService.createOrder(command(2));
+        assertThat(createdFirst).hasSize(1);
+        assertThat(order.id()).isEqualTo(createdFirst.getFirst().id());
+    }
+
+    @Test
+    @DisplayName("주문 조회는 주문 당시 버전의 상품 정보를 합치고, Catalog에 장애가 나면 주문만 반환한다")
+    void combinesOrderWithProductDisplay() {
+        OrderView order = orderService.createOrder(command(2));
+        OrderDetail detail = orderDetailService.getOrderDetail(memberId, order.orderNumber());
+        assertThat(detail.order()).isEqualTo(findOrder(order.orderNumber()));
+        assertThat(detail.productsBySkuId().get(skuId).name()).isEqualTo("반팔 티셔츠");
+        verify(catalogClient, times(2)).findProducts(List.of(new ProductVersion(skuId, 8, 7)));
+
+        when(catalogClient.findProducts(anyList()))
+                .thenThrow(new CatalogRequestFailedException("HTTP 503"));
+        OrderDetail withoutProducts =
+                orderDetailService.getOrderDetail(memberId, order.orderNumber());
+        assertThat(withoutProducts.order()).isEqualTo(detail.order());
+        assertThat(withoutProducts.productsBySkuId()).isEmpty();
     }
 
     @Test
@@ -493,7 +587,7 @@ class OrderPostgresTest {
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("한 번에 최대 100종류까지 주문할 수 있습니다.");
         }
-        verifyNoInteractions(cartService, catalogProductVersionClient);
+        verifyNoInteractions(cartService, catalogClient);
         OrderView draft = orderService.createOrder(command(2));
         assertThatThrownBy(
                         () ->

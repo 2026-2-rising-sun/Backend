@@ -18,6 +18,9 @@ shoppinglive:
         - commerce.catalog.sku-changes.v1
 
 commercecore:
+  catalog-client:
+    base-url: ${COMMERCECORE_CATALOG_BASE_URL:http://localhost:8082}
+    service-token: ${COMMERCECORE_CATALOG_SERVICE_TOKEN:}
   payment-client:
     base-url: ${COMMERCECORE_PAYMENT_BASE_URL:http://localhost:8086}
     service-token: ${COMMERCECORE_PAYMENT_SERVICE_TOKEN:}
