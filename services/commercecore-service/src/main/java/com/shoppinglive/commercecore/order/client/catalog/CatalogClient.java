@@ -2,10 +2,9 @@ package com.shoppinglive.commercecore.order.client.catalog;
 
 import com.shoppinglive.common.web.ServiceRestClientFactory;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -30,11 +29,11 @@ public class CatalogClient {
     }
 
     /**
-     * 상품 정보를 한 번에 조회해 SKU ID별로 반환한다. Catalog에 없는 버전은 결과에서 빠진다.
+     * 상품 정보를 한 번에 조회해 요청한 상품 버전별로 반환한다. Catalog에 없는 버전은 결과에서 빠진다.
      *
      * @throws CatalogRequestFailedException 응답을 받지 못했거나 해석할 수 없을 때
      */
-    public Map<Long, ProductDisplay> findProducts(List<ProductVersion> productVersions) {
+    public Map<ProductVersion, ProductDisplay> findProducts(List<ProductVersion> productVersions) {
         Response response;
         try {
             response =
@@ -52,8 +51,29 @@ public class CatalogClient {
         if (response == null || response.data() == null || response.data().items() == null) {
             throw new CatalogRequestFailedException("응답에 상품 목록이 없습니다.");
         }
-        return response.data().items().stream()
-                .collect(Collectors.toMap(ProductDisplay::skuId, Function.identity()));
+        return matchProducts(productVersions, response.data().items());
+    }
+
+    private Map<ProductVersion, ProductDisplay> matchProducts(
+            List<ProductVersion> productVersions, List<ProductDisplay> products) {
+        Map<ProductVersion, ProductDisplay> matched = new HashMap<>();
+        for (ProductDisplay product : products) {
+            // 응답 순서는 정해져 있지 않고, 같은 SKU의 여러 버전이 함께 올 수 있다.
+            ProductVersion requested =
+                    productVersions.stream()
+                            .filter(
+                                    productVersion ->
+                                            productVersion.skuId() == product.skuId()
+                                                    && productVersion.version()
+                                                            == product.version())
+                            .findFirst()
+                            .orElseThrow(
+                                    () ->
+                                            new CatalogRequestFailedException(
+                                                    "요청하지 않은 상품 버전이 응답에 있습니다."));
+            matched.put(requested, product);
+        }
+        return matched;
     }
 
     private record Request(List<ProductVersion> items) {}

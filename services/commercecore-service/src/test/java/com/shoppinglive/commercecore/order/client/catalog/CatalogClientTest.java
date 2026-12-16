@@ -70,18 +70,20 @@ class CatalogClientTest {
         replyBody =
                 """
                 {"success":true,"data":{"items":[
-                  {"skuId":101,"name":"반팔 티셔츠","imageUrl":"https://cdn/1.png",
-                   "options":[{"type":"COLOR","value":"흰색"}]}]},"error":null}
+                  {"skuId":101,"version":1,"name":"반팔 티셔츠","imageUrl":"https://cdn/1.png",
+                   "orderable":false,"options":[{"type":"COLOR","value":"흰색"}]}]},"error":null}
                 """;
-        Map<Long, ProductDisplay> products = client.findProducts(REQUESTED);
+        Map<ProductVersion, ProductDisplay> products = client.findProducts(REQUESTED);
         assertThat(products)
                 .containsOnly(
                         Map.entry(
-                                101L,
+                                REQUESTED.getFirst(),
                                 new ProductDisplay(
                                         101,
+                                        1,
                                         "반팔 티셔츠",
                                         "https://cdn/1.png",
+                                        false,
                                         List.of(new ProductDisplay.Option("COLOR", "흰색")))));
         assertThat(requestPath).isEqualTo("POST /v1/internal/product-displays");
         assertThat(requestToken).isEqualTo("token");
@@ -94,10 +96,35 @@ class CatalogClientTest {
                                 """));
     }
 
+    @Test
+    @DisplayName("같은 SKU의 두 버전을 함께 조회하면 응답 순서와 관계없이 각 버전의 정보를 찾는다")
+    void matchesVersionsOfSameSku() {
+        ProductVersion first = new ProductVersion(101, 10, 1);
+        ProductVersion second = new ProductVersion(101, 10, 2);
+        replyBody =
+                """
+                {"data":{"items":[
+                  {"skuId":101,"version":2,"name":"겨울 티셔츠","imageUrl":"https://cdn/2.png","orderable":true,"options":[]},
+                  {"skuId":101,"version":1,"name":"기본 티셔츠","imageUrl":"https://cdn/1.png","orderable":true,"options":[]}]}}
+                """;
+        Map<ProductVersion, ProductDisplay> products = client.findProducts(List.of(first, second));
+        assertThat(products).hasSize(2);
+        assertThat(products.get(first).name()).isEqualTo("기본 티셔츠");
+        assertThat(products.get(second).name()).isEqualTo("겨울 티셔츠");
+    }
+
     @ParameterizedTest(name = "HTTP {0}, 본문 {1}")
     @CsvSource(
             delimiter = '|',
-            value = {"503|{}", "404|{}", "200|{}", "200|{\"data\":{}}", "200|깨진 응답"})
+            value = {
+                "503|{}",
+                "404|{}",
+                "200|{}",
+                "200|{\"data\":{}}",
+                "200|깨진 응답",
+                "200|{\"data\":{\"items\":[{\"skuId\":101,\"orderable\":true}]}}",
+                "200|{\"data\":{\"items\":[{\"skuId\":101,\"version\":1}]}}"
+            })
     @DisplayName("오류나 해석할 수 없는 응답을 없는 버전으로 처리하지 않는다")
     void distinguishesFailureFromMissingVersion(int status, String body) {
         replyStatus = status;

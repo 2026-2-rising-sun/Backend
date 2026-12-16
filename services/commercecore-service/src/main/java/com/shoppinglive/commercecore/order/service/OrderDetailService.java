@@ -10,6 +10,8 @@ import com.shoppinglive.commercecore.sku.service.SkuService;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -45,7 +47,9 @@ public class OrderDetailService {
                                                 item.productVersion()))
                         .toList();
         try {
-            return catalogClient.findProducts(productVersions);
+            // 한 주문에는 같은 SKU가 한 번만 있다.
+            return catalogClient.findProducts(productVersions).values().stream()
+                    .collect(Collectors.toMap(ProductDisplay::skuId, Function.identity()));
         } catch (CatalogRequestFailedException failure) {
             log.warn("상품 정보 없이 주문을 반환함. 주문번호={}", order.orderNumber(), failure);
             return Map.of();

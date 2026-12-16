@@ -31,6 +31,7 @@ import com.shoppinglive.commercecore.order.event.PaymentCompensationOutbox;
 import com.shoppinglive.commercecore.order.exception.CartQuantityChangedException;
 import com.shoppinglive.commercecore.order.exception.OrderAmountChangedException;
 import com.shoppinglive.commercecore.order.exception.OrderNotFoundException;
+import com.shoppinglive.commercecore.order.exception.ProductNotOrderableException;
 import com.shoppinglive.commercecore.order.exception.ProductVersionNotFoundException;
 import com.shoppinglive.commercecore.order.repository.OrderRepository;
 import com.shoppinglive.commercecore.sku.entity.Sku;
@@ -57,6 +58,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.AfterAll;
@@ -182,13 +184,22 @@ class OrderPostgresTest {
                             List<ProductVersion> requested = invocation.getArgument(0);
                             return requested.stream()
                                     .filter(product -> product.version() == 7)
-                                    .collect(
-                                            Collectors.toMap(ProductVersion::skuId, this::product));
+                                    .collect(Collectors.toMap(Function.identity(), this::product));
                         });
     }
 
     private ProductDisplay product(ProductVersion version) {
-        return new ProductDisplay(version.skuId(), "반팔 티셔츠", "https://cdn/7.png", List.of());
+        return product(version, true);
+    }
+
+    private ProductDisplay product(ProductVersion version, boolean orderable) {
+        return new ProductDisplay(
+                version.skuId(),
+                version.version(),
+                "반팔 티셔츠",
+                "https://cdn/7.png",
+                orderable,
+                List.of());
     }
 
     private void stubCouponDiscount(long discountAmount) {
@@ -484,6 +495,47 @@ class OrderPostgresTest {
         assertThat(orderRepository.findByMemberIdAndRequestKey(memberId, "same")).isEmpty();
     }
 
+    private void hideProduct() {
+        ProductVersion version = new ProductVersion(skuId, 8, 7);
+        when(catalogClient.findProducts(anyList()))
+                .thenReturn(Map.of(version, product(version, false)));
+    }
+
+    @Test
+    @DisplayName("주문할 수 없게 된 상품은 새 주문과 품목 변경을 거절하고 기존 주문과 재고 예약은 그대로 둔다")
+    void rejectsNotOrderableProduct() {
+        OrderView pending = pendingOrder();
+        hideProduct();
+        CreateOrderCommand newOrder =
+                new CreateOrderCommand(memberId, "after-hide", false, List.of(item(skuId, 1)));
+        assertThatThrownBy(() -> orderService.createOrder(newOrder))
+                .isInstanceOf(ProductNotOrderableException.class);
+        assertThatThrownBy(
+                        () ->
+                                orderService.changeItems(
+                                        memberId, pending.orderNumber(), List.of(item(skuId, 1))))
+                .isInstanceOf(ProductNotOrderableException.class);
+        assertThat(orderRepository.findByMemberIdAndRequestKey(memberId, "after-hide")).isEmpty();
+        assertThat(findOrder(pending.orderNumber()).status()).isEqualTo(Order.Status.PENDING);
+        assertThat(reserved()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("상품을 숨기기 전에 만든 주문서는 다시 받을 수 있고 결제도 시작할 수 있다")
+    void paysOrderCreatedBeforeHiding() {
+        OrderView draft = orderService.createOrder(command(2));
+        hideProduct();
+        assertThat(orderService.createOrder(command(2)).orderNumber())
+                .isEqualTo(draft.orderNumber());
+        orderPaymentService.startPayment(memberId, draft.orderNumber(), 1900);
+        assertThat(findOrder(draft.orderNumber()).status()).isEqualTo(Order.Status.PENDING);
+        assertThat(
+                        orderDetailService
+                                .getOrderDetail(memberId, draft.orderNumber())
+                                .productsBySkuId())
+                .containsKey(skuId);
+    }
+
     @Test
     @DisplayName("Catalog에 장애가 나도 이미 만든 주문은 같은 요청 키로 다시 받을 수 있다")
     void returnsExistingOrderWithoutCatalog() {
@@ -515,8 +567,8 @@ class OrderPostgresTest {
     @DisplayName("Catalog를 기다리는 동안 같은 요청이 먼저 주문을 만들었으면 그 주문을 반환한다")
     void returnsOrderCreatedWhileWaitingForCatalog() {
         List<OrderView> createdFirst = new ArrayList<>();
-        Map<Long, ProductDisplay> products =
-                Map.of(skuId, product(new ProductVersion(skuId, 8, 7)));
+        ProductVersion requested = new ProductVersion(skuId, 8, 7);
+        Map<ProductVersion, ProductDisplay> products = Map.of(requested, product(requested));
         when(catalogClient.findProducts(anyList()))
                 .thenAnswer(
                         invocation -> {
