@@ -430,7 +430,7 @@ responses:
   description: dev 네임스페이스 내부 Service 주소
 ```
 
-## GET /v1/seller/coupons/{id}
+## GET /v1/seller/coupons/{couponId}
 
 본인 쿠폰 상세
 
@@ -443,7 +443,7 @@ responses:
 
 | 이름 | 위치 | 필수 | 타입 | 설명 |
 |---|---|---|---|---|
-| id | path | 필수 | string |  |
+| couponId | path | 필수 | string |  |
 
 ### 응답
 
@@ -543,7 +543,7 @@ responses:
     $ref: '#/components/responses/AuthUnavailable'
 경로 공통 선언:
   parameters:
-  - name: id
+  - name: couponId
     in: path
     required: true
     schema:
@@ -689,7 +689,7 @@ responses:
   description: dev 네임스페이스 내부 Service 주소
 ```
 
-## POST /v1/coupons/{id}/claims
+## POST /v1/coupons/{couponId}/claims
 
 쿠폰 수령
 
@@ -702,7 +702,7 @@ responses:
 
 | 이름 | 위치 | 필수 | 타입 | 설명 |
 |---|---|---|---|---|
-| id | path | 필수 | string |  |
+| couponId | path | 필수 | string |  |
 
 ### 응답
 
@@ -840,7 +840,7 @@ x-required-roles:
 description: 같은 회원·쿠폰의 재요청은 기존 수령 결과를 반환하며 추가 발급하지 않는다. 회원은 같은 종류를 한 번만 수령할 수 있고 환불
   후에도 재수령할 수 없다. 이벤트 시작은 포함, 종료는 제외한다.
 parameters:
-- name: id
+- name: couponId
   in: path
   required: true
   schema:
@@ -1715,4 +1715,4 @@ components:
         세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 ```
 
-입력 SHA-256: `ac1fe3387f7b9580e76ab4d812610dc876784ad56671d2b4013de5ff4824c51b`
+입력 SHA-256: `f0dd40a165d5f1bb77f7f437baf5fb778dba83409af72282da8043dbfeec3296`
