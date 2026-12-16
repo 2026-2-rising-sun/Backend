@@ -1,6 +1,7 @@
 package com.shoppinglive.commercecore.coupon.entity;
 
 import com.shoppinglive.commercecore.coupon.dto.RegisterCouponRequest;
+import com.shoppinglive.commercecore.coupon.exception.CouponNotClaimableException;
 import com.shoppinglive.commercecore.coupon.exception.InvalidCouponException;
 import jakarta.persistence.*;
 import java.time.Duration;
@@ -15,15 +16,16 @@ import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "coupon_definition")
+@Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class CouponDefinition {
-    @Id @Getter private String couponId;
+    @Id private String couponId;
 
     @JdbcTypeCode(SqlTypes.VARCHAR)
     private UUID sellerId;
 
     private String name;
-    @Getter private long fixedDiscount;
+    private long fixedDiscount;
     private int issuanceLimit;
     private int issuedCount;
     private Instant startsAt;
@@ -69,11 +71,15 @@ public class CouponDefinition {
     }
 
     public void issue(Instant now) {
-        if (now.isBefore(startsAt) || !now.isBefore(endsAt) || issuedCount >= issuanceLimit) {
-            throw new InvalidCouponException("발급 기간이 지났거나 발급 가능한 쿠폰이 없습니다.");
+        if (now.isBefore(startsAt) || !now.isBefore(endsAt) || isSoldOut()) {
+            throw new CouponNotClaimableException();
         }
         issuedCount++;
         updatedAt = now;
+    }
+
+    public boolean isSoldOut() {
+        return issuedCount >= issuanceLimit;
     }
 
     public long discountFor(long unitPrice, int quantity, Instant now) {

@@ -3,6 +3,7 @@ package com.shoppinglive.commercecore.coupon.service;
 import com.shoppinglive.commercecore.coupon.dto.RegisterCouponRequest;
 import com.shoppinglive.commercecore.coupon.entity.CouponDefinition;
 import com.shoppinglive.commercecore.coupon.entity.CouponTarget;
+import com.shoppinglive.commercecore.coupon.event.CouponInfoOutbox;
 import com.shoppinglive.commercecore.coupon.exception.InvalidCouponException;
 import com.shoppinglive.commercecore.coupon.repository.CouponDefinitionRepository;
 import com.shoppinglive.commercecore.coupon.repository.CouponTargetRepository;
@@ -20,12 +21,13 @@ public class CouponRegistrationService {
     private final SkuService skuService;
     private final CouponDefinitionRepository couponDefinitionRepository;
     private final CouponTargetRepository couponTargetRepository;
+    private final CouponInfoOutbox couponInfoOutbox;
 
     @Transactional
     public String registerCoupon(UUID sellerId, RegisterCouponRequest request) {
         var definition = new CouponDefinition(sellerId, request, Instant.now());
         var skuIds = request.skuIds();
-        if (skuIds.isEmpty() || new HashSet<>(skuIds).size() != skuIds.size()) {
+        if (new HashSet<>(skuIds).size() != skuIds.size()) {
             throw new InvalidCouponException("대상 SKU를 중복 없이 지정해 주세요.");
         }
         for (long skuId : skuIds) {
@@ -37,6 +39,7 @@ public class CouponRegistrationService {
         String couponId = definition.getCouponId();
         couponTargetRepository.saveAll(
                 skuIds.stream().map(id -> new CouponTarget(couponId, id)).toList());
+        couponInfoOutbox.recordCreated(definition);
         return couponId;
     }
 }

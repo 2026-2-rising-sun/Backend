@@ -12,6 +12,7 @@ import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "member_coupon")
+@Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MemberCoupon {
     public enum Status {
@@ -20,8 +21,8 @@ public class MemberCoupon {
         USED
     }
 
-    @Id @Getter private String id;
-    @Getter private String couponId;
+    @Id private String id;
+    private String couponId;
 
     @JdbcTypeCode(SqlTypes.VARCHAR)
     private UUID memberId;
