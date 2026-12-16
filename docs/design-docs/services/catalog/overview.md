@@ -52,9 +52,11 @@ Core는 주문서를 만들거나 품목을 바꿀 때만 이 값을 확인한�
 
 공개 상세와 구매 사전확인은 Catalog에 등록한 상품이면 product와 display_sku를 읽고, 그 밖의 상품이면 product_sales 사본을 읽는다. 상세는 주문에 필요한 현재 버전과 SKU별 옵션·가격을 함께 반환한다. 이름·사진·버전은 상품 한 행을 한 번에 읽어 서로 다른 버전이 섞이지 않는다. 이전 Core 사본의 version은 이전 Core가 매긴 변경 번호라 이력의 버전과 뜻이 다르므로 상세에는 null로, SKU는 빈 목록으로 반환한다. 가격과 재고는 등록할 때 입력한 값이며 Core에서 바뀐 값은 아직 반영하지 않는다.
 
+판매자는 `GET /v1/seller/products`로 본인이 Catalog에 등록한 상품을 최근 등록한 순서로 조회한다. 상품 관리 목록과 쿠폰 대상 SKU 선택에 쓴다. 삭제한 상품은 빼고 품절·등록 중인 상품은 포함한다. 상품 수와 관계없이 쿼리 네 번(상품, SKU, 옵션, 전체 개수)으로 조회한다.
+
 Catalog에 등록한 상품은 공개 목록·검색에는 아직 나타나지 않는다. 목록이 product_sales 사본을 기준으로 하기 때문이며 목록 전환은 다음 단계다. 숨기기·다시 공개·가격·재고 변경 API도 아직 없다.
 
-구현: [등록](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/ProductRegistrationService.java) · [수정·삭제](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/ProductEditService.java) · [Core 연결](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/CoreSkuSync.java) · [저장](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/repository/ManagedProductRepository.java). 테스트: [HTTP 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/ManagedProductHttpTest.java) · [PostgreSQL 동일 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/ManagedProductPostgresTest.java).
+구현: [등록](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/ProductRegistrationService.java) · [수정·삭제](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/ProductEditService.java) · [판매자 목록](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/SellerProductQueryService.java) · [Core 연결](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/CoreSkuSync.java) · [저장](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/repository/ManagedProductRepository.java). 테스트: [HTTP 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/ManagedProductHttpTest.java) · [PostgreSQL 동일 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/ManagedProductPostgresTest.java).
 
 ## Catalog 판매 사본·표시 상태
 

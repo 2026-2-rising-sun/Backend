@@ -14,6 +14,7 @@
 <li><a href="#post-v1behavior-events">POST /v1/behavior-events</a></li>
 <li><a href="#get-v1banners">GET /v1/banners</a></li>
 <li><a href="#get-v1products_1">GET /v1/products/</a></li>
+<li><a href="#get-v1sellerproducts">GET /v1/seller/products</a></li>
 <li><a href="#post-v1sellerproductsregistrations">POST /v1/seller/products/registrations</a></li>
 <li><a href="#patch-v1sellerproductsproductid">PATCH /v1/seller/products/{productId}</a></li>
 <li><a href="#delete-v1sellerproductsproductid">DELETE /v1/seller/products/{productId}</a></li>
@@ -3013,9 +3014,9 @@ responses:
 - url: http://dev-catalog-service:8080
   description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
 </code></pre>
-</details><details class="operation endpoint" id="post-v1sellerproductsregistrations"><summary><span class="badge method-post">POST</span> /v1/seller/products/registrations</summary>
-<p>상품·사진·옵션·SKU 등록</p>
-<p>상품과 SKU를 저장하고 버전 1의 표시 이력을 남긴 뒤 Core에 SKU를 등록한다. Core가 응답하지 않아도 201이며 status가 READY다. 이때는 1분마다 다시 등록하고, 모든 SKU를 등록하면 ON_SALE 또는 SOLD_OUT이 된다. 같은 판매자가 같은 키로 다시 보내면 내용을 비교하지 않고 이미 등록한 상품의 현재 값을 반환한다. SKU가 둘 이상이면 모든 SKU가 같은 종류의 옵션을 가져야 하고 조합이 서로 달라야 한다.</p>
+</details><details class="operation endpoint" id="get-v1sellerproducts"><summary><span class="badge method-get">GET</span> /v1/seller/products</summary>
+<p>본인 상품 목록</p>
+<p>로그인한 판매자가 Catalog에 등록한 상품만 최근 등록한 순서로 조회한다. 품절 상품과 Core에 등록 중인 상품(READY)은 포함하고 삭제한 상품과 이전 Core 상품은 뺀다. items 한 건은 등록·수정 응답과 같은 형식이다.</p>
 <p><strong>인증:</strong> <code>[{"BearerAuth": []}]</code>
 <strong>태그:</strong> Seller Product</p>
 <h3 id="요청-파라미터_5">요청 파라미터</h3>
@@ -3031,90 +3032,18 @@ responses:
 </thead>
 <tbody>
 <tr>
-<td>X-Idempotency-Key</td>
-<td>header</td>
-<td>필수</td>
-<td>string</td>
-<td>등록 화면이 만든 키. 재시도할 때 같은 값을 보낸다.</td>
-</tr>
-</tbody>
-</table></div>
-<h3 id="요청-본문_1">요청 본문</h3>
-<p>본문: 필수</p>
-<p><strong>multipart/form-data</strong></p>
-<div class="table-wrap"><table>
-<thead>
-<tr>
-<th>필드</th>
-<th>타입</th>
-<th>필수</th>
-<th>설명</th>
-<th>제약</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>request</td>
-<td>object</td>
-<td>필수</td>
-<td>이름·설명·옵션 값은 앞뒤 공백을 뺀 값을 저장하고 길이도 그 값으로 검사한다.</td>
-<td>—</td>
-</tr>
-<tr>
-<td>request.name</td>
-<td>string</td>
-<td>필수</td>
-<td></td>
-<td>{&quot;minLength&quot;: 1, &quot;maxLength&quot;: 100}</td>
-</tr>
-<tr>
-<td>request.description</td>
-<td>string</td>
-<td>필수</td>
-<td></td>
-<td>{&quot;minLength&quot;: 1, &quot;maxLength&quot;: 2000}</td>
-</tr>
-<tr>
-<td>request.category</td>
-<td>schema</td>
+<td>page</td>
+<td>query</td>
 <td>선택</td>
-<td>생략하거나 null이면 미분류다.</td>
-<td>—</td>
-</tr>
-<tr>
-<td>request.skus</td>
-<td>array</td>
-<td>필수</td>
+<td>integer</td>
 <td></td>
-<td>{&quot;minItems&quot;: 1, &quot;maxItems&quot;: 100}</td>
 </tr>
 <tr>
-<td>request.skus&#91;&#93;.options</td>
-<td>array</td>
+<td>size</td>
+<td>query</td>
 <td>선택</td>
-<td>옵션 종류마다 값 하나. SKU가 하나면 생략할 수 있다.</td>
-<td>—</td>
-</tr>
-<tr>
-<td>request.skus&#91;&#93;.price</td>
 <td>integer</td>
-<td>필수</td>
 <td></td>
-<td>{&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1}</td>
-</tr>
-<tr>
-<td>request.skus&#91;&#93;.initialStock</td>
-<td>integer</td>
-<td>필수</td>
-<td></td>
-<td>{&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 0}</td>
-</tr>
-<tr>
-<td>file</td>
-<td>string</td>
-<td>필수</td>
-<td>대표 사진. 5MB 이하 JPEG 또는 PNG.</td>
-<td>{&quot;format&quot;: &quot;binary&quot;}</td>
 </tr>
 </tbody>
 </table></div>
@@ -3128,8 +3057,8 @@ responses:
 </thead>
 <tbody>
 <tr>
-<td>201</td>
-<td>등록한 상품. 같은 키로 다시 보낸 요청도 201이다.</td>
+<td>200</td>
+<td>본인 상품 페이지. 마지막 페이지를 넘으면 items가 빈 목록이다.</td>
 </tr>
 <tr>
 <td>400</td>
@@ -3145,7 +3074,7 @@ responses:
 </tr>
 </tbody>
 </table></div>
-<h4 id="201--applicationjson">201 · application/json</h4>
+<h4 id="200--applicationjson_6">200 · application/json</h4>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -3172,88 +3101,88 @@ responses:
 <td>—</td>
 </tr>
 <tr>
-<td>data.productId</td>
+<td>data.items</td>
+<td>array</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data.items&#91;&#93;.productId</td>
 <td>integer</td>
 <td>필수</td>
 <td></td>
 <td>{&quot;format&quot;: &quot;int64&quot;}</td>
 </tr>
 <tr>
-<td>data.version</td>
+<td>data.items&#91;&#93;.version</td>
 <td>integer</td>
 <td>필수</td>
 <td>이름·설명·사진이 바뀔 때마다 1 오른다.</td>
 <td>{&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1}</td>
 </tr>
 <tr>
-<td>data.name</td>
+<td>data.items&#91;&#93;.name</td>
 <td>string</td>
 <td>필수</td>
 <td></td>
 <td>—</td>
 </tr>
 <tr>
-<td>data.description</td>
+<td>data.items&#91;&#93;.description</td>
 <td>string</td>
 <td>필수</td>
 <td></td>
 <td>—</td>
 </tr>
 <tr>
-<td>data.category</td>
+<td>data.items&#91;&#93;.category</td>
 <td>schema</td>
 <td>필수</td>
 <td></td>
 <td>—</td>
 </tr>
 <tr>
-<td>data.mainImageUrl</td>
+<td>data.items&#91;&#93;.mainImageUrl</td>
 <td>string</td>
 <td>필수</td>
 <td></td>
 <td>—</td>
 </tr>
 <tr>
-<td>data.status</td>
+<td>data.items&#91;&#93;.status</td>
 <td>string</td>
 <td>필수</td>
 <td>READY면 Core에 SKU를 등록하는 중이라 아직 주문할 수 없다.</td>
 <td>{&quot;enum&quot;: &#91;&quot;READY&quot;, &quot;ON_SALE&quot;, &quot;SOLD_OUT&quot;, &quot;PRIVATE&quot;&#93;}</td>
 </tr>
 <tr>
-<td>data.skus</td>
+<td>data.items&#91;&#93;.skus</td>
 <td>array</td>
 <td>필수</td>
 <td></td>
 <td>—</td>
 </tr>
 <tr>
-<td>data.skus&#91;&#93;.skuId</td>
+<td>data.page</td>
 <td>integer</td>
 <td>필수</td>
 <td></td>
-<td>{&quot;format&quot;: &quot;int64&quot;}</td>
+<td>{&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 0}</td>
 </tr>
 <tr>
-<td>data.skus&#91;&#93;.options</td>
-<td>array</td>
+<td>data.size</td>
+<td>integer</td>
 <td>필수</td>
 <td></td>
-<td>—</td>
+<td>{&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1, &quot;maximum&quot;: 100}</td>
 </tr>
 <tr>
-<td>data.skus&#91;&#93;.price</td>
+<td>data.totalElements</td>
 <td>integer</td>
 <td>필수</td>
-<td>등록할 때 입력한 가격</td>
-<td>{&quot;format&quot;: &quot;int64&quot;}</td>
-</tr>
-<tr>
-<td>data.skus&#91;&#93;.available</td>
-<td>integer</td>
-<td>필수</td>
-<td>등록할 때 입력한 재고</td>
-<td>{&quot;format&quot;: &quot;int32&quot;}</td>
+<td></td>
+<td>{&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0}</td>
 </tr>
 <tr>
 <td>error</td>
@@ -3437,47 +3366,33 @@ responses:
 - SELLER
 tags:
 - Seller Product
-summary: 상품·사진·옵션·SKU 등록
-operationId: registerProduct
-description: 상품과 SKU를 저장하고 버전 1의 표시 이력을 남긴 뒤 Core에 SKU를 등록한다. Core가 응답하지 않아도 201이며
-  status가 READY다. 이때는 1분마다 다시 등록하고, 모든 SKU를 등록하면 ON_SALE 또는 SOLD_OUT이 된다. 같은 판매자가
-  같은 키로 다시 보내면 내용을 비교하지 않고 이미 등록한 상품의 현재 값을 반환한다. SKU가 둘 이상이면 모든 SKU가 같은 종류의 옵션을 가져야
-  하고 조합이 서로 달라야 한다.
+summary: 본인 상품 목록
+operationId: listSellerProducts
+description: 로그인한 판매자가 Catalog에 등록한 상품만 최근 등록한 순서로 조회한다. 품절 상품과 Core에 등록 중인 상품(READY)은
+  포함하고 삭제한 상품과 이전 Core 상품은 뺀다. items 한 건은 등록·수정 응답과 같은 형식이다.
 parameters:
-- name: X-Idempotency-Key
-  in: header
-  required: true
-  description: 등록 화면이 만든 키. 재시도할 때 같은 값을 보낸다.
+- name: page
+  in: query
   schema:
-    type: string
-    minLength: 1
-    maxLength: 64
-requestBody:
-  required: true
-  content:
-    multipart/form-data:
-      schema:
-        type: object
-        required:
-        - request
-        - file
-        properties:
-          request:
-            $ref: '#/components/schemas/RegisterProductRequest'
-          file:
-            type: string
-            format: binary
-            description: 대표 사진. 5MB 이하 JPEG 또는 PNG.
-      encoding:
-        request:
-          contentType: application/json
+    type: integer
+    format: int32
+    minimum: 0
+    default: 0
+- name: size
+  in: query
+  schema:
+    type: integer
+    format: int32
+    minimum: 1
+    maximum: 100
+    default: 20
 responses:
-  '201':
-    description: 등록한 상품. 같은 키로 다시 보낸 요청도 201이다.
+  '200':
+    description: 본인 상품 페이지. 마지막 페이지를 넘으면 items가 빈 목록이다.
     content:
       application/json:
         schema:
-          $ref: '#/components/schemas/SellerProductEnvelope'
+          $ref: '#/components/schemas/SellerProductPageEnvelope'
   '400':
     $ref: '#/components/responses/BadRequest'
   '401':
@@ -3491,9 +3406,9 @@ responses:
 - url: http://dev-catalog-service:8080
   description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
 </code></pre>
-</details><details class="operation endpoint" id="patch-v1sellerproductsproductid"><summary><span class="badge method-patch">PATCH</span> /v1/seller/products/{productId}</summary>
-<p>상품 이름·설명·사진·카테고리 수정</p>
-<p>보낸 항목만 바꾼다. 이름·설명·사진 중 실제로 바뀐 것이 있으면 버전이 1 오르고 같은 트랜잭션에서 이력을 남긴다. 카테고리만 바꾸거나 같은 내용을 보내면 버전은 그대로다. 옵션·가격·재고는 바꾸지 않는다.</p>
+</details><details class="operation endpoint" id="post-v1sellerproductsregistrations"><summary><span class="badge method-post">POST</span> /v1/seller/products/registrations</summary>
+<p>상품·사진·옵션·SKU 등록</p>
+<p>상품과 SKU를 저장하고 버전 1의 표시 이력을 남긴 뒤 Core에 SKU를 등록한다. Core가 응답하지 않아도 201이며 status가 READY다. 이때는 1분마다 다시 등록하고, 모든 SKU를 등록하면 ON_SALE 또는 SOLD_OUT이 된다. 같은 판매자가 같은 키로 다시 보내면 내용을 비교하지 않고 이미 등록한 상품의 현재 값을 반환한다. SKU가 둘 이상이면 모든 SKU가 같은 종류의 옵션을 가져야 하고 조합이 서로 달라야 한다.</p>
 <p><strong>인증:</strong> <code>[{"BearerAuth": []}]</code>
 <strong>태그:</strong> Seller Product</p>
 <h3 id="요청-파라미터_6">요청 파라미터</h3>
@@ -3509,15 +3424,15 @@ responses:
 </thead>
 <tbody>
 <tr>
-<td>productId</td>
-<td>path</td>
+<td>X-Idempotency-Key</td>
+<td>header</td>
 <td>필수</td>
-<td>integer</td>
-<td></td>
+<td>string</td>
+<td>등록 화면이 만든 키. 재시도할 때 같은 값을 보낸다.</td>
 </tr>
 </tbody>
 </table></div>
-<h3 id="요청-본문_2">요청 본문</h3>
+<h3 id="요청-본문_1">요청 본문</h3>
 <p>본문: 필수</p>
 <p><strong>multipart/form-data</strong></p>
 <div class="table-wrap"><table>
@@ -3535,42 +3450,63 @@ responses:
 <td>request</td>
 <td>object</td>
 <td>필수</td>
-<td>보내지 않은 항목은 그대로 둔다.</td>
+<td>이름·설명·옵션 값은 앞뒤 공백을 뺀 값을 저장하고 길이도 그 값으로 검사한다.</td>
 <td>—</td>
-</tr>
-<tr>
-<td>request.version</td>
-<td>integer</td>
-<td>필수</td>
-<td>화면이 마지막으로 읽은 상품 버전. 현재 버전과 다르면 409다.</td>
-<td>{&quot;format&quot;: &quot;int32&quot;}</td>
 </tr>
 <tr>
 <td>request.name</td>
 <td>string</td>
-<td>선택</td>
+<td>필수</td>
 <td></td>
 <td>{&quot;minLength&quot;: 1, &quot;maxLength&quot;: 100}</td>
 </tr>
 <tr>
 <td>request.description</td>
 <td>string</td>
-<td>선택</td>
+<td>필수</td>
 <td></td>
 <td>{&quot;minLength&quot;: 1, &quot;maxLength&quot;: 2000}</td>
 </tr>
 <tr>
 <td>request.category</td>
-<td>&#91;&#x27;string&#x27;, &#x27;null&#x27;&#93;</td>
+<td>schema</td>
 <td>선택</td>
-<td>1단계 상품 분류. null은 미분류(기존 상품 포함)다. 요청에서 목록에 없는 값은 400 INVALID_REQUEST.</td>
-<td>{&quot;enum&quot;: &#91;&quot;FASHION&quot;, &quot;BEAUTY&quot;, &quot;FOOD&quot;, &quot;LIVING&quot;, &quot;DIGITAL&quot;, &quot;KIDS&quot;, &quot;ETC&quot;, null&#93;}</td>
+<td>생략하거나 null이면 미분류다.</td>
+<td>—</td>
+</tr>
+<tr>
+<td>request.skus</td>
+<td>array</td>
+<td>필수</td>
+<td></td>
+<td>{&quot;minItems&quot;: 1, &quot;maxItems&quot;: 100}</td>
+</tr>
+<tr>
+<td>request.skus&#91;&#93;.options</td>
+<td>array</td>
+<td>선택</td>
+<td>옵션 종류마다 값 하나. SKU가 하나면 생략할 수 있다.</td>
+<td>—</td>
+</tr>
+<tr>
+<td>request.skus&#91;&#93;.price</td>
+<td>integer</td>
+<td>필수</td>
+<td></td>
+<td>{&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1}</td>
+</tr>
+<tr>
+<td>request.skus&#91;&#93;.initialStock</td>
+<td>integer</td>
+<td>필수</td>
+<td></td>
+<td>{&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 0}</td>
 </tr>
 <tr>
 <td>file</td>
 <td>string</td>
-<td>선택</td>
-<td>새 대표 사진. 바꾸지 않으면 보내지 않는다.</td>
+<td>필수</td>
+<td>대표 사진. 5MB 이하 JPEG 또는 PNG.</td>
 <td>{&quot;format&quot;: &quot;binary&quot;}</td>
 </tr>
 </tbody>
@@ -3585,8 +3521,8 @@ responses:
 </thead>
 <tbody>
 <tr>
-<td>200</td>
-<td>수정한 상품</td>
+<td>201</td>
+<td>등록한 상품. 같은 키로 다시 보낸 요청도 201이다.</td>
 </tr>
 <tr>
 <td>400</td>
@@ -3600,17 +3536,9 @@ responses:
 <td>403</td>
 <td>역할이나 호출 서비스가 다르거나 본인 상품이 아님</td>
 </tr>
-<tr>
-<td>404</td>
-<td>대상이 없거나 공개 대상이 아님</td>
-</tr>
-<tr>
-<td>409</td>
-<td>다른 수정이 먼저 반영됨. 최신 상품을 확인한 뒤 다시 시도한다.</td>
-</tr>
 </tbody>
 </table></div>
-<h4 id="200--applicationjson_6">200 · application/json</h4>
+<h4 id="201--applicationjson">201 · application/json</h4>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -3897,127 +3825,26 @@ responses:
 </tr>
 </tbody>
 </table></div>
-<h4 id="404--applicationjson_2">404 · application/json</h4>
-<div class="table-wrap"><table>
-<thead>
-<tr>
-<th>필드</th>
-<th>타입</th>
-<th>필수</th>
-<th>설명</th>
-<th>제약</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>success</td>
-<td>boolean</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>data</td>
-<td>null</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error</td>
-<td>object</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error.code</td>
-<td>string</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error.message</td>
-<td>string</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error.requestId</td>
-<td>&#91;&#x27;string&#x27;, &#x27;null&#x27;&#93;</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-</tbody>
-</table></div>
-<h4 id="409--applicationjson">409 · application/json</h4>
-<div class="table-wrap"><table>
-<thead>
-<tr>
-<th>필드</th>
-<th>타입</th>
-<th>필수</th>
-<th>설명</th>
-<th>제약</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>success</td>
-<td>boolean</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>data</td>
-<td>null</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error</td>
-<td>object</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error.code</td>
-<td>string</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error.message</td>
-<td>string</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error.requestId</td>
-<td>&#91;&#x27;string&#x27;, &#x27;null&#x27;&#93;</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-</tbody>
-</table></div>
 <h3 id="계약-원문_9">계약 원문</h3>
 <pre><code class="language-yaml">x-required-roles:
 - SELLER
 tags:
 - Seller Product
-summary: 상품 이름·설명·사진·카테고리 수정
-operationId: updateProduct
-description: 보낸 항목만 바꾼다. 이름·설명·사진 중 실제로 바뀐 것이 있으면 버전이 1 오르고 같은 트랜잭션에서 이력을 남긴다. 카테고리만
-  바꾸거나 같은 내용을 보내면 버전은 그대로다. 옵션·가격·재고는 바꾸지 않는다.
+summary: 상품·사진·옵션·SKU 등록
+operationId: registerProduct
+description: 상품과 SKU를 저장하고 버전 1의 표시 이력을 남긴 뒤 Core에 SKU를 등록한다. Core가 응답하지 않아도 201이며
+  status가 READY다. 이때는 1분마다 다시 등록하고, 모든 SKU를 등록하면 ON_SALE 또는 SOLD_OUT이 된다. 같은 판매자가
+  같은 키로 다시 보내면 내용을 비교하지 않고 이미 등록한 상품의 현재 값을 반환한다. SKU가 둘 이상이면 모든 SKU가 같은 종류의 옵션을 가져야
+  하고 조합이 서로 달라야 한다.
+parameters:
+- name: X-Idempotency-Key
+  in: header
+  required: true
+  description: 등록 화면이 만든 키. 재시도할 때 같은 값을 보낸다.
+  schema:
+    type: string
+    minLength: 1
+    maxLength: 64
 requestBody:
   required: true
   content:
@@ -4026,19 +3853,20 @@ requestBody:
         type: object
         required:
         - request
+        - file
         properties:
           request:
-            $ref: '#/components/schemas/UpdateProductRequest'
+            $ref: '#/components/schemas/RegisterProductRequest'
           file:
             type: string
             format: binary
-            description: 새 대표 사진. 바꾸지 않으면 보내지 않는다.
+            description: 대표 사진. 5MB 이하 JPEG 또는 PNG.
       encoding:
         request:
           contentType: application/json
 responses:
-  '200':
-    description: 수정한 상품
+  '201':
+    description: 등록한 상품. 같은 키로 다시 보낸 요청도 201이다.
     content:
       application/json:
         schema:
@@ -4049,22 +3877,16 @@ responses:
     $ref: '#/components/responses/Unauthorized'
   '403':
     $ref: '#/components/responses/Forbidden'
-  '404':
-    $ref: '#/components/responses/NotFound'
-  '409':
-    $ref: '#/components/responses/VersionConflict'
-경로 공통 선언:
-  parameters:
-  - $ref: '#/components/parameters/ProductId'
+경로 공통 선언: {}
 적용 서버:
 - url: http://localhost:8082
   description: Shopping 서비스 로컬 실행 주소 (port 8082)
 - url: http://dev-catalog-service:8080
   description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
 </code></pre>
-</details><details class="operation endpoint" id="delete-v1sellerproductsproductid"><summary><span class="badge method-delete">DELETE</span> /v1/seller/products/{productId}</summary>
-<p>상품 삭제</p>
-<p>상품을 삭제하고 Core에서 모든 SKU의 판매를 끝낸다. Core가 응답하지 않으면 1분마다 다시 시도한다. 이전 주문이 참조하는 버전별 이력과 사진은 남긴다. 이미 삭제한 상품도 204다.</p>
+</details><details class="operation endpoint" id="patch-v1sellerproductsproductid"><summary><span class="badge method-patch">PATCH</span> /v1/seller/products/{productId}</summary>
+<p>상품 이름·설명·사진·카테고리 수정</p>
+<p>보낸 항목만 바꾼다. 이름·설명·사진 중 실제로 바뀐 것이 있으면 버전이 1 오르고 같은 트랜잭션에서 이력을 남긴다. 카테고리만 바꾸거나 같은 내용을 보내면 버전은 그대로다. 옵션·가격·재고는 바꾸지 않는다.</p>
 <p><strong>인증:</strong> <code>[{"BearerAuth": []}]</code>
 <strong>태그:</strong> Seller Product</p>
 <h3 id="요청-파라미터_7">요청 파라미터</h3>
@@ -4086,12 +3908,63 @@ responses:
 <td>integer</td>
 <td></td>
 </tr>
+</tbody>
+</table></div>
+<h3 id="요청-본문_2">요청 본문</h3>
+<p>본문: 필수</p>
+<p><strong>multipart/form-data</strong></p>
+<div class="table-wrap"><table>
+<thead>
 <tr>
-<td>version</td>
-<td>query</td>
+<th>필드</th>
+<th>타입</th>
+<th>필수</th>
+<th>설명</th>
+<th>제약</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>request</td>
+<td>object</td>
 <td>필수</td>
+<td>보내지 않은 항목은 그대로 둔다.</td>
+<td>—</td>
+</tr>
+<tr>
+<td>request.version</td>
 <td>integer</td>
-<td>화면이 마지막으로 읽은 상품 버전</td>
+<td>필수</td>
+<td>화면이 마지막으로 읽은 상품 버전. 현재 버전과 다르면 409다.</td>
+<td>{&quot;format&quot;: &quot;int32&quot;}</td>
+</tr>
+<tr>
+<td>request.name</td>
+<td>string</td>
+<td>선택</td>
+<td></td>
+<td>{&quot;minLength&quot;: 1, &quot;maxLength&quot;: 100}</td>
+</tr>
+<tr>
+<td>request.description</td>
+<td>string</td>
+<td>선택</td>
+<td></td>
+<td>{&quot;minLength&quot;: 1, &quot;maxLength&quot;: 2000}</td>
+</tr>
+<tr>
+<td>request.category</td>
+<td>&#91;&#x27;string&#x27;, &#x27;null&#x27;&#93;</td>
+<td>선택</td>
+<td>1단계 상품 분류. null은 미분류(기존 상품 포함)다. 요청에서 목록에 없는 값은 400 INVALID_REQUEST.</td>
+<td>{&quot;enum&quot;: &#91;&quot;FASHION&quot;, &quot;BEAUTY&quot;, &quot;FOOD&quot;, &quot;LIVING&quot;, &quot;DIGITAL&quot;, &quot;KIDS&quot;, &quot;ETC&quot;, null&#93;}</td>
+</tr>
+<tr>
+<td>file</td>
+<td>string</td>
+<td>선택</td>
+<td>새 대표 사진. 바꾸지 않으면 보내지 않는다.</td>
+<td>{&quot;format&quot;: &quot;binary&quot;}</td>
 </tr>
 </tbody>
 </table></div>
@@ -4105,8 +3978,8 @@ responses:
 </thead>
 <tbody>
 <tr>
-<td>204</td>
-<td>삭제함</td>
+<td>200</td>
+<td>수정한 상품</td>
 </tr>
 <tr>
 <td>400</td>
@@ -4127,6 +4000,125 @@ responses:
 <tr>
 <td>409</td>
 <td>다른 수정이 먼저 반영됨. 최신 상품을 확인한 뒤 다시 시도한다.</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="200--applicationjson_7">200 · application/json</h4>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>필드</th>
+<th>타입</th>
+<th>필수</th>
+<th>설명</th>
+<th>제약</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>success</td>
+<td>schema</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data</td>
+<td>object</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data.productId</td>
+<td>integer</td>
+<td>필수</td>
+<td></td>
+<td>{&quot;format&quot;: &quot;int64&quot;}</td>
+</tr>
+<tr>
+<td>data.version</td>
+<td>integer</td>
+<td>필수</td>
+<td>이름·설명·사진이 바뀔 때마다 1 오른다.</td>
+<td>{&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1}</td>
+</tr>
+<tr>
+<td>data.name</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data.description</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data.category</td>
+<td>schema</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data.mainImageUrl</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data.status</td>
+<td>string</td>
+<td>필수</td>
+<td>READY면 Core에 SKU를 등록하는 중이라 아직 주문할 수 없다.</td>
+<td>{&quot;enum&quot;: &#91;&quot;READY&quot;, &quot;ON_SALE&quot;, &quot;SOLD_OUT&quot;, &quot;PRIVATE&quot;&#93;}</td>
+</tr>
+<tr>
+<td>data.skus</td>
+<td>array</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data.skus&#91;&#93;.skuId</td>
+<td>integer</td>
+<td>필수</td>
+<td></td>
+<td>{&quot;format&quot;: &quot;int64&quot;}</td>
+</tr>
+<tr>
+<td>data.skus&#91;&#93;.options</td>
+<td>array</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data.skus&#91;&#93;.price</td>
+<td>integer</td>
+<td>필수</td>
+<td>등록할 때 입력한 가격</td>
+<td>{&quot;format&quot;: &quot;int64&quot;}</td>
+</tr>
+<tr>
+<td>data.skus&#91;&#93;.available</td>
+<td>integer</td>
+<td>필수</td>
+<td>등록할 때 입력한 재고</td>
+<td>{&quot;format&quot;: &quot;int32&quot;}</td>
+</tr>
+<tr>
+<td>error</td>
+<td>null</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
 </tr>
 </tbody>
 </table></div>
@@ -4298,6 +4290,407 @@ responses:
 </tr>
 </tbody>
 </table></div>
+<h4 id="404--applicationjson_2">404 · application/json</h4>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>필드</th>
+<th>타입</th>
+<th>필수</th>
+<th>설명</th>
+<th>제약</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>success</td>
+<td>boolean</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data</td>
+<td>null</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error</td>
+<td>object</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.code</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.message</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.requestId</td>
+<td>&#91;&#x27;string&#x27;, &#x27;null&#x27;&#93;</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="409--applicationjson">409 · application/json</h4>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>필드</th>
+<th>타입</th>
+<th>필수</th>
+<th>설명</th>
+<th>제약</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>success</td>
+<td>boolean</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data</td>
+<td>null</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error</td>
+<td>object</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.code</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.message</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.requestId</td>
+<td>&#91;&#x27;string&#x27;, &#x27;null&#x27;&#93;</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="계약-원문_10">계약 원문</h3>
+<pre><code class="language-yaml">x-required-roles:
+- SELLER
+tags:
+- Seller Product
+summary: 상품 이름·설명·사진·카테고리 수정
+operationId: updateProduct
+description: 보낸 항목만 바꾼다. 이름·설명·사진 중 실제로 바뀐 것이 있으면 버전이 1 오르고 같은 트랜잭션에서 이력을 남긴다. 카테고리만
+  바꾸거나 같은 내용을 보내면 버전은 그대로다. 옵션·가격·재고는 바꾸지 않는다.
+requestBody:
+  required: true
+  content:
+    multipart/form-data:
+      schema:
+        type: object
+        required:
+        - request
+        properties:
+          request:
+            $ref: '#/components/schemas/UpdateProductRequest'
+          file:
+            type: string
+            format: binary
+            description: 새 대표 사진. 바꾸지 않으면 보내지 않는다.
+      encoding:
+        request:
+          contentType: application/json
+responses:
+  '200':
+    description: 수정한 상품
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SellerProductEnvelope'
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    $ref: '#/components/responses/VersionConflict'
+경로 공통 선언:
+  parameters:
+  - $ref: '#/components/parameters/ProductId'
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+</code></pre>
+</details><details class="operation endpoint" id="delete-v1sellerproductsproductid"><summary><span class="badge method-delete">DELETE</span> /v1/seller/products/{productId}</summary>
+<p>상품 삭제</p>
+<p>상품을 삭제하고 Core에서 모든 SKU의 판매를 끝낸다. Core가 응답하지 않으면 1분마다 다시 시도한다. 이전 주문이 참조하는 버전별 이력과 사진은 남긴다. 이미 삭제한 상품도 204다.</p>
+<p><strong>인증:</strong> <code>[{"BearerAuth": []}]</code>
+<strong>태그:</strong> Seller Product</p>
+<h3 id="요청-파라미터_8">요청 파라미터</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>이름</th>
+<th>위치</th>
+<th>필수</th>
+<th>타입</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>productId</td>
+<td>path</td>
+<td>필수</td>
+<td>integer</td>
+<td></td>
+</tr>
+<tr>
+<td>version</td>
+<td>query</td>
+<td>필수</td>
+<td>integer</td>
+<td>화면이 마지막으로 읽은 상품 버전</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="응답_11">응답</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>상태 코드</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>204</td>
+<td>삭제함</td>
+</tr>
+<tr>
+<td>400</td>
+<td>요청 형식 또는 값이 올바르지 않음</td>
+</tr>
+<tr>
+<td>401</td>
+<td>인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401.</td>
+</tr>
+<tr>
+<td>403</td>
+<td>역할이나 호출 서비스가 다르거나 본인 상품이 아님</td>
+</tr>
+<tr>
+<td>404</td>
+<td>대상이 없거나 공개 대상이 아님</td>
+</tr>
+<tr>
+<td>409</td>
+<td>다른 수정이 먼저 반영됨. 최신 상품을 확인한 뒤 다시 시도한다.</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="400--applicationjson_10">400 · application/json</h4>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>필드</th>
+<th>타입</th>
+<th>필수</th>
+<th>설명</th>
+<th>제약</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>success</td>
+<td>boolean</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data</td>
+<td>null</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error</td>
+<td>object</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.code</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.message</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.requestId</td>
+<td>&#91;&#x27;string&#x27;, &#x27;null&#x27;&#93;</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="401--applicationjson_10">401 · application/json</h4>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>필드</th>
+<th>타입</th>
+<th>필수</th>
+<th>설명</th>
+<th>제약</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>success</td>
+<td>boolean</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data</td>
+<td>null</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error</td>
+<td>object</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.code</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.message</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.requestId</td>
+<td>&#91;&#x27;string&#x27;, &#x27;null&#x27;&#93;</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="403--applicationjson_3">403 · application/json</h4>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>필드</th>
+<th>타입</th>
+<th>필수</th>
+<th>설명</th>
+<th>제약</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>success</td>
+<td>boolean</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data</td>
+<td>null</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error</td>
+<td>object</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.code</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.message</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.requestId</td>
+<td>&#91;&#x27;string&#x27;, &#x27;null&#x27;&#93;</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
 <h4 id="404--applicationjson_3">404 · application/json</h4>
 <div class="table-wrap"><table>
 <thead>
@@ -4410,7 +4803,7 @@ responses:
 </tr>
 </tbody>
 </table></div>
-<h3 id="계약-원문_10">계약 원문</h3>
+<h3 id="계약-원문_11">계약 원문</h3>
 <pre><code class="language-yaml">x-required-roles:
 - SELLER
 tags:
@@ -4455,7 +4848,7 @@ responses:
 <p>파일 내용으로 만든 키라 같은 주소의 내용은 바뀌지 않는다. 상품을 수정하거나 삭제해도 이전 사진을 계속 조회할 수 있다.</p>
 <p><strong>인증:</strong> <code>[]</code>
 <strong>태그:</strong> Product Image</p>
-<h3 id="요청-파라미터_8">요청 파라미터</h3>
+<h3 id="요청-파라미터_9">요청 파라미터</h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -4476,7 +4869,7 @@ responses:
 </tr>
 </tbody>
 </table></div>
-<h3 id="응답_11">응답</h3>
+<h3 id="응답_12">응답</h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -4541,7 +4934,7 @@ responses:
 </tr>
 </tbody>
 </table></div>
-<h4 id="401--applicationjson_10">401 · application/json</h4>
+<h4 id="401--applicationjson_11">401 · application/json</h4>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -4653,7 +5046,7 @@ responses:
 </tr>
 </tbody>
 </table></div>
-<h3 id="계약-원문_11">계약 원문</h3>
+<h3 id="계약-원문_12">계약 원문</h3>
 <pre><code class="language-yaml">security: []
 tags:
 - Product Image
@@ -4746,399 +5139,6 @@ responses:
       &quot;productId&quot;: 10,
       &quot;version&quot;: 1
     }
-  ]
-}
-</code></pre>
-<h3 id="응답_12">응답</h3>
-<div class="table-wrap"><table>
-<thead>
-<tr>
-<th>상태 코드</th>
-<th>설명</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>200</td>
-<td>찾은 상품 표시 정보</td>
-</tr>
-<tr>
-<td>400</td>
-<td>요청 형식 또는 값이 올바르지 않음</td>
-</tr>
-<tr>
-<td>401</td>
-<td>인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401.</td>
-</tr>
-<tr>
-<td>403</td>
-<td>역할이나 호출 서비스가 다르거나 본인 상품이 아님</td>
-</tr>
-</tbody>
-</table></div>
-<h4 id="200--applicationjson_7">200 · application/json</h4>
-<div class="table-wrap"><table>
-<thead>
-<tr>
-<th>필드</th>
-<th>타입</th>
-<th>필수</th>
-<th>설명</th>
-<th>제약</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>success</td>
-<td>schema</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>data</td>
-<td>object</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>data.items</td>
-<td>array</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>data.items&#91;&#93;.skuId</td>
-<td>integer</td>
-<td>필수</td>
-<td></td>
-<td>{&quot;format&quot;: &quot;int64&quot;}</td>
-</tr>
-<tr>
-<td>data.items&#91;&#93;.version</td>
-<td>integer</td>
-<td>필수</td>
-<td>name과 imageUrl이 속한 상품 버전</td>
-<td>{&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1}</td>
-</tr>
-<tr>
-<td>data.items&#91;&#93;.name</td>
-<td>string</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>data.items&#91;&#93;.imageUrl</td>
-<td>string</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>data.items&#91;&#93;.orderable</td>
-<td>boolean</td>
-<td>필수</td>
-<td>상품이 지금 새 주문을 받을 수 있는지. 요청한 버전이 아니라 상품의 현재 상태로 정한다. 공개·품절이면 true, 숨김·삭제했거나 Core에 SKU를 등록하는 중이면 false다. 재고는 Core가 판단한다.</td>
-<td>—</td>
-</tr>
-<tr>
-<td>data.items&#91;&#93;.options</td>
-<td>array</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error</td>
-<td>null</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-</tbody>
-</table></div>
-<pre><code class="language-json">{
-  &quot;success&quot;: true,
-  &quot;data&quot;: {
-    &quot;items&quot;: [
-      {
-        &quot;skuId&quot;: 101,
-        &quot;version&quot;: 1,
-        &quot;name&quot;: &quot;반팔 티셔츠&quot;,
-        &quot;imageUrl&quot;: &quot;/api/catalog/v1/product-images/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.png&quot;,
-        &quot;orderable&quot;: true,
-        &quot;options&quot;: [
-          {
-            &quot;type&quot;: &quot;COLOR&quot;,
-            &quot;value&quot;: &quot;흰색&quot;
-          }
-        ]
-      }
-    ]
-  },
-  &quot;error&quot;: null
-}
-</code></pre>
-<h4 id="400--applicationjson_10">400 · application/json</h4>
-<div class="table-wrap"><table>
-<thead>
-<tr>
-<th>필드</th>
-<th>타입</th>
-<th>필수</th>
-<th>설명</th>
-<th>제약</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>success</td>
-<td>boolean</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>data</td>
-<td>null</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error</td>
-<td>object</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error.code</td>
-<td>string</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error.message</td>
-<td>string</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error.requestId</td>
-<td>&#91;&#x27;string&#x27;, &#x27;null&#x27;&#93;</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-</tbody>
-</table></div>
-<h4 id="401--applicationjson_11">401 · application/json</h4>
-<div class="table-wrap"><table>
-<thead>
-<tr>
-<th>필드</th>
-<th>타입</th>
-<th>필수</th>
-<th>설명</th>
-<th>제약</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>success</td>
-<td>boolean</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>data</td>
-<td>null</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error</td>
-<td>object</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error.code</td>
-<td>string</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error.message</td>
-<td>string</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error.requestId</td>
-<td>&#91;&#x27;string&#x27;, &#x27;null&#x27;&#93;</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-</tbody>
-</table></div>
-<h4 id="403--applicationjson_3">403 · application/json</h4>
-<div class="table-wrap"><table>
-<thead>
-<tr>
-<th>필드</th>
-<th>타입</th>
-<th>필수</th>
-<th>설명</th>
-<th>제약</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>success</td>
-<td>boolean</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>data</td>
-<td>null</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error</td>
-<td>object</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error.code</td>
-<td>string</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error.message</td>
-<td>string</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-<tr>
-<td>error.requestId</td>
-<td>&#91;&#x27;string&#x27;, &#x27;null&#x27;&#93;</td>
-<td>필수</td>
-<td></td>
-<td>—</td>
-</tr>
-</tbody>
-</table></div>
-<h3 id="계약-원문_12">계약 원문</h3>
-<pre><code class="language-yaml">security:
-- ServiceToken: []
-x-allowed-callers:
-- commercecore
-tags:
-- Internal Product
-summary: 상품 버전별 이름·사진·옵션 일괄 조회
-operationId: findProductDisplays
-description: 이름과 사진은 요청한 버전의 값이고 옵션은 현재 표기다. 없는 버전과 상품에 속하지 않는 SKU는 items에서 빼고 200으로
-  응답한다. 숨기거나 삭제한 상품도 이력이 있으면 orderable=false로 포함한다. 새 주문을 받을 때만 orderable을 확인하고 지난
-  주문을 보여줄 때는 쓰지 않는다. 같은 SKU의 여러 버전을 함께 조회할 수 있으며 응답은 skuId와 version으로 구분한다. items의
-  순서는 요청 순서와 다를 수 있다. 5xx와 시간 초과는 조회 실패이며 없는 버전으로 처리하면 안 된다.
-requestBody:
-  required: true
-  content:
-    application/json:
-      schema:
-        $ref: '#/components/schemas/ProductDisplayRequest'
-      example:
-        items:
-        - skuId: 101
-          productId: 10
-          version: 1
-responses:
-  '200':
-    description: 찾은 상품 표시 정보
-    content:
-      application/json:
-        schema:
-          $ref: '#/components/schemas/ProductDisplayEnvelope'
-        example:
-          success: true
-          data:
-            items:
-            - skuId: 101
-              version: 1
-              name: 반팔 티셔츠
-              imageUrl: /api/catalog/v1/product-images/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.png
-              orderable: true
-              options:
-              - type: COLOR
-                value: 흰색
-          error: null
-  '400':
-    $ref: '#/components/responses/BadRequest'
-  '401':
-    $ref: '#/components/responses/Unauthorized'
-  '403':
-    $ref: '#/components/responses/Forbidden'
-경로 공통 선언: {}
-적용 서버:
-- url: http://localhost:8082
-  description: Shopping 서비스 로컬 실행 주소 (port 8082)
-- url: http://dev-catalog-service:8080
-  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
-</code></pre>
-</details><details class="operation endpoint" id="post-v1internalproduct-displayscurrent"><summary><span class="badge method-post">POST</span> /v1/internal/product-displays/current</summary>
-<p>SKU별 현재 상품 이름·사진·옵션 일괄 조회</p>
-<p>장바구니처럼 SKU ID만 아는 곳에서 사용한다. version·name·imageUrl은 같은 시점의 현재 값이며 주문할 때 이 version을 보낸다. 숨기거나 삭제한 상품도 orderable=false로 포함한다. 없는 SKU는 items에서 빼고 200으로 응답한다. items의 순서는 요청 순서와 다를 수 있다. 5xx와 시간 초과는 조회 실패이며 없는 SKU로 처리하면 안 된다.</p>
-<p><strong>인증:</strong> <code>[{"ServiceToken": []}]</code>
-<strong>태그:</strong> Internal Product</p>
-<h3 id="요청-본문_4">요청 본문</h3>
-<p>본문: 필수</p>
-<p><strong>application/json</strong></p>
-<div class="table-wrap"><table>
-<thead>
-<tr>
-<th>필드</th>
-<th>타입</th>
-<th>필수</th>
-<th>설명</th>
-<th>제약</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>skuIds</td>
-<td>array</td>
-<td>필수</td>
-<td>같은 skuId를 두 번 보내면 400이다.</td>
-<td>{&quot;minItems&quot;: 1, &quot;maxItems&quot;: 100}</td>
-</tr>
-</tbody>
-</table></div>
-<pre><code class="language-json">{
-  &quot;skuIds&quot;: [
-    101,
-    102
   ]
 }
 </code></pre>
@@ -5259,7 +5259,7 @@ responses:
     &quot;items&quot;: [
       {
         &quot;skuId&quot;: 101,
-        &quot;version&quot;: 2,
+        &quot;version&quot;: 1,
         &quot;name&quot;: &quot;반팔 티셔츠&quot;,
         &quot;imageUrl&quot;: &quot;/api/catalog/v1/product-images/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.png&quot;,
         &quot;orderable&quot;: true,
@@ -5444,6 +5444,399 @@ responses:
 </tbody>
 </table></div>
 <h3 id="계약-원문_13">계약 원문</h3>
+<pre><code class="language-yaml">security:
+- ServiceToken: []
+x-allowed-callers:
+- commercecore
+tags:
+- Internal Product
+summary: 상품 버전별 이름·사진·옵션 일괄 조회
+operationId: findProductDisplays
+description: 이름과 사진은 요청한 버전의 값이고 옵션은 현재 표기다. 없는 버전과 상품에 속하지 않는 SKU는 items에서 빼고 200으로
+  응답한다. 숨기거나 삭제한 상품도 이력이 있으면 orderable=false로 포함한다. 새 주문을 받을 때만 orderable을 확인하고 지난
+  주문을 보여줄 때는 쓰지 않는다. 같은 SKU의 여러 버전을 함께 조회할 수 있으며 응답은 skuId와 version으로 구분한다. items의
+  순서는 요청 순서와 다를 수 있다. 5xx와 시간 초과는 조회 실패이며 없는 버전으로 처리하면 안 된다.
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/ProductDisplayRequest'
+      example:
+        items:
+        - skuId: 101
+          productId: 10
+          version: 1
+responses:
+  '200':
+    description: 찾은 상품 표시 정보
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ProductDisplayEnvelope'
+        example:
+          success: true
+          data:
+            items:
+            - skuId: 101
+              version: 1
+              name: 반팔 티셔츠
+              imageUrl: /api/catalog/v1/product-images/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.png
+              orderable: true
+              options:
+              - type: COLOR
+                value: 흰색
+          error: null
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+</code></pre>
+</details><details class="operation endpoint" id="post-v1internalproduct-displayscurrent"><summary><span class="badge method-post">POST</span> /v1/internal/product-displays/current</summary>
+<p>SKU별 현재 상품 이름·사진·옵션 일괄 조회</p>
+<p>장바구니처럼 SKU ID만 아는 곳에서 사용한다. version·name·imageUrl은 같은 시점의 현재 값이며 주문할 때 이 version을 보낸다. 숨기거나 삭제한 상품도 orderable=false로 포함한다. 없는 SKU는 items에서 빼고 200으로 응답한다. items의 순서는 요청 순서와 다를 수 있다. 5xx와 시간 초과는 조회 실패이며 없는 SKU로 처리하면 안 된다.</p>
+<p><strong>인증:</strong> <code>[{"ServiceToken": []}]</code>
+<strong>태그:</strong> Internal Product</p>
+<h3 id="요청-본문_4">요청 본문</h3>
+<p>본문: 필수</p>
+<p><strong>application/json</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>필드</th>
+<th>타입</th>
+<th>필수</th>
+<th>설명</th>
+<th>제약</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>skuIds</td>
+<td>array</td>
+<td>필수</td>
+<td>같은 skuId를 두 번 보내면 400이다.</td>
+<td>{&quot;minItems&quot;: 1, &quot;maxItems&quot;: 100}</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-json">{
+  &quot;skuIds&quot;: [
+    101,
+    102
+  ]
+}
+</code></pre>
+<h3 id="응답_14">응답</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>상태 코드</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>200</td>
+<td>찾은 상품 표시 정보</td>
+</tr>
+<tr>
+<td>400</td>
+<td>요청 형식 또는 값이 올바르지 않음</td>
+</tr>
+<tr>
+<td>401</td>
+<td>인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401.</td>
+</tr>
+<tr>
+<td>403</td>
+<td>역할이나 호출 서비스가 다르거나 본인 상품이 아님</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="200--applicationjson_9">200 · application/json</h4>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>필드</th>
+<th>타입</th>
+<th>필수</th>
+<th>설명</th>
+<th>제약</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>success</td>
+<td>schema</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data</td>
+<td>object</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data.items</td>
+<td>array</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data.items&#91;&#93;.skuId</td>
+<td>integer</td>
+<td>필수</td>
+<td></td>
+<td>{&quot;format&quot;: &quot;int64&quot;}</td>
+</tr>
+<tr>
+<td>data.items&#91;&#93;.version</td>
+<td>integer</td>
+<td>필수</td>
+<td>name과 imageUrl이 속한 상품 버전</td>
+<td>{&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1}</td>
+</tr>
+<tr>
+<td>data.items&#91;&#93;.name</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data.items&#91;&#93;.imageUrl</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data.items&#91;&#93;.orderable</td>
+<td>boolean</td>
+<td>필수</td>
+<td>상품이 지금 새 주문을 받을 수 있는지. 요청한 버전이 아니라 상품의 현재 상태로 정한다. 공개·품절이면 true, 숨김·삭제했거나 Core에 SKU를 등록하는 중이면 false다. 재고는 Core가 판단한다.</td>
+<td>—</td>
+</tr>
+<tr>
+<td>data.items&#91;&#93;.options</td>
+<td>array</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error</td>
+<td>null</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-json">{
+  &quot;success&quot;: true,
+  &quot;data&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;skuId&quot;: 101,
+        &quot;version&quot;: 2,
+        &quot;name&quot;: &quot;반팔 티셔츠&quot;,
+        &quot;imageUrl&quot;: &quot;/api/catalog/v1/product-images/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.png&quot;,
+        &quot;orderable&quot;: true,
+        &quot;options&quot;: [
+          {
+            &quot;type&quot;: &quot;COLOR&quot;,
+            &quot;value&quot;: &quot;흰색&quot;
+          }
+        ]
+      }
+    ]
+  },
+  &quot;error&quot;: null
+}
+</code></pre>
+<h4 id="400--applicationjson_12">400 · application/json</h4>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>필드</th>
+<th>타입</th>
+<th>필수</th>
+<th>설명</th>
+<th>제약</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>success</td>
+<td>boolean</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data</td>
+<td>null</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error</td>
+<td>object</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.code</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.message</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.requestId</td>
+<td>&#91;&#x27;string&#x27;, &#x27;null&#x27;&#93;</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="401--applicationjson_13">401 · application/json</h4>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>필드</th>
+<th>타입</th>
+<th>필수</th>
+<th>설명</th>
+<th>제약</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>success</td>
+<td>boolean</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data</td>
+<td>null</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error</td>
+<td>object</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.code</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.message</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.requestId</td>
+<td>&#91;&#x27;string&#x27;, &#x27;null&#x27;&#93;</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="403--applicationjson_5">403 · application/json</h4>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>필드</th>
+<th>타입</th>
+<th>필수</th>
+<th>설명</th>
+<th>제약</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>success</td>
+<td>boolean</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>data</td>
+<td>null</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error</td>
+<td>object</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.code</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.message</td>
+<td>string</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+<tr>
+<td>error.requestId</td>
+<td>&#91;&#x27;string&#x27;, &#x27;null&#x27;&#93;</td>
+<td>필수</td>
+<td></td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="계약-원문_14">계약 원문</h3>
 <pre><code class="language-yaml">security:
 - ServiceToken: []
 x-allowed-callers:
@@ -6259,51 +6652,7 @@ responses:
           maxLength: 32
           description: 화면이 정한 바탕색 이름. 지금 값은 메인 배너 berry, raspberry, plum, 브랜드 배너 sand,
             fog다. 화면이 모르는 값이면 기본색을 쓴다.
-    RegisterProductRequest:
-      type: object
-      required:
-      - name
-      - description
-      - skus
-      description: 이름·설명·옵션 값은 앞뒤 공백을 뺀 값을 저장하고 길이도 그 값으로 검사한다.
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 100
-        description:
-          type: string
-          minLength: 1
-          maxLength: 2000
-        category:
-          description: 생략하거나 null이면 미분류다.
-          anyOf:
-          - $ref: '#/components/schemas/ProductCategory'
-          - type: 'null'
-        skus:
-          type: array
-          minItems: 1
-          maxItems: 100
-          items:
-            type: object
-            required:
-            - price
-            - initialStock
-            properties:
-              options:
-                type: array
-                description: 옵션 종류마다 값 하나. SKU가 하나면 생략할 수 있다.
-                items:
-                  $ref: '#/components/schemas/SkuOption'
-              price:
-                type: integer
-                format: int64
-                minimum: 1
-              initialStock:
-                type: integer
-                format: int32
-                minimum: 0
-    SellerProductEnvelope:
+    SellerProductPageEnvelope:
       type: object
       required:
       - success
@@ -6313,7 +6662,30 @@ responses:
         success:
           const: true
         data:
-          $ref: '#/components/schemas/SellerProduct'
+          type: object
+          required:
+          - items
+          - page
+          - size
+          - totalElements
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SellerProduct'
+            page:
+              type: integer
+              format: int32
+              minimum: 0
+            size:
+              type: integer
+              format: int32
+              minimum: 1
+              maximum: 100
+            totalElements:
+              type: integer
+              format: int64
+              minimum: 0
         error:
           type: 'null'
     SellerProduct:
@@ -6379,6 +6751,63 @@ responses:
                 type: integer
                 format: int32
                 description: 등록할 때 입력한 재고
+    RegisterProductRequest:
+      type: object
+      required:
+      - name
+      - description
+      - skus
+      description: 이름·설명·옵션 값은 앞뒤 공백을 뺀 값을 저장하고 길이도 그 값으로 검사한다.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        category:
+          description: 생략하거나 null이면 미분류다.
+          anyOf:
+          - $ref: '#/components/schemas/ProductCategory'
+          - type: 'null'
+        skus:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required:
+            - price
+            - initialStock
+            properties:
+              options:
+                type: array
+                description: 옵션 종류마다 값 하나. SKU가 하나면 생략할 수 있다.
+                items:
+                  $ref: '#/components/schemas/SkuOption'
+              price:
+                type: integer
+                format: int64
+                minimum: 1
+              initialStock:
+                type: integer
+                format: int32
+                minimum: 0
+    SellerProductEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          const: true
+        data:
+          $ref: '#/components/schemas/SellerProduct'
+        error:
+          type: 'null'
     UpdateProductRequest:
       type: object
       required:
@@ -6537,7 +6966,7 @@ responses:
         aud=shoppinglive-api, exp/iat/jti 필수; USER/SELLER. 로컬 서명 검증 후 Member 권위 저장소의
         세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 </code></pre>
-<p>입력 SHA-256: <code>32f2bbc4c793687cc39987cdb63197c934bf0820d563e51b1c06440553186190</code></p></details><h2>참조 탐색</h2><details><summary>catalog-service.yaml</summary><dl id="ref-bb5544bfb381b36c4f7e"><dt>components</dt><dd><dl id="ref-e17d8a618bdf8e2fefe7"><dt>responses</dt><dd><dl id="ref-91a2420ca3ebb785f79c"><dt>Unauthorized</dt><dd><dl id="ref-e76c8ef0e31da9daf2a8"><dt>description</dt><dd><span id="ref-8d63c4a20311b9d02493">인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401.</span></dd><dt>content</dt><dd><dl id="ref-1485c63564b4087da1be"><dt>application/json</dt><dd><dl id="ref-5013481fd98bb6d7b5bc"><dt>schema</dt><dd><dl id="ref-639647a1ea406770ce99"><dt>$ref</dt><dd><span id="ref-32ca8d417e4a37b59dcc"><a href="#ref-4d0af6cdbc077bfd77cb">#/components/schemas/ErrorEnvelope</a></span></dd></dl></dd><dt>examples</dt><dd><dl id="ref-28e019a7bd7253a80a0b"><dt>unauthorized</dt><dd><dl id="ref-70f78ead6e03bc3c17ce"><dt>value</dt><dd><dl id="ref-b7ccbf7a496a6e6d0caa"><dt>success</dt><dd><span id="ref-6b1f1f31bd4923876504">false</span></dd><dt>data</dt><dd><span id="ref-e9b30f780573884fcbf5">null</span></dd><dt>error</dt><dd><dl id="ref-de528289fe2f48c157bb"><dt>code</dt><dd><span id="ref-b5f4e9fb719f0f11be62">UNAUTHORIZED</span></dd><dt>message</dt><dd><span id="ref-d7ceb3e13f2fdd8284fe">인증이 필요합니다.</span></dd><dt>requestId</dt><dd><span id="ref-555ae90df5480869e885">request-001</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>BadRequest</dt><dd><dl id="ref-be403de8a2992ac7170e"><dt>description</dt><dd><span id="ref-a1c2e1f79306005006a5">요청 형식 또는 값이 올바르지 않음</span></dd><dt>content</dt><dd><dl id="ref-c9d2de3665b61d4953bf"><dt>application/json</dt><dd><dl id="ref-1002dbb657178ee4272f"><dt>schema</dt><dd><dl id="ref-41afb636550eed7428cc"><dt>$ref</dt><dd><span id="ref-624d7e626481b60868db"><a href="#ref-4d0af6cdbc077bfd77cb">#/components/schemas/ErrorEnvelope</a></span></dd></dl></dd><dt>examples</dt><dd><dl id="ref-18315f862aeeab0faade"><dt>invalidRequest</dt><dd><dl id="ref-04e19263e7c21f490b42"><dt>value</dt><dd><dl id="ref-3204064daceb91dbf00b"><dt>success</dt><dd><span id="ref-d8ba0c5d066db95d26e9">false</span></dd><dt>data</dt><dd><span id="ref-16413528a495e7634a8f">null</span></dd><dt>error</dt><dd><dl id="ref-c1ee47cc2de199e88fd5"><dt>code</dt><dd><span id="ref-0982894c7bd813b0fe91">INVALID_REQUEST</span></dd><dt>message</dt><dd><span id="ref-211bd0c2de8901f03409">잘못된 요청입니다.</span></dd><dt>requestId</dt><dd><span id="ref-ccc8008e25f00395cb38">request-001</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>SearchUnavailable</dt><dd><dl id="ref-c3b9ae81a7d645600ee8"><dt>description</dt><dd><span id="ref-ac98ea6df938bd1cbee3">상품 검색 인덱스에 연결할 수 없음</span></dd><dt>content</dt><dd><dl id="ref-9ab9e3979d70e51b06cc"><dt>application/json</dt><dd><dl id="ref-a1f6dbdaa3a2d4445630"><dt>schema</dt><dd><dl id="ref-f572af8bcffe5afeb30e"><dt>$ref</dt><dd><span id="ref-eab1e2de3789dfae62ac"><a href="#ref-4d0af6cdbc077bfd77cb">#/components/schemas/ErrorEnvelope</a></span></dd></dl></dd><dt>examples</dt><dd><dl id="ref-b295e5eb36634748dcad"><dt>searchUnavailable</dt><dd><dl id="ref-a68804fe76850b2496f5"><dt>value</dt><dd><dl id="ref-98af1fdf0d335ec2f8f0"><dt>success</dt><dd><span id="ref-923e816c7bf47cbc2019">false</span></dd><dt>data</dt><dd><span id="ref-ef7f78e0719d76ec23bd">null</span></dd><dt>error</dt><dd><dl id="ref-6d5b99086fa55c311a78"><dt>code</dt><dd><span id="ref-e04ce92cf2b801d6d885">SERVICE_UNAVAILABLE</span></dd><dt>message</dt><dd><span id="ref-561003e01310060d495e">상품 검색을 잠시 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.</span></dd><dt>requestId</dt><dd><span id="ref-2129b9865f0be6d55df3">request-001</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>NotFound</dt><dd><dl id="ref-ab7b49677cc7c5de247a"><dt>description</dt><dd><span id="ref-e451f0aa4678450e4789">대상이 없거나 공개 대상이 아님</span></dd><dt>content</dt><dd><dl id="ref-9837ec67349f7ce6ce10"><dt>application/json</dt><dd><dl id="ref-4d704db440138de17197"><dt>schema</dt><dd><dl id="ref-5389bfbccb535005a4c8"><dt>$ref</dt><dd><span id="ref-82d8dca754e37b7172ac"><a href="#ref-4d0af6cdbc077bfd77cb">#/components/schemas/ErrorEnvelope</a></span></dd></dl></dd><dt>examples</dt><dd><dl id="ref-a4483ca3c52dadc44c6e"><dt>notFound</dt><dd><dl id="ref-704d44398cecfee68d25"><dt>value</dt><dd><dl id="ref-889733cbb18eb0431321"><dt>success</dt><dd><span id="ref-e8cf66327f37dee43bb1">false</span></dd><dt>data</dt><dd><span id="ref-0786a8bb485753d35db2">null</span></dd><dt>error</dt><dd><dl id="ref-04067f7ba29f3ab468c9"><dt>code</dt><dd><span id="ref-3271bc2123df8088f6ca">NOT_FOUND</span></dd><dt>message</dt><dd><span id="ref-b6469aacc596c5e6e920">대상을 찾을 수 없습니다.</span></dd><dt>requestId</dt><dd><span id="ref-10f5e61bfc0b8e4bfa37">request-001</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>SalesUnavailable</dt><dd><dl id="ref-6cbe7a64f6a66e6560b5"><dt>description</dt><dd><span id="ref-06f765bb666a127303f9">판매정보를 조회할 수 없음</span></dd><dt>content</dt><dd><dl id="ref-70273c54e2d457aebf48"><dt>application/json</dt><dd><dl id="ref-1807f343a1770f418683"><dt>schema</dt><dd><dl id="ref-63aa6b757c53c657f3d1"><dt>$ref</dt><dd><span id="ref-1d4104989e0feb988658"><a href="#ref-4d0af6cdbc077bfd77cb">#/components/schemas/ErrorEnvelope</a></span></dd></dl></dd><dt>examples</dt><dd><dl id="ref-4cc65523fb3b5e93f2e3"><dt>salesUnavailable</dt><dd><dl id="ref-e5297fb85a553321a343"><dt>value</dt><dd><dl id="ref-b9a799da1c802784afa3"><dt>success</dt><dd><span id="ref-e5657c6ad6bd82cc198a">false</span></dd><dt>data</dt><dd><span id="ref-95df6b6cc67a0d2ffe61">null</span></dd><dt>error</dt><dd><dl id="ref-3237532ca7a9b58983f5"><dt>code</dt><dd><span id="ref-d93a710c407d171b025b">SALES_INFO_UNAVAILABLE</span></dd><dt>message</dt><dd><span id="ref-755d4b601de7b4b60676">판매정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</span></dd><dt>requestId</dt><dd><span id="ref-118381f5c1b1bab6efc9">request-001</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>Forbidden</dt><dd><dl id="ref-24f72dd4aad637061b36"><dt>description</dt><dd><span id="ref-450d958a86d71cb3a143">역할이나 호출 서비스가 다르거나 본인 상품이 아님</span></dd><dt>content</dt><dd><dl id="ref-8b69bd3e1bdf0078a85b"><dt>application/json</dt><dd><dl id="ref-2f13e0b6c4e611f097d3"><dt>schema</dt><dd><dl id="ref-5acbde2569c29055b7c2"><dt>$ref</dt><dd><span id="ref-44b545cf42a720571ba1"><a href="#ref-4d0af6cdbc077bfd77cb">#/components/schemas/ErrorEnvelope</a></span></dd></dl></dd><dt>examples</dt><dd><dl id="ref-1b1377f04617e6e50c58"><dt>forbidden</dt><dd><dl id="ref-4e26265ba27aa85f6a54"><dt>value</dt><dd><dl id="ref-fc339d2ba7753aa9ca38"><dt>success</dt><dd><span id="ref-628f0640b3d1299e01e7">false</span></dd><dt>data</dt><dd><span id="ref-54ef3ac1421c0ac0a36e">null</span></dd><dt>error</dt><dd><dl id="ref-7bd3a20ee0683ba5813f"><dt>code</dt><dd><span id="ref-9531847d5412d4514f70">FORBIDDEN</span></dd><dt>message</dt><dd><span id="ref-2c9a9619cda518dde446">접근 권한이 없습니다.</span></dd><dt>requestId</dt><dd><span id="ref-3bad11416d72deee13da">request-001</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>VersionConflict</dt><dd><dl id="ref-7409ce570c2b40eec3b7"><dt>description</dt><dd><span id="ref-1423e29905993d7b74a7">다른 수정이 먼저 반영됨. 최신 상품을 확인한 뒤 다시 시도한다.</span></dd><dt>content</dt><dd><dl id="ref-bdc62d9302d0fc344a0b"><dt>application/json</dt><dd><dl id="ref-a35974e357ea2823242a"><dt>schema</dt><dd><dl id="ref-30d003b9fb3d8a0e8f1b"><dt>$ref</dt><dd><span id="ref-d7b3964309a612f2e870"><a href="#ref-4d0af6cdbc077bfd77cb">#/components/schemas/ErrorEnvelope</a></span></dd></dl></dd><dt>examples</dt><dd><dl id="ref-3b334e178521a7674982"><dt>versionConflict</dt><dd><dl id="ref-ab3a205c4ebbfea01f53"><dt>value</dt><dd><dl id="ref-fccaa06abe7fc045e87c"><dt>success</dt><dd><span id="ref-c9852940656bc608ec54">false</span></dd><dt>data</dt><dd><span id="ref-3a334183eafdff056580">null</span></dd><dt>error</dt><dd><dl id="ref-9a7aee0e61150b2fcc84"><dt>code</dt><dd><span id="ref-cb853765cd88803d0b6d">CONFLICT</span></dd><dt>message</dt><dd><span id="ref-d5d450e81b33eae2e6e4">다른 수정이 먼저 반영되었습니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.</span></dd><dt>requestId</dt><dd><span id="ref-1a304a8c08eb783231d9">request-001</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>schemas</dt><dd><dl id="ref-0c2454d540405f9344c5"><dt>ErrorEnvelope</dt><dd><dl id="ref-4d0af6cdbc077bfd77cb"><dt>type</dt><dd><span id="ref-42e8662cd39e4a9ddc90">object</span></dd><dt>required</dt><dd><ol id="ref-793198328727067a4a0a"><li><span id="ref-39a443ec6e01ac6f46b9">success</span></li><li><span id="ref-dbb8b10ec9b8d14b3e0f">data</span></li><li><span id="ref-8391f363d683e03cdb62">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-383f2df5dafbc9401fe9"><dt>success</dt><dd><dl id="ref-18deebcc936f8bffcb72"><dt>type</dt><dd><span id="ref-fd9d061882cbe16242a1">boolean</span></dd><dt>const</dt><dd><span id="ref-c9113fe795246ac50b77">false</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-897e1a5c5c73908ad5c8"><dt>type</dt><dd><span id="ref-3acad382cd4ffd017348">null</span></dd></dl></dd><dt>error</dt><dd><dl id="ref-9b42ae0bf83f14e14112"><dt>$ref</dt><dd><span id="ref-e6fa80ce5b1bc9bac85a"><a href="#ref-80886caae48519223de2">#/components/schemas/ApiError</a></span></dd></dl></dd></dl></dd></dl></dd><dt>ApiError</dt><dd><dl id="ref-80886caae48519223de2"><dt>$ref</dt><dd><span id="ref-a0671d37d1b9549d00e5"><a href="#ref-2845906e170daf47b047">./common.yaml#/components/schemas/ApiError</a></span></dd></dl></dd><dt>PublicProductListEnvelope</dt><dd><dl id="ref-6109bf8d6e32e6eb61a5"><dt>type</dt><dd><span id="ref-225b33361e8497418d8d">object</span></dd><dt>required</dt><dd><ol id="ref-35afef28694a0daeb249"><li><span id="ref-7fec678b20da84557c5a">success</span></li><li><span id="ref-912397829c8c0514155d">data</span></li><li><span id="ref-94469ae34a25788956b2">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-886db0fcd35faf782ae4"><dt>success</dt><dd><dl id="ref-1ab63ad9b4a3630d3155"><dt>type</dt><dd><span id="ref-ba593a44f603b5faae3d">boolean</span></dd><dt>const</dt><dd><span id="ref-c6e82c14dedcd5ec9e2c">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-931542f9542e30a9fe29"><dt>$ref</dt><dd><span id="ref-8864b3cac37d504c3563"><a href="#ref-3e611d243bb93cb160c4">#/components/schemas/PublicProductList</a></span></dd></dl></dd><dt>error</dt><dd><dl id="ref-83ff092b4bfd9eb96975"><dt>type</dt><dd><span id="ref-05a1550249003d019f92">null</span></dd></dl></dd></dl></dd></dl></dd><dt>PublicProductList</dt><dd><dl id="ref-3e611d243bb93cb160c4"><dt>type</dt><dd><span id="ref-0120620b245df2804461">object</span></dd><dt>required</dt><dd><ol id="ref-5fdaa4b49b99ddf7e33b"><li><span id="ref-4e690e37d738eb8a099e">items</span></li><li><span id="ref-4f44ac5635d700ca9a7e">nextCursor</span></li><li><span id="ref-5559c7f18c5f532bac0b">hasNext</span></li></ol></dd><dt>description</dt><dd><span id="ref-d77f5766cbcbd72e311b">종료 여부는 hasNext로 판단한다. 비공개 상품을 건너뛰면 items가 비어도 hasNext=true일 수 있다.</span></dd><dt>properties</dt><dd><dl id="ref-c033405c9c3917fdd0dc"><dt>items</dt><dd><dl id="ref-47cdf851c42242658850"><dt>type</dt><dd><span id="ref-a2fe0cf0b850ecb795fc">array</span></dd><dt>items</dt><dd><dl id="ref-86222bc3987285abacf1"><dt>$ref</dt><dd><span id="ref-8f34c3d3bb6268621246"><a href="#ref-8940171a8cfc26b0f912">#/components/schemas/PublicProductItem</a></span></dd></dl></dd></dl></dd><dt>nextCursor</dt><dd><dl id="ref-fd7bf1b01573f06350b0"><dt>type</dt><dd><ol id="ref-a47ba1becb788199f8d9"><li><span id="ref-f012fdb87e7f51df2fee">string</span></li><li><span id="ref-e426604bed2909e22647">null</span></li></ol></dd></dl></dd><dt>hasNext</dt><dd><dl id="ref-9563313cd82ff0ea3bc6"><dt>type</dt><dd><span id="ref-92cce839eb10fa7e7613">boolean</span></dd></dl></dd></dl></dd></dl></dd><dt>PublicProductItem</dt><dd><dl id="ref-8940171a8cfc26b0f912"><dt>type</dt><dd><span id="ref-f6372392cd94ff7d1c15">object</span></dd><dt>required</dt><dd><ol id="ref-1794dc8b8b04d1fc72bf"><li><span id="ref-5a80216cd8c89fce948c">productId</span></li><li><span id="ref-71cab63052807cf587ce">name</span></li><li><span id="ref-cea99df21444b9371f79">mainImageUrl</span></li><li><span id="ref-8beb04c6b79c22a09876">price</span></li><li><span id="ref-edcffb62bfc680aef091">available</span></li><li><span id="ref-f9bd7bb6028d4440ba77">salesStatus</span></li><li><span id="ref-2a8bcf644c9a94284657">purchasable</span></li><li><span id="ref-335f9f78e502aa5a8af6">category</span></li><li><span id="ref-2faa4db1db24cb521a1d">originalPrice</span></li><li><span id="ref-6da7dc9dda5bd82f322d">freeShipping</span></li><li><span id="ref-c93f5d41211a8665c8ae">deliveryType</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-2b43d1a18a9794dcca12"><dt>productId</dt><dd><dl id="ref-5f678759c0bcdbf177dd"><dt>type</dt><dd><span id="ref-47dce89f5b10f122cbf1">integer</span></dd><dt>format</dt><dd><span id="ref-cdcee251bda360565f92">int64</span></dd></dl></dd><dt>name</dt><dd><dl id="ref-39ca3011574544376fbf"><dt>type</dt><dd><span id="ref-f4bba57300f271cd5db6">string</span></dd></dl></dd><dt>mainImageUrl</dt><dd><dl id="ref-faa84b0e40a308ef1465"><dt>type</dt><dd><span id="ref-98dad79c175df910ef21">string</span></dd><dt>format</dt><dd><span id="ref-e24e8e943f9238dd3b61">uri-reference</span></dd></dl></dd><dt>price</dt><dd><dl id="ref-d70f86f6b8b5a2105026"><dt>type</dt><dd><span id="ref-ea66bed618cac883f6d8">integer</span></dd><dt>format</dt><dd><span id="ref-8bfa999dd0bb3327ef0d">int64</span></dd><dt>minimum</dt><dd><span id="ref-a27586a9d8c8c8c298e7">0</span></dd><dt>description</dt><dd><span id="ref-f5b54a1a39a2dfa03fad">대표 가격. SKU가 여러 개면 판매 중 SKU 최저가, 모두 품절이면 품절 SKU 최저가다.</span></dd></dl></dd><dt>available</dt><dd><dl id="ref-c52e464d2c18cc988872"><dt>type</dt><dd><span id="ref-93926bd1be51b6a8764d">integer</span></dd><dt>minimum</dt><dd><span id="ref-2d651f4c15e6c09d0b9f">0</span></dd><dt>description</dt><dd><span id="ref-3b270e76b0c0d71033dd">결제 대기 예약분을 제외한 주문 가능 재고. SKU가 여러 개면 salesStatus와 같은 상태인 SKU 재고의 합이다. 판매 상태와 별개이며 ON_SALE에서 0이어도 상태를 변경하지 않는다.</span></dd></dl></dd><dt>salesStatus</dt><dd><dl id="ref-4d14a2827fbcb3595592"><dt>type</dt><dd><span id="ref-a3c654341f452f9a95a0">string</span></dd><dt>enum</dt><dd><ol id="ref-73fbeb7c2b53b3da2ce8"><li><span id="ref-c5aa42ff8e72cd75877c">ON_SALE</span></li><li><span id="ref-928ff0b2c632469eb90f">SOLD_OUT</span></li></ol></dd></dl></dd><dt>purchasable</dt><dd><dl id="ref-3c4d1e92ee752a44bb00"><dt>type</dt><dd><span id="ref-3e0648e23c8c5632d047">boolean</span></dd><dt>description</dt><dd><span id="ref-a8bcc001be32ea7e6221">공개 판매 상태와 상품 전체 판매 허용에 따른 Core 확인 진입 가능 표시. 재고 사본을 사용한 구매 확정이 아니다.</span></dd></dl></dd><dt>category</dt><dd><dl id="ref-83a1e27895cf55c31d44"><dt>$ref</dt><dd><span id="ref-03aea278d71046f4c15c"><a href="#ref-28e901839a7d812432fb">#/components/schemas/ProductCategory</a></span></dd></dl></dd><dt>originalPrice</dt><dd><dl id="ref-bdd1e6297a70f96b17d3"><dt>type</dt><dd><ol id="ref-da0b9b72f0cff8908691"><li><span id="ref-845466a01bfc2a1f91bb">integer</span></li><li><span id="ref-5603cf04b3408c9ab729">null</span></li></ol></dd><dt>format</dt><dd><span id="ref-d0b691628f43c348b637">int64</span></dd><dt>minimum</dt><dd><span id="ref-cfa6c0ddc22e5b934c41">0</span></dd><dt>description</dt><dd><span id="ref-c75fdcb1cb0458d1d9b1">할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이 세일로 보지 않는다.</span></dd></dl></dd><dt>freeShipping</dt><dd><dl id="ref-1e523fa9a1b0d78a9ae6"><dt>type</dt><dd><ol id="ref-ec8f49a7efac968ba2b1"><li><span id="ref-5d8a0d850b9ab65a9d0e">boolean</span></li><li><span id="ref-79b1d7afdb4cd1564aa8">null</span></li></ol></dd><dt>description</dt><dd><span id="ref-c436bc53264dbf56eeea">무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다.</span></dd></dl></dd><dt>deliveryType</dt><dd><dl id="ref-7dda518135481ac20cf0"><dt>$ref</dt><dd><span id="ref-bd9ae986c1230750b992"><a href="#ref-a893419b7aba353616d9">#/components/schemas/DeliveryType</a></span></dd></dl></dd></dl></dd></dl></dd><dt>ProductCategory</dt><dd><dl id="ref-28e901839a7d812432fb"><dt>type</dt><dd><ol id="ref-0c6f1e9be42dee96ae47"><li><span id="ref-3c274e4cab1b267bc16e">string</span></li><li><span id="ref-788f0af183cf7ad102d4">null</span></li></ol></dd><dt>enum</dt><dd><ol id="ref-39e1ec1be18ee3d8f859"><li><span id="ref-8ac83fe8fd5812b8b159">FASHION</span></li><li><span id="ref-9d84d0ef1b5f8d68cb35">BEAUTY</span></li><li><span id="ref-a7a21bdebafd9dd0e594">FOOD</span></li><li><span id="ref-4cb45be7037b20ef22a9">LIVING</span></li><li><span id="ref-803a9c4064b3ec1a5fd1">DIGITAL</span></li><li><span id="ref-6b5a89a61b990505fa93">KIDS</span></li><li><span id="ref-bf479052fc90e494bffc">ETC</span></li><li><span id="ref-fac6826e53b60c51e741">null</span></li></ol></dd><dt>description</dt><dd><span id="ref-680cbb7c0285e2ceab1b">1단계 상품 분류. null은 미분류(기존 상품 포함)다. 요청에서 목록에 없는 값은 400 INVALID_REQUEST.</span></dd></dl></dd><dt>DeliveryType</dt><dd><dl id="ref-a893419b7aba353616d9"><dt>type</dt><dd><ol id="ref-b5ff0acb2026f6a4826d"><li><span id="ref-f93fc78b398e73bd9422">string</span></li><li><span id="ref-d4762401b36e17ad777d">null</span></li></ol></dd><dt>description</dt><dd><span id="ref-631b68138d5af8177aed">배송 유형. DAWN은 새벽도착, TODAY는 오늘출발이다. 모르면 null이며 화면은 배송 유형 문구를 숨긴다.</span></dd><dt>enum</dt><dd><ol id="ref-a77e24b5817d0bd8f667"><li><span id="ref-f401d4bc969b3bdbd209">DAWN</span></li><li><span id="ref-783ebb8cdd0e416d4db7">TODAY</span></li><li><span id="ref-74f3008255b0d39845dd">null</span></li></ol></dd></dl></dd><dt>PublicProductDetailEnvelope</dt><dd><dl id="ref-41b11ee7198d3a1a15f0"><dt>type</dt><dd><span id="ref-9e4987bb483a5d573e83">object</span></dd><dt>required</dt><dd><ol id="ref-f1b09e1a20517400e095"><li><span id="ref-019e3f26c44e4cf249d7">success</span></li><li><span id="ref-b3aa46d5c65879dded49">data</span></li><li><span id="ref-8d6c5dde978da6b83887">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-1abf9e4045830d50c35f"><dt>success</dt><dd><dl id="ref-773e9b4588940c80f792"><dt>type</dt><dd><span id="ref-6ba7664ca19f8aee4630">boolean</span></dd><dt>const</dt><dd><span id="ref-4a81f7961973fa547642">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-7d88446449d72d7b6655"><dt>$ref</dt><dd><span id="ref-36267bfde95ae9a5ecfd"><a href="#ref-d673150e2f998cb603c1">#/components/schemas/PublicProductDetail</a></span></dd></dl></dd><dt>error</dt><dd><dl id="ref-85e9b089411054eaeb67"><dt>type</dt><dd><span id="ref-682906388fa8748cc9e9">null</span></dd></dl></dd></dl></dd></dl></dd><dt>PublicProductDetail</dt><dd><dl id="ref-d673150e2f998cb603c1"><dt>type</dt><dd><span id="ref-176a3d609d6b068ef7ba">object</span></dd><dt>required</dt><dd><ol id="ref-23b6499d53e00214e775"><li><span id="ref-87749302261bff173c2d">productId</span></li><li><span id="ref-3c1226a48e319c505410">version</span></li><li><span id="ref-48a5f7496918029934af">name</span></li><li><span id="ref-74238fee11d17cf49428">description</span></li><li><span id="ref-668de60a5401bdb77e5f">mainImageUrl</span></li><li><span id="ref-bf774f97e3cc1daf8f0a">price</span></li><li><span id="ref-b27cb3b27f6449b72c48">salesStatus</span></li><li><span id="ref-ed07c1aedf1c26146ba0">available</span></li><li><span id="ref-65ddeebdb369f88bd651">purchasable</span></li><li><span id="ref-d9732a2aa1233c7409dc">maxQuantity</span></li><li><span id="ref-185802d5b79dd13b3977">category</span></li><li><span id="ref-fba86c26b8ffea421e59">originalPrice</span></li><li><span id="ref-1c2a4e51ff97fbe01144">freeShipping</span></li><li><span id="ref-36354e60b090fbc18d83">deliveryType</span></li><li><span id="ref-f2746b07233471b42aa5">skus</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-f9e7735ddff18e2faaf0"><dt>productId</dt><dd><dl id="ref-169f119fb9297c3edfb1"><dt>type</dt><dd><span id="ref-2d55c0ac7b0a6a0677e8">integer</span></dd><dt>format</dt><dd><span id="ref-a43c7969a862bddbbfab">int64</span></dd></dl></dd><dt>version</dt><dd><dl id="ref-9072555273ae10aa39a6"><dt>type</dt><dd><ol id="ref-f58d82e43ce5067fa931"><li><span id="ref-dd4b0a62f0464941ea8a">integer</span></li><li><span id="ref-7290ddd741e0a17dd668">null</span></li></ol></dd><dt>format</dt><dd><span id="ref-9ecff877fa587862c40b">int32</span></dd><dt>minimum</dt><dd><span id="ref-32ecd203db38f4be700e">1</span></dd><dt>description</dt><dd><span id="ref-6575f09399f002825e7a">현재 상품 버전. 주문 요청의 productVersion으로 보낸다. 이전 Core 상품은 null이다.</span></dd></dl></dd><dt>name</dt><dd><dl id="ref-1282e3dc6f7761627c7e"><dt>type</dt><dd><span id="ref-5ed764c63e450c3ee344">string</span></dd></dl></dd><dt>description</dt><dd><dl id="ref-705ff1b766b01f901e80"><dt>type</dt><dd><span id="ref-88346557758fb7ed737d">string</span></dd></dl></dd><dt>mainImageUrl</dt><dd><dl id="ref-c2ed3899bf3046f01873"><dt>type</dt><dd><span id="ref-795013dcef07ac05ecab">string</span></dd><dt>format</dt><dd><span id="ref-10bb13869f0c1518d8de">uri-reference</span></dd></dl></dd><dt>price</dt><dd><dl id="ref-08fcab9cf4723bd7f3be"><dt>type</dt><dd><span id="ref-b2b5950b037285e5bb27">integer</span></dd><dt>format</dt><dd><span id="ref-aa7174b9b7124a9cdb34">int64</span></dd><dt>minimum</dt><dd><span id="ref-1f92d59446e5d338bd9e">0</span></dd><dt>description</dt><dd><span id="ref-0d555f90c59718ce42fb">대표 가격. 재고가 있는 SKU의 최저가이며 모두 품절이면 전체 SKU의 최저가다. 고른 옵션의 가격은 skus에 있다.</span></dd></dl></dd><dt>salesStatus</dt><dd><dl id="ref-d1c8a50cac4b879775f9"><dt>type</dt><dd><span id="ref-69759bcf5c0e271e448e">string</span></dd><dt>enum</dt><dd><ol id="ref-1ea27fdaa986422b18ee"><li><span id="ref-602b6e2f648ee40e14af">ON_SALE</span></li><li><span id="ref-71f842fe260309eb171c">SOLD_OUT</span></li></ol></dd></dl></dd><dt>available</dt><dd><dl id="ref-c049a723ac842b7d0ebb"><dt>type</dt><dd><span id="ref-6b8817ac7df06379ba2e">integer</span></dd><dt>minimum</dt><dd><span id="ref-9e754275b981e5c2c377">0</span></dd></dl></dd><dt>purchasable</dt><dd><dl id="ref-9f966c94ac452398901c"><dt>type</dt><dd><span id="ref-50018528e55a9bf91204">boolean</span></dd><dt>description</dt><dd><span id="ref-9bac45363ec7a3032551">공개 판매 상태와 상품 전체 판매 허용에 따른 Core 확인 진입 가능 표시. 재고 사본을 사용한 구매 확정이 아니다.</span></dd></dl></dd><dt>maxQuantity</dt><dd><dl id="ref-b4e8e061542ccba84125"><dt>type</dt><dd><span id="ref-0d1c8c6901e1d87ab800">integer</span></dd><dt>minimum</dt><dd><span id="ref-60a60984c28bc14fffd5">0</span></dd><dt>description</dt><dd><span id="ref-6faa52a6694e11610477">수량 입력 형식 상한 999999999. 상품 전체 판매 중지이면 0이며 실제 구매 가능량은 Core에서 검증한다.</span></dd></dl></dd><dt>category</dt><dd><dl id="ref-e4c8805badf627d5dfc1"><dt>$ref</dt><dd><span id="ref-9bcce921df18fbf62a2c"><a href="#ref-28e901839a7d812432fb">#/components/schemas/ProductCategory</a></span></dd></dl></dd><dt>originalPrice</dt><dd><dl id="ref-22b7ac4d0505f3fb0389"><dt>type</dt><dd><ol id="ref-820f788f0ebce1ec42c1"><li><span id="ref-0213ac4674cadbc741b5">integer</span></li><li><span id="ref-b75dcfce143008e3da17">null</span></li></ol></dd><dt>format</dt><dd><span id="ref-04137aa281836be38f41">int64</span></dd><dt>minimum</dt><dd><span id="ref-8e6d3ef8b4fe5e8b5ce8">0</span></dd><dt>description</dt><dd><span id="ref-e2caf7b57d29d3908de7">할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이 세일로 보지 않는다.</span></dd></dl></dd><dt>freeShipping</dt><dd><dl id="ref-cb8c9dc970b1cd1924fb"><dt>type</dt><dd><ol id="ref-bf9eba6acc51f28c9d0c"><li><span id="ref-25fe8b0ad9d4a257c45d">boolean</span></li><li><span id="ref-b6aafe5db311fc29452b">null</span></li></ol></dd><dt>description</dt><dd><span id="ref-dd6fa0d3ec73fcad0119">무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다.</span></dd></dl></dd><dt>deliveryType</dt><dd><dl id="ref-916c1ec705247484bb55"><dt>$ref</dt><dd><span id="ref-3db939a2853f9a80ee56"><a href="#ref-a893419b7aba353616d9">#/components/schemas/DeliveryType</a></span></dd></dl></dd><dt>skus</dt><dd><dl id="ref-865ea450cc35ce929ff1"><dt>type</dt><dd><span id="ref-fe08b5f88e11f6590577">array</span></dd><dt>description</dt><dd><span id="ref-a049f68f10c71e450ddc">고른 옵션으로 SKU ID를 찾는 목록. 옵션이 없는 상품도 options가 빈 SKU 하나가 있다. 이전 Core 상품은 빈 목록이다.</span></dd><dt>items</dt><dd><dl id="ref-bf6b6bae2a9fc4bf3271"><dt>type</dt><dd><span id="ref-9d81c8c4082db33a80c3">object</span></dd><dt>required</dt><dd><ol id="ref-ff0e31c2bc3a5df93a25"><li><span id="ref-fbc5e86ec6d735243dfa">skuId</span></li><li><span id="ref-1b982650f7d4e39125f5">options</span></li><li><span id="ref-08aa40e575b9db9631ac">price</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-5ab2e243e237ee1b1605"><dt>skuId</dt><dd><dl id="ref-30180de9085eb5d53e4a"><dt>type</dt><dd><span id="ref-fd3ba79197f93820ade5">integer</span></dd><dt>format</dt><dd><span id="ref-2b98bdcf130dc6e480e7">int64</span></dd></dl></dd><dt>options</dt><dd><dl id="ref-b37737b402b4170b224a"><dt>type</dt><dd><span id="ref-a6547eb384b8c77ed758">array</span></dd><dt>items</dt><dd><dl id="ref-0a335968264cf44ec106"><dt>$ref</dt><dd><span id="ref-2da189dad0560998bae5"><a href="#ref-37d6302f13799f9ca60f">#/components/schemas/SkuOption</a></span></dd></dl></dd></dl></dd><dt>price</dt><dd><dl id="ref-294ad0ddc8125b462f61"><dt>type</dt><dd><span id="ref-ff6cc45b18a718204877">integer</span></dd><dt>format</dt><dd><span id="ref-b6479baccaffb9a22cc1">int64</span></dd><dt>description</dt><dd><span id="ref-384f7ee05b27ed627fbe">표시용 가격. 주문 금액은 Core가 계산한다.</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>SkuOption</dt><dd><dl id="ref-37d6302f13799f9ca60f"><dt>type</dt><dd><span id="ref-10a35c940d59c493adb7">object</span></dd><dt>required</dt><dd><ol id="ref-430d5e0129748694ace2"><li><span id="ref-4061923c9b4d26607158">type</span></li><li><span id="ref-08ab5946a6d9a7da8ba2">value</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-041bd291d80e12c25c8b"><dt>type</dt><dd><dl id="ref-feca0bc3723e030d58ce"><dt>type</dt><dd><span id="ref-59deccbfc7cb526df5bf">string</span></dd><dt>enum</dt><dd><ol id="ref-fb52d702ad84a5dd565e"><li><span id="ref-6435fd9ed1ae0c5af0f3">COLOR</span></li><li><span id="ref-505337f4e7b1132602c5">SIZE</span></li><li><span id="ref-2e3df0490d902320ec1f">OTHER</span></li></ol></dd></dl></dd><dt>value</dt><dd><dl id="ref-0fe8d2053107325fc641"><dt>type</dt><dd><span id="ref-7fe7c2223816b8829411">string</span></dd><dt>minLength</dt><dd><span id="ref-fa7b719c51242c536c0c">1</span></dd><dt>maxLength</dt><dd><span id="ref-f4ff2dd59d19f7d92917">255</span></dd><dt>example</dt><dd><span id="ref-d9be7913d8d7208e6285">흰색</span></dd></dl></dd></dl></dd></dl></dd><dt>PurchaseCheckEnvelope</dt><dd><dl id="ref-f5a0ecf541aa57c41b13"><dt>type</dt><dd><span id="ref-acb45d8700536c360ab2">object</span></dd><dt>required</dt><dd><ol id="ref-e4d50555e23616eb999e"><li><span id="ref-4f342ae056234d5d3953">success</span></li><li><span id="ref-8eb174f6bb6f9cf00cae">data</span></li><li><span id="ref-fe0f593898e0ef3f93da">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-8eb7ad5a64878e712083"><dt>success</dt><dd><dl id="ref-965611250e687d8a7a40"><dt>type</dt><dd><span id="ref-5a4a8d7de5c7d257a8c9">boolean</span></dd><dt>const</dt><dd><span id="ref-9625b8b200da8e02bdb1">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-583e1f4c5b87fbb9c19a"><dt>$ref</dt><dd><span id="ref-71ace8eaddef9fd83f3e"><a href="#ref-92f91fcd9d1a2c145f2b">#/components/schemas/PurchaseCheck</a></span></dd></dl></dd><dt>error</dt><dd><dl id="ref-7506a4f6c06262bf8893"><dt>type</dt><dd><span id="ref-31bcdfc8f1aea1c54f79">null</span></dd></dl></dd></dl></dd></dl></dd><dt>PurchaseCheck</dt><dd><dl id="ref-92f91fcd9d1a2c145f2b"><dt>type</dt><dd><span id="ref-c9cd605e35ad1f1d80c7">object</span></dd><dt>required</dt><dd><ol id="ref-a51a1d59fa6c07711e81"><li><span id="ref-bf2612b904ab724b4a3e">productId</span></li><li><span id="ref-88f40a60e88408fe5f26">quantity</span></li><li><span id="ref-ebd5c8a7adc83105e5d8">orderable</span></li><li><span id="ref-03b0ee8631e5ee10d02b">reason</span></li><li><span id="ref-4342a1ac4e084f07185b">maxQuantity</span></li><li><span id="ref-daf4caf81323abad6f21">unitPrice</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-d97e71d7ef252af62873"><dt>productId</dt><dd><dl id="ref-8b517fb41509315ff2b6"><dt>type</dt><dd><span id="ref-7f390d830e6420ac7733">integer</span></dd><dt>format</dt><dd><span id="ref-397779b80121cd0e17e8">int64</span></dd></dl></dd><dt>quantity</dt><dd><dl id="ref-534e05219577542d0c0e"><dt>type</dt><dd><span id="ref-dccc7f7d33b4dda2ed77">integer</span></dd></dl></dd><dt>orderable</dt><dd><dl id="ref-3647fa103bc0492587da"><dt>type</dt><dd><span id="ref-1126b21df5bb1d22684e">boolean</span></dd><dt>description</dt><dd><span id="ref-93550d6957b6956618ce">상품 전체 판매가 허용된 공개 상품이면 true. 사본 수량과 품절만으로 거절하지 않으며 실제 주문 승인은 Core가 판단한다.</span></dd></dl></dd><dt>reason</dt><dd><dl id="ref-9442f736f1b193804180"><dt>type</dt><dd><ol id="ref-e03920a3cae667cb4c80"><li><span id="ref-4e366aa0bef6498b7bf4">string</span></li><li><span id="ref-8b135367a3d900cbb557">null</span></li></ol></dd><dt>enum</dt><dd><ol id="ref-d22c3f3a7ceaed5f08f2"><li><span id="ref-79350d35309c0b2492ac">SALE_SUSPENDED</span></li><li><span id="ref-5d6fc2c87261939a346f">SOLD_OUT</span></li><li><span id="ref-7af84725e2276ba7e729">EXCEEDS_STOCK</span></li><li><span id="ref-967fb573634208d5d3d6">null</span></li></ol></dd><dt>description</dt><dd><span id="ref-c7e2eb349a4f86f0cc32">상품 전체 중지는 SALE_SUSPENDED. SOLD_OUT/EXCEEDS_STOCK은 구 응답 호환 enum이며 새 사전 확인에서는 사본 재고를 이유로 반환하지 않는다.</span></dd></dl></dd><dt>maxQuantity</dt><dd><dl id="ref-d86f24427e43875b558d"><dt>type</dt><dd><span id="ref-cd4ff2c8a73629f46791">integer</span></dd><dt>description</dt><dd><span id="ref-8f87bdec3d4e1b25035e">수량 입력 형식 상한 999999999. 상품 전체 판매 중지이면 0이며 실제 구매 가능량은 Core에서 검증한다.</span></dd></dl></dd><dt>unitPrice</dt><dd><dl id="ref-ec5cf98fa33a2b89e5b7"><dt>type</dt><dd><span id="ref-b360e7d67723b4b5da36">integer</span></dd><dt>format</dt><dd><span id="ref-8c553aa7d47abc09ebe5">int64</span></dd></dl></dd></dl></dd></dl></dd><dt>ProductCouponListEnvelope</dt><dd><dl id="ref-1b51cc4e57e40a06c341"><dt>type</dt><dd><span id="ref-550cbb18c4debb273313">object</span></dd><dt>required</dt><dd><ol id="ref-c670f2a2f9f2c3d30c69"><li><span id="ref-82f374b9b8ddffe969a7">success</span></li><li><span id="ref-92ce3ab71d490aa39bea">data</span></li><li><span id="ref-2f6e383ebab0d2fb5dc0">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-2ac0759919a1d58105cd"><dt>success</dt><dd><dl id="ref-04027db7d89b67fab2c4"><dt>type</dt><dd><span id="ref-bfe227989015e866444d">boolean</span></dd><dt>const</dt><dd><span id="ref-878941b8d90402862fb4">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-0a3b6d90cd34d8f4ab06"><dt>type</dt><dd><span id="ref-d34e7f3de0cb8df6252b">array</span></dd><dt>items</dt><dd><dl id="ref-b427505aef30664ad803"><dt>$ref</dt><dd><span id="ref-e75b1ce8521fa533de58"><a href="#ref-4fe2f694d3217bf28fa6">#/components/schemas/ProductCoupon</a></span></dd></dl></dd></dl></dd><dt>error</dt><dd><dl id="ref-989e578e2931abdd02e0"><dt>type</dt><dd><span id="ref-e0f18a4ed0aa3a5d0715">null</span></dd></dl></dd></dl></dd></dl></dd><dt>ProductCoupon</dt><dd><dl id="ref-4fe2f694d3217bf28fa6"><dt>type</dt><dd><span id="ref-00434e22c60f8da8b915">object</span></dd><dt>required</dt><dd><ol id="ref-d9483d9eb008764a16f3"><li><span id="ref-1d1d4ee08bf26e7cc15f">couponId</span></li><li><span id="ref-ab323337f4594e1d08dd">name</span></li><li><span id="ref-b7073a719e805fc10001">fixedDiscount</span></li><li><span id="ref-82a790454676660def6c">startsAt</span></li><li><span id="ref-5893f3c991c87f09310f">endsAt</span></li><li><span id="ref-3e176825db1dd605c45a">expiresAt</span></li><li><span id="ref-6edf81e6884feeaac003">soldOut</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-f6b08e6f42d3208fe2b9"><dt>couponId</dt><dd><dl id="ref-65a322c6296fd9593ce4"><dt>type</dt><dd><span id="ref-db749fe62a7b1851193d">string</span></dd><dt>maxLength</dt><dd><span id="ref-cac1eb7dcc7a216215a7">36</span></dd><dt>description</dt><dd><span id="ref-31169ee94ca6a93c57aa">Commerce 쿠폰 ID. UUID로 한정하지 않는 opaque 문자열</span></dd></dl></dd><dt>name</dt><dd><dl id="ref-8d254cd36d5e8aa40a04"><dt>type</dt><dd><span id="ref-d350683f6f6420106661">string</span></dd><dt>maxLength</dt><dd><span id="ref-1355eb458dc62d3c6004">100</span></dd></dl></dd><dt>fixedDiscount</dt><dd><dl id="ref-bafa9fe1bdd63ddaea33"><dt>type</dt><dd><span id="ref-44a6f8bdbb8fb5de50d7">integer</span></dd><dt>format</dt><dd><span id="ref-dd740585cf175f748050">int64</span></dd><dt>minimum</dt><dd><span id="ref-dd7377294fe146ddcb83">1</span></dd><dt>description</dt><dd><span id="ref-d9ff4fc967f61e6278d2">정액 할인 금액(원)</span></dd></dl></dd><dt>startsAt</dt><dd><dl id="ref-df4853c21181a77f116d"><dt>type</dt><dd><span id="ref-00f0c2533279362afb22">string</span></dd><dt>format</dt><dd><span id="ref-094034cb32b054f092a0">date-time</span></dd><dt>description</dt><dd><span id="ref-79a179982d2cf47c45cd">발급 시작</span></dd><dt>포함 경계</dt><dd><span id="ref-8cd2f5618bcf54f2fcb4">null</span></dd></dl></dd><dt>endsAt</dt><dd><dl id="ref-44c7cbecc532160a158a"><dt>type</dt><dd><span id="ref-6eade424ed041a740e4b">string</span></dd><dt>format</dt><dd><span id="ref-ff9d4c4e112ae3cf11a1">date-time</span></dd><dt>description</dt><dd><span id="ref-5ddae1fcb3687b306b38">발급 종료</span></dd><dt>제외 경계</dt><dd><span id="ref-8c9455133b709e558b4e">null</span></dd></dl></dd><dt>expiresAt</dt><dd><dl id="ref-a0cb6470bb4aff810745"><dt>type</dt><dd><span id="ref-2ecd97d73add6bfc9dd0">string</span></dd><dt>format</dt><dd><span id="ref-8e09c1b20958ba2b05b9">date-time</span></dd><dt>description</dt><dd><span id="ref-39f97319522ae123026c">발급받은 쿠폰의 사용 만료</span></dd></dl></dd><dt>soldOut</dt><dd><dl id="ref-14b195043971b2d1ea94"><dt>type</dt><dd><span id="ref-fac65fd74607c40bfe34">boolean</span></dd><dt>description</dt><dd><span id="ref-a476afe70a2a193ef587">발급 수량 소진 여부</span></dd></dl></dd></dl></dd></dl></dd><dt>CopyAssignmentEnvelope</dt><dd><dl id="ref-a745dc4d0484fd48b065"><dt>type</dt><dd><span id="ref-8d4d421f3e259250dcda">object</span></dd><dt>required</dt><dd><ol id="ref-678fd3344fbf288329ce"><li><span id="ref-8064d6d6c8682ff9d9b8">success</span></li><li><span id="ref-cd49b80f8739cf336566">data</span></li><li><span id="ref-cfbb1a161dd2fe3752f0">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-7ff4990973d6eb905d5f"><dt>success</dt><dd><dl id="ref-77f3f7c959cd149780df"><dt>type</dt><dd><span id="ref-eeaa3839a40ce1ad00ab">boolean</span></dd><dt>const</dt><dd><span id="ref-a1656e206964e4c1da12">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-93021c7a624b7cfde3ac"><dt>$ref</dt><dd><span id="ref-11f057f08472ed57258a"><a href="#ref-109082ae66f0b3124bdf">#/components/schemas/CopyAssignment</a></span></dd></dl></dd><dt>error</dt><dd><dl id="ref-2f620ed534f5e0443a51"><dt>type</dt><dd><span id="ref-2e6989a6613d6c8b1514">null</span></dd></dl></dd></dl></dd></dl></dd><dt>CopyAssignment</dt><dd><dl id="ref-109082ae66f0b3124bdf"><dt>type</dt><dd><span id="ref-c678878b79671f7bf6bc">object</span></dd><dt>required</dt><dd><ol id="ref-9b7612fbc4e719c4443d"><li><span id="ref-53fc236c61f6af66a946">experimentKey</span></li><li><span id="ref-3a73b9fcb103051e5923">group</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-14cc7675f45236fd93c0"><dt>experimentKey</dt><dd><dl id="ref-b130d4b344db64601932"><dt>type</dt><dd><span id="ref-423e831e3e2a1da88c4e">string</span></dd></dl></dd><dt>group</dt><dd><dl id="ref-af68abf20a6e364d9c4f"><dt>type</dt><dd><span id="ref-857920d0d45bcaf0eb18">string</span></dd><dt>enum</dt><dd><ol id="ref-dea71d61f5122a09a7de"><li><span id="ref-a997916ada2d9a84ece1">A</span></li><li><span id="ref-2d794f475e867382b963">B</span></li></ol></dd><dt>description</dt><dd><span id="ref-2496cbc9285332009b77">A는 지금 문구, B는 바꾼 문구다.</span></dd></dl></dd></dl></dd></dl></dd><dt>BehaviorEventBatch</dt><dd><dl id="ref-bb9c1816c81fdc5448ab"><dt>type</dt><dd><span id="ref-297802a4f43cd31b7b83">object</span></dd><dt>required</dt><dd><ol id="ref-12282885741c286cf33b"><li><span id="ref-b3b7c92386bcbd94b943">events</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-07704144e65afc516b24"><dt>events</dt><dd><dl id="ref-6974af0cbc1007fe8109"><dt>type</dt><dd><span id="ref-74f907a5ca44c17131bb">array</span></dd><dt>maxItems</dt><dd><span id="ref-0bf7f29408eefacce9e2">50</span></dd><dt>description</dt><dd><span id="ref-c6905b6819e2b18b85fe">형식이 틀린 항목은 요청 전체를 막지 않고 rejected로 센다. 본문 전체는 64KB 이하.</span></dd><dt>items</dt><dd><dl id="ref-fe9c0ae3bba3b563cb95"><dt>$ref</dt><dd><span id="ref-8802f7e09a4f0fb67630"><a href="#ref-f08ee8be02b9119a7976">#/components/schemas/BehaviorEvent</a></span></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>BehaviorEvent</dt><dd><dl id="ref-f08ee8be02b9119a7976"><dt>type</dt><dd><span id="ref-477988db620e7a312d24">object</span></dd><dt>required</dt><dd><ol id="ref-81d3e40df7ea05a868a8"><li><span id="ref-d70fe9f8edd1723a59e9">eventId</span></li><li><span id="ref-f3e32f16c1b719198abb">eventType</span></li><li><span id="ref-8108d9a93097f68bef6f">occurredAt</span></li><li><span id="ref-6ee7cb5040d90a6d0904">visitorId</span></li><li><span id="ref-60ba9542fba627779abb">sessionId</span></li><li><span id="ref-d4712ed12d67f368c92d">screen</span></li></ol></dd><dt>description</dt><dd><span id="ref-d0c43f8ba2bef7fa0d7c">공통 항목과 eventType별 항목. 정의되지 않은 항목은 저장하지 않는다. 화면 이름과 항목의 뜻은 docs/design-docs/flows/behavior-log.md를 따른다.</span></dd><dt>properties</dt><dd><dl id="ref-784f8d545378108e35af"><dt>eventId</dt><dd><dl id="ref-66e737a3879132ab0092"><dt>type</dt><dd><span id="ref-4e0b31b6e85acfb4047f">string</span></dd><dt>format</dt><dd><span id="ref-8c369acfe9a1dfc50571">uuid</span></dd><dt>description</dt><dd><span id="ref-e17984fa06239f03d59d">화면이 만든 UUID. 재전송해도 같은 값이며 중복 제거 기준이다.</span></dd></dl></dd><dt>eventType</dt><dd><dl id="ref-454d1eff1c36e160a50b"><dt>type</dt><dd><span id="ref-c426a431e93bf32ed70b">string</span></dd><dt>enum</dt><dd><ol id="ref-3c58abddf70c87090600"><li><span id="ref-39963f8364a137232b56">PAGE_VIEW</span></li><li><span id="ref-b427a4d836468d35acf0">PRODUCT_DETAIL_VIEW</span></li><li><span id="ref-192d76082de7c51ece51">PURCHASE_CLICK</span></li><li><span id="ref-f4b68f5df19c5f5d877b">BANNER_IMPRESSION</span></li><li><span id="ref-772817dac93b566924a6">BANNER_CLICK</span></li><li><span id="ref-232728a498a52262b90d">COPY_IMPRESSION</span></li><li><span id="ref-2cbc8781b73458d6ec4f">COPY_CLICK</span></li></ol></dd></dl></dd><dt>occurredAt</dt><dd><dl id="ref-2b8843f2eca3fa464fdb"><dt>type</dt><dd><span id="ref-befe2c5e5e50b5f41312">string</span></dd><dt>format</dt><dd><span id="ref-ecd98b55a5eca4379a20">date-time</span></dd><dt>description</dt><dd><span id="ref-26028e4b2055f384870c">사용자가 행동한 시각(ISO-8601 UTC).</span></dd></dl></dd><dt>visitorId</dt><dd><dl id="ref-da3ead6b4378e7c43566"><dt>type</dt><dd><span id="ref-0ee027e3f78e7b833226">string</span></dd><dt>format</dt><dd><span id="ref-a51509af2c24045f9efc">uuid</span></dd><dt>description</dt><dd><span id="ref-13b53b202dac82b2c863">브라우저마다 하나인 방문자 ID.</span></dd></dl></dd><dt>sessionId</dt><dd><dl id="ref-c2d79c993ac108ceed9d"><dt>type</dt><dd><span id="ref-2ec3bc27951e365e6419">string</span></dd><dt>format</dt><dd><span id="ref-fa7db794c356a86ceb1f">uuid</span></dd><dt>description</dt><dd><span id="ref-c28252f4b520aae7f806">방문 한 번의 ID.</span></dd></dl></dd><dt>screen</dt><dd><dl id="ref-4ab3f4cde11b9fb1efa0"><dt>$ref</dt><dd><span id="ref-18364b656725b5ebb8d0"><a href="#ref-31fde8175ec367bee7ca">#/components/schemas/BehaviorScreen</a></span></dd></dl></dd><dt>referrerScreen</dt><dd><dl id="ref-99e830e7e334dd6c1040"><dt>description</dt><dd><span id="ref-a93e36654dd969cb0bbc">PAGE_VIEW 선택 항목. 직전 화면 이름.</span></dd><dt>anyOf</dt><dd><ol id="ref-2f50e315fd2df072e1a2"><li><dl id="ref-f7feb738b46631ed4a87"><dt>$ref</dt><dd><span id="ref-62e6841a4720f87e30fd"><a href="#ref-31fde8175ec367bee7ca">#/components/schemas/BehaviorScreen</a></span></dd></dl></li><li><dl id="ref-bff21ff7ad9d2c19ab8a"><dt>type</dt><dd><span id="ref-f4d2e9df42c65f63167e">null</span></dd></dl></li></ol></dd></dl></dd><dt>productId</dt><dd><dl id="ref-04e4f733734c62f06ceb"><dt>type</dt><dd><span id="ref-48102cfed41b6764ccc3">integer</span></dd><dt>format</dt><dd><span id="ref-c3ba89739baae2b01e2e">int64</span></dd><dt>minimum</dt><dd><span id="ref-fc78ca00025f3a737447">1</span></dd><dt>description</dt><dd><span id="ref-3cd73c76c7fff50984a2">PRODUCT_DETAIL_VIEW, PURCHASE_CLICK, COPY_IMPRESSION, COPY_CLICK 필수.</span></dd></dl></dd><dt>entry</dt><dd><dl id="ref-8a9c7fbd15c834860fea"><dt>type</dt><dd><ol id="ref-2be47828dbbb4517f093"><li><span id="ref-4644b666c3e371495727">string</span></li><li><span id="ref-8dba47a8c4cce399773d">null</span></li></ol></dd><dt>enum</dt><dd><ol id="ref-f75320f555c21aa90f5d"><li><span id="ref-146cd42d82c0b1adb39a">HOME</span></li><li><span id="ref-554fa84aaa077d426884">LIVE</span></li><li><span id="ref-c60dcbe1ea63d5609863">CART</span></li><li><span id="ref-0ba0c826dab8b99d4c45">DIRECT</span></li><li><span id="ref-09b726c9d037eb004efe">OTHER</span></li><li><span id="ref-d9f5a8754751c275177a">null</span></li></ol></dd><dt>description</dt><dd><span id="ref-99506f525e8b278b0f43">PRODUCT_DETAIL_VIEW 선택 항목. 어디서 들어왔나.</span></dd></dl></dd><dt>action</dt><dd><dl id="ref-3876bf884a974db9ba2c"><dt>type</dt><dd><span id="ref-5ab652ed7eb85819aece">string</span></dd><dt>enum</dt><dd><ol id="ref-0ca388394101428aaf7e"><li><span id="ref-4586be9bd1987b40c85a">BUY_NOW</span></li><li><span id="ref-f1ca56f7ca36c48c7ba4">ADD_TO_CART</span></li></ol></dd><dt>description</dt><dd><span id="ref-dad454b87a5fb72b32d2">PURCHASE_CLICK 필수.</span></dd></dl></dd><dt>quantity</dt><dd><dl id="ref-4885ac2fbded93f2fdc0"><dt>type</dt><dd><span id="ref-0178e74f8a72be0269c3">integer</span></dd><dt>minimum</dt><dd><span id="ref-5b050d0690ea52e756b2">1</span></dd><dt>maximum</dt><dd><span id="ref-82246f356ec84e7ea705">99</span></dd><dt>description</dt><dd><span id="ref-d8acfa651c52a222d46e">PURCHASE_CLICK 필수. 고른 수량.</span></dd></dl></dd><dt>bannerId</dt><dd><dl id="ref-f8ace5c0fb572087098b"><dt>type</dt><dd><span id="ref-c5dee5702ae4db42cc16">string</span></dd><dt>pattern</dt><dd><span id="ref-4ec4eb6e7a3f9b3309f8">^[a-z0-9][a-z0-9-]{0,63}$</span></dd><dt>description</dt><dd><span id="ref-846e57fbec86a0312d26">BANNER_IMPRESSION, BANNER_CLICK 필수. 홈 배너는 GET /v1/banners의 bannerId, HOME_EXHIBITION은 기획전 ID를 문자열로 보낸다.</span></dd></dl></dd><dt>slot</dt><dd><dl id="ref-882734840af2d9749832"><dt>type</dt><dd><span id="ref-34e3b7632608802639a6">string</span></dd><dt>enum</dt><dd><ol id="ref-0bdcdf82cdbd635582e2"><li><span id="ref-eb8f917b0d823ce9044e">HOME_HERO</span></li><li><span id="ref-d61afde2e8b59a0b6c14">HOME_BRAND_TOP</span></li><li><span id="ref-fe4520e129eafa56f1eb">HOME_BRAND_BOTTOM</span></li><li><span id="ref-3d75cdca24a1d32827eb">HOME_EXHIBITION</span></li></ol></dd><dt>description</dt><dd><span id="ref-fb394dd375ab46694a56">BANNER_IMPRESSION, BANNER_CLICK 필수. 배너 자리. HOME_EXHIBITION은 Today&#x27;s Brand 기획전 카드다. 두 배너 기록의 screen은 HOME이어야 한다.</span></dd></dl></dd><dt>position</dt><dd><dl id="ref-e4c30bd0c62b0182d4f8"><dt>type</dt><dd><span id="ref-beecffb9a4f5312280fe">integer</span></dd><dt>minimum</dt><dd><span id="ref-8daf5770dc169636ba10">1</span></dd><dt>maximum</dt><dd><span id="ref-33bfd688ad29ac5508d3">99</span></dd><dt>description</dt><dd><span id="ref-40f164454e607f566358">BANNER_IMPRESSION, BANNER_CLICK 필수. 자리 안에서 화면에 보인 순서(1부터).</span></dd></dl></dd><dt>experimentKey</dt><dd><dl id="ref-9a8d9abb90faf66cd73b"><dt>type</dt><dd><span id="ref-b61c261e1059df49bed8">string</span></dd><dt>pattern</dt><dd><span id="ref-5f00a8dc214d1434d73b">^[a-z0-9][a-z0-9-]{0,63}$</span></dd><dt>description</dt><dd><span id="ref-8c1ec8efbfcb92e57123">COPY_IMPRESSION, COPY_CLICK 필수. GET /v1/experiments/{experimentKey}/assignment의 실험 키.</span></dd></dl></dd><dt>group</dt><dd><dl id="ref-b377ce1cde4b2a6e0005"><dt>type</dt><dd><span id="ref-11a7b6121f116b3f638c">string</span></dd><dt>enum</dt><dd><ol id="ref-cc2e7ba366a9761972cd"><li><span id="ref-434d6d84c09d87b5a734">A</span></li><li><span id="ref-bb2d22049976852a61aa">B</span></li></ol></dd><dt>description</dt><dd><span id="ref-0898af28106c57e38e5b">COPY_IMPRESSION, COPY_CLICK 필수. 배정 API가 준 그룹. A는 지금 문구, B는 바꾼 문구다.</span></dd></dl></dd><dt>copyId</dt><dd><dl id="ref-29f1aee5b2dde8ec0bcc"><dt>type</dt><dd><span id="ref-60da98818548f27d6022">string</span></dd><dt>pattern</dt><dd><span id="ref-2e41bd4df460f78a0fcb">^[a-z0-9][a-z0-9-]{0,63}$</span></dd><dt>description</dt><dd><span id="ref-d4b4cb9afb1843b9e0dd">COPY_IMPRESSION, COPY_CLICK 필수. 실험 대상 문구 요소(예를 들어 free-shipping). 문구 기록의 screen은 상품 카드가 있는 어느 화면이든 된다.</span></dd></dl></dd></dl></dd></dl></dd><dt>BehaviorScreen</dt><dd><dl id="ref-31fde8175ec367bee7ca"><dt>type</dt><dd><span id="ref-272ebca2e6c06a90a1d7">string</span></dd><dt>enum</dt><dd><ol id="ref-9f1ee6cd198c92e932a2"><li><span id="ref-b8e58bd902edcce978fc">HOME</span></li><li><span id="ref-4afeae52da2134d081f5">PRODUCT_DETAIL</span></li><li><span id="ref-20a3602416f19288140c">CART</span></li><li><span id="ref-987dc1f962d79346c597">CHECKOUT</span></li><li><span id="ref-3479d8f8ff7a2809e659">COUPONS</span></li><li><span id="ref-abac2d55813b3301d574">LIVE</span></li><li><span id="ref-83f5395a270c9cf6d5b6">OTHER</span></li></ol></dd></dl></dd><dt>BehaviorEventResultEnvelope</dt><dd><dl id="ref-060b839cd7ff44cb3126"><dt>type</dt><dd><span id="ref-7f9f663b6d424ecae865">object</span></dd><dt>required</dt><dd><ol id="ref-aa9f6009aa7ec9c569fc"><li><span id="ref-b21b2b23683aa675e375">success</span></li><li><span id="ref-d4104a8af629ac0b9284">data</span></li><li><span id="ref-df02c33c320261804ce9">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-496071697acc34007495"><dt>success</dt><dd><dl id="ref-31012bcb71dfed9997f5"><dt>type</dt><dd><span id="ref-d15bee17babd34cf4d0d">boolean</span></dd><dt>const</dt><dd><span id="ref-83271d07ce7b7a8cc978">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-dcff9f42a94897c63776"><dt>$ref</dt><dd><span id="ref-169692a01dc5ceb20122"><a href="#ref-c65667e251021f124003">#/components/schemas/BehaviorEventResult</a></span></dd></dl></dd><dt>error</dt><dd><dl id="ref-1341b3f9c03ab5219ea1"><dt>type</dt><dd><span id="ref-4921525bbe1b43b9afd9">null</span></dd></dl></dd></dl></dd></dl></dd><dt>BehaviorEventResult</dt><dd><dl id="ref-c65667e251021f124003"><dt>type</dt><dd><span id="ref-d70d462da7e72d363e6c">object</span></dd><dt>required</dt><dd><ol id="ref-15664a0eda6e7c554092"><li><span id="ref-a94883d8e25d8ded018f">accepted</span></li><li><span id="ref-c04f3b97351d4beade33">rejected</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-f45759074e62a337cf7e"><dt>accepted</dt><dd><dl id="ref-99a10cf92f3a001be963"><dt>type</dt><dd><span id="ref-e0d69b153df3437fefaa">integer</span></dd><dt>minimum</dt><dd><span id="ref-55e045a60415269a9c96">0</span></dd><dt>description</dt><dd><span id="ref-f60b96c19a50274e1b7d">저장했거나 이미 저장되어 있던 건수. 같은 요청 안의 중복도 포함한다.</span></dd></dl></dd><dt>rejected</dt><dd><dl id="ref-9921058b4ab57690b610"><dt>type</dt><dd><span id="ref-23445234e656ec506c1d">integer</span></dd><dt>minimum</dt><dd><span id="ref-5a315dfaa394d26c8d1d">0</span></dd><dt>description</dt><dd><span id="ref-61a6a4a8bdad88f1e19a">검사를 통과하지 못해 버린 건수.</span></dd></dl></dd></dl></dd></dl></dd><dt>BannerListEnvelope</dt><dd><dl id="ref-830e7b0cf7011088215f"><dt>type</dt><dd><span id="ref-5578ef25055dcbba3ff2">object</span></dd><dt>required</dt><dd><ol id="ref-d45fa712dcafb6b69807"><li><span id="ref-537ec3a6abbb89992f14">success</span></li><li><span id="ref-1e95db9958565b36f4d6">data</span></li><li><span id="ref-4f65622a429d525c5646">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-7f88a8843a673755def2"><dt>success</dt><dd><dl id="ref-a29021fc55e82e2ef8e7"><dt>type</dt><dd><span id="ref-5bc855428be8f1add6da">boolean</span></dd><dt>const</dt><dd><span id="ref-d508631672017d53381e">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-816720e5cfeed357bc68"><dt>type</dt><dd><span id="ref-846882ef3fdd59855298">array</span></dd><dt>items</dt><dd><dl id="ref-2888e51ca33a1f4a98f1"><dt>$ref</dt><dd><span id="ref-16cd6288e74eae691f7e"><a href="#ref-fdce62ea1d8b7329c6cc">#/components/schemas/Banner</a></span></dd></dl></dd></dl></dd><dt>error</dt><dd><dl id="ref-310ef37449dde790d4f2"><dt>type</dt><dd><span id="ref-f722b5a13312d37d839a">null</span></dd></dl></dd></dl></dd></dl></dd><dt>Banner</dt><dd><dl id="ref-fdce62ea1d8b7329c6cc"><dt>type</dt><dd><span id="ref-35396e6c3281ca378de1">object</span></dd><dt>required</dt><dd><ol id="ref-13ab79cad1be849957dd"><li><span id="ref-55ae92797dfa9f5749bc">bannerId</span></li><li><span id="ref-4ab7956e58244555ac37">slot</span></li><li><span id="ref-26112a31aeaf4c6f72b9">displayOrder</span></li><li><span id="ref-90152ee93b7692b8734f">eyebrow</span></li><li><span id="ref-061c9c33eed4dc39ecb8">headline</span></li><li><span id="ref-ed78c7224a034feabc13">description</span></li><li><span id="ref-25c60f2644f1f8bf2231">tags</span></li><li><span id="ref-1a40fb230e1bcb3e67af">art</span></li><li><span id="ref-c05e5464ead031b57d67">imageUrl</span></li><li><span id="ref-a335a9af0f74d921015e">linkUrl</span></li><li><span id="ref-7e8d1f2997ecc80315cc">ctaLabel</span></li><li><span id="ref-527e214784b0342f94f3">tone</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-bb93d7c9bff70e96e67b"><dt>bannerId</dt><dd><dl id="ref-093727399b10cc94c462"><dt>type</dt><dd><span id="ref-4f32298c61a05a268e11">string</span></dd><dt>pattern</dt><dd><span id="ref-4a2a404bca9b62b9761a">^[a-z0-9][a-z0-9-]{0,63}$</span></dd><dt>description</dt><dd><span id="ref-68fee051e4ac929bd862">배너 고정 ID. 바뀌지 않으므로 배너 노출, 클릭 행동 로그에 그대로 싣는다.</span></dd></dl></dd><dt>slot</dt><dd><dl id="ref-07cb21b2c4ff5734c49f"><dt>type</dt><dd><span id="ref-49ed873c241c387f3ffe">string</span></dd><dt>enum</dt><dd><ol id="ref-61f94b7d314af5e6cb52"><li><span id="ref-394862e4f779f9711433">HOME_HERO</span></li><li><span id="ref-f2d19aeffa875620fe89">HOME_BRAND_TOP</span></li><li><span id="ref-f6a92aa0e9fb92d0913d">HOME_BRAND_BOTTOM</span></li></ol></dd><dt>description</dt><dd><span id="ref-fd66ecc8eb1fe56828b7">배너 자리. HOME_HERO는 메인 배너(방송 슬라이드 뒤), HOME_BRAND_TOP은 추천 상품 아래 브랜드 띠 배너, HOME_BRAND_BOTTOM은 Today&#x27;s Brand 아래 브랜드 띠 배너다. 행동 로그에 bannerId와 함께 싣는다.</span></dd></dl></dd><dt>displayOrder</dt><dd><dl id="ref-0af4dba1978312ecf094"><dt>type</dt><dd><span id="ref-3e198f32839a2bf2c8ac">integer</span></dd><dt>minimum</dt><dd><span id="ref-6fbd24eeb16f09cd1ca5">0</span></dd><dt>description</dt><dd><span id="ref-8b722d1b9f9e18c1bc30">같은 자리 안의 순서. 작을수록 먼저 보인다.</span></dd></dl></dd><dt>eyebrow</dt><dd><dl id="ref-5ffc54b85986a78d4d1e"><dt>type</dt><dd><ol id="ref-1c8869c35888679e258e"><li><span id="ref-25150e6028feeb13ced5">string</span></li><li><span id="ref-ddf142b0d91b531cdb1e">null</span></li></ol></dd><dt>maxLength</dt><dd><span id="ref-0be7167af2458dadc339">50</span></dd><dt>description</dt><dd><span id="ref-155261ec2d1d010af82e">제목 앞 작은 문구. 메인 배너는 머리말(예 오특), 브랜드 배너는 브랜드 앞 문구(예 단계별 피부 보습,)다.</span></dd></dl></dd><dt>headline</dt><dd><dl id="ref-b380c3d73e45f193d0a5"><dt>type</dt><dd><span id="ref-905047d2d3d3dba32d85">array</span></dd><dt>minItems</dt><dd><span id="ref-69154058e29e66a973f4">1</span></dd><dt>items</dt><dd><dl id="ref-d2feef1ea6a50ae7a815"><dt>type</dt><dd><span id="ref-eec13f729a2f719d4c02">string</span></dd></dl></dd><dt>description</dt><dd><span id="ref-a67aa86df49a10e12284">제목. 원소 하나가 화면의 한 줄이다. 브랜드 배너는 브랜드 이름이다.</span></dd></dl></dd><dt>description</dt><dd><dl id="ref-6360661bb8096cc8c291"><dt>type</dt><dd><ol id="ref-b3d0d545c8ed9c4e252a"><li><span id="ref-6844ccd8c472b880a3f1">string</span></li><li><span id="ref-28d67c16e3a4d11246c9">null</span></li></ol></dd><dt>maxLength</dt><dd><span id="ref-10b32a6dc8cbe4878a75">200</span></dd></dl></dd><dt>tags</dt><dd><dl id="ref-1313e829330ccfba5b37"><dt>type</dt><dd><span id="ref-a62372d1a56d749ceb80">array</span></dd><dt>items</dt><dd><dl id="ref-2aac537730540a4a29d6"><dt>type</dt><dd><span id="ref-35b5faa8352ab8f3cb31">string</span></dd></dl></dd><dt>description</dt><dd><span id="ref-f60d57c22cd3874e55a6">해시태그(# 없이). 없으면 빈 목록</span></dd></dl></dd><dt>art</dt><dd><dl id="ref-9ae6d787463410d81ed6"><dt>type</dt><dd><span id="ref-6f3ea7e5666f4014ec3d">array</span></dd><dt>items</dt><dd><dl id="ref-30876f9bd37b099a64fa"><dt>type</dt><dd><span id="ref-cf020aff5cbba765ae40">string</span></dd></dl></dd><dt>description</dt><dd><span id="ref-8cbb83cbc114eac6764d">그림 대신 쓰는 이모지. 없으면 빈 목록</span></dd></dl></dd><dt>imageUrl</dt><dd><dl id="ref-b6a116e98a895f490324"><dt>type</dt><dd><ol id="ref-b403e03a7bc636a7b40c"><li><span id="ref-4807a4a78f5fe738ddc4">string</span></li><li><span id="ref-c48b47e264290d68ee80">null</span></li></ol></dd><dt>maxLength</dt><dd><span id="ref-e07222ba8cc61aaf04d6">500</span></dd><dt>description</dt><dd><span id="ref-353166b4d9bd85b04752">배너 그림 주소. 지금 기본 배너는 모두 null이고 화면은 art를 쓴다.</span></dd></dl></dd><dt>linkUrl</dt><dd><dl id="ref-2890eedd6a7f66026a9c"><dt>type</dt><dd><span id="ref-2308cb8dcf549bff4705">string</span></dd><dt>maxLength</dt><dd><span id="ref-008ddd739a9d64e2f3e2">500</span></dd><dt>description</dt><dd><span id="ref-2768555ad075f11aa625">누르면 가는 화면 경로. 브랜드 배너는 그 브랜드의 상품 검색(/?q=브랜드, URL 인코딩)이다.</span></dd></dl></dd><dt>ctaLabel</dt><dd><dl id="ref-4c5ed327b5bdba57d8df"><dt>type</dt><dd><ol id="ref-9139f7d5f21fb84d5673"><li><span id="ref-0fc52715b90dc5bac4eb">string</span></li><li><span id="ref-bc91fb8e2abda3497407">null</span></li></ol></dd><dt>maxLength</dt><dd><span id="ref-23f51e077a8bc90aaff5">50</span></dd><dt>description</dt><dd><span id="ref-4d29e50c54dd414171dd">버튼 문구. 버튼이 없는 배너는 null</span></dd></dl></dd><dt>tone</dt><dd><dl id="ref-e291708b4fbd67a8223b"><dt>type</dt><dd><span id="ref-aa2b4b27b2a5ec3693f9">string</span></dd><dt>maxLength</dt><dd><span id="ref-eeb5eafeb36a7195d94c">32</span></dd><dt>description</dt><dd><span id="ref-0423f5c35223218747b3">화면이 정한 바탕색 이름. 지금 값은 메인 배너 berry, raspberry, plum, 브랜드 배너 sand, fog다. 화면이 모르는 값이면 기본색을 쓴다.</span></dd></dl></dd></dl></dd></dl></dd><dt>RegisterProductRequest</dt><dd><dl id="ref-9c1a8bab5d238603511a"><dt>type</dt><dd><span id="ref-a9bd39bb450d4e647b00">object</span></dd><dt>required</dt><dd><ol id="ref-17e82070f3a83494c3d6"><li><span id="ref-b3a619a4b30aea4dbacb">name</span></li><li><span id="ref-0915db80ccfc74049f6f">description</span></li><li><span id="ref-d6f0940dfb307dd2e379">skus</span></li></ol></dd><dt>description</dt><dd><span id="ref-4445a7a7363a8c15691a">이름·설명·옵션 값은 앞뒤 공백을 뺀 값을 저장하고 길이도 그 값으로 검사한다.</span></dd><dt>properties</dt><dd><dl id="ref-43931b6e2dd3e0581aec"><dt>name</dt><dd><dl id="ref-8a875a46c954e722f3a3"><dt>type</dt><dd><span id="ref-bff00895c44568489174">string</span></dd><dt>minLength</dt><dd><span id="ref-060d7b7148e45c1759fe">1</span></dd><dt>maxLength</dt><dd><span id="ref-bbfad9d8f7a1c715db75">100</span></dd></dl></dd><dt>description</dt><dd><dl id="ref-384c22f20d9051a1df68"><dt>type</dt><dd><span id="ref-092476ae2986cc4ba2f7">string</span></dd><dt>minLength</dt><dd><span id="ref-8b4f060316ae0f081ca3">1</span></dd><dt>maxLength</dt><dd><span id="ref-c93af0d0dcf5f84be439">2000</span></dd></dl></dd><dt>category</dt><dd><dl id="ref-0699509d4c5c8dd7bb8e"><dt>description</dt><dd><span id="ref-0d24cf5f75a37475e026">생략하거나 null이면 미분류다.</span></dd><dt>anyOf</dt><dd><ol id="ref-f252d32d0b65ebe9d923"><li><dl id="ref-f7ca37f3691325623d1a"><dt>$ref</dt><dd><span id="ref-cc6d1aeb4c81bcd675a2"><a href="#ref-28e901839a7d812432fb">#/components/schemas/ProductCategory</a></span></dd></dl></li><li><dl id="ref-9faf14a607d2d8b38aa9"><dt>type</dt><dd><span id="ref-f737afbcfb1e09667648">null</span></dd></dl></li></ol></dd></dl></dd><dt>skus</dt><dd><dl id="ref-2e183bd23ebfdce8e52c"><dt>type</dt><dd><span id="ref-25fcf949e77353f70281">array</span></dd><dt>minItems</dt><dd><span id="ref-19645b4c155bf0c8ec01">1</span></dd><dt>maxItems</dt><dd><span id="ref-c4dd970b1597facad55f">100</span></dd><dt>items</dt><dd><dl id="ref-97c30992abde3950c790"><dt>type</dt><dd><span id="ref-210f4ca03c237c5541cc">object</span></dd><dt>required</dt><dd><ol id="ref-4add40bce1cb294be1ac"><li><span id="ref-b50597983fb871d6738d">price</span></li><li><span id="ref-e579a2232a1f92079317">initialStock</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-e159a2460562b175968d"><dt>options</dt><dd><dl id="ref-7a47b6895461dd1bf7c7"><dt>type</dt><dd><span id="ref-90c99ef0c80453374ead">array</span></dd><dt>description</dt><dd><span id="ref-07d6942d2af6a54c4138">옵션 종류마다 값 하나. SKU가 하나면 생략할 수 있다.</span></dd><dt>items</dt><dd><dl id="ref-53c87add499a9e305170"><dt>$ref</dt><dd><span id="ref-41ffabe1d01ba9ef9fc7"><a href="#ref-37d6302f13799f9ca60f">#/components/schemas/SkuOption</a></span></dd></dl></dd></dl></dd><dt>price</dt><dd><dl id="ref-6391dfec885e4bdb3af6"><dt>type</dt><dd><span id="ref-24a33cf2f1fd10297cf3">integer</span></dd><dt>format</dt><dd><span id="ref-017a6523105c3d847e11">int64</span></dd><dt>minimum</dt><dd><span id="ref-68f8d8b0f69588c4b131">1</span></dd></dl></dd><dt>initialStock</dt><dd><dl id="ref-4a3b02e5c8b26f58d241"><dt>type</dt><dd><span id="ref-d45e27c12c50dfc74db7">integer</span></dd><dt>format</dt><dd><span id="ref-6894a53baf5ce9c4f8b5">int32</span></dd><dt>minimum</dt><dd><span id="ref-08a21bfd90c5a9ee43a5">0</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>SellerProductEnvelope</dt><dd><dl id="ref-b6ebf92a0dab9a7fe818"><dt>type</dt><dd><span id="ref-14ff64f32b5fa9030194">object</span></dd><dt>required</dt><dd><ol id="ref-c0cfeeb9abe4ee0eed9f"><li><span id="ref-ee7ba75303f9177761ad">success</span></li><li><span id="ref-e2b25c54ca9da9d9546f">data</span></li><li><span id="ref-3c231886691be11b85cc">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-864eb59d2caeac716a6f"><dt>success</dt><dd><dl id="ref-736cfe506dfbd3b7de45"><dt>const</dt><dd><span id="ref-c015efcf3aa06b3a4220">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-62b434ab659031f6f038"><dt>$ref</dt><dd><span id="ref-b6c35fbffdf608919c2e"><a href="#ref-ef8a76691c2994c31846">#/components/schemas/SellerProduct</a></span></dd></dl></dd><dt>error</dt><dd><dl id="ref-8d968dd2ca282fbbb3ae"><dt>type</dt><dd><span id="ref-5edad448d335a24dd802">null</span></dd></dl></dd></dl></dd></dl></dd><dt>SellerProduct</dt><dd><dl id="ref-ef8a76691c2994c31846"><dt>type</dt><dd><span id="ref-d85b164868af25aae9c8">object</span></dd><dt>required</dt><dd><ol id="ref-59f066def25954132770"><li><span id="ref-75fc7d6d5e5fc9d67c18">productId</span></li><li><span id="ref-25aa9ec3fc2f9a4a477b">version</span></li><li><span id="ref-4a2930f9af01c28f31b7">name</span></li><li><span id="ref-e1d2cc50ab9ae5b07902">description</span></li><li><span id="ref-31a576b0f29b382db248">category</span></li><li><span id="ref-88be3f1ccbbbd9759707">mainImageUrl</span></li><li><span id="ref-383fa6be57444b6c5d7f">status</span></li><li><span id="ref-5b1b3decbe9780748ea4">skus</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-a9b0683aa18194dbb7d1"><dt>productId</dt><dd><dl id="ref-d7b9879a8aa76246a0db"><dt>type</dt><dd><span id="ref-9a33d25e78216a3193d4">integer</span></dd><dt>format</dt><dd><span id="ref-a2c5845aef4ec24f7db1">int64</span></dd></dl></dd><dt>version</dt><dd><dl id="ref-1b9cf050fbdd1eff993e"><dt>type</dt><dd><span id="ref-d841c315c332ef01e07f">integer</span></dd><dt>format</dt><dd><span id="ref-e84b7295bf17a16de72d">int32</span></dd><dt>minimum</dt><dd><span id="ref-153f71a5f00616db4da1">1</span></dd><dt>description</dt><dd><span id="ref-71ad332a5b19c2f9455e">이름·설명·사진이 바뀔 때마다 1 오른다.</span></dd></dl></dd><dt>name</dt><dd><dl id="ref-efb82b89e5a5ab78f2ae"><dt>type</dt><dd><span id="ref-98f136ee841d070ee054">string</span></dd></dl></dd><dt>description</dt><dd><dl id="ref-d9e336baabc551d03cf8"><dt>type</dt><dd><span id="ref-ab30089333f7a0f868e3">string</span></dd></dl></dd><dt>category</dt><dd><dl id="ref-8765767363f3bcc05c0a"><dt>anyOf</dt><dd><ol id="ref-c5211c5faf6e4c94e61b"><li><dl id="ref-fe91561f967b85dac3e1"><dt>$ref</dt><dd><span id="ref-4ca98a3b0418372bbefa"><a href="#ref-28e901839a7d812432fb">#/components/schemas/ProductCategory</a></span></dd></dl></li><li><dl id="ref-037a2bd4c912d5a47279"><dt>type</dt><dd><span id="ref-ed567468e9c8093ac458">null</span></dd></dl></li></ol></dd></dl></dd><dt>mainImageUrl</dt><dd><dl id="ref-79249032a0b6657ca49c"><dt>type</dt><dd><span id="ref-b67ca542c66b69920bcf">string</span></dd></dl></dd><dt>status</dt><dd><dl id="ref-29039c686f292d3c8803"><dt>type</dt><dd><span id="ref-1c35debfeae69adcb9db">string</span></dd><dt>enum</dt><dd><ol id="ref-4a01cee1f7eafa03b72e"><li><span id="ref-cef400a5d8074aa047d3">READY</span></li><li><span id="ref-5f528f6e2ea30b01a7e6">ON_SALE</span></li><li><span id="ref-9f0bb17a4a93867c6abe">SOLD_OUT</span></li><li><span id="ref-158c709c651edef7dc76">PRIVATE</span></li></ol></dd><dt>description</dt><dd><span id="ref-575dad2f381d67930af0">READY면 Core에 SKU를 등록하는 중이라 아직 주문할 수 없다.</span></dd></dl></dd><dt>skus</dt><dd><dl id="ref-3c93ef80a018a551cf52"><dt>type</dt><dd><span id="ref-d65173556120887d9529">array</span></dd><dt>items</dt><dd><dl id="ref-1a0bd5d44c7d995f2757"><dt>type</dt><dd><span id="ref-d0191a5db2762441dbcb">object</span></dd><dt>required</dt><dd><ol id="ref-2444496c350f16dd2929"><li><span id="ref-6a2a99ca9078f75c781e">skuId</span></li><li><span id="ref-f01a867cef6a7287b1b3">options</span></li><li><span id="ref-b4512cd2ea0afd90790a">price</span></li><li><span id="ref-55e04962aed8b6ba19e8">available</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-105ef1f35ca68cf24317"><dt>skuId</dt><dd><dl id="ref-ccdeb07382a898c382b3"><dt>type</dt><dd><span id="ref-284d7d70de29d978ca4c">integer</span></dd><dt>format</dt><dd><span id="ref-49e16b58ac17ff0d417e">int64</span></dd></dl></dd><dt>options</dt><dd><dl id="ref-6744810df66e3dcb0227"><dt>type</dt><dd><span id="ref-48c96d675e000f75dd11">array</span></dd><dt>items</dt><dd><dl id="ref-dc69989a673698dc7580"><dt>$ref</dt><dd><span id="ref-600c38c82f73b476cb67"><a href="#ref-37d6302f13799f9ca60f">#/components/schemas/SkuOption</a></span></dd></dl></dd></dl></dd><dt>price</dt><dd><dl id="ref-8c1dd6dc411e0bbe662c"><dt>type</dt><dd><span id="ref-5ea9dd9c478deeec2802">integer</span></dd><dt>format</dt><dd><span id="ref-392e25bd1e770030904c">int64</span></dd><dt>description</dt><dd><span id="ref-842064223539ec010008">등록할 때 입력한 가격</span></dd></dl></dd><dt>available</dt><dd><dl id="ref-f367c165bb62f48a2357"><dt>type</dt><dd><span id="ref-61dae617197b43621f24">integer</span></dd><dt>format</dt><dd><span id="ref-b71b9605fbd77d86c341">int32</span></dd><dt>description</dt><dd><span id="ref-506a360db815729f0a0f">등록할 때 입력한 재고</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>UpdateProductRequest</dt><dd><dl id="ref-c4400ab7f1135c45eeee"><dt>type</dt><dd><span id="ref-999af3e03d4647bf2ab7">object</span></dd><dt>required</dt><dd><ol id="ref-f82e5f774dd9a56a2d9a"><li><span id="ref-c38e59767524fd4b0fac">version</span></li></ol></dd><dt>description</dt><dd><span id="ref-6810307ac33b2c35e03c">보내지 않은 항목은 그대로 둔다.</span></dd><dt>properties</dt><dd><dl id="ref-967fbe006fc78781b4e2"><dt>version</dt><dd><dl id="ref-c92aee40cafe99896bc3"><dt>type</dt><dd><span id="ref-304f2ef9d7b5f36fc701">integer</span></dd><dt>format</dt><dd><span id="ref-174aca900509fe7ddacf">int32</span></dd><dt>description</dt><dd><span id="ref-8b5820eba244bf856f25">화면이 마지막으로 읽은 상품 버전. 현재 버전과 다르면 409다.</span></dd></dl></dd><dt>name</dt><dd><dl id="ref-29c44547c18d3593e20a"><dt>type</dt><dd><span id="ref-876f3f3911d16bcbc323">string</span></dd><dt>minLength</dt><dd><span id="ref-70ac42a0669a0b00ca98">1</span></dd><dt>maxLength</dt><dd><span id="ref-2678bc3c0f77e311871e">100</span></dd></dl></dd><dt>description</dt><dd><dl id="ref-04578b81dd02559a490f"><dt>type</dt><dd><span id="ref-6253795734c4bafe0037">string</span></dd><dt>minLength</dt><dd><span id="ref-17bc4f89e885f6898b1f">1</span></dd><dt>maxLength</dt><dd><span id="ref-f12dd7eaf32245a1692b">2000</span></dd></dl></dd><dt>category</dt><dd><dl id="ref-47be6060cb0f515e2e4e"><dt>$ref</dt><dd><span id="ref-b3517d18aef9f1c8a107"><a href="#ref-28e901839a7d812432fb">#/components/schemas/ProductCategory</a></span></dd></dl></dd></dl></dd></dl></dd><dt>ProductDisplayRequest</dt><dd><dl id="ref-6899dd907b60f946a582"><dt>type</dt><dd><span id="ref-5899388a2cff7ec32dc1">object</span></dd><dt>required</dt><dd><ol id="ref-a418512e836c3e4c78b2"><li><span id="ref-9fb3cabcfa80d933c2c2">items</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-ec8bcb61c00465cc79a8"><dt>items</dt><dd><dl id="ref-60813b1186c1c4cde0a8"><dt>type</dt><dd><span id="ref-e74d015d47a7e301e168">array</span></dd><dt>maxItems</dt><dd><span id="ref-205d314bd3c5476da8c8">100</span></dd><dt>description</dt><dd><span id="ref-8bd4d730bb8672239edd">같은 SKU의 서로 다른 버전은 함께 보낼 수 있다. skuId와 version이 모두 같은 항목을 두 번 보내면 400이다.</span></dd><dt>items</dt><dd><dl id="ref-313946526fc882b6b923"><dt>type</dt><dd><span id="ref-94b8e82ee5132a6a954f">object</span></dd><dt>required</dt><dd><ol id="ref-4b54733f5e132a4579b4"><li><span id="ref-265488bf7cd836685818">skuId</span></li><li><span id="ref-5a414324bd9304619d14">productId</span></li><li><span id="ref-d92ea5ecd5f9daabe89a">version</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-05376e7f67c9d5a23fde"><dt>skuId</dt><dd><dl id="ref-2ad25f9b676a1901deda"><dt>type</dt><dd><span id="ref-40767ccb436ee6127687">integer</span></dd><dt>format</dt><dd><span id="ref-bbcdc974e9d9ee0b30b7">int64</span></dd><dt>minimum</dt><dd><span id="ref-fcdeaee017e7c53a1966">1</span></dd></dl></dd><dt>productId</dt><dd><dl id="ref-0148b7539c6269714a70"><dt>type</dt><dd><span id="ref-bdb7ebf867cc9308fc13">integer</span></dd><dt>format</dt><dd><span id="ref-c8c32663790166dca8ed">int64</span></dd><dt>minimum</dt><dd><span id="ref-2086d2d2b7be6bd3251f">1</span></dd></dl></dd><dt>version</dt><dd><dl id="ref-b87e861188a6237d0f14"><dt>type</dt><dd><span id="ref-77cd2de93af9cae1b2d6">integer</span></dd><dt>format</dt><dd><span id="ref-801fcac5d8ccd5c1ef99">int32</span></dd><dt>minimum</dt><dd><span id="ref-69c76d5e778d3189e795">1</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>ProductDisplayEnvelope</dt><dd><dl id="ref-f6a2bea28e30b1fe3eab"><dt>type</dt><dd><span id="ref-fce61713137229cd3e58">object</span></dd><dt>required</dt><dd><ol id="ref-1f802e75346f714d58f3"><li><span id="ref-1446ca1ab0cda6472922">success</span></li><li><span id="ref-748522ff7890ba8c647d">data</span></li><li><span id="ref-dd8985e6a7a3ec25ba33">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-4b308224442c9400b8a6"><dt>success</dt><dd><dl id="ref-51d0bcb7ac822ce6c8fb"><dt>const</dt><dd><span id="ref-e25188c6fdb17e96b8c9">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-9a0841ad218f2587124e"><dt>type</dt><dd><span id="ref-a46d627f181345b14c2f">object</span></dd><dt>required</dt><dd><ol id="ref-5727a16add8aa3c5edb1"><li><span id="ref-c28c85738152ae6a2c34">items</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-282840999e5194505c69"><dt>items</dt><dd><dl id="ref-80368095c30e54026213"><dt>type</dt><dd><span id="ref-b81d21015afe51ada2c5">array</span></dd><dt>items</dt><dd><dl id="ref-293b5a77c8c1cb91e411"><dt>type</dt><dd><span id="ref-fa8b1703ba6a8b5cd7c3">object</span></dd><dt>required</dt><dd><ol id="ref-c87b75605de4ac3834dd"><li><span id="ref-5fc223656b3942ee91f4">skuId</span></li><li><span id="ref-9dd84fd33ecdf6a4a360">version</span></li><li><span id="ref-cb248af239b2e60a634d">name</span></li><li><span id="ref-34cc5c31baa0a264a677">imageUrl</span></li><li><span id="ref-2d6654f1ffc70fab9bd7">orderable</span></li><li><span id="ref-2713df97b1683e7a82f2">options</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-20d07f1abc5cd5a5426d"><dt>skuId</dt><dd><dl id="ref-7587f635459fbda78cf9"><dt>type</dt><dd><span id="ref-ca88a0adfbcc8295cf6f">integer</span></dd><dt>format</dt><dd><span id="ref-e4dedf99d4e9f0d91219">int64</span></dd></dl></dd><dt>version</dt><dd><dl id="ref-91d27d9fb831ee4461b7"><dt>type</dt><dd><span id="ref-da4ccda314cf4483173a">integer</span></dd><dt>format</dt><dd><span id="ref-342d68105a504c41dde9">int32</span></dd><dt>minimum</dt><dd><span id="ref-92f09980cf3436c59435">1</span></dd><dt>description</dt><dd><span id="ref-cc54bfb7cb339be7da55">name과 imageUrl이 속한 상품 버전</span></dd></dl></dd><dt>name</dt><dd><dl id="ref-3b9c88c25d29752d7138"><dt>type</dt><dd><span id="ref-34b6f8f7a8378fe9d98e">string</span></dd></dl></dd><dt>imageUrl</dt><dd><dl id="ref-0ba286ca01b678cdcd43"><dt>type</dt><dd><span id="ref-24356cf171eab4b02e85">string</span></dd></dl></dd><dt>orderable</dt><dd><dl id="ref-2d3817bec48f38df1dbf"><dt>type</dt><dd><span id="ref-4af863687814969e7f71">boolean</span></dd><dt>description</dt><dd><span id="ref-e9332705f6426e728010">상품이 지금 새 주문을 받을 수 있는지. 요청한 버전이 아니라 상품의 현재 상태로 정한다. 공개·품절이면 true, 숨김·삭제했거나 Core에 SKU를 등록하는 중이면 false다. 재고는 Core가 판단한다.</span></dd></dl></dd><dt>options</dt><dd><dl id="ref-59c2c80f4a464d871505"><dt>type</dt><dd><span id="ref-944054a19cffc91f55b7">array</span></dd><dt>items</dt><dd><dl id="ref-56cbec53a4fa1f4117f9"><dt>$ref</dt><dd><span id="ref-17565a26d92158ae5654"><a href="#ref-37d6302f13799f9ca60f">#/components/schemas/SkuOption</a></span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>error</dt><dd><dl id="ref-09ff3e95b389eb65dcd7"><dt>type</dt><dd><span id="ref-702195ba48bf7e90bdf5">null</span></dd></dl></dd></dl></dd></dl></dd><dt>CurrentProductDisplayRequest</dt><dd><dl id="ref-911d5a52ae41abbe8126"><dt>type</dt><dd><span id="ref-fa09ab2bb70937d2c699">object</span></dd><dt>required</dt><dd><ol id="ref-3a0403db9519d170d61f"><li><span id="ref-d2d8f552253658ee87fa">skuIds</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-f60ee0245273710de18c"><dt>skuIds</dt><dd><dl id="ref-f9907b29f8652c22beb1"><dt>type</dt><dd><span id="ref-48a0c0465cf37638fc70">array</span></dd><dt>minItems</dt><dd><span id="ref-27afdf68042c4c95a214">1</span></dd><dt>maxItems</dt><dd><span id="ref-5cc27bdcef2429ffad8a">100</span></dd><dt>uniqueItems</dt><dd><span id="ref-d9c27238b64868da41a0">true</span></dd><dt>description</dt><dd><span id="ref-f711ede992f15d679165">같은 skuId를 두 번 보내면 400이다.</span></dd><dt>items</dt><dd><dl id="ref-a582e3064af616774c83"><dt>type</dt><dd><span id="ref-af395dd3dfdd786fb940">integer</span></dd><dt>format</dt><dd><span id="ref-16f06f62e77550f390a7">int64</span></dd><dt>minimum</dt><dd><span id="ref-62b048e04cef1a8e3f97">1</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>parameters</dt><dd><dl id="ref-b4290d687d84d3c54627"><dt>ProductId</dt><dd><dl id="ref-a9385716d6c99e53a46f"><dt>name</dt><dd><span id="ref-a14de76517cee092e686">productId</span></dd><dt>in</dt><dd><span id="ref-ed3f9b8716729dd32564">path</span></dd><dt>required</dt><dd><span id="ref-29ff619998157a610cff">true</span></dd><dt>schema</dt><dd><dl id="ref-97244daccb94fd20c8f4"><dt>type</dt><dd><span id="ref-d9118d0e8053a1390ce8">integer</span></dd><dt>format</dt><dd><span id="ref-f62e6741ed3244929f2e">int64</span></dd><dt>minimum</dt><dd><span id="ref-26498f4bed99e992b657">1</span></dd></dl></dd></dl></dd></dl></dd><dt>securitySchemes</dt><dd><dl id="ref-fbd29c290ceb7c548db5"><dt>BearerAuth</dt><dd><dl id="ref-6d32e27d012d4b9b76fb"><dt>$ref</dt><dd><span id="ref-f10d3612c6034ebf3f3c"><a href="#ref-795437853176cab69da1">./common.yaml#/components/securitySchemes/BearerAuth</a></span></dd></dl></dd><dt>ServiceToken</dt><dd><dl id="ref-00459409b07902d374d3"><dt>type</dt><dd><span id="ref-0529e8919ac4cae02a38">apiKey</span></dd><dt>in</dt><dd><span id="ref-fc1d8ba07f08f389b097">header</span></dd><dt>name</dt><dd><span id="ref-651c847ae29c545421be">X-Service-Token</span></dd><dt>description</dt><dd><span id="ref-4bd971594f78a7eb44c2">호출 서비스를 구분하는 토큰. 사용자 JWT와 분리한다.</span></dd></dl></dd></dl></dd></dl></dd></dl></details><details><summary>common.yaml</summary><dl id="ref-33388d16e5b1c46f9ce2"><dt>components</dt><dd><dl id="ref-076d1657772e80178394"><dt>schemas</dt><dd><dl id="ref-7816620e5c23a958fad4"><dt>ApiError</dt><dd><dl id="ref-2845906e170daf47b047"><dt>type</dt><dd><span id="ref-dd5749f58f7847735c54">object</span></dd><dt>required</dt><dd><ol id="ref-9d9718416681e4dbd73c"><li><span id="ref-b300c1e2abca548f8ffa">code</span></li><li><span id="ref-7ef509204a3bc03c869c">message</span></li><li><span id="ref-d047563a6adacb5888bd">requestId</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-adad3b792d60d486e2a6"><dt>code</dt><dd><dl id="ref-632820c7c178af53a1ba"><dt>type</dt><dd><span id="ref-099d9a201c7fa17f072a">string</span></dd></dl></dd><dt>message</dt><dd><dl id="ref-43021fa7b2aab2f488f9"><dt>type</dt><dd><span id="ref-b0668d5e157b523d539b">string</span></dd></dl></dd><dt>requestId</dt><dd><dl id="ref-6b932cdbe7673137ed44"><dt>type</dt><dd><ol id="ref-142afa636f72850fe0cf"><li><span id="ref-941dd7edf4daf444a97b">string</span></li><li><span id="ref-f8a870dcfd57fd9ab125">null</span></li></ol></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>securitySchemes</dt><dd><dl id="ref-06fc765b45bbd6d41209"><dt>BearerAuth</dt><dd><dl id="ref-795437853176cab69da1"><dt>type</dt><dd><span id="ref-2839761e8f648a7cb70f">http</span></dd><dt>scheme</dt><dd><span id="ref-b68e0a3011182ec9094b">bearer</span></dd><dt>bearerFormat</dt><dd><span id="ref-f1269c521b1d3e664df5">JWT</span></dd><dt>description</dt><dd><span id="ref-8d301cdf8ae491df1baa">Member RS256 JWT. sub와 sid는 canonical UUID, iss=shoppinglive-member, aud=shoppinglive-api, exp/iat/jti 필수; USER/SELLER. 로컬 서명 검증 후 Member 권위 저장소의 세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.</span></dd></dl></dd></dl></dd></dl></dd></dl></details><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>입력 SHA-256: <code>9db74c5a9c3efdef90ef948ea2ee7d636ad40a0e44d8f46e17a6f102d7af3400</code></p></details><h2>참조 탐색</h2><details><summary>catalog-service.yaml</summary><dl id="ref-bb5544bfb381b36c4f7e"><dt>components</dt><dd><dl id="ref-e17d8a618bdf8e2fefe7"><dt>responses</dt><dd><dl id="ref-91a2420ca3ebb785f79c"><dt>Unauthorized</dt><dd><dl id="ref-e76c8ef0e31da9daf2a8"><dt>description</dt><dd><span id="ref-8d63c4a20311b9d02493">인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401.</span></dd><dt>content</dt><dd><dl id="ref-1485c63564b4087da1be"><dt>application/json</dt><dd><dl id="ref-5013481fd98bb6d7b5bc"><dt>schema</dt><dd><dl id="ref-639647a1ea406770ce99"><dt>$ref</dt><dd><span id="ref-32ca8d417e4a37b59dcc"><a href="#ref-4d0af6cdbc077bfd77cb">#/components/schemas/ErrorEnvelope</a></span></dd></dl></dd><dt>examples</dt><dd><dl id="ref-28e019a7bd7253a80a0b"><dt>unauthorized</dt><dd><dl id="ref-70f78ead6e03bc3c17ce"><dt>value</dt><dd><dl id="ref-b7ccbf7a496a6e6d0caa"><dt>success</dt><dd><span id="ref-6b1f1f31bd4923876504">false</span></dd><dt>data</dt><dd><span id="ref-e9b30f780573884fcbf5">null</span></dd><dt>error</dt><dd><dl id="ref-de528289fe2f48c157bb"><dt>code</dt><dd><span id="ref-b5f4e9fb719f0f11be62">UNAUTHORIZED</span></dd><dt>message</dt><dd><span id="ref-d7ceb3e13f2fdd8284fe">인증이 필요합니다.</span></dd><dt>requestId</dt><dd><span id="ref-555ae90df5480869e885">request-001</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>BadRequest</dt><dd><dl id="ref-be403de8a2992ac7170e"><dt>description</dt><dd><span id="ref-a1c2e1f79306005006a5">요청 형식 또는 값이 올바르지 않음</span></dd><dt>content</dt><dd><dl id="ref-c9d2de3665b61d4953bf"><dt>application/json</dt><dd><dl id="ref-1002dbb657178ee4272f"><dt>schema</dt><dd><dl id="ref-41afb636550eed7428cc"><dt>$ref</dt><dd><span id="ref-624d7e626481b60868db"><a href="#ref-4d0af6cdbc077bfd77cb">#/components/schemas/ErrorEnvelope</a></span></dd></dl></dd><dt>examples</dt><dd><dl id="ref-18315f862aeeab0faade"><dt>invalidRequest</dt><dd><dl id="ref-04e19263e7c21f490b42"><dt>value</dt><dd><dl id="ref-3204064daceb91dbf00b"><dt>success</dt><dd><span id="ref-d8ba0c5d066db95d26e9">false</span></dd><dt>data</dt><dd><span id="ref-16413528a495e7634a8f">null</span></dd><dt>error</dt><dd><dl id="ref-c1ee47cc2de199e88fd5"><dt>code</dt><dd><span id="ref-0982894c7bd813b0fe91">INVALID_REQUEST</span></dd><dt>message</dt><dd><span id="ref-211bd0c2de8901f03409">잘못된 요청입니다.</span></dd><dt>requestId</dt><dd><span id="ref-ccc8008e25f00395cb38">request-001</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>SearchUnavailable</dt><dd><dl id="ref-c3b9ae81a7d645600ee8"><dt>description</dt><dd><span id="ref-ac98ea6df938bd1cbee3">상품 검색 인덱스에 연결할 수 없음</span></dd><dt>content</dt><dd><dl id="ref-9ab9e3979d70e51b06cc"><dt>application/json</dt><dd><dl id="ref-a1f6dbdaa3a2d4445630"><dt>schema</dt><dd><dl id="ref-f572af8bcffe5afeb30e"><dt>$ref</dt><dd><span id="ref-eab1e2de3789dfae62ac"><a href="#ref-4d0af6cdbc077bfd77cb">#/components/schemas/ErrorEnvelope</a></span></dd></dl></dd><dt>examples</dt><dd><dl id="ref-b295e5eb36634748dcad"><dt>searchUnavailable</dt><dd><dl id="ref-a68804fe76850b2496f5"><dt>value</dt><dd><dl id="ref-98af1fdf0d335ec2f8f0"><dt>success</dt><dd><span id="ref-923e816c7bf47cbc2019">false</span></dd><dt>data</dt><dd><span id="ref-ef7f78e0719d76ec23bd">null</span></dd><dt>error</dt><dd><dl id="ref-6d5b99086fa55c311a78"><dt>code</dt><dd><span id="ref-e04ce92cf2b801d6d885">SERVICE_UNAVAILABLE</span></dd><dt>message</dt><dd><span id="ref-561003e01310060d495e">상품 검색을 잠시 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.</span></dd><dt>requestId</dt><dd><span id="ref-2129b9865f0be6d55df3">request-001</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>NotFound</dt><dd><dl id="ref-ab7b49677cc7c5de247a"><dt>description</dt><dd><span id="ref-e451f0aa4678450e4789">대상이 없거나 공개 대상이 아님</span></dd><dt>content</dt><dd><dl id="ref-9837ec67349f7ce6ce10"><dt>application/json</dt><dd><dl id="ref-4d704db440138de17197"><dt>schema</dt><dd><dl id="ref-5389bfbccb535005a4c8"><dt>$ref</dt><dd><span id="ref-82d8dca754e37b7172ac"><a href="#ref-4d0af6cdbc077bfd77cb">#/components/schemas/ErrorEnvelope</a></span></dd></dl></dd><dt>examples</dt><dd><dl id="ref-a4483ca3c52dadc44c6e"><dt>notFound</dt><dd><dl id="ref-704d44398cecfee68d25"><dt>value</dt><dd><dl id="ref-889733cbb18eb0431321"><dt>success</dt><dd><span id="ref-e8cf66327f37dee43bb1">false</span></dd><dt>data</dt><dd><span id="ref-0786a8bb485753d35db2">null</span></dd><dt>error</dt><dd><dl id="ref-04067f7ba29f3ab468c9"><dt>code</dt><dd><span id="ref-3271bc2123df8088f6ca">NOT_FOUND</span></dd><dt>message</dt><dd><span id="ref-b6469aacc596c5e6e920">대상을 찾을 수 없습니다.</span></dd><dt>requestId</dt><dd><span id="ref-10f5e61bfc0b8e4bfa37">request-001</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>SalesUnavailable</dt><dd><dl id="ref-6cbe7a64f6a66e6560b5"><dt>description</dt><dd><span id="ref-06f765bb666a127303f9">판매정보를 조회할 수 없음</span></dd><dt>content</dt><dd><dl id="ref-70273c54e2d457aebf48"><dt>application/json</dt><dd><dl id="ref-1807f343a1770f418683"><dt>schema</dt><dd><dl id="ref-63aa6b757c53c657f3d1"><dt>$ref</dt><dd><span id="ref-1d4104989e0feb988658"><a href="#ref-4d0af6cdbc077bfd77cb">#/components/schemas/ErrorEnvelope</a></span></dd></dl></dd><dt>examples</dt><dd><dl id="ref-4cc65523fb3b5e93f2e3"><dt>salesUnavailable</dt><dd><dl id="ref-e5297fb85a553321a343"><dt>value</dt><dd><dl id="ref-b9a799da1c802784afa3"><dt>success</dt><dd><span id="ref-e5657c6ad6bd82cc198a">false</span></dd><dt>data</dt><dd><span id="ref-95df6b6cc67a0d2ffe61">null</span></dd><dt>error</dt><dd><dl id="ref-3237532ca7a9b58983f5"><dt>code</dt><dd><span id="ref-d93a710c407d171b025b">SALES_INFO_UNAVAILABLE</span></dd><dt>message</dt><dd><span id="ref-755d4b601de7b4b60676">판매정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</span></dd><dt>requestId</dt><dd><span id="ref-118381f5c1b1bab6efc9">request-001</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>Forbidden</dt><dd><dl id="ref-24f72dd4aad637061b36"><dt>description</dt><dd><span id="ref-450d958a86d71cb3a143">역할이나 호출 서비스가 다르거나 본인 상품이 아님</span></dd><dt>content</dt><dd><dl id="ref-8b69bd3e1bdf0078a85b"><dt>application/json</dt><dd><dl id="ref-2f13e0b6c4e611f097d3"><dt>schema</dt><dd><dl id="ref-5acbde2569c29055b7c2"><dt>$ref</dt><dd><span id="ref-44b545cf42a720571ba1"><a href="#ref-4d0af6cdbc077bfd77cb">#/components/schemas/ErrorEnvelope</a></span></dd></dl></dd><dt>examples</dt><dd><dl id="ref-1b1377f04617e6e50c58"><dt>forbidden</dt><dd><dl id="ref-4e26265ba27aa85f6a54"><dt>value</dt><dd><dl id="ref-fc339d2ba7753aa9ca38"><dt>success</dt><dd><span id="ref-628f0640b3d1299e01e7">false</span></dd><dt>data</dt><dd><span id="ref-54ef3ac1421c0ac0a36e">null</span></dd><dt>error</dt><dd><dl id="ref-7bd3a20ee0683ba5813f"><dt>code</dt><dd><span id="ref-9531847d5412d4514f70">FORBIDDEN</span></dd><dt>message</dt><dd><span id="ref-2c9a9619cda518dde446">접근 권한이 없습니다.</span></dd><dt>requestId</dt><dd><span id="ref-3bad11416d72deee13da">request-001</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>VersionConflict</dt><dd><dl id="ref-7409ce570c2b40eec3b7"><dt>description</dt><dd><span id="ref-1423e29905993d7b74a7">다른 수정이 먼저 반영됨. 최신 상품을 확인한 뒤 다시 시도한다.</span></dd><dt>content</dt><dd><dl id="ref-bdc62d9302d0fc344a0b"><dt>application/json</dt><dd><dl id="ref-a35974e357ea2823242a"><dt>schema</dt><dd><dl id="ref-30d003b9fb3d8a0e8f1b"><dt>$ref</dt><dd><span id="ref-d7b3964309a612f2e870"><a href="#ref-4d0af6cdbc077bfd77cb">#/components/schemas/ErrorEnvelope</a></span></dd></dl></dd><dt>examples</dt><dd><dl id="ref-3b334e178521a7674982"><dt>versionConflict</dt><dd><dl id="ref-ab3a205c4ebbfea01f53"><dt>value</dt><dd><dl id="ref-fccaa06abe7fc045e87c"><dt>success</dt><dd><span id="ref-c9852940656bc608ec54">false</span></dd><dt>data</dt><dd><span id="ref-3a334183eafdff056580">null</span></dd><dt>error</dt><dd><dl id="ref-9a7aee0e61150b2fcc84"><dt>code</dt><dd><span id="ref-cb853765cd88803d0b6d">CONFLICT</span></dd><dt>message</dt><dd><span id="ref-d5d450e81b33eae2e6e4">다른 수정이 먼저 반영되었습니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.</span></dd><dt>requestId</dt><dd><span id="ref-1a304a8c08eb783231d9">request-001</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>schemas</dt><dd><dl id="ref-0c2454d540405f9344c5"><dt>ErrorEnvelope</dt><dd><dl id="ref-4d0af6cdbc077bfd77cb"><dt>type</dt><dd><span id="ref-42e8662cd39e4a9ddc90">object</span></dd><dt>required</dt><dd><ol id="ref-793198328727067a4a0a"><li><span id="ref-39a443ec6e01ac6f46b9">success</span></li><li><span id="ref-dbb8b10ec9b8d14b3e0f">data</span></li><li><span id="ref-8391f363d683e03cdb62">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-383f2df5dafbc9401fe9"><dt>success</dt><dd><dl id="ref-18deebcc936f8bffcb72"><dt>type</dt><dd><span id="ref-fd9d061882cbe16242a1">boolean</span></dd><dt>const</dt><dd><span id="ref-c9113fe795246ac50b77">false</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-897e1a5c5c73908ad5c8"><dt>type</dt><dd><span id="ref-3acad382cd4ffd017348">null</span></dd></dl></dd><dt>error</dt><dd><dl id="ref-9b42ae0bf83f14e14112"><dt>$ref</dt><dd><span id="ref-e6fa80ce5b1bc9bac85a"><a href="#ref-80886caae48519223de2">#/components/schemas/ApiError</a></span></dd></dl></dd></dl></dd></dl></dd><dt>ApiError</dt><dd><dl id="ref-80886caae48519223de2"><dt>$ref</dt><dd><span id="ref-a0671d37d1b9549d00e5"><a href="#ref-2845906e170daf47b047">./common.yaml#/components/schemas/ApiError</a></span></dd></dl></dd><dt>PublicProductListEnvelope</dt><dd><dl id="ref-6109bf8d6e32e6eb61a5"><dt>type</dt><dd><span id="ref-225b33361e8497418d8d">object</span></dd><dt>required</dt><dd><ol id="ref-35afef28694a0daeb249"><li><span id="ref-7fec678b20da84557c5a">success</span></li><li><span id="ref-912397829c8c0514155d">data</span></li><li><span id="ref-94469ae34a25788956b2">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-886db0fcd35faf782ae4"><dt>success</dt><dd><dl id="ref-1ab63ad9b4a3630d3155"><dt>type</dt><dd><span id="ref-ba593a44f603b5faae3d">boolean</span></dd><dt>const</dt><dd><span id="ref-c6e82c14dedcd5ec9e2c">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-931542f9542e30a9fe29"><dt>$ref</dt><dd><span id="ref-8864b3cac37d504c3563"><a href="#ref-3e611d243bb93cb160c4">#/components/schemas/PublicProductList</a></span></dd></dl></dd><dt>error</dt><dd><dl id="ref-83ff092b4bfd9eb96975"><dt>type</dt><dd><span id="ref-05a1550249003d019f92">null</span></dd></dl></dd></dl></dd></dl></dd><dt>PublicProductList</dt><dd><dl id="ref-3e611d243bb93cb160c4"><dt>type</dt><dd><span id="ref-0120620b245df2804461">object</span></dd><dt>required</dt><dd><ol id="ref-5fdaa4b49b99ddf7e33b"><li><span id="ref-4e690e37d738eb8a099e">items</span></li><li><span id="ref-4f44ac5635d700ca9a7e">nextCursor</span></li><li><span id="ref-5559c7f18c5f532bac0b">hasNext</span></li></ol></dd><dt>description</dt><dd><span id="ref-d77f5766cbcbd72e311b">종료 여부는 hasNext로 판단한다. 비공개 상품을 건너뛰면 items가 비어도 hasNext=true일 수 있다.</span></dd><dt>properties</dt><dd><dl id="ref-c033405c9c3917fdd0dc"><dt>items</dt><dd><dl id="ref-47cdf851c42242658850"><dt>type</dt><dd><span id="ref-a2fe0cf0b850ecb795fc">array</span></dd><dt>items</dt><dd><dl id="ref-86222bc3987285abacf1"><dt>$ref</dt><dd><span id="ref-8f34c3d3bb6268621246"><a href="#ref-8940171a8cfc26b0f912">#/components/schemas/PublicProductItem</a></span></dd></dl></dd></dl></dd><dt>nextCursor</dt><dd><dl id="ref-fd7bf1b01573f06350b0"><dt>type</dt><dd><ol id="ref-a47ba1becb788199f8d9"><li><span id="ref-f012fdb87e7f51df2fee">string</span></li><li><span id="ref-e426604bed2909e22647">null</span></li></ol></dd></dl></dd><dt>hasNext</dt><dd><dl id="ref-9563313cd82ff0ea3bc6"><dt>type</dt><dd><span id="ref-92cce839eb10fa7e7613">boolean</span></dd></dl></dd></dl></dd></dl></dd><dt>PublicProductItem</dt><dd><dl id="ref-8940171a8cfc26b0f912"><dt>type</dt><dd><span id="ref-f6372392cd94ff7d1c15">object</span></dd><dt>required</dt><dd><ol id="ref-1794dc8b8b04d1fc72bf"><li><span id="ref-5a80216cd8c89fce948c">productId</span></li><li><span id="ref-71cab63052807cf587ce">name</span></li><li><span id="ref-cea99df21444b9371f79">mainImageUrl</span></li><li><span id="ref-8beb04c6b79c22a09876">price</span></li><li><span id="ref-edcffb62bfc680aef091">available</span></li><li><span id="ref-f9bd7bb6028d4440ba77">salesStatus</span></li><li><span id="ref-2a8bcf644c9a94284657">purchasable</span></li><li><span id="ref-335f9f78e502aa5a8af6">category</span></li><li><span id="ref-2faa4db1db24cb521a1d">originalPrice</span></li><li><span id="ref-6da7dc9dda5bd82f322d">freeShipping</span></li><li><span id="ref-c93f5d41211a8665c8ae">deliveryType</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-2b43d1a18a9794dcca12"><dt>productId</dt><dd><dl id="ref-5f678759c0bcdbf177dd"><dt>type</dt><dd><span id="ref-47dce89f5b10f122cbf1">integer</span></dd><dt>format</dt><dd><span id="ref-cdcee251bda360565f92">int64</span></dd></dl></dd><dt>name</dt><dd><dl id="ref-39ca3011574544376fbf"><dt>type</dt><dd><span id="ref-f4bba57300f271cd5db6">string</span></dd></dl></dd><dt>mainImageUrl</dt><dd><dl id="ref-faa84b0e40a308ef1465"><dt>type</dt><dd><span id="ref-98dad79c175df910ef21">string</span></dd><dt>format</dt><dd><span id="ref-e24e8e943f9238dd3b61">uri-reference</span></dd></dl></dd><dt>price</dt><dd><dl id="ref-d70f86f6b8b5a2105026"><dt>type</dt><dd><span id="ref-ea66bed618cac883f6d8">integer</span></dd><dt>format</dt><dd><span id="ref-8bfa999dd0bb3327ef0d">int64</span></dd><dt>minimum</dt><dd><span id="ref-a27586a9d8c8c8c298e7">0</span></dd><dt>description</dt><dd><span id="ref-f5b54a1a39a2dfa03fad">대표 가격. SKU가 여러 개면 판매 중 SKU 최저가, 모두 품절이면 품절 SKU 최저가다.</span></dd></dl></dd><dt>available</dt><dd><dl id="ref-c52e464d2c18cc988872"><dt>type</dt><dd><span id="ref-93926bd1be51b6a8764d">integer</span></dd><dt>minimum</dt><dd><span id="ref-2d651f4c15e6c09d0b9f">0</span></dd><dt>description</dt><dd><span id="ref-3b270e76b0c0d71033dd">결제 대기 예약분을 제외한 주문 가능 재고. SKU가 여러 개면 salesStatus와 같은 상태인 SKU 재고의 합이다. 판매 상태와 별개이며 ON_SALE에서 0이어도 상태를 변경하지 않는다.</span></dd></dl></dd><dt>salesStatus</dt><dd><dl id="ref-4d14a2827fbcb3595592"><dt>type</dt><dd><span id="ref-a3c654341f452f9a95a0">string</span></dd><dt>enum</dt><dd><ol id="ref-73fbeb7c2b53b3da2ce8"><li><span id="ref-c5aa42ff8e72cd75877c">ON_SALE</span></li><li><span id="ref-928ff0b2c632469eb90f">SOLD_OUT</span></li></ol></dd></dl></dd><dt>purchasable</dt><dd><dl id="ref-3c4d1e92ee752a44bb00"><dt>type</dt><dd><span id="ref-3e0648e23c8c5632d047">boolean</span></dd><dt>description</dt><dd><span id="ref-a8bcc001be32ea7e6221">공개 판매 상태와 상품 전체 판매 허용에 따른 Core 확인 진입 가능 표시. 재고 사본을 사용한 구매 확정이 아니다.</span></dd></dl></dd><dt>category</dt><dd><dl id="ref-83a1e27895cf55c31d44"><dt>$ref</dt><dd><span id="ref-03aea278d71046f4c15c"><a href="#ref-28e901839a7d812432fb">#/components/schemas/ProductCategory</a></span></dd></dl></dd><dt>originalPrice</dt><dd><dl id="ref-bdd1e6297a70f96b17d3"><dt>type</dt><dd><ol id="ref-da0b9b72f0cff8908691"><li><span id="ref-845466a01bfc2a1f91bb">integer</span></li><li><span id="ref-5603cf04b3408c9ab729">null</span></li></ol></dd><dt>format</dt><dd><span id="ref-d0b691628f43c348b637">int64</span></dd><dt>minimum</dt><dd><span id="ref-cfa6c0ddc22e5b934c41">0</span></dd><dt>description</dt><dd><span id="ref-c75fdcb1cb0458d1d9b1">할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이 세일로 보지 않는다.</span></dd></dl></dd><dt>freeShipping</dt><dd><dl id="ref-1e523fa9a1b0d78a9ae6"><dt>type</dt><dd><ol id="ref-ec8f49a7efac968ba2b1"><li><span id="ref-5d8a0d850b9ab65a9d0e">boolean</span></li><li><span id="ref-79b1d7afdb4cd1564aa8">null</span></li></ol></dd><dt>description</dt><dd><span id="ref-c436bc53264dbf56eeea">무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다.</span></dd></dl></dd><dt>deliveryType</dt><dd><dl id="ref-7dda518135481ac20cf0"><dt>$ref</dt><dd><span id="ref-bd9ae986c1230750b992"><a href="#ref-a893419b7aba353616d9">#/components/schemas/DeliveryType</a></span></dd></dl></dd></dl></dd></dl></dd><dt>ProductCategory</dt><dd><dl id="ref-28e901839a7d812432fb"><dt>type</dt><dd><ol id="ref-0c6f1e9be42dee96ae47"><li><span id="ref-3c274e4cab1b267bc16e">string</span></li><li><span id="ref-788f0af183cf7ad102d4">null</span></li></ol></dd><dt>enum</dt><dd><ol id="ref-39e1ec1be18ee3d8f859"><li><span id="ref-8ac83fe8fd5812b8b159">FASHION</span></li><li><span id="ref-9d84d0ef1b5f8d68cb35">BEAUTY</span></li><li><span id="ref-a7a21bdebafd9dd0e594">FOOD</span></li><li><span id="ref-4cb45be7037b20ef22a9">LIVING</span></li><li><span id="ref-803a9c4064b3ec1a5fd1">DIGITAL</span></li><li><span id="ref-6b5a89a61b990505fa93">KIDS</span></li><li><span id="ref-bf479052fc90e494bffc">ETC</span></li><li><span id="ref-fac6826e53b60c51e741">null</span></li></ol></dd><dt>description</dt><dd><span id="ref-680cbb7c0285e2ceab1b">1단계 상품 분류. null은 미분류(기존 상품 포함)다. 요청에서 목록에 없는 값은 400 INVALID_REQUEST.</span></dd></dl></dd><dt>DeliveryType</dt><dd><dl id="ref-a893419b7aba353616d9"><dt>type</dt><dd><ol id="ref-b5ff0acb2026f6a4826d"><li><span id="ref-f93fc78b398e73bd9422">string</span></li><li><span id="ref-d4762401b36e17ad777d">null</span></li></ol></dd><dt>description</dt><dd><span id="ref-631b68138d5af8177aed">배송 유형. DAWN은 새벽도착, TODAY는 오늘출발이다. 모르면 null이며 화면은 배송 유형 문구를 숨긴다.</span></dd><dt>enum</dt><dd><ol id="ref-a77e24b5817d0bd8f667"><li><span id="ref-f401d4bc969b3bdbd209">DAWN</span></li><li><span id="ref-783ebb8cdd0e416d4db7">TODAY</span></li><li><span id="ref-74f3008255b0d39845dd">null</span></li></ol></dd></dl></dd><dt>PublicProductDetailEnvelope</dt><dd><dl id="ref-41b11ee7198d3a1a15f0"><dt>type</dt><dd><span id="ref-9e4987bb483a5d573e83">object</span></dd><dt>required</dt><dd><ol id="ref-f1b09e1a20517400e095"><li><span id="ref-019e3f26c44e4cf249d7">success</span></li><li><span id="ref-b3aa46d5c65879dded49">data</span></li><li><span id="ref-8d6c5dde978da6b83887">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-1abf9e4045830d50c35f"><dt>success</dt><dd><dl id="ref-773e9b4588940c80f792"><dt>type</dt><dd><span id="ref-6ba7664ca19f8aee4630">boolean</span></dd><dt>const</dt><dd><span id="ref-4a81f7961973fa547642">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-7d88446449d72d7b6655"><dt>$ref</dt><dd><span id="ref-36267bfde95ae9a5ecfd"><a href="#ref-d673150e2f998cb603c1">#/components/schemas/PublicProductDetail</a></span></dd></dl></dd><dt>error</dt><dd><dl id="ref-85e9b089411054eaeb67"><dt>type</dt><dd><span id="ref-682906388fa8748cc9e9">null</span></dd></dl></dd></dl></dd></dl></dd><dt>PublicProductDetail</dt><dd><dl id="ref-d673150e2f998cb603c1"><dt>type</dt><dd><span id="ref-176a3d609d6b068ef7ba">object</span></dd><dt>required</dt><dd><ol id="ref-23b6499d53e00214e775"><li><span id="ref-87749302261bff173c2d">productId</span></li><li><span id="ref-3c1226a48e319c505410">version</span></li><li><span id="ref-48a5f7496918029934af">name</span></li><li><span id="ref-74238fee11d17cf49428">description</span></li><li><span id="ref-668de60a5401bdb77e5f">mainImageUrl</span></li><li><span id="ref-bf774f97e3cc1daf8f0a">price</span></li><li><span id="ref-b27cb3b27f6449b72c48">salesStatus</span></li><li><span id="ref-ed07c1aedf1c26146ba0">available</span></li><li><span id="ref-65ddeebdb369f88bd651">purchasable</span></li><li><span id="ref-d9732a2aa1233c7409dc">maxQuantity</span></li><li><span id="ref-185802d5b79dd13b3977">category</span></li><li><span id="ref-fba86c26b8ffea421e59">originalPrice</span></li><li><span id="ref-1c2a4e51ff97fbe01144">freeShipping</span></li><li><span id="ref-36354e60b090fbc18d83">deliveryType</span></li><li><span id="ref-f2746b07233471b42aa5">skus</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-f9e7735ddff18e2faaf0"><dt>productId</dt><dd><dl id="ref-169f119fb9297c3edfb1"><dt>type</dt><dd><span id="ref-2d55c0ac7b0a6a0677e8">integer</span></dd><dt>format</dt><dd><span id="ref-a43c7969a862bddbbfab">int64</span></dd></dl></dd><dt>version</dt><dd><dl id="ref-9072555273ae10aa39a6"><dt>type</dt><dd><ol id="ref-f58d82e43ce5067fa931"><li><span id="ref-dd4b0a62f0464941ea8a">integer</span></li><li><span id="ref-7290ddd741e0a17dd668">null</span></li></ol></dd><dt>format</dt><dd><span id="ref-9ecff877fa587862c40b">int32</span></dd><dt>minimum</dt><dd><span id="ref-32ecd203db38f4be700e">1</span></dd><dt>description</dt><dd><span id="ref-6575f09399f002825e7a">현재 상품 버전. 주문 요청의 productVersion으로 보낸다. 이전 Core 상품은 null이다.</span></dd></dl></dd><dt>name</dt><dd><dl id="ref-1282e3dc6f7761627c7e"><dt>type</dt><dd><span id="ref-5ed764c63e450c3ee344">string</span></dd></dl></dd><dt>description</dt><dd><dl id="ref-705ff1b766b01f901e80"><dt>type</dt><dd><span id="ref-88346557758fb7ed737d">string</span></dd></dl></dd><dt>mainImageUrl</dt><dd><dl id="ref-c2ed3899bf3046f01873"><dt>type</dt><dd><span id="ref-795013dcef07ac05ecab">string</span></dd><dt>format</dt><dd><span id="ref-10bb13869f0c1518d8de">uri-reference</span></dd></dl></dd><dt>price</dt><dd><dl id="ref-08fcab9cf4723bd7f3be"><dt>type</dt><dd><span id="ref-b2b5950b037285e5bb27">integer</span></dd><dt>format</dt><dd><span id="ref-aa7174b9b7124a9cdb34">int64</span></dd><dt>minimum</dt><dd><span id="ref-1f92d59446e5d338bd9e">0</span></dd><dt>description</dt><dd><span id="ref-0d555f90c59718ce42fb">대표 가격. 재고가 있는 SKU의 최저가이며 모두 품절이면 전체 SKU의 최저가다. 고른 옵션의 가격은 skus에 있다.</span></dd></dl></dd><dt>salesStatus</dt><dd><dl id="ref-d1c8a50cac4b879775f9"><dt>type</dt><dd><span id="ref-69759bcf5c0e271e448e">string</span></dd><dt>enum</dt><dd><ol id="ref-1ea27fdaa986422b18ee"><li><span id="ref-602b6e2f648ee40e14af">ON_SALE</span></li><li><span id="ref-71f842fe260309eb171c">SOLD_OUT</span></li></ol></dd></dl></dd><dt>available</dt><dd><dl id="ref-c049a723ac842b7d0ebb"><dt>type</dt><dd><span id="ref-6b8817ac7df06379ba2e">integer</span></dd><dt>minimum</dt><dd><span id="ref-9e754275b981e5c2c377">0</span></dd></dl></dd><dt>purchasable</dt><dd><dl id="ref-9f966c94ac452398901c"><dt>type</dt><dd><span id="ref-50018528e55a9bf91204">boolean</span></dd><dt>description</dt><dd><span id="ref-9bac45363ec7a3032551">공개 판매 상태와 상품 전체 판매 허용에 따른 Core 확인 진입 가능 표시. 재고 사본을 사용한 구매 확정이 아니다.</span></dd></dl></dd><dt>maxQuantity</dt><dd><dl id="ref-b4e8e061542ccba84125"><dt>type</dt><dd><span id="ref-0d1c8c6901e1d87ab800">integer</span></dd><dt>minimum</dt><dd><span id="ref-60a60984c28bc14fffd5">0</span></dd><dt>description</dt><dd><span id="ref-6faa52a6694e11610477">수량 입력 형식 상한 999999999. 상품 전체 판매 중지이면 0이며 실제 구매 가능량은 Core에서 검증한다.</span></dd></dl></dd><dt>category</dt><dd><dl id="ref-e4c8805badf627d5dfc1"><dt>$ref</dt><dd><span id="ref-9bcce921df18fbf62a2c"><a href="#ref-28e901839a7d812432fb">#/components/schemas/ProductCategory</a></span></dd></dl></dd><dt>originalPrice</dt><dd><dl id="ref-22b7ac4d0505f3fb0389"><dt>type</dt><dd><ol id="ref-820f788f0ebce1ec42c1"><li><span id="ref-0213ac4674cadbc741b5">integer</span></li><li><span id="ref-b75dcfce143008e3da17">null</span></li></ol></dd><dt>format</dt><dd><span id="ref-04137aa281836be38f41">int64</span></dd><dt>minimum</dt><dd><span id="ref-8e6d3ef8b4fe5e8b5ce8">0</span></dd><dt>description</dt><dd><span id="ref-e2caf7b57d29d3908de7">할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이 세일로 보지 않는다.</span></dd></dl></dd><dt>freeShipping</dt><dd><dl id="ref-cb8c9dc970b1cd1924fb"><dt>type</dt><dd><ol id="ref-bf9eba6acc51f28c9d0c"><li><span id="ref-25fe8b0ad9d4a257c45d">boolean</span></li><li><span id="ref-b6aafe5db311fc29452b">null</span></li></ol></dd><dt>description</dt><dd><span id="ref-dd6fa0d3ec73fcad0119">무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다.</span></dd></dl></dd><dt>deliveryType</dt><dd><dl id="ref-916c1ec705247484bb55"><dt>$ref</dt><dd><span id="ref-3db939a2853f9a80ee56"><a href="#ref-a893419b7aba353616d9">#/components/schemas/DeliveryType</a></span></dd></dl></dd><dt>skus</dt><dd><dl id="ref-865ea450cc35ce929ff1"><dt>type</dt><dd><span id="ref-fe08b5f88e11f6590577">array</span></dd><dt>description</dt><dd><span id="ref-a049f68f10c71e450ddc">고른 옵션으로 SKU ID를 찾는 목록. 옵션이 없는 상품도 options가 빈 SKU 하나가 있다. 이전 Core 상품은 빈 목록이다.</span></dd><dt>items</dt><dd><dl id="ref-bf6b6bae2a9fc4bf3271"><dt>type</dt><dd><span id="ref-9d81c8c4082db33a80c3">object</span></dd><dt>required</dt><dd><ol id="ref-ff0e31c2bc3a5df93a25"><li><span id="ref-fbc5e86ec6d735243dfa">skuId</span></li><li><span id="ref-1b982650f7d4e39125f5">options</span></li><li><span id="ref-08aa40e575b9db9631ac">price</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-5ab2e243e237ee1b1605"><dt>skuId</dt><dd><dl id="ref-30180de9085eb5d53e4a"><dt>type</dt><dd><span id="ref-fd3ba79197f93820ade5">integer</span></dd><dt>format</dt><dd><span id="ref-2b98bdcf130dc6e480e7">int64</span></dd></dl></dd><dt>options</dt><dd><dl id="ref-b37737b402b4170b224a"><dt>type</dt><dd><span id="ref-a6547eb384b8c77ed758">array</span></dd><dt>items</dt><dd><dl id="ref-0a335968264cf44ec106"><dt>$ref</dt><dd><span id="ref-2da189dad0560998bae5"><a href="#ref-37d6302f13799f9ca60f">#/components/schemas/SkuOption</a></span></dd></dl></dd></dl></dd><dt>price</dt><dd><dl id="ref-294ad0ddc8125b462f61"><dt>type</dt><dd><span id="ref-ff6cc45b18a718204877">integer</span></dd><dt>format</dt><dd><span id="ref-b6479baccaffb9a22cc1">int64</span></dd><dt>description</dt><dd><span id="ref-384f7ee05b27ed627fbe">표시용 가격. 주문 금액은 Core가 계산한다.</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>SkuOption</dt><dd><dl id="ref-37d6302f13799f9ca60f"><dt>type</dt><dd><span id="ref-10a35c940d59c493adb7">object</span></dd><dt>required</dt><dd><ol id="ref-430d5e0129748694ace2"><li><span id="ref-4061923c9b4d26607158">type</span></li><li><span id="ref-08ab5946a6d9a7da8ba2">value</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-041bd291d80e12c25c8b"><dt>type</dt><dd><dl id="ref-feca0bc3723e030d58ce"><dt>type</dt><dd><span id="ref-59deccbfc7cb526df5bf">string</span></dd><dt>enum</dt><dd><ol id="ref-fb52d702ad84a5dd565e"><li><span id="ref-6435fd9ed1ae0c5af0f3">COLOR</span></li><li><span id="ref-505337f4e7b1132602c5">SIZE</span></li><li><span id="ref-2e3df0490d902320ec1f">OTHER</span></li></ol></dd></dl></dd><dt>value</dt><dd><dl id="ref-0fe8d2053107325fc641"><dt>type</dt><dd><span id="ref-7fe7c2223816b8829411">string</span></dd><dt>minLength</dt><dd><span id="ref-fa7b719c51242c536c0c">1</span></dd><dt>maxLength</dt><dd><span id="ref-f4ff2dd59d19f7d92917">255</span></dd><dt>example</dt><dd><span id="ref-d9be7913d8d7208e6285">흰색</span></dd></dl></dd></dl></dd></dl></dd><dt>PurchaseCheckEnvelope</dt><dd><dl id="ref-f5a0ecf541aa57c41b13"><dt>type</dt><dd><span id="ref-acb45d8700536c360ab2">object</span></dd><dt>required</dt><dd><ol id="ref-e4d50555e23616eb999e"><li><span id="ref-4f342ae056234d5d3953">success</span></li><li><span id="ref-8eb174f6bb6f9cf00cae">data</span></li><li><span id="ref-fe0f593898e0ef3f93da">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-8eb7ad5a64878e712083"><dt>success</dt><dd><dl id="ref-965611250e687d8a7a40"><dt>type</dt><dd><span id="ref-5a4a8d7de5c7d257a8c9">boolean</span></dd><dt>const</dt><dd><span id="ref-9625b8b200da8e02bdb1">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-583e1f4c5b87fbb9c19a"><dt>$ref</dt><dd><span id="ref-71ace8eaddef9fd83f3e"><a href="#ref-92f91fcd9d1a2c145f2b">#/components/schemas/PurchaseCheck</a></span></dd></dl></dd><dt>error</dt><dd><dl id="ref-7506a4f6c06262bf8893"><dt>type</dt><dd><span id="ref-31bcdfc8f1aea1c54f79">null</span></dd></dl></dd></dl></dd></dl></dd><dt>PurchaseCheck</dt><dd><dl id="ref-92f91fcd9d1a2c145f2b"><dt>type</dt><dd><span id="ref-c9cd605e35ad1f1d80c7">object</span></dd><dt>required</dt><dd><ol id="ref-a51a1d59fa6c07711e81"><li><span id="ref-bf2612b904ab724b4a3e">productId</span></li><li><span id="ref-88f40a60e88408fe5f26">quantity</span></li><li><span id="ref-ebd5c8a7adc83105e5d8">orderable</span></li><li><span id="ref-03b0ee8631e5ee10d02b">reason</span></li><li><span id="ref-4342a1ac4e084f07185b">maxQuantity</span></li><li><span id="ref-daf4caf81323abad6f21">unitPrice</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-d97e71d7ef252af62873"><dt>productId</dt><dd><dl id="ref-8b517fb41509315ff2b6"><dt>type</dt><dd><span id="ref-7f390d830e6420ac7733">integer</span></dd><dt>format</dt><dd><span id="ref-397779b80121cd0e17e8">int64</span></dd></dl></dd><dt>quantity</dt><dd><dl id="ref-534e05219577542d0c0e"><dt>type</dt><dd><span id="ref-dccc7f7d33b4dda2ed77">integer</span></dd></dl></dd><dt>orderable</dt><dd><dl id="ref-3647fa103bc0492587da"><dt>type</dt><dd><span id="ref-1126b21df5bb1d22684e">boolean</span></dd><dt>description</dt><dd><span id="ref-93550d6957b6956618ce">상품 전체 판매가 허용된 공개 상품이면 true. 사본 수량과 품절만으로 거절하지 않으며 실제 주문 승인은 Core가 판단한다.</span></dd></dl></dd><dt>reason</dt><dd><dl id="ref-9442f736f1b193804180"><dt>type</dt><dd><ol id="ref-e03920a3cae667cb4c80"><li><span id="ref-4e366aa0bef6498b7bf4">string</span></li><li><span id="ref-8b135367a3d900cbb557">null</span></li></ol></dd><dt>enum</dt><dd><ol id="ref-d22c3f3a7ceaed5f08f2"><li><span id="ref-79350d35309c0b2492ac">SALE_SUSPENDED</span></li><li><span id="ref-5d6fc2c87261939a346f">SOLD_OUT</span></li><li><span id="ref-7af84725e2276ba7e729">EXCEEDS_STOCK</span></li><li><span id="ref-967fb573634208d5d3d6">null</span></li></ol></dd><dt>description</dt><dd><span id="ref-c7e2eb349a4f86f0cc32">상품 전체 중지는 SALE_SUSPENDED. SOLD_OUT/EXCEEDS_STOCK은 구 응답 호환 enum이며 새 사전 확인에서는 사본 재고를 이유로 반환하지 않는다.</span></dd></dl></dd><dt>maxQuantity</dt><dd><dl id="ref-d86f24427e43875b558d"><dt>type</dt><dd><span id="ref-cd4ff2c8a73629f46791">integer</span></dd><dt>description</dt><dd><span id="ref-8f87bdec3d4e1b25035e">수량 입력 형식 상한 999999999. 상품 전체 판매 중지이면 0이며 실제 구매 가능량은 Core에서 검증한다.</span></dd></dl></dd><dt>unitPrice</dt><dd><dl id="ref-ec5cf98fa33a2b89e5b7"><dt>type</dt><dd><span id="ref-b360e7d67723b4b5da36">integer</span></dd><dt>format</dt><dd><span id="ref-8c553aa7d47abc09ebe5">int64</span></dd></dl></dd></dl></dd></dl></dd><dt>ProductCouponListEnvelope</dt><dd><dl id="ref-1b51cc4e57e40a06c341"><dt>type</dt><dd><span id="ref-550cbb18c4debb273313">object</span></dd><dt>required</dt><dd><ol id="ref-c670f2a2f9f2c3d30c69"><li><span id="ref-82f374b9b8ddffe969a7">success</span></li><li><span id="ref-92ce3ab71d490aa39bea">data</span></li><li><span id="ref-2f6e383ebab0d2fb5dc0">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-2ac0759919a1d58105cd"><dt>success</dt><dd><dl id="ref-04027db7d89b67fab2c4"><dt>type</dt><dd><span id="ref-bfe227989015e866444d">boolean</span></dd><dt>const</dt><dd><span id="ref-878941b8d90402862fb4">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-0a3b6d90cd34d8f4ab06"><dt>type</dt><dd><span id="ref-d34e7f3de0cb8df6252b">array</span></dd><dt>items</dt><dd><dl id="ref-b427505aef30664ad803"><dt>$ref</dt><dd><span id="ref-e75b1ce8521fa533de58"><a href="#ref-4fe2f694d3217bf28fa6">#/components/schemas/ProductCoupon</a></span></dd></dl></dd></dl></dd><dt>error</dt><dd><dl id="ref-989e578e2931abdd02e0"><dt>type</dt><dd><span id="ref-e0f18a4ed0aa3a5d0715">null</span></dd></dl></dd></dl></dd></dl></dd><dt>ProductCoupon</dt><dd><dl id="ref-4fe2f694d3217bf28fa6"><dt>type</dt><dd><span id="ref-00434e22c60f8da8b915">object</span></dd><dt>required</dt><dd><ol id="ref-d9483d9eb008764a16f3"><li><span id="ref-1d1d4ee08bf26e7cc15f">couponId</span></li><li><span id="ref-ab323337f4594e1d08dd">name</span></li><li><span id="ref-b7073a719e805fc10001">fixedDiscount</span></li><li><span id="ref-82a790454676660def6c">startsAt</span></li><li><span id="ref-5893f3c991c87f09310f">endsAt</span></li><li><span id="ref-3e176825db1dd605c45a">expiresAt</span></li><li><span id="ref-6edf81e6884feeaac003">soldOut</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-f6b08e6f42d3208fe2b9"><dt>couponId</dt><dd><dl id="ref-65a322c6296fd9593ce4"><dt>type</dt><dd><span id="ref-db749fe62a7b1851193d">string</span></dd><dt>maxLength</dt><dd><span id="ref-cac1eb7dcc7a216215a7">36</span></dd><dt>description</dt><dd><span id="ref-31169ee94ca6a93c57aa">Commerce 쿠폰 ID. UUID로 한정하지 않는 opaque 문자열</span></dd></dl></dd><dt>name</dt><dd><dl id="ref-8d254cd36d5e8aa40a04"><dt>type</dt><dd><span id="ref-d350683f6f6420106661">string</span></dd><dt>maxLength</dt><dd><span id="ref-1355eb458dc62d3c6004">100</span></dd></dl></dd><dt>fixedDiscount</dt><dd><dl id="ref-bafa9fe1bdd63ddaea33"><dt>type</dt><dd><span id="ref-44a6f8bdbb8fb5de50d7">integer</span></dd><dt>format</dt><dd><span id="ref-dd740585cf175f748050">int64</span></dd><dt>minimum</dt><dd><span id="ref-dd7377294fe146ddcb83">1</span></dd><dt>description</dt><dd><span id="ref-d9ff4fc967f61e6278d2">정액 할인 금액(원)</span></dd></dl></dd><dt>startsAt</dt><dd><dl id="ref-df4853c21181a77f116d"><dt>type</dt><dd><span id="ref-00f0c2533279362afb22">string</span></dd><dt>format</dt><dd><span id="ref-094034cb32b054f092a0">date-time</span></dd><dt>description</dt><dd><span id="ref-79a179982d2cf47c45cd">발급 시작</span></dd><dt>포함 경계</dt><dd><span id="ref-8cd2f5618bcf54f2fcb4">null</span></dd></dl></dd><dt>endsAt</dt><dd><dl id="ref-44c7cbecc532160a158a"><dt>type</dt><dd><span id="ref-6eade424ed041a740e4b">string</span></dd><dt>format</dt><dd><span id="ref-ff9d4c4e112ae3cf11a1">date-time</span></dd><dt>description</dt><dd><span id="ref-5ddae1fcb3687b306b38">발급 종료</span></dd><dt>제외 경계</dt><dd><span id="ref-8c9455133b709e558b4e">null</span></dd></dl></dd><dt>expiresAt</dt><dd><dl id="ref-a0cb6470bb4aff810745"><dt>type</dt><dd><span id="ref-2ecd97d73add6bfc9dd0">string</span></dd><dt>format</dt><dd><span id="ref-8e09c1b20958ba2b05b9">date-time</span></dd><dt>description</dt><dd><span id="ref-39f97319522ae123026c">발급받은 쿠폰의 사용 만료</span></dd></dl></dd><dt>soldOut</dt><dd><dl id="ref-14b195043971b2d1ea94"><dt>type</dt><dd><span id="ref-fac65fd74607c40bfe34">boolean</span></dd><dt>description</dt><dd><span id="ref-a476afe70a2a193ef587">발급 수량 소진 여부</span></dd></dl></dd></dl></dd></dl></dd><dt>CopyAssignmentEnvelope</dt><dd><dl id="ref-a745dc4d0484fd48b065"><dt>type</dt><dd><span id="ref-8d4d421f3e259250dcda">object</span></dd><dt>required</dt><dd><ol id="ref-678fd3344fbf288329ce"><li><span id="ref-8064d6d6c8682ff9d9b8">success</span></li><li><span id="ref-cd49b80f8739cf336566">data</span></li><li><span id="ref-cfbb1a161dd2fe3752f0">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-7ff4990973d6eb905d5f"><dt>success</dt><dd><dl id="ref-77f3f7c959cd149780df"><dt>type</dt><dd><span id="ref-eeaa3839a40ce1ad00ab">boolean</span></dd><dt>const</dt><dd><span id="ref-a1656e206964e4c1da12">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-93021c7a624b7cfde3ac"><dt>$ref</dt><dd><span id="ref-11f057f08472ed57258a"><a href="#ref-109082ae66f0b3124bdf">#/components/schemas/CopyAssignment</a></span></dd></dl></dd><dt>error</dt><dd><dl id="ref-2f620ed534f5e0443a51"><dt>type</dt><dd><span id="ref-2e6989a6613d6c8b1514">null</span></dd></dl></dd></dl></dd></dl></dd><dt>CopyAssignment</dt><dd><dl id="ref-109082ae66f0b3124bdf"><dt>type</dt><dd><span id="ref-c678878b79671f7bf6bc">object</span></dd><dt>required</dt><dd><ol id="ref-9b7612fbc4e719c4443d"><li><span id="ref-53fc236c61f6af66a946">experimentKey</span></li><li><span id="ref-3a73b9fcb103051e5923">group</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-14cc7675f45236fd93c0"><dt>experimentKey</dt><dd><dl id="ref-b130d4b344db64601932"><dt>type</dt><dd><span id="ref-423e831e3e2a1da88c4e">string</span></dd></dl></dd><dt>group</dt><dd><dl id="ref-af68abf20a6e364d9c4f"><dt>type</dt><dd><span id="ref-857920d0d45bcaf0eb18">string</span></dd><dt>enum</dt><dd><ol id="ref-dea71d61f5122a09a7de"><li><span id="ref-a997916ada2d9a84ece1">A</span></li><li><span id="ref-2d794f475e867382b963">B</span></li></ol></dd><dt>description</dt><dd><span id="ref-2496cbc9285332009b77">A는 지금 문구, B는 바꾼 문구다.</span></dd></dl></dd></dl></dd></dl></dd><dt>BehaviorEventBatch</dt><dd><dl id="ref-bb9c1816c81fdc5448ab"><dt>type</dt><dd><span id="ref-297802a4f43cd31b7b83">object</span></dd><dt>required</dt><dd><ol id="ref-12282885741c286cf33b"><li><span id="ref-b3b7c92386bcbd94b943">events</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-07704144e65afc516b24"><dt>events</dt><dd><dl id="ref-6974af0cbc1007fe8109"><dt>type</dt><dd><span id="ref-74f907a5ca44c17131bb">array</span></dd><dt>maxItems</dt><dd><span id="ref-0bf7f29408eefacce9e2">50</span></dd><dt>description</dt><dd><span id="ref-c6905b6819e2b18b85fe">형식이 틀린 항목은 요청 전체를 막지 않고 rejected로 센다. 본문 전체는 64KB 이하.</span></dd><dt>items</dt><dd><dl id="ref-fe9c0ae3bba3b563cb95"><dt>$ref</dt><dd><span id="ref-8802f7e09a4f0fb67630"><a href="#ref-f08ee8be02b9119a7976">#/components/schemas/BehaviorEvent</a></span></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>BehaviorEvent</dt><dd><dl id="ref-f08ee8be02b9119a7976"><dt>type</dt><dd><span id="ref-477988db620e7a312d24">object</span></dd><dt>required</dt><dd><ol id="ref-81d3e40df7ea05a868a8"><li><span id="ref-d70fe9f8edd1723a59e9">eventId</span></li><li><span id="ref-f3e32f16c1b719198abb">eventType</span></li><li><span id="ref-8108d9a93097f68bef6f">occurredAt</span></li><li><span id="ref-6ee7cb5040d90a6d0904">visitorId</span></li><li><span id="ref-60ba9542fba627779abb">sessionId</span></li><li><span id="ref-d4712ed12d67f368c92d">screen</span></li></ol></dd><dt>description</dt><dd><span id="ref-d0c43f8ba2bef7fa0d7c">공통 항목과 eventType별 항목. 정의되지 않은 항목은 저장하지 않는다. 화면 이름과 항목의 뜻은 docs/design-docs/flows/behavior-log.md를 따른다.</span></dd><dt>properties</dt><dd><dl id="ref-784f8d545378108e35af"><dt>eventId</dt><dd><dl id="ref-66e737a3879132ab0092"><dt>type</dt><dd><span id="ref-4e0b31b6e85acfb4047f">string</span></dd><dt>format</dt><dd><span id="ref-8c369acfe9a1dfc50571">uuid</span></dd><dt>description</dt><dd><span id="ref-e17984fa06239f03d59d">화면이 만든 UUID. 재전송해도 같은 값이며 중복 제거 기준이다.</span></dd></dl></dd><dt>eventType</dt><dd><dl id="ref-454d1eff1c36e160a50b"><dt>type</dt><dd><span id="ref-c426a431e93bf32ed70b">string</span></dd><dt>enum</dt><dd><ol id="ref-3c58abddf70c87090600"><li><span id="ref-39963f8364a137232b56">PAGE_VIEW</span></li><li><span id="ref-b427a4d836468d35acf0">PRODUCT_DETAIL_VIEW</span></li><li><span id="ref-192d76082de7c51ece51">PURCHASE_CLICK</span></li><li><span id="ref-f4b68f5df19c5f5d877b">BANNER_IMPRESSION</span></li><li><span id="ref-772817dac93b566924a6">BANNER_CLICK</span></li><li><span id="ref-232728a498a52262b90d">COPY_IMPRESSION</span></li><li><span id="ref-2cbc8781b73458d6ec4f">COPY_CLICK</span></li></ol></dd></dl></dd><dt>occurredAt</dt><dd><dl id="ref-2b8843f2eca3fa464fdb"><dt>type</dt><dd><span id="ref-befe2c5e5e50b5f41312">string</span></dd><dt>format</dt><dd><span id="ref-ecd98b55a5eca4379a20">date-time</span></dd><dt>description</dt><dd><span id="ref-26028e4b2055f384870c">사용자가 행동한 시각(ISO-8601 UTC).</span></dd></dl></dd><dt>visitorId</dt><dd><dl id="ref-da3ead6b4378e7c43566"><dt>type</dt><dd><span id="ref-0ee027e3f78e7b833226">string</span></dd><dt>format</dt><dd><span id="ref-a51509af2c24045f9efc">uuid</span></dd><dt>description</dt><dd><span id="ref-13b53b202dac82b2c863">브라우저마다 하나인 방문자 ID.</span></dd></dl></dd><dt>sessionId</dt><dd><dl id="ref-c2d79c993ac108ceed9d"><dt>type</dt><dd><span id="ref-2ec3bc27951e365e6419">string</span></dd><dt>format</dt><dd><span id="ref-fa7db794c356a86ceb1f">uuid</span></dd><dt>description</dt><dd><span id="ref-c28252f4b520aae7f806">방문 한 번의 ID.</span></dd></dl></dd><dt>screen</dt><dd><dl id="ref-4ab3f4cde11b9fb1efa0"><dt>$ref</dt><dd><span id="ref-18364b656725b5ebb8d0"><a href="#ref-31fde8175ec367bee7ca">#/components/schemas/BehaviorScreen</a></span></dd></dl></dd><dt>referrerScreen</dt><dd><dl id="ref-99e830e7e334dd6c1040"><dt>description</dt><dd><span id="ref-a93e36654dd969cb0bbc">PAGE_VIEW 선택 항목. 직전 화면 이름.</span></dd><dt>anyOf</dt><dd><ol id="ref-2f50e315fd2df072e1a2"><li><dl id="ref-f7feb738b46631ed4a87"><dt>$ref</dt><dd><span id="ref-62e6841a4720f87e30fd"><a href="#ref-31fde8175ec367bee7ca">#/components/schemas/BehaviorScreen</a></span></dd></dl></li><li><dl id="ref-bff21ff7ad9d2c19ab8a"><dt>type</dt><dd><span id="ref-f4d2e9df42c65f63167e">null</span></dd></dl></li></ol></dd></dl></dd><dt>productId</dt><dd><dl id="ref-04e4f733734c62f06ceb"><dt>type</dt><dd><span id="ref-48102cfed41b6764ccc3">integer</span></dd><dt>format</dt><dd><span id="ref-c3ba89739baae2b01e2e">int64</span></dd><dt>minimum</dt><dd><span id="ref-fc78ca00025f3a737447">1</span></dd><dt>description</dt><dd><span id="ref-3cd73c76c7fff50984a2">PRODUCT_DETAIL_VIEW, PURCHASE_CLICK, COPY_IMPRESSION, COPY_CLICK 필수.</span></dd></dl></dd><dt>entry</dt><dd><dl id="ref-8a9c7fbd15c834860fea"><dt>type</dt><dd><ol id="ref-2be47828dbbb4517f093"><li><span id="ref-4644b666c3e371495727">string</span></li><li><span id="ref-8dba47a8c4cce399773d">null</span></li></ol></dd><dt>enum</dt><dd><ol id="ref-f75320f555c21aa90f5d"><li><span id="ref-146cd42d82c0b1adb39a">HOME</span></li><li><span id="ref-554fa84aaa077d426884">LIVE</span></li><li><span id="ref-c60dcbe1ea63d5609863">CART</span></li><li><span id="ref-0ba0c826dab8b99d4c45">DIRECT</span></li><li><span id="ref-09b726c9d037eb004efe">OTHER</span></li><li><span id="ref-d9f5a8754751c275177a">null</span></li></ol></dd><dt>description</dt><dd><span id="ref-99506f525e8b278b0f43">PRODUCT_DETAIL_VIEW 선택 항목. 어디서 들어왔나.</span></dd></dl></dd><dt>action</dt><dd><dl id="ref-3876bf884a974db9ba2c"><dt>type</dt><dd><span id="ref-5ab652ed7eb85819aece">string</span></dd><dt>enum</dt><dd><ol id="ref-0ca388394101428aaf7e"><li><span id="ref-4586be9bd1987b40c85a">BUY_NOW</span></li><li><span id="ref-f1ca56f7ca36c48c7ba4">ADD_TO_CART</span></li></ol></dd><dt>description</dt><dd><span id="ref-dad454b87a5fb72b32d2">PURCHASE_CLICK 필수.</span></dd></dl></dd><dt>quantity</dt><dd><dl id="ref-4885ac2fbded93f2fdc0"><dt>type</dt><dd><span id="ref-0178e74f8a72be0269c3">integer</span></dd><dt>minimum</dt><dd><span id="ref-5b050d0690ea52e756b2">1</span></dd><dt>maximum</dt><dd><span id="ref-82246f356ec84e7ea705">99</span></dd><dt>description</dt><dd><span id="ref-d8acfa651c52a222d46e">PURCHASE_CLICK 필수. 고른 수량.</span></dd></dl></dd><dt>bannerId</dt><dd><dl id="ref-f8ace5c0fb572087098b"><dt>type</dt><dd><span id="ref-c5dee5702ae4db42cc16">string</span></dd><dt>pattern</dt><dd><span id="ref-4ec4eb6e7a3f9b3309f8">^[a-z0-9][a-z0-9-]{0,63}$</span></dd><dt>description</dt><dd><span id="ref-846e57fbec86a0312d26">BANNER_IMPRESSION, BANNER_CLICK 필수. 홈 배너는 GET /v1/banners의 bannerId, HOME_EXHIBITION은 기획전 ID를 문자열로 보낸다.</span></dd></dl></dd><dt>slot</dt><dd><dl id="ref-882734840af2d9749832"><dt>type</dt><dd><span id="ref-34e3b7632608802639a6">string</span></dd><dt>enum</dt><dd><ol id="ref-0bdcdf82cdbd635582e2"><li><span id="ref-eb8f917b0d823ce9044e">HOME_HERO</span></li><li><span id="ref-d61afde2e8b59a0b6c14">HOME_BRAND_TOP</span></li><li><span id="ref-fe4520e129eafa56f1eb">HOME_BRAND_BOTTOM</span></li><li><span id="ref-3d75cdca24a1d32827eb">HOME_EXHIBITION</span></li></ol></dd><dt>description</dt><dd><span id="ref-fb394dd375ab46694a56">BANNER_IMPRESSION, BANNER_CLICK 필수. 배너 자리. HOME_EXHIBITION은 Today&#x27;s Brand 기획전 카드다. 두 배너 기록의 screen은 HOME이어야 한다.</span></dd></dl></dd><dt>position</dt><dd><dl id="ref-e4c30bd0c62b0182d4f8"><dt>type</dt><dd><span id="ref-beecffb9a4f5312280fe">integer</span></dd><dt>minimum</dt><dd><span id="ref-8daf5770dc169636ba10">1</span></dd><dt>maximum</dt><dd><span id="ref-33bfd688ad29ac5508d3">99</span></dd><dt>description</dt><dd><span id="ref-40f164454e607f566358">BANNER_IMPRESSION, BANNER_CLICK 필수. 자리 안에서 화면에 보인 순서(1부터).</span></dd></dl></dd><dt>experimentKey</dt><dd><dl id="ref-9a8d9abb90faf66cd73b"><dt>type</dt><dd><span id="ref-b61c261e1059df49bed8">string</span></dd><dt>pattern</dt><dd><span id="ref-5f00a8dc214d1434d73b">^[a-z0-9][a-z0-9-]{0,63}$</span></dd><dt>description</dt><dd><span id="ref-8c1ec8efbfcb92e57123">COPY_IMPRESSION, COPY_CLICK 필수. GET /v1/experiments/{experimentKey}/assignment의 실험 키.</span></dd></dl></dd><dt>group</dt><dd><dl id="ref-b377ce1cde4b2a6e0005"><dt>type</dt><dd><span id="ref-11a7b6121f116b3f638c">string</span></dd><dt>enum</dt><dd><ol id="ref-cc2e7ba366a9761972cd"><li><span id="ref-434d6d84c09d87b5a734">A</span></li><li><span id="ref-bb2d22049976852a61aa">B</span></li></ol></dd><dt>description</dt><dd><span id="ref-0898af28106c57e38e5b">COPY_IMPRESSION, COPY_CLICK 필수. 배정 API가 준 그룹. A는 지금 문구, B는 바꾼 문구다.</span></dd></dl></dd><dt>copyId</dt><dd><dl id="ref-29f1aee5b2dde8ec0bcc"><dt>type</dt><dd><span id="ref-60da98818548f27d6022">string</span></dd><dt>pattern</dt><dd><span id="ref-2e41bd4df460f78a0fcb">^[a-z0-9][a-z0-9-]{0,63}$</span></dd><dt>description</dt><dd><span id="ref-d4b4cb9afb1843b9e0dd">COPY_IMPRESSION, COPY_CLICK 필수. 실험 대상 문구 요소(예를 들어 free-shipping). 문구 기록의 screen은 상품 카드가 있는 어느 화면이든 된다.</span></dd></dl></dd></dl></dd></dl></dd><dt>BehaviorScreen</dt><dd><dl id="ref-31fde8175ec367bee7ca"><dt>type</dt><dd><span id="ref-272ebca2e6c06a90a1d7">string</span></dd><dt>enum</dt><dd><ol id="ref-9f1ee6cd198c92e932a2"><li><span id="ref-b8e58bd902edcce978fc">HOME</span></li><li><span id="ref-4afeae52da2134d081f5">PRODUCT_DETAIL</span></li><li><span id="ref-20a3602416f19288140c">CART</span></li><li><span id="ref-987dc1f962d79346c597">CHECKOUT</span></li><li><span id="ref-3479d8f8ff7a2809e659">COUPONS</span></li><li><span id="ref-abac2d55813b3301d574">LIVE</span></li><li><span id="ref-83f5395a270c9cf6d5b6">OTHER</span></li></ol></dd></dl></dd><dt>BehaviorEventResultEnvelope</dt><dd><dl id="ref-060b839cd7ff44cb3126"><dt>type</dt><dd><span id="ref-7f9f663b6d424ecae865">object</span></dd><dt>required</dt><dd><ol id="ref-aa9f6009aa7ec9c569fc"><li><span id="ref-b21b2b23683aa675e375">success</span></li><li><span id="ref-d4104a8af629ac0b9284">data</span></li><li><span id="ref-df02c33c320261804ce9">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-496071697acc34007495"><dt>success</dt><dd><dl id="ref-31012bcb71dfed9997f5"><dt>type</dt><dd><span id="ref-d15bee17babd34cf4d0d">boolean</span></dd><dt>const</dt><dd><span id="ref-83271d07ce7b7a8cc978">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-dcff9f42a94897c63776"><dt>$ref</dt><dd><span id="ref-169692a01dc5ceb20122"><a href="#ref-c65667e251021f124003">#/components/schemas/BehaviorEventResult</a></span></dd></dl></dd><dt>error</dt><dd><dl id="ref-1341b3f9c03ab5219ea1"><dt>type</dt><dd><span id="ref-4921525bbe1b43b9afd9">null</span></dd></dl></dd></dl></dd></dl></dd><dt>BehaviorEventResult</dt><dd><dl id="ref-c65667e251021f124003"><dt>type</dt><dd><span id="ref-d70d462da7e72d363e6c">object</span></dd><dt>required</dt><dd><ol id="ref-15664a0eda6e7c554092"><li><span id="ref-a94883d8e25d8ded018f">accepted</span></li><li><span id="ref-c04f3b97351d4beade33">rejected</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-f45759074e62a337cf7e"><dt>accepted</dt><dd><dl id="ref-99a10cf92f3a001be963"><dt>type</dt><dd><span id="ref-e0d69b153df3437fefaa">integer</span></dd><dt>minimum</dt><dd><span id="ref-55e045a60415269a9c96">0</span></dd><dt>description</dt><dd><span id="ref-f60b96c19a50274e1b7d">저장했거나 이미 저장되어 있던 건수. 같은 요청 안의 중복도 포함한다.</span></dd></dl></dd><dt>rejected</dt><dd><dl id="ref-9921058b4ab57690b610"><dt>type</dt><dd><span id="ref-23445234e656ec506c1d">integer</span></dd><dt>minimum</dt><dd><span id="ref-5a315dfaa394d26c8d1d">0</span></dd><dt>description</dt><dd><span id="ref-61a6a4a8bdad88f1e19a">검사를 통과하지 못해 버린 건수.</span></dd></dl></dd></dl></dd></dl></dd><dt>BannerListEnvelope</dt><dd><dl id="ref-830e7b0cf7011088215f"><dt>type</dt><dd><span id="ref-5578ef25055dcbba3ff2">object</span></dd><dt>required</dt><dd><ol id="ref-d45fa712dcafb6b69807"><li><span id="ref-537ec3a6abbb89992f14">success</span></li><li><span id="ref-1e95db9958565b36f4d6">data</span></li><li><span id="ref-4f65622a429d525c5646">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-7f88a8843a673755def2"><dt>success</dt><dd><dl id="ref-a29021fc55e82e2ef8e7"><dt>type</dt><dd><span id="ref-5bc855428be8f1add6da">boolean</span></dd><dt>const</dt><dd><span id="ref-d508631672017d53381e">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-816720e5cfeed357bc68"><dt>type</dt><dd><span id="ref-846882ef3fdd59855298">array</span></dd><dt>items</dt><dd><dl id="ref-2888e51ca33a1f4a98f1"><dt>$ref</dt><dd><span id="ref-16cd6288e74eae691f7e"><a href="#ref-fdce62ea1d8b7329c6cc">#/components/schemas/Banner</a></span></dd></dl></dd></dl></dd><dt>error</dt><dd><dl id="ref-310ef37449dde790d4f2"><dt>type</dt><dd><span id="ref-f722b5a13312d37d839a">null</span></dd></dl></dd></dl></dd></dl></dd><dt>Banner</dt><dd><dl id="ref-fdce62ea1d8b7329c6cc"><dt>type</dt><dd><span id="ref-35396e6c3281ca378de1">object</span></dd><dt>required</dt><dd><ol id="ref-13ab79cad1be849957dd"><li><span id="ref-55ae92797dfa9f5749bc">bannerId</span></li><li><span id="ref-4ab7956e58244555ac37">slot</span></li><li><span id="ref-26112a31aeaf4c6f72b9">displayOrder</span></li><li><span id="ref-90152ee93b7692b8734f">eyebrow</span></li><li><span id="ref-061c9c33eed4dc39ecb8">headline</span></li><li><span id="ref-ed78c7224a034feabc13">description</span></li><li><span id="ref-25c60f2644f1f8bf2231">tags</span></li><li><span id="ref-1a40fb230e1bcb3e67af">art</span></li><li><span id="ref-c05e5464ead031b57d67">imageUrl</span></li><li><span id="ref-a335a9af0f74d921015e">linkUrl</span></li><li><span id="ref-7e8d1f2997ecc80315cc">ctaLabel</span></li><li><span id="ref-527e214784b0342f94f3">tone</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-bb93d7c9bff70e96e67b"><dt>bannerId</dt><dd><dl id="ref-093727399b10cc94c462"><dt>type</dt><dd><span id="ref-4f32298c61a05a268e11">string</span></dd><dt>pattern</dt><dd><span id="ref-4a2a404bca9b62b9761a">^[a-z0-9][a-z0-9-]{0,63}$</span></dd><dt>description</dt><dd><span id="ref-68fee051e4ac929bd862">배너 고정 ID. 바뀌지 않으므로 배너 노출, 클릭 행동 로그에 그대로 싣는다.</span></dd></dl></dd><dt>slot</dt><dd><dl id="ref-07cb21b2c4ff5734c49f"><dt>type</dt><dd><span id="ref-49ed873c241c387f3ffe">string</span></dd><dt>enum</dt><dd><ol id="ref-61f94b7d314af5e6cb52"><li><span id="ref-394862e4f779f9711433">HOME_HERO</span></li><li><span id="ref-f2d19aeffa875620fe89">HOME_BRAND_TOP</span></li><li><span id="ref-f6a92aa0e9fb92d0913d">HOME_BRAND_BOTTOM</span></li></ol></dd><dt>description</dt><dd><span id="ref-fd66ecc8eb1fe56828b7">배너 자리. HOME_HERO는 메인 배너(방송 슬라이드 뒤), HOME_BRAND_TOP은 추천 상품 아래 브랜드 띠 배너, HOME_BRAND_BOTTOM은 Today&#x27;s Brand 아래 브랜드 띠 배너다. 행동 로그에 bannerId와 함께 싣는다.</span></dd></dl></dd><dt>displayOrder</dt><dd><dl id="ref-0af4dba1978312ecf094"><dt>type</dt><dd><span id="ref-3e198f32839a2bf2c8ac">integer</span></dd><dt>minimum</dt><dd><span id="ref-6fbd24eeb16f09cd1ca5">0</span></dd><dt>description</dt><dd><span id="ref-8b722d1b9f9e18c1bc30">같은 자리 안의 순서. 작을수록 먼저 보인다.</span></dd></dl></dd><dt>eyebrow</dt><dd><dl id="ref-5ffc54b85986a78d4d1e"><dt>type</dt><dd><ol id="ref-1c8869c35888679e258e"><li><span id="ref-25150e6028feeb13ced5">string</span></li><li><span id="ref-ddf142b0d91b531cdb1e">null</span></li></ol></dd><dt>maxLength</dt><dd><span id="ref-0be7167af2458dadc339">50</span></dd><dt>description</dt><dd><span id="ref-155261ec2d1d010af82e">제목 앞 작은 문구. 메인 배너는 머리말(예 오특), 브랜드 배너는 브랜드 앞 문구(예 단계별 피부 보습,)다.</span></dd></dl></dd><dt>headline</dt><dd><dl id="ref-b380c3d73e45f193d0a5"><dt>type</dt><dd><span id="ref-905047d2d3d3dba32d85">array</span></dd><dt>minItems</dt><dd><span id="ref-69154058e29e66a973f4">1</span></dd><dt>items</dt><dd><dl id="ref-d2feef1ea6a50ae7a815"><dt>type</dt><dd><span id="ref-eec13f729a2f719d4c02">string</span></dd></dl></dd><dt>description</dt><dd><span id="ref-a67aa86df49a10e12284">제목. 원소 하나가 화면의 한 줄이다. 브랜드 배너는 브랜드 이름이다.</span></dd></dl></dd><dt>description</dt><dd><dl id="ref-6360661bb8096cc8c291"><dt>type</dt><dd><ol id="ref-b3d0d545c8ed9c4e252a"><li><span id="ref-6844ccd8c472b880a3f1">string</span></li><li><span id="ref-28d67c16e3a4d11246c9">null</span></li></ol></dd><dt>maxLength</dt><dd><span id="ref-10b32a6dc8cbe4878a75">200</span></dd></dl></dd><dt>tags</dt><dd><dl id="ref-1313e829330ccfba5b37"><dt>type</dt><dd><span id="ref-a62372d1a56d749ceb80">array</span></dd><dt>items</dt><dd><dl id="ref-2aac537730540a4a29d6"><dt>type</dt><dd><span id="ref-35b5faa8352ab8f3cb31">string</span></dd></dl></dd><dt>description</dt><dd><span id="ref-f60d57c22cd3874e55a6">해시태그(# 없이). 없으면 빈 목록</span></dd></dl></dd><dt>art</dt><dd><dl id="ref-9ae6d787463410d81ed6"><dt>type</dt><dd><span id="ref-6f3ea7e5666f4014ec3d">array</span></dd><dt>items</dt><dd><dl id="ref-30876f9bd37b099a64fa"><dt>type</dt><dd><span id="ref-cf020aff5cbba765ae40">string</span></dd></dl></dd><dt>description</dt><dd><span id="ref-8cbb83cbc114eac6764d">그림 대신 쓰는 이모지. 없으면 빈 목록</span></dd></dl></dd><dt>imageUrl</dt><dd><dl id="ref-b6a116e98a895f490324"><dt>type</dt><dd><ol id="ref-b403e03a7bc636a7b40c"><li><span id="ref-4807a4a78f5fe738ddc4">string</span></li><li><span id="ref-c48b47e264290d68ee80">null</span></li></ol></dd><dt>maxLength</dt><dd><span id="ref-e07222ba8cc61aaf04d6">500</span></dd><dt>description</dt><dd><span id="ref-353166b4d9bd85b04752">배너 그림 주소. 지금 기본 배너는 모두 null이고 화면은 art를 쓴다.</span></dd></dl></dd><dt>linkUrl</dt><dd><dl id="ref-2890eedd6a7f66026a9c"><dt>type</dt><dd><span id="ref-2308cb8dcf549bff4705">string</span></dd><dt>maxLength</dt><dd><span id="ref-008ddd739a9d64e2f3e2">500</span></dd><dt>description</dt><dd><span id="ref-2768555ad075f11aa625">누르면 가는 화면 경로. 브랜드 배너는 그 브랜드의 상품 검색(/?q=브랜드, URL 인코딩)이다.</span></dd></dl></dd><dt>ctaLabel</dt><dd><dl id="ref-4c5ed327b5bdba57d8df"><dt>type</dt><dd><ol id="ref-9139f7d5f21fb84d5673"><li><span id="ref-0fc52715b90dc5bac4eb">string</span></li><li><span id="ref-bc91fb8e2abda3497407">null</span></li></ol></dd><dt>maxLength</dt><dd><span id="ref-23f51e077a8bc90aaff5">50</span></dd><dt>description</dt><dd><span id="ref-4d29e50c54dd414171dd">버튼 문구. 버튼이 없는 배너는 null</span></dd></dl></dd><dt>tone</dt><dd><dl id="ref-e291708b4fbd67a8223b"><dt>type</dt><dd><span id="ref-aa2b4b27b2a5ec3693f9">string</span></dd><dt>maxLength</dt><dd><span id="ref-eeb5eafeb36a7195d94c">32</span></dd><dt>description</dt><dd><span id="ref-0423f5c35223218747b3">화면이 정한 바탕색 이름. 지금 값은 메인 배너 berry, raspberry, plum, 브랜드 배너 sand, fog다. 화면이 모르는 값이면 기본색을 쓴다.</span></dd></dl></dd></dl></dd></dl></dd><dt>SellerProductPageEnvelope</dt><dd><dl id="ref-4e6d3fc5785fc7e961fb"><dt>type</dt><dd><span id="ref-c0baab7aecf412b2a071">object</span></dd><dt>required</dt><dd><ol id="ref-5700db0755c218d2324b"><li><span id="ref-4cc305c1e5aab77af7de">success</span></li><li><span id="ref-07da34aec9617af5a154">data</span></li><li><span id="ref-6a336384cad1a147bcce">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-1e20f4bfe6a17e2a588d"><dt>success</dt><dd><dl id="ref-e5d39f2d7ab6905f9331"><dt>const</dt><dd><span id="ref-0a60ce6076ab8e5a53cc">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-f96b3b42b0e12af08ca4"><dt>type</dt><dd><span id="ref-4a7dbce1a83a5c59b11c">object</span></dd><dt>required</dt><dd><ol id="ref-110f0d99b556fa0975a9"><li><span id="ref-e3a0b6de1f3d02694ea5">items</span></li><li><span id="ref-e9e73ed0d731b22345c4">page</span></li><li><span id="ref-7d58468010364c84f9d1">size</span></li><li><span id="ref-6e908fba84b57c834012">totalElements</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-92e83e505079ddd39e82"><dt>items</dt><dd><dl id="ref-490e20c8ee61622679bd"><dt>type</dt><dd><span id="ref-6822dc2009e02ca990ee">array</span></dd><dt>items</dt><dd><dl id="ref-3744b3e9f920d4f0c372"><dt>$ref</dt><dd><span id="ref-bd95a2e152eff110ae8d"><a href="#ref-ef8a76691c2994c31846">#/components/schemas/SellerProduct</a></span></dd></dl></dd></dl></dd><dt>page</dt><dd><dl id="ref-6ca1d6fb0c3ddeb52b55"><dt>type</dt><dd><span id="ref-c07bbf6a093b0f18dd01">integer</span></dd><dt>format</dt><dd><span id="ref-4647bcea24aa40939040">int32</span></dd><dt>minimum</dt><dd><span id="ref-5d669f036dfcbf6c0166">0</span></dd></dl></dd><dt>size</dt><dd><dl id="ref-e7612aed9969adcfd832"><dt>type</dt><dd><span id="ref-ebfcba152679cb10bbfd">integer</span></dd><dt>format</dt><dd><span id="ref-bec3fe2e6de146d4c28c">int32</span></dd><dt>minimum</dt><dd><span id="ref-1a66e9995ae059b91d93">1</span></dd><dt>maximum</dt><dd><span id="ref-a12af09172f7c7965cd0">100</span></dd></dl></dd><dt>totalElements</dt><dd><dl id="ref-a8f355899b1ffcbd0494"><dt>type</dt><dd><span id="ref-b8f89ab07b1fc4465005">integer</span></dd><dt>format</dt><dd><span id="ref-3cea8f99d88e9319b67c">int64</span></dd><dt>minimum</dt><dd><span id="ref-53c00978d4c8bd321a9c">0</span></dd></dl></dd></dl></dd></dl></dd><dt>error</dt><dd><dl id="ref-11dd6b5c61912e2b962a"><dt>type</dt><dd><span id="ref-073ae20841ae93082cd5">null</span></dd></dl></dd></dl></dd></dl></dd><dt>SellerProduct</dt><dd><dl id="ref-ef8a76691c2994c31846"><dt>type</dt><dd><span id="ref-d85b164868af25aae9c8">object</span></dd><dt>required</dt><dd><ol id="ref-59f066def25954132770"><li><span id="ref-75fc7d6d5e5fc9d67c18">productId</span></li><li><span id="ref-25aa9ec3fc2f9a4a477b">version</span></li><li><span id="ref-4a2930f9af01c28f31b7">name</span></li><li><span id="ref-e1d2cc50ab9ae5b07902">description</span></li><li><span id="ref-31a576b0f29b382db248">category</span></li><li><span id="ref-88be3f1ccbbbd9759707">mainImageUrl</span></li><li><span id="ref-383fa6be57444b6c5d7f">status</span></li><li><span id="ref-5b1b3decbe9780748ea4">skus</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-a9b0683aa18194dbb7d1"><dt>productId</dt><dd><dl id="ref-d7b9879a8aa76246a0db"><dt>type</dt><dd><span id="ref-9a33d25e78216a3193d4">integer</span></dd><dt>format</dt><dd><span id="ref-a2c5845aef4ec24f7db1">int64</span></dd></dl></dd><dt>version</dt><dd><dl id="ref-1b9cf050fbdd1eff993e"><dt>type</dt><dd><span id="ref-d841c315c332ef01e07f">integer</span></dd><dt>format</dt><dd><span id="ref-e84b7295bf17a16de72d">int32</span></dd><dt>minimum</dt><dd><span id="ref-153f71a5f00616db4da1">1</span></dd><dt>description</dt><dd><span id="ref-71ad332a5b19c2f9455e">이름·설명·사진이 바뀔 때마다 1 오른다.</span></dd></dl></dd><dt>name</dt><dd><dl id="ref-efb82b89e5a5ab78f2ae"><dt>type</dt><dd><span id="ref-98f136ee841d070ee054">string</span></dd></dl></dd><dt>description</dt><dd><dl id="ref-d9e336baabc551d03cf8"><dt>type</dt><dd><span id="ref-ab30089333f7a0f868e3">string</span></dd></dl></dd><dt>category</dt><dd><dl id="ref-8765767363f3bcc05c0a"><dt>anyOf</dt><dd><ol id="ref-c5211c5faf6e4c94e61b"><li><dl id="ref-fe91561f967b85dac3e1"><dt>$ref</dt><dd><span id="ref-4ca98a3b0418372bbefa"><a href="#ref-28e901839a7d812432fb">#/components/schemas/ProductCategory</a></span></dd></dl></li><li><dl id="ref-037a2bd4c912d5a47279"><dt>type</dt><dd><span id="ref-ed567468e9c8093ac458">null</span></dd></dl></li></ol></dd></dl></dd><dt>mainImageUrl</dt><dd><dl id="ref-79249032a0b6657ca49c"><dt>type</dt><dd><span id="ref-b67ca542c66b69920bcf">string</span></dd></dl></dd><dt>status</dt><dd><dl id="ref-29039c686f292d3c8803"><dt>type</dt><dd><span id="ref-1c35debfeae69adcb9db">string</span></dd><dt>enum</dt><dd><ol id="ref-4a01cee1f7eafa03b72e"><li><span id="ref-cef400a5d8074aa047d3">READY</span></li><li><span id="ref-5f528f6e2ea30b01a7e6">ON_SALE</span></li><li><span id="ref-9f0bb17a4a93867c6abe">SOLD_OUT</span></li><li><span id="ref-158c709c651edef7dc76">PRIVATE</span></li></ol></dd><dt>description</dt><dd><span id="ref-575dad2f381d67930af0">READY면 Core에 SKU를 등록하는 중이라 아직 주문할 수 없다.</span></dd></dl></dd><dt>skus</dt><dd><dl id="ref-3c93ef80a018a551cf52"><dt>type</dt><dd><span id="ref-d65173556120887d9529">array</span></dd><dt>items</dt><dd><dl id="ref-1a0bd5d44c7d995f2757"><dt>type</dt><dd><span id="ref-d0191a5db2762441dbcb">object</span></dd><dt>required</dt><dd><ol id="ref-2444496c350f16dd2929"><li><span id="ref-6a2a99ca9078f75c781e">skuId</span></li><li><span id="ref-f01a867cef6a7287b1b3">options</span></li><li><span id="ref-b4512cd2ea0afd90790a">price</span></li><li><span id="ref-55e04962aed8b6ba19e8">available</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-105ef1f35ca68cf24317"><dt>skuId</dt><dd><dl id="ref-ccdeb07382a898c382b3"><dt>type</dt><dd><span id="ref-284d7d70de29d978ca4c">integer</span></dd><dt>format</dt><dd><span id="ref-49e16b58ac17ff0d417e">int64</span></dd></dl></dd><dt>options</dt><dd><dl id="ref-6744810df66e3dcb0227"><dt>type</dt><dd><span id="ref-48c96d675e000f75dd11">array</span></dd><dt>items</dt><dd><dl id="ref-dc69989a673698dc7580"><dt>$ref</dt><dd><span id="ref-600c38c82f73b476cb67"><a href="#ref-37d6302f13799f9ca60f">#/components/schemas/SkuOption</a></span></dd></dl></dd></dl></dd><dt>price</dt><dd><dl id="ref-8c1dd6dc411e0bbe662c"><dt>type</dt><dd><span id="ref-5ea9dd9c478deeec2802">integer</span></dd><dt>format</dt><dd><span id="ref-392e25bd1e770030904c">int64</span></dd><dt>description</dt><dd><span id="ref-842064223539ec010008">등록할 때 입력한 가격</span></dd></dl></dd><dt>available</dt><dd><dl id="ref-f367c165bb62f48a2357"><dt>type</dt><dd><span id="ref-61dae617197b43621f24">integer</span></dd><dt>format</dt><dd><span id="ref-b71b9605fbd77d86c341">int32</span></dd><dt>description</dt><dd><span id="ref-506a360db815729f0a0f">등록할 때 입력한 재고</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>RegisterProductRequest</dt><dd><dl id="ref-9c1a8bab5d238603511a"><dt>type</dt><dd><span id="ref-a9bd39bb450d4e647b00">object</span></dd><dt>required</dt><dd><ol id="ref-17e82070f3a83494c3d6"><li><span id="ref-b3a619a4b30aea4dbacb">name</span></li><li><span id="ref-0915db80ccfc74049f6f">description</span></li><li><span id="ref-d6f0940dfb307dd2e379">skus</span></li></ol></dd><dt>description</dt><dd><span id="ref-4445a7a7363a8c15691a">이름·설명·옵션 값은 앞뒤 공백을 뺀 값을 저장하고 길이도 그 값으로 검사한다.</span></dd><dt>properties</dt><dd><dl id="ref-43931b6e2dd3e0581aec"><dt>name</dt><dd><dl id="ref-8a875a46c954e722f3a3"><dt>type</dt><dd><span id="ref-bff00895c44568489174">string</span></dd><dt>minLength</dt><dd><span id="ref-060d7b7148e45c1759fe">1</span></dd><dt>maxLength</dt><dd><span id="ref-bbfad9d8f7a1c715db75">100</span></dd></dl></dd><dt>description</dt><dd><dl id="ref-384c22f20d9051a1df68"><dt>type</dt><dd><span id="ref-092476ae2986cc4ba2f7">string</span></dd><dt>minLength</dt><dd><span id="ref-8b4f060316ae0f081ca3">1</span></dd><dt>maxLength</dt><dd><span id="ref-c93af0d0dcf5f84be439">2000</span></dd></dl></dd><dt>category</dt><dd><dl id="ref-0699509d4c5c8dd7bb8e"><dt>description</dt><dd><span id="ref-0d24cf5f75a37475e026">생략하거나 null이면 미분류다.</span></dd><dt>anyOf</dt><dd><ol id="ref-f252d32d0b65ebe9d923"><li><dl id="ref-f7ca37f3691325623d1a"><dt>$ref</dt><dd><span id="ref-cc6d1aeb4c81bcd675a2"><a href="#ref-28e901839a7d812432fb">#/components/schemas/ProductCategory</a></span></dd></dl></li><li><dl id="ref-9faf14a607d2d8b38aa9"><dt>type</dt><dd><span id="ref-f737afbcfb1e09667648">null</span></dd></dl></li></ol></dd></dl></dd><dt>skus</dt><dd><dl id="ref-2e183bd23ebfdce8e52c"><dt>type</dt><dd><span id="ref-25fcf949e77353f70281">array</span></dd><dt>minItems</dt><dd><span id="ref-19645b4c155bf0c8ec01">1</span></dd><dt>maxItems</dt><dd><span id="ref-c4dd970b1597facad55f">100</span></dd><dt>items</dt><dd><dl id="ref-97c30992abde3950c790"><dt>type</dt><dd><span id="ref-210f4ca03c237c5541cc">object</span></dd><dt>required</dt><dd><ol id="ref-4add40bce1cb294be1ac"><li><span id="ref-b50597983fb871d6738d">price</span></li><li><span id="ref-e579a2232a1f92079317">initialStock</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-e159a2460562b175968d"><dt>options</dt><dd><dl id="ref-7a47b6895461dd1bf7c7"><dt>type</dt><dd><span id="ref-90c99ef0c80453374ead">array</span></dd><dt>description</dt><dd><span id="ref-07d6942d2af6a54c4138">옵션 종류마다 값 하나. SKU가 하나면 생략할 수 있다.</span></dd><dt>items</dt><dd><dl id="ref-53c87add499a9e305170"><dt>$ref</dt><dd><span id="ref-41ffabe1d01ba9ef9fc7"><a href="#ref-37d6302f13799f9ca60f">#/components/schemas/SkuOption</a></span></dd></dl></dd></dl></dd><dt>price</dt><dd><dl id="ref-6391dfec885e4bdb3af6"><dt>type</dt><dd><span id="ref-24a33cf2f1fd10297cf3">integer</span></dd><dt>format</dt><dd><span id="ref-017a6523105c3d847e11">int64</span></dd><dt>minimum</dt><dd><span id="ref-68f8d8b0f69588c4b131">1</span></dd></dl></dd><dt>initialStock</dt><dd><dl id="ref-4a3b02e5c8b26f58d241"><dt>type</dt><dd><span id="ref-d45e27c12c50dfc74db7">integer</span></dd><dt>format</dt><dd><span id="ref-6894a53baf5ce9c4f8b5">int32</span></dd><dt>minimum</dt><dd><span id="ref-08a21bfd90c5a9ee43a5">0</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>SellerProductEnvelope</dt><dd><dl id="ref-b6ebf92a0dab9a7fe818"><dt>type</dt><dd><span id="ref-14ff64f32b5fa9030194">object</span></dd><dt>required</dt><dd><ol id="ref-c0cfeeb9abe4ee0eed9f"><li><span id="ref-ee7ba75303f9177761ad">success</span></li><li><span id="ref-e2b25c54ca9da9d9546f">data</span></li><li><span id="ref-3c231886691be11b85cc">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-864eb59d2caeac716a6f"><dt>success</dt><dd><dl id="ref-736cfe506dfbd3b7de45"><dt>const</dt><dd><span id="ref-c015efcf3aa06b3a4220">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-62b434ab659031f6f038"><dt>$ref</dt><dd><span id="ref-b6c35fbffdf608919c2e"><a href="#ref-ef8a76691c2994c31846">#/components/schemas/SellerProduct</a></span></dd></dl></dd><dt>error</dt><dd><dl id="ref-8d968dd2ca282fbbb3ae"><dt>type</dt><dd><span id="ref-5edad448d335a24dd802">null</span></dd></dl></dd></dl></dd></dl></dd><dt>UpdateProductRequest</dt><dd><dl id="ref-c4400ab7f1135c45eeee"><dt>type</dt><dd><span id="ref-999af3e03d4647bf2ab7">object</span></dd><dt>required</dt><dd><ol id="ref-f82e5f774dd9a56a2d9a"><li><span id="ref-c38e59767524fd4b0fac">version</span></li></ol></dd><dt>description</dt><dd><span id="ref-6810307ac33b2c35e03c">보내지 않은 항목은 그대로 둔다.</span></dd><dt>properties</dt><dd><dl id="ref-967fbe006fc78781b4e2"><dt>version</dt><dd><dl id="ref-c92aee40cafe99896bc3"><dt>type</dt><dd><span id="ref-304f2ef9d7b5f36fc701">integer</span></dd><dt>format</dt><dd><span id="ref-174aca900509fe7ddacf">int32</span></dd><dt>description</dt><dd><span id="ref-8b5820eba244bf856f25">화면이 마지막으로 읽은 상품 버전. 현재 버전과 다르면 409다.</span></dd></dl></dd><dt>name</dt><dd><dl id="ref-29c44547c18d3593e20a"><dt>type</dt><dd><span id="ref-876f3f3911d16bcbc323">string</span></dd><dt>minLength</dt><dd><span id="ref-70ac42a0669a0b00ca98">1</span></dd><dt>maxLength</dt><dd><span id="ref-2678bc3c0f77e311871e">100</span></dd></dl></dd><dt>description</dt><dd><dl id="ref-04578b81dd02559a490f"><dt>type</dt><dd><span id="ref-6253795734c4bafe0037">string</span></dd><dt>minLength</dt><dd><span id="ref-17bc4f89e885f6898b1f">1</span></dd><dt>maxLength</dt><dd><span id="ref-f12dd7eaf32245a1692b">2000</span></dd></dl></dd><dt>category</dt><dd><dl id="ref-47be6060cb0f515e2e4e"><dt>$ref</dt><dd><span id="ref-b3517d18aef9f1c8a107"><a href="#ref-28e901839a7d812432fb">#/components/schemas/ProductCategory</a></span></dd></dl></dd></dl></dd></dl></dd><dt>ProductDisplayRequest</dt><dd><dl id="ref-6899dd907b60f946a582"><dt>type</dt><dd><span id="ref-5899388a2cff7ec32dc1">object</span></dd><dt>required</dt><dd><ol id="ref-a418512e836c3e4c78b2"><li><span id="ref-9fb3cabcfa80d933c2c2">items</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-ec8bcb61c00465cc79a8"><dt>items</dt><dd><dl id="ref-60813b1186c1c4cde0a8"><dt>type</dt><dd><span id="ref-e74d015d47a7e301e168">array</span></dd><dt>maxItems</dt><dd><span id="ref-205d314bd3c5476da8c8">100</span></dd><dt>description</dt><dd><span id="ref-8bd4d730bb8672239edd">같은 SKU의 서로 다른 버전은 함께 보낼 수 있다. skuId와 version이 모두 같은 항목을 두 번 보내면 400이다.</span></dd><dt>items</dt><dd><dl id="ref-313946526fc882b6b923"><dt>type</dt><dd><span id="ref-94b8e82ee5132a6a954f">object</span></dd><dt>required</dt><dd><ol id="ref-4b54733f5e132a4579b4"><li><span id="ref-265488bf7cd836685818">skuId</span></li><li><span id="ref-5a414324bd9304619d14">productId</span></li><li><span id="ref-d92ea5ecd5f9daabe89a">version</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-05376e7f67c9d5a23fde"><dt>skuId</dt><dd><dl id="ref-2ad25f9b676a1901deda"><dt>type</dt><dd><span id="ref-40767ccb436ee6127687">integer</span></dd><dt>format</dt><dd><span id="ref-bbcdc974e9d9ee0b30b7">int64</span></dd><dt>minimum</dt><dd><span id="ref-fcdeaee017e7c53a1966">1</span></dd></dl></dd><dt>productId</dt><dd><dl id="ref-0148b7539c6269714a70"><dt>type</dt><dd><span id="ref-bdb7ebf867cc9308fc13">integer</span></dd><dt>format</dt><dd><span id="ref-c8c32663790166dca8ed">int64</span></dd><dt>minimum</dt><dd><span id="ref-2086d2d2b7be6bd3251f">1</span></dd></dl></dd><dt>version</dt><dd><dl id="ref-b87e861188a6237d0f14"><dt>type</dt><dd><span id="ref-77cd2de93af9cae1b2d6">integer</span></dd><dt>format</dt><dd><span id="ref-801fcac5d8ccd5c1ef99">int32</span></dd><dt>minimum</dt><dd><span id="ref-69c76d5e778d3189e795">1</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>ProductDisplayEnvelope</dt><dd><dl id="ref-f6a2bea28e30b1fe3eab"><dt>type</dt><dd><span id="ref-fce61713137229cd3e58">object</span></dd><dt>required</dt><dd><ol id="ref-1f802e75346f714d58f3"><li><span id="ref-1446ca1ab0cda6472922">success</span></li><li><span id="ref-748522ff7890ba8c647d">data</span></li><li><span id="ref-dd8985e6a7a3ec25ba33">error</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-4b308224442c9400b8a6"><dt>success</dt><dd><dl id="ref-51d0bcb7ac822ce6c8fb"><dt>const</dt><dd><span id="ref-e25188c6fdb17e96b8c9">true</span></dd></dl></dd><dt>data</dt><dd><dl id="ref-9a0841ad218f2587124e"><dt>type</dt><dd><span id="ref-a46d627f181345b14c2f">object</span></dd><dt>required</dt><dd><ol id="ref-5727a16add8aa3c5edb1"><li><span id="ref-c28c85738152ae6a2c34">items</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-282840999e5194505c69"><dt>items</dt><dd><dl id="ref-80368095c30e54026213"><dt>type</dt><dd><span id="ref-b81d21015afe51ada2c5">array</span></dd><dt>items</dt><dd><dl id="ref-293b5a77c8c1cb91e411"><dt>type</dt><dd><span id="ref-fa8b1703ba6a8b5cd7c3">object</span></dd><dt>required</dt><dd><ol id="ref-c87b75605de4ac3834dd"><li><span id="ref-5fc223656b3942ee91f4">skuId</span></li><li><span id="ref-9dd84fd33ecdf6a4a360">version</span></li><li><span id="ref-cb248af239b2e60a634d">name</span></li><li><span id="ref-34cc5c31baa0a264a677">imageUrl</span></li><li><span id="ref-2d6654f1ffc70fab9bd7">orderable</span></li><li><span id="ref-2713df97b1683e7a82f2">options</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-20d07f1abc5cd5a5426d"><dt>skuId</dt><dd><dl id="ref-7587f635459fbda78cf9"><dt>type</dt><dd><span id="ref-ca88a0adfbcc8295cf6f">integer</span></dd><dt>format</dt><dd><span id="ref-e4dedf99d4e9f0d91219">int64</span></dd></dl></dd><dt>version</dt><dd><dl id="ref-91d27d9fb831ee4461b7"><dt>type</dt><dd><span id="ref-da4ccda314cf4483173a">integer</span></dd><dt>format</dt><dd><span id="ref-342d68105a504c41dde9">int32</span></dd><dt>minimum</dt><dd><span id="ref-92f09980cf3436c59435">1</span></dd><dt>description</dt><dd><span id="ref-cc54bfb7cb339be7da55">name과 imageUrl이 속한 상품 버전</span></dd></dl></dd><dt>name</dt><dd><dl id="ref-3b9c88c25d29752d7138"><dt>type</dt><dd><span id="ref-34b6f8f7a8378fe9d98e">string</span></dd></dl></dd><dt>imageUrl</dt><dd><dl id="ref-0ba286ca01b678cdcd43"><dt>type</dt><dd><span id="ref-24356cf171eab4b02e85">string</span></dd></dl></dd><dt>orderable</dt><dd><dl id="ref-2d3817bec48f38df1dbf"><dt>type</dt><dd><span id="ref-4af863687814969e7f71">boolean</span></dd><dt>description</dt><dd><span id="ref-e9332705f6426e728010">상품이 지금 새 주문을 받을 수 있는지. 요청한 버전이 아니라 상품의 현재 상태로 정한다. 공개·품절이면 true, 숨김·삭제했거나 Core에 SKU를 등록하는 중이면 false다. 재고는 Core가 판단한다.</span></dd></dl></dd><dt>options</dt><dd><dl id="ref-59c2c80f4a464d871505"><dt>type</dt><dd><span id="ref-944054a19cffc91f55b7">array</span></dd><dt>items</dt><dd><dl id="ref-56cbec53a4fa1f4117f9"><dt>$ref</dt><dd><span id="ref-17565a26d92158ae5654"><a href="#ref-37d6302f13799f9ca60f">#/components/schemas/SkuOption</a></span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>error</dt><dd><dl id="ref-09ff3e95b389eb65dcd7"><dt>type</dt><dd><span id="ref-702195ba48bf7e90bdf5">null</span></dd></dl></dd></dl></dd></dl></dd><dt>CurrentProductDisplayRequest</dt><dd><dl id="ref-911d5a52ae41abbe8126"><dt>type</dt><dd><span id="ref-fa09ab2bb70937d2c699">object</span></dd><dt>required</dt><dd><ol id="ref-3a0403db9519d170d61f"><li><span id="ref-d2d8f552253658ee87fa">skuIds</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-f60ee0245273710de18c"><dt>skuIds</dt><dd><dl id="ref-f9907b29f8652c22beb1"><dt>type</dt><dd><span id="ref-48a0c0465cf37638fc70">array</span></dd><dt>minItems</dt><dd><span id="ref-27afdf68042c4c95a214">1</span></dd><dt>maxItems</dt><dd><span id="ref-5cc27bdcef2429ffad8a">100</span></dd><dt>uniqueItems</dt><dd><span id="ref-d9c27238b64868da41a0">true</span></dd><dt>description</dt><dd><span id="ref-f711ede992f15d679165">같은 skuId를 두 번 보내면 400이다.</span></dd><dt>items</dt><dd><dl id="ref-a582e3064af616774c83"><dt>type</dt><dd><span id="ref-af395dd3dfdd786fb940">integer</span></dd><dt>format</dt><dd><span id="ref-16f06f62e77550f390a7">int64</span></dd><dt>minimum</dt><dd><span id="ref-62b048e04cef1a8e3f97">1</span></dd></dl></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>parameters</dt><dd><dl id="ref-b4290d687d84d3c54627"><dt>ProductId</dt><dd><dl id="ref-a9385716d6c99e53a46f"><dt>name</dt><dd><span id="ref-a14de76517cee092e686">productId</span></dd><dt>in</dt><dd><span id="ref-ed3f9b8716729dd32564">path</span></dd><dt>required</dt><dd><span id="ref-29ff619998157a610cff">true</span></dd><dt>schema</dt><dd><dl id="ref-97244daccb94fd20c8f4"><dt>type</dt><dd><span id="ref-d9118d0e8053a1390ce8">integer</span></dd><dt>format</dt><dd><span id="ref-f62e6741ed3244929f2e">int64</span></dd><dt>minimum</dt><dd><span id="ref-26498f4bed99e992b657">1</span></dd></dl></dd></dl></dd></dl></dd><dt>securitySchemes</dt><dd><dl id="ref-fbd29c290ceb7c548db5"><dt>BearerAuth</dt><dd><dl id="ref-6d32e27d012d4b9b76fb"><dt>$ref</dt><dd><span id="ref-f10d3612c6034ebf3f3c"><a href="#ref-795437853176cab69da1">./common.yaml#/components/securitySchemes/BearerAuth</a></span></dd></dl></dd><dt>ServiceToken</dt><dd><dl id="ref-00459409b07902d374d3"><dt>type</dt><dd><span id="ref-0529e8919ac4cae02a38">apiKey</span></dd><dt>in</dt><dd><span id="ref-fc1d8ba07f08f389b097">header</span></dd><dt>name</dt><dd><span id="ref-651c847ae29c545421be">X-Service-Token</span></dd><dt>description</dt><dd><span id="ref-4bd971594f78a7eb44c2">호출 서비스를 구분하는 토큰. 사용자 JWT와 분리한다.</span></dd></dl></dd></dl></dd></dl></dd></dl></details><details><summary>common.yaml</summary><dl id="ref-33388d16e5b1c46f9ce2"><dt>components</dt><dd><dl id="ref-076d1657772e80178394"><dt>schemas</dt><dd><dl id="ref-7816620e5c23a958fad4"><dt>ApiError</dt><dd><dl id="ref-2845906e170daf47b047"><dt>type</dt><dd><span id="ref-dd5749f58f7847735c54">object</span></dd><dt>required</dt><dd><ol id="ref-9d9718416681e4dbd73c"><li><span id="ref-b300c1e2abca548f8ffa">code</span></li><li><span id="ref-7ef509204a3bc03c869c">message</span></li><li><span id="ref-d047563a6adacb5888bd">requestId</span></li></ol></dd><dt>properties</dt><dd><dl id="ref-adad3b792d60d486e2a6"><dt>code</dt><dd><dl id="ref-632820c7c178af53a1ba"><dt>type</dt><dd><span id="ref-099d9a201c7fa17f072a">string</span></dd></dl></dd><dt>message</dt><dd><dl id="ref-43021fa7b2aab2f488f9"><dt>type</dt><dd><span id="ref-b0668d5e157b523d539b">string</span></dd></dl></dd><dt>requestId</dt><dd><dl id="ref-6b932cdbe7673137ed44"><dt>type</dt><dd><ol id="ref-142afa636f72850fe0cf"><li><span id="ref-941dd7edf4daf444a97b">string</span></li><li><span id="ref-f8a870dcfd57fd9ab125">null</span></li></ol></dd></dl></dd></dl></dd></dl></dd></dl></dd><dt>securitySchemes</dt><dd><dl id="ref-06fc765b45bbd6d41209"><dt>BearerAuth</dt><dd><dl id="ref-795437853176cab69da1"><dt>type</dt><dd><span id="ref-2839761e8f648a7cb70f">http</span></dd><dt>scheme</dt><dd><span id="ref-b68e0a3011182ec9094b">bearer</span></dd><dt>bearerFormat</dt><dd><span id="ref-f1269c521b1d3e664df5">JWT</span></dd><dt>description</dt><dd><span id="ref-8d301cdf8ae491df1baa">Member RS256 JWT. sub와 sid는 canonical UUID, iss=shoppinglive-member, aud=shoppinglive-api, exp/iat/jti 필수; USER/SELLER. 로컬 서명 검증 후 Member 권위 저장소의 세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.</span></dd></dl></dd></dl></dd></dl></dd></dl></details><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 const operations=[...document.querySelectorAll('.operation')];
 const search=document.querySelector('#search');
 function filter(){const q=search.value.toLowerCase();operations.forEach(n=>n.hidden=!n.textContent.toLowerCase().includes(q));document.querySelector('#count').textContent=`${operations.filter(n=>!n.hidden).length} / ${operations.length}개 API`;}

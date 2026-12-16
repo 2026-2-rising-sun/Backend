@@ -607,6 +607,78 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
     }
 
     @Test
+    @DisplayName("판매자는 본인 상품만 최근 등록한 순서로 SKU와 함께 조회하고 삭제한 상품은 보지 않는다")
+    void listsOwnProducts() throws Exception {
+        JsonNode shirt =
+                registered(
+                        "key-1",
+                        """
+                        {"name":"티셔츠","description":"면","skus":[
+                         {"price":15000,"initialStock":1,"options":[{"type":"COLOR","value":"흰색"},{"type":"SIZE","value":"M"}]},
+                         {"price":21000,"initialStock":2,"options":[{"type":"COLOR","value":"검정"},{"type":"SIZE","value":"L"}]}]}
+                        """,
+                        WHITE);
+        JsonNode deleted = registered("key-2", shirt("삭제할 상품"), WHITE);
+        JsonNode soldOut = registered("key-3", plain("품절 바지"), BLACK);
+        String otherSeller =
+                "Bearer " + TOKENS.token(JwtTestTokens.MEMBER_A, Set.of("USER", "SELLER"));
+        JsonNode others =
+                data(
+                        register("key-1", shirt("다른 판매자 상품"), WHITE, otherSeller)
+                                .andExpect(status().isCreated())
+                                .andReturn()
+                                .getResponse());
+        replicas.apply(replica(7, "이전 Core 상품"));
+        remove(deleted.path("productId").asLong(), 1, sellerBearer())
+                .andExpect(status().isNoContent());
+
+        JsonNode page = sellerProducts("", sellerBearer());
+
+        // 등록 응답과 형식이 같고 옵션이 없는 상품도 SKU 하나가 있다.
+        assertThat(page.path("items")).containsExactly(soldOut, shirt);
+        assertThat(soldOut.path("status").asText()).isEqualTo("SOLD_OUT");
+        assertThat(soldOut.at("/skus/0/options").isEmpty()).isTrue();
+        assertThat(shirt.path("skus")).hasSize(2);
+        assertThat(page.path("totalElements").asLong()).isEqualTo(2);
+        assertThat(sellerProducts("", otherSeller).path("items")).containsExactly(others);
+
+        long productId = shirt.path("productId").asLong();
+        update(productId, "{\"version\":1,\"name\":\"긴팔\"}", null).andExpect(status().isOk());
+        JsonNode updated = sellerProducts("", sellerBearer()).at("/items/1");
+        assertThat(updated.path("name").asText()).isEqualTo("긴팔");
+        assertThat(updated.path("version").asInt()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("본인 상품 목록을 페이지로 나누고 범위를 벗어난 값은 400으로 거절한다")
+    void pagesOwnProducts() throws Exception {
+        for (int n = 1; n <= 3; n++) registered("key-" + n, shirt("상품 " + n), WHITE);
+
+        JsonNode first = sellerProducts("?size=2", sellerBearer());
+        JsonNode second = sellerProducts("?page=1&size=2", sellerBearer());
+        JsonNode last = sellerProducts("?page=2147483647&size=100", sellerBearer());
+
+        assertThat(first.path("items").findValuesAsText("name")).containsExactly("상품 3", "상품 2");
+        assertThat(second.path("items").findValuesAsText("name")).containsExactly("상품 1");
+        assertThat(second.path("page").asInt()).isEqualTo(1);
+        assertThat(second.path("size").asInt()).isEqualTo(2);
+        assertThat(second.path("totalElements").asLong()).isEqualTo(3);
+        assertThat(last.path("items").isEmpty()).isTrue();
+        assertThat(last.path("totalElements").asLong()).isEqualTo(3);
+        assertThat(sellerProducts("", sellerBearer()).path("size").asInt()).isEqualTo(20);
+        for (String query : List.of("?page=-1", "?size=0", "?size=101", "?page=a")) {
+            listSellerProducts(query, sellerBearer()).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    @DisplayName("본인 상품 목록은 판매자만 조회한다")
+    void requiresSellerForList() throws Exception {
+        mvc.perform(get("/v1/seller/products")).andExpect(status().isUnauthorized());
+        listSellerProducts("", userBearer()).andExpect(status().isForbidden());
+    }
+
+    @Test
     @DisplayName("판매자만 본인 상품을 바꿀 수 있다")
     void requiresOwningSeller() throws Exception {
         long productId = registered("key-1", shirt("티셔츠"), WHITE).path("productId").asLong();
@@ -725,6 +797,18 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
         return mvc.perform(
                 delete("/v1/seller/products/" + productId + "?version=" + version)
                         .header("Authorization", bearer));
+    }
+
+    private JsonNode sellerProducts(String query, String bearer) throws Exception {
+        return data(
+                listSellerProducts(query, bearer)
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse());
+    }
+
+    private ResultActions listSellerProducts(String query, String bearer) throws Exception {
+        return mvc.perform(get("/v1/seller/products" + query).header("Authorization", bearer));
     }
 
     private JsonNode displays(String... items) throws Exception {
