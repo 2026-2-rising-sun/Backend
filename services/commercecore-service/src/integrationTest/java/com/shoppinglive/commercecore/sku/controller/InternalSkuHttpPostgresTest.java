@@ -76,6 +76,14 @@ class InternalSkuHttpPostgresTest extends MemberSecuritySupport {
     }
 
     @Test
+    @DisplayName("배포 환경이 쓰는 상태 확인 주소는 인증 없이 응답한다")
+    void exposesHealthProbes() throws Exception {
+        for (String probe : new String[] {"readiness", "liveness"}) {
+            mvc.perform(get("/actuator/health/" + probe)).andExpect(status().isOk());
+        }
+    }
+
+    @Test
     @DisplayName("같은 SKU를 재등록하면 최초 등록 시각과 현재 재고를 보존한다")
     void keepsCreationTimeAndStockOnRepeatedRegistration() throws Exception {
         final long skuId = 505;
