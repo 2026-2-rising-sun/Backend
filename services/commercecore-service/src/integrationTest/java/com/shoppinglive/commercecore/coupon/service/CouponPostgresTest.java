@@ -13,6 +13,7 @@ import com.shoppinglive.commercecore.coupon.repository.CouponDefinitionRepositor
 import com.shoppinglive.commercecore.order.client.catalog.CatalogProductVersionClient;
 import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
 import com.shoppinglive.commercecore.order.dto.OrderView;
+import com.shoppinglive.commercecore.order.dto.SellerAmount;
 import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.event.PaymentCompensationOutbox;
 import com.shoppinglive.commercecore.order.exception.OrderNotFoundException;
@@ -24,6 +25,7 @@ import com.shoppinglive.commercecore.order.service.OrderReservationService;
 import com.shoppinglive.commercecore.order.service.OrderService;
 import com.shoppinglive.commercecore.refund.dto.*;
 import com.shoppinglive.commercecore.refund.entity.*;
+import com.shoppinglive.commercecore.refund.event.RefundRequestOutbox;
 import com.shoppinglive.commercecore.refund.exception.RefundConflictException;
 import com.shoppinglive.commercecore.refund.repository.RefundRequestRepository;
 import com.shoppinglive.commercecore.refund.service.*;
@@ -430,7 +432,7 @@ class CouponPostgresTest {
 
     @Autowired OrderPaymentService orderPayments;
     @Autowired RefundService refunds;
-    @MockitoBean RefundPaymentAccess paymentAccess;
+    @MockitoBean RefundRequestOutbox refundOutbox;
 
     @Test
     @DisplayName("품목 전량 환불 뒤 새 주문에서 예약·사용한 쿠폰은 이전 성공 재수신에도 유지된다")
@@ -444,8 +446,6 @@ class CouponPostgresTest {
         orderPayments.confirmApproval(original.id());
         long shirtItem = original.items().getFirst().id();
         long hatItem = original.items().getLast().id();
-        when(paymentAccess.requireRefundableApproval(member, original.orderNumber()))
-                .thenReturn(Instant.now().minusSeconds(2));
         refunds.applyPaymentResult(success(member, original, shirtItem, 2));
         assertThat(status(a)).isEqualTo("USED");
         var lastShirt = success(member, original, shirtItem, 1);
@@ -537,19 +537,23 @@ class CouponPostgresTest {
                                                 "refund",
                                                 List.of(item))))
                 .isInstanceOf(RefundConflictException.class);
-        when(paymentAccess.requireRefundableApproval(buyer, order.orderNumber()))
-                .thenReturn(Instant.now().minusSeconds(2));
         var refund = new RefundCommand(buyer, order.orderNumber(), "refund", List.of(item));
         var receipt = refunds.requestRefund(refund);
         assertThat(refunds.requestRefund(refund)).isEqualTo(receipt);
         refunds.applyPaymentResult(
                 new RefundPaymentResult(
-                        order.orderNumber(),
                         receipt.requestId(),
-                        receipt.amount(),
-                        RefundStatus.SUCCEEDED));
+                        order.orderNumber(),
+                        RefundStatus.SUCCEEDED,
+                        receipt.amount()));
         assertThat(status(coupon)).isEqualTo("AVAILABLE");
-        verify(paymentAccess).enqueue(order.orderNumber(), receipt.requestId(), 2000);
+        verify(refundOutbox)
+                .record(
+                        eq(receipt.requestId()),
+                        eq(order.orderNumber()),
+                        eq(2000L),
+                        eq(List.of(new SellerAmount(SELLER_ID, 2000))),
+                        any());
     }
 
     @Test
@@ -589,7 +593,7 @@ class CouponPostgresTest {
                                 Integer.class,
                                 definition))
                 .isZero();
-        verifyNoInteractions(paymentAccess);
+        verifyNoInteractions(refundOutbox);
     }
 
     private String link(long itemId) {
@@ -606,7 +610,7 @@ class CouponPostgresTest {
                                 UUID.randomUUID().toString(),
                                 List.of(new RefundCommand.Item(itemId, quantity))));
         return new RefundPaymentResult(
-                order.orderNumber(), request.requestId(), request.amount(), RefundStatus.SUCCEEDED);
+                request.requestId(), order.orderNumber(), RefundStatus.SUCCEEDED, request.amount());
     }
 
     @Test
@@ -648,8 +652,6 @@ class CouponPostgresTest {
         orderPayments.startApproval(member, original.orderNumber());
         orderPayments.confirmApproval(original.id());
         long item = original.items().getFirst().id();
-        when(paymentAccess.requireRefundableApproval(member, original.orderNumber()))
-                .thenReturn(Instant.now().minusSeconds(2));
         var two = success(member, original, item, 2);
         var one = success(member, original, item, 1);
         var start = new CyclicBarrier(2);

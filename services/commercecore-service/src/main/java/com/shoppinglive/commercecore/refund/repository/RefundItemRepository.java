@@ -19,7 +19,7 @@ public interface RefundItemRepository extends JpaRepository<RefundItem, RefundIt
                     """
                     SELECT coalesce(sum(i.quantity), 0) AS quantity, coalesce(sum(i.refund_amount), 0) AS amount
                     FROM refund_item i JOIN refund_request r ON r.id = i.refund_request_id
-                    WHERE i.order_item_id = :id AND r.status IN ('PENDING', 'UNKNOWN', 'SUCCEEDED')
+                    WHERE i.order_item_id = :id AND r.status IN ('PENDING', 'SUCCEEDED')
                     """,
             nativeQuery = true)
     Totals heldOrSucceeded(@Param("id") long orderItemId);
