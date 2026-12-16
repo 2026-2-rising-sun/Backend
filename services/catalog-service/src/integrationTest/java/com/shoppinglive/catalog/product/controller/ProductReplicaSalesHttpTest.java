@@ -77,6 +77,9 @@ class ProductReplicaSalesHttpTest extends CatalogSecuritySupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.price").value(PRICE))
                 .andExpect(jsonPath("$.data.available").value(4))
+                // 이전 Core 사본의 version은 주문에 쓰는 버전과 뜻이 다르다.
+                .andExpect(jsonPath("$.data.version").value(nullValue()))
+                .andExpect(jsonPath("$.data.skus").isEmpty())
                 .andExpect(jsonPath("$.data.purchasable").value(true));
         mvc.perform(get("/v1/products/{id}/purchase-check", id).param("quantity", "2"))
                 .andExpect(status().isOk())

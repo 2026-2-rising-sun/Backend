@@ -4,25 +4,39 @@ import com.shoppinglive.catalog.client.commercecore.SalesDisplayStatus;
 import com.shoppinglive.catalog.client.commercecore.SalesInfo;
 import com.shoppinglive.catalog.client.commercecore.SalesInfoClient;
 import com.shoppinglive.catalog.client.commercecore.SalesInfoUnavailableException;
+import com.shoppinglive.catalog.image.ProductImageStorage;
 import com.shoppinglive.catalog.product.dto.PublicProductDetail;
+import com.shoppinglive.catalog.product.entity.ManagedProduct;
 import com.shoppinglive.catalog.product.entity.Product;
 import com.shoppinglive.catalog.product.entity.PurchaseCheck;
+import com.shoppinglive.catalog.product.repository.ManagedProductRepository;
 import com.shoppinglive.catalog.product.repository.ProductRepository;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
 import org.springframework.stereotype.Service;
 
-/** 사용자용 공개 상품 상세. 목록·직접 URL·방송 어디서 들어와도 같은 상품 id 로 이 조회를 거쳐 같은 결과를 본다. 읽기 전용이며 재고를 차감·예약하지 않는다. */
+/**
+ * 사용자용 공개 상품 상세. Catalog에 등록한 상품은 상품 테이블을, 이전 Core 상품은 판매 사본을 함께 읽는다.
+ *
+ * <p>목록·직접 URL·방송 어디서 들어와도 같은 상품 id 로 이 조회를 거쳐 같은 결과를 본다. 읽기 전용이며 재고를 차감·예약하지 않는다.
+ */
 @Service
 public class PublicProductDetailService {
 
     private final ProductRepository productRepository;
     private final SalesInfoClient salesInfoClient;
+    private final ManagedProductRepository managedProducts;
+    private final ProductImageStorage images;
 
     public PublicProductDetailService(
-            ProductRepository productRepository, SalesInfoClient salesInfoClient) {
+            ProductRepository productRepository,
+            SalesInfoClient salesInfoClient,
+            ManagedProductRepository managedProducts,
+            ProductImageStorage images) {
         this.productRepository = productRepository;
         this.salesInfoClient = salesInfoClient;
+        this.managedProducts = managedProducts;
+        this.images = images;
     }
 
     /**
@@ -32,6 +46,24 @@ public class PublicProductDetailService {
      * @throws SalesInfoUnavailableException 판매정보 조회 실패 (503, 구매를 막고 재시도 안내)
      */
     public PublicProductDetail getDetail(Long productId) {
+        return managedProducts
+                .find(productId)
+                .map(this::managedDetail)
+                .orElseGet(() -> replicaDetail(productId));
+    }
+
+    /** 이름·사진·버전은 상품 한 행을 한 번에 읽은 값이라 서로 다른 버전이 섞이지 않는다. */
+    private PublicProductDetail managedDetail(ManagedProduct product) {
+        if (product.deleted() || !product.status().displayStatus().isPubliclyVisible()) {
+            throw notFound(product.productId());
+        }
+        return PublicProductDetail.of(
+                product,
+                images.urlOf(product.imageKey()),
+                managedProducts.findSkus(product.productId()));
+    }
+
+    private PublicProductDetail replicaDetail(Long productId) {
         Product product =
                 productRepository
                         .findById(productId)
@@ -44,7 +76,7 @@ public class PublicProductDetailService {
         if (!status.isPubliclyVisible()) {
             throw notFound(productId);
         }
-        return new PublicProductDetail(product, product.getMainImageUrl(), salesInfo, status);
+        return PublicProductDetail.of(product, salesInfo, status);
     }
 
     /**
