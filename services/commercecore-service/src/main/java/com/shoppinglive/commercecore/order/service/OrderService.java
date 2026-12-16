@@ -12,6 +12,7 @@ import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.entity.OrderItem;
 import com.shoppinglive.commercecore.order.exception.CartQuantityChangedException;
 import com.shoppinglive.commercecore.order.exception.OrderNotFoundException;
+import com.shoppinglive.commercecore.order.exception.ProductNotOrderableException;
 import com.shoppinglive.commercecore.order.exception.ProductVersionNotFoundException;
 import com.shoppinglive.commercecore.order.repository.OrderItemRepository;
 import com.shoppinglive.commercecore.order.repository.OrderRepository;
@@ -50,7 +51,8 @@ public class OrderService {
     /**
      * 재고와 쿠폰을 예약하지 않고 주문서만 저장한다. 같은 요청 키로 다시 부르면 기존 주문을 반환한다.
      *
-     * @throws CatalogRequestFailedException 상품 버전을 확인하지 못했을 때. 주문은 만들지 않는다.
+     * @throws ProductNotOrderableException 숨김·삭제 등으로 지금 주문할 수 없는 상품이 있을 때
+     * @throws CatalogRequestFailedException 상품 정보를 확인하지 못했을 때. 주문은 만들지 않는다.
      */
     @Transactional(propagation = Propagation.NEVER)
     public OrderView createOrder(CreateOrderCommand command) {
@@ -61,7 +63,7 @@ public class OrderService {
             return existingOrder.get();
         }
         validateItems(command.items());
-        validateProductVersions(command.items());
+        validateProducts(command.items());
         return transactionTemplate.execute(status -> saveNewOrder(command));
     }
 
@@ -92,13 +94,14 @@ public class OrderService {
     /**
      * 주문서의 품목 전체를 바꾼다. 결제 대기 주문은 예약을 풀고 새 주문번호를 발급하므로, 호출자는 반환된 주문번호를 사용해야 한다.
      *
-     * @throws CatalogRequestFailedException 상품 버전을 확인하지 못했을 때. 주문은 바꾸지 않는다.
+     * @throws ProductNotOrderableException 숨김·삭제 등으로 지금 주문할 수 없는 상품이 있을 때
+     * @throws CatalogRequestFailedException 상품 정보를 확인하지 못했을 때. 주문은 바꾸지 않는다.
      */
     @Transactional(propagation = Propagation.NEVER)
     public OrderView changeItems(
             UUID memberId, String orderNumber, List<CreateOrderCommand.Item> requestedItems) {
         validateItems(requestedItems);
-        validateProductVersions(requestedItems);
+        validateProducts(requestedItems);
         return transactionTemplate.execute(
                 status -> replaceItems(memberId, orderNumber, requestedItems));
     }
@@ -180,7 +183,8 @@ public class OrderService {
         }
     }
 
-    private void validateProductVersions(List<CreateOrderCommand.Item> requestedItems) {
+    /** 요청한 버전이 있고 지금 주문할 수 있는 상품인지 확인한다. */
+    private void validateProducts(List<CreateOrderCommand.Item> requestedItems) {
         List<Long> skuIds = requestedItems.stream().map(CreateOrderCommand.Item::skuId).toList();
         Map<Long, Long> productIdsBySkuId = skuService.getProductIds(skuIds);
         List<ProductVersion> productVersions =
@@ -192,11 +196,15 @@ public class OrderService {
                                                 productIdsBySkuId.get(item.skuId()),
                                                 item.productVersion()))
                         .toList();
-        Map<Long, ProductDisplay> productsBySkuId = catalogClient.findProducts(productVersions);
+        Map<ProductVersion, ProductDisplay> products = catalogClient.findProducts(productVersions);
         for (ProductVersion productVersion : productVersions) {
-            if (!productsBySkuId.containsKey(productVersion.skuId())) {
+            ProductDisplay product = products.get(productVersion);
+            if (product == null) {
                 throw new ProductVersionNotFoundException(
                         productVersion.productId(), productVersion.version());
+            }
+            if (!product.orderable()) {
+                throw new ProductNotOrderableException(productVersion.productId());
             }
         }
     }

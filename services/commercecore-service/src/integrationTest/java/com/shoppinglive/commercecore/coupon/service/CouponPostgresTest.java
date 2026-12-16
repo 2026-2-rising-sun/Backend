@@ -43,6 +43,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.*;
@@ -173,12 +174,14 @@ class CouponPostgresTest {
                             return requested.stream()
                                     .collect(
                                             Collectors.toMap(
-                                                    ProductVersion::skuId,
+                                                    Function.identity(),
                                                     product ->
                                                             new ProductDisplay(
                                                                     product.skuId(),
+                                                                    product.version(),
                                                                     "상품",
                                                                     "image",
+                                                                    true,
                                                                     List.of())));
                         });
     }
