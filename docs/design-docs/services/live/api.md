@@ -5541,6 +5541,7 @@ responses:
 | data.status | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;AVAILABLE&quot;, &quot;RESERVED&quot;, &quot;USED&quot;, &quot;EXPIRED&quot;&#93;} |
 | data.claimedAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
 | data.expiresAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
+| data.skuIds | array | 필수 | 이 쿠폰을 적용할 수 있는 SKU | — |
 | error | null | 필수 |  | — |
 
 #### 200 · application/json
@@ -5556,6 +5557,7 @@ responses:
 | data.status | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;AVAILABLE&quot;, &quot;RESERVED&quot;, &quot;USED&quot;, &quot;EXPIRED&quot;&#93;} |
 | data.claimedAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
 | data.expiresAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
+| data.skuIds | array | 필수 | 이 쿠폰을 적용할 수 있는 SKU | — |
 | error | null | 필수 |  | — |
 
 #### 400 · application/json
@@ -5830,6 +5832,7 @@ components:
       - status
       - claimedAt
       - expiresAt
+      - skuIds
       properties:
         id:
           type: string
@@ -5856,6 +5859,13 @@ components:
         expiresAt:
           type: string
           format: date-time
+        skuIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+          description: 이 쿠폰을 적용할 수 있는 SKU
 ```
 
 ### common.yaml
@@ -6962,4 +6972,4 @@ components:
       $ref: ./common.yaml#/components/securitySchemes/BearerAuth
 ```
 
-입력 SHA-256: `ebe058f6585ebc06acd84ff912ed9df6a846278b7f345d7f38d04c600e25d7c1`
+입력 SHA-256: `8ff17d048ee4dbd9d5320435f227fcf855cce7b4cac27d3cf0f9469a70b65597`
