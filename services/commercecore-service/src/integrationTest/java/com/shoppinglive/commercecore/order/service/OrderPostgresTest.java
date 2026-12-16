@@ -34,6 +34,7 @@ import com.shoppinglive.commercecore.order.exception.OrderNotFoundException;
 import com.shoppinglive.commercecore.order.exception.ProductNotOrderableException;
 import com.shoppinglive.commercecore.order.exception.ProductVersionNotFoundException;
 import com.shoppinglive.commercecore.order.repository.OrderRepository;
+import com.shoppinglive.commercecore.refund.service.RefundQueryService;
 import com.shoppinglive.commercecore.sku.entity.Sku;
 import com.shoppinglive.commercecore.sku.event.SkuSnapshotOutbox;
 import com.shoppinglive.commercecore.sku.exception.InsufficientSkuStockException;
@@ -165,6 +166,7 @@ class OrderPostgresTest {
     @MockitoBean SkuSnapshotOutbox outbox;
     @MockitoBean CouponRedemptionService couponRedemptionService;
     @MockitoBean CartService cartService;
+    @MockitoBean RefundQueryService refundQueryService;
     final UUID memberId = UUID.randomUUID();
     final String memberCouponId = UUID.randomUUID().toString();
     final long skuId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE - 1);
@@ -240,6 +242,14 @@ class OrderPostgresTest {
 
     private OrderView findOrder(String orderNumber) {
         return orderQueryService.getOrder(memberId, orderNumber);
+    }
+
+    private ProductDisplay findProduct(OrderView order) {
+        return orderDetailService
+                .getOrderDetail(memberId, order.orderNumber())
+                .items()
+                .getFirst()
+                .product();
     }
 
     private int reserved() {
@@ -529,11 +539,7 @@ class OrderPostgresTest {
                 .isEqualTo(draft.orderNumber());
         orderPaymentService.startPayment(memberId, draft.orderNumber(), 1900);
         assertThat(findOrder(draft.orderNumber()).status()).isEqualTo(Order.Status.PENDING);
-        assertThat(
-                        orderDetailService
-                                .getOrderDetail(memberId, draft.orderNumber())
-                                .productsBySkuId())
-                .containsKey(skuId);
+        assertThat(findProduct(draft)).isNotNull();
     }
 
     @Test
@@ -592,7 +598,7 @@ class OrderPostgresTest {
         OrderView order = orderService.createOrder(command(2));
         OrderDetail detail = orderDetailService.getOrderDetail(memberId, order.orderNumber());
         assertThat(detail.order()).isEqualTo(findOrder(order.orderNumber()));
-        assertThat(detail.productsBySkuId().get(skuId).name()).isEqualTo("반팔 티셔츠");
+        assertThat(detail.items().getFirst().product().name()).isEqualTo("반팔 티셔츠");
         verify(catalogClient, times(2)).findProducts(List.of(new ProductVersion(skuId, 8, 7)));
 
         when(catalogClient.findProducts(anyList()))
@@ -600,7 +606,8 @@ class OrderPostgresTest {
         OrderDetail withoutProducts =
                 orderDetailService.getOrderDetail(memberId, order.orderNumber());
         assertThat(withoutProducts.order()).isEqualTo(detail.order());
-        assertThat(withoutProducts.productsBySkuId()).isEmpty();
+        assertThat(withoutProducts.items().getFirst().product()).isNull();
+        assertThat(withoutProducts.items().getFirst().productId()).isEqualTo(8);
     }
 
     @Test

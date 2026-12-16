@@ -15,6 +15,8 @@ public record OrderView(
         long discountAmount,
         Instant expiresAt,
         Instant processingExpiresAt,
+        Instant paidAt,
+        Instant createdAt,
         List<Item> items) {
     public record Item(
             long id,
@@ -23,6 +25,7 @@ public record OrderView(
             int quantity,
             long unitPrice,
             long discountAmount,
+            String memberCouponId,
             OrderItem.Status status) {
         private static Item from(OrderItem item) {
             return new Item(
@@ -32,6 +35,7 @@ public record OrderView(
                     item.getQuantity(),
                     item.getUnitPrice(),
                     item.getDiscountAmount(),
+                    item.getMemberCouponId(),
                     item.getStatus());
         }
     }
@@ -46,6 +50,8 @@ public record OrderView(
                 order.getDiscountAmount(),
                 order.getExpiresAt(),
                 order.getProcessingExpiresAt(),
+                order.getPaidAt(),
+                order.getCreatedAt(),
                 orderItems.stream().map(Item::from).toList());
     }
 }

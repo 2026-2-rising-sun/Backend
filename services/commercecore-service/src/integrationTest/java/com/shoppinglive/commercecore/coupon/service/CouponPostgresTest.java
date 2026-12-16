@@ -28,7 +28,6 @@ import com.shoppinglive.commercecore.order.service.OrderService;
 import com.shoppinglive.commercecore.refund.dto.*;
 import com.shoppinglive.commercecore.refund.entity.*;
 import com.shoppinglive.commercecore.refund.event.RefundRequestOutbox;
-import com.shoppinglive.commercecore.refund.exception.RefundConflictException;
 import com.shoppinglive.commercecore.refund.repository.RefundRequestRepository;
 import com.shoppinglive.commercecore.refund.service.*;
 import com.shoppinglive.commercecore.sku.entity.Sku;
@@ -556,7 +555,7 @@ class CouponPostgresTest {
                                                 order.orderNumber(),
                                                 "refund",
                                                 List.of(item))))
-                .isInstanceOf(RefundConflictException.class);
+                .isInstanceOf(OrderNotFoundException.class);
         var refund = new RefundCommand(buyer, order.orderNumber(), "refund", List.of(item));
         var receipt = refunds.requestRefund(refund);
         assertThat(refunds.requestRefund(refund)).isEqualTo(receipt);

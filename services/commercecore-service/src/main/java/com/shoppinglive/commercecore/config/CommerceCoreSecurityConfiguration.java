@@ -1,7 +1,8 @@
 package com.shoppinglive.commercecore.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shoppinglive.common.security.AuthenticationConfiguration;
 import com.shoppinglive.common.security.JsonSecurityErrorHandler;
+import com.shoppinglive.common.security.MemberJwtAuthenticationConverter;
 import com.shoppinglive.common.security.ServiceCallerProperties;
 import com.shoppinglive.common.security.ServiceCallerTokenValidator;
 import com.shoppinglive.common.security.ServiceTokenAuthenticationFilter;
@@ -10,7 +11,6 @@ import java.util.HashMap;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -24,14 +24,8 @@ import org.springframework.security.web.authentication.AnonymousAuthenticationFi
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@EnableConfigurationProperties(ServiceCallerProperties.class)
-@Import(WebConfiguration.class)
+@Import({WebConfiguration.class, AuthenticationConfiguration.class})
 public class CommerceCoreSecurityConfiguration {
-    @Bean
-    JsonSecurityErrorHandler securityErrors(final ObjectMapper mapper) {
-        return new JsonSecurityErrorHandler(mapper);
-    }
-
     @Bean
     @Order(1)
     SecurityFilterChain internalSku(
@@ -58,6 +52,31 @@ public class CommerceCoreSecurityConfiguration {
                         new ServiceTokenAuthenticationFilter(
                                 new ServiceCallerTokenValidator(tokens), errors),
                         AnonymousAuthenticationFilter.class)
+                .build();
+    }
+
+    @Bean
+    @Order(2)
+    SecurityFilterChain memberOrders(
+            final HttpSecurity http,
+            final MemberJwtAuthenticationConverter converter,
+            final JsonSecurityErrorHandler errors)
+            throws Exception {
+        return http.securityMatcher("/v1/orders", "/v1/orders/**")
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(
+                        session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(
+                        handler ->
+                                handler.authenticationEntryPoint(errors)
+                                        .accessDeniedHandler(errors))
+                .authorizeHttpRequests(auth -> auth.anyRequest().hasAnyRole("USER", "SELLER"))
+                .oauth2ResourceServer(
+                        oauth ->
+                                oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter))
+                                        .authenticationEntryPoint(errors)
+                                        .accessDeniedHandler(errors)
+                                        .withObjectPostProcessor(errors.bearerFailureHandler()))
                 .build();
     }
 
