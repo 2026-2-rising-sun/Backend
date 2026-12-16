@@ -29,7 +29,7 @@
 | `COPY_IMPRESSION` | 상품 카드의 실험 혜택 문구가 절반 이상 1초 넘게 보였을 때. 한 화면 방문 안에서 (`experimentKey`, `productId`)마다 한 번만 보낸다(Frontend가 지킨다) | 문구 비교 |
 | `COPY_CLICK` | 그 문구를 보여 준 상품 카드를 눌렀을 때 | 문구 비교 |
 
-- 주문 완료는 행동 로그로 보내지 않는다. 결제 성공 이벤트(`commerce.payment-group.v1`의 `PaymentSucceeded`)를 쓴다.
+- 주문 완료는 행동 로그로 보내지 않는다. 결제 성공 이벤트(`commerce.payment-group.v1`의 `PaymentSucceeded`)를 쓴다. 완료 화면도 `CHECKOUT`이다.
 - 판매자 화면(`/seller/*`)과 운영 화면은 기록하지 않는다.
 
 ## 공통 항목
@@ -60,13 +60,12 @@ Frontend가 보내는 항목이다.
 | `HOME` | `/` |
 | `PRODUCT_DETAIL` | `/products/:productId` |
 | `CART` | `/cart` |
-| `CHECKOUT` | `/checkout`, `/checkout/cart`, `/order-sheets/:orderNumber`, `/order-sheets/:orderNumber/payment-return` |
-| `ORDER_RESULT` | `/orders/:orderNumber`, `/payment-groups/:groupNumber` |
+| `CHECKOUT` | `/checkout`, `/checkout/cart`, `/order-sheets/:orderNumber`, `/order-sheets/:orderNumber/payment-return` (`/order-sheets/:orderNumber`는 결제 완료와 결제 뒤 주문 상세도 보여 준다) |
 | `COUPONS` | `/coupons` |
 | `LIVE` | `/lives`, `/lives/:liveId` (방송 지표는 범위 밖이지만 방문에는 넣는다) |
 | `OTHER` | 위에 없는 구매자 화면(로그인, 알림, 내 정보, `/orders/lookup`, 환불 상세 등) |
 
-화면 이름은 라우터가 고른 경로 패턴으로 정한다. 주소 문자열을 패턴 순서로 맞추면 `/orders/lookup`이 `/orders/:orderNumber`로 잘못 잡힌다. 전체 URL과 검색어(query string)는 보내지 않는다. 결제 복귀 주소처럼 토큰이 붙을 수 있기 때문이다.
+화면 이름은 라우터가 고른 경로 패턴으로 정한다. 주소 문자열을 패턴 순서로 맞추면 `/orders/lookup`이 예전 주문 상세 경로(`/orders/:orderNumber`)로 잘못 잡힌다. 전체 URL과 검색어(query string)는 보내지 않는다. 결제 복귀 주소처럼 토큰이 붙을 수 있기 때문이다.
 
 ### 이벤트별 항목
 
