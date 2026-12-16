@@ -40,7 +40,7 @@ COPY --from=build --chown=spring:spring /workspace/services/catalog-service/buil
 # 볼륨으로 선언한다. k8s 에서 이 경로에 PVC 를 마운트하는 것은 Infra 레포 작업이다.
 # 비루트 사용자로 쓰기 위해 USER 전환 전에 소유권을 넘긴다.
 RUN mkdir -p /app/data/images && chown -R spring:spring /app/data
-ENV SHOPPING_IMAGE_DIR=/app/data/images
+ENV CATALOG_IMAGE_DIR=/app/data/images
 VOLUME ["/app/data/images"]
 
 USER spring

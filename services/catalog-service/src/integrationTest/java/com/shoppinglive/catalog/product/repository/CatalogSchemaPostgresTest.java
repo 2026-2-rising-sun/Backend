@@ -47,7 +47,7 @@ class CatalogSchemaPostgresTest {
 
     @Test
     @DisplayName(
-            "빈 Catalog DB에는 조회 사본, 스냅샷 적용 상태와 수신 원문, 검색 색인 작업과 잠금, 조회수 랭킹, 행동 기록 outbox, 홈 배너만 생성한다")
+            "빈 Catalog DB에는 상품과 옵션·SKU·표시 이력, 조회 사본, 스냅샷 적용 상태와 수신 원문, 검색 색인 작업과 잠금, 조회수 랭킹, 행동 기록 outbox, 홈 배너만 생성한다")
     void initializesOnlyReplicasAndSnapshotTracking() {
         assertThat(
                         jdbc.queryForList(
@@ -56,6 +56,11 @@ class CatalogSchemaPostgresTest {
                                 schema))
                 .containsExactlyInAnyOrder(
                         "product",
+                        "product_display_history",
+                        "display_sku",
+                        "product_option",
+                        "product_option_value",
+                        "sku_option_value",
                         "product_sales",
                         "coupon_display",
                         "coupon_display_product",
