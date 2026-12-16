@@ -241,9 +241,9 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/AuthUnavailable' }
-  /v1/seller/coupons/{id}:
+  /v1/seller/coupons/{couponId}:
     parameters:
-      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: couponId, in: path, required: true, schema: { type: string, format: uuid } }
     get:
       tags: [Seller Coupons]
       operationId: getSellerCoupon
@@ -280,7 +280,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/AuthUnavailable' }
-  /v1/coupons/{id}/claims:
+  /v1/coupons/{couponId}/claims:
     post:
       tags: [Coupons]
       operationId: claimCoupon
@@ -288,7 +288,7 @@ paths:
       x-required-roles: [USER, SELLER]
       description: 같은 회원·쿠폰의 재요청은 기존 수령 결과를 반환하며 추가 발급하지 않는다. 회원은 같은 종류를 한 번만 수령할 수 있고 환불 후에도 재수령할 수 없다. 이벤트 시작은 포함, 종료는 제외한다.
       parameters:
-        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: couponId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '201':
           description: 새 쿠폰 수령 완료
