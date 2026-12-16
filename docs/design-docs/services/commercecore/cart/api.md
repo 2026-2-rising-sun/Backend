@@ -30,9 +30,11 @@ servers:
 
 ## GET /v1/cart/items
 
-본인 장바구니를 상품별 SKU 항목으로 조회
+장바구니 조회
 
-담긴 SKU만 상품별로 묶는다. 가격·재고는 현재 조회값이며 예약하지 않는다. 미매핑·삭제된 항목은 보존하고 purchasable=false로 표시한다. purchasable은 표시용이며 주문서 생성 시 원본을 다시 검증한다.
+최근 담은 상품부터 반환한다. 가격과 재고는 현재 값이며 담아도 재고를 선점하지 않는다.
+Catalog에서 상품 정보를 조회하지 못하면 장바구니를 보여주지 않고 503을 반환한다. 담은 상품은 그대로 남는다.
+주문할 때는 product.version을 POST /v1/orders의 productVersion으로 보내고 cartOrder를 true로 지정한다.
 
 **인증:** `[{"BearerAuth": []}]`
 **태그:** Cart
@@ -41,28 +43,26 @@ servers:
 
 | 상태 코드 | 설명 |
 |---|---|
-| 200 | 상품별 묶음, 없으면 빈 배열 |
+| 200 | 성공 |
 | 401 | 인증 누락·위조·만료 토큰. 사용자 JWT와 서비스 토큰은 대체되지 않는다. |
 | 403 | 검증된 주체의 권한 부족 또는 비활성 개발 API |
-| 503 | JWT 세션 상태를 확인할 Member 또는 회원 저장소가 일시적으로 불가하여 요청을 허용하지 않음. |
+| 503 | 회원 로그인 상태 또는 상품 정보를 확인할 수 없음 |
 
 #### 200 · application/json
 
 | 필드 | 타입 | 필수 | 설명 | 제약 |
 |---|---|---|---|---|
-| &#91;&#93;.productId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
-| &#91;&#93;.productName | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
-| &#91;&#93;.mainImageUrl | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
-| &#91;&#93;.saleEnabled | boolean | 필수 |  | — |
-| &#91;&#93;.items | array | 필수 |  | {&quot;minItems&quot;: 1} |
-| &#91;&#93;.items&#91;&#93;.id | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
-| &#91;&#93;.items&#91;&#93;.skuId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
-| &#91;&#93;.items&#91;&#93;.quantity | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1, &quot;maximum&quot;: 2147483647} |
-| &#91;&#93;.items&#91;&#93;.version | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
-| &#91;&#93;.items&#91;&#93;.unitPrice | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
-| &#91;&#93;.items&#91;&#93;.available | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 0} |
-| &#91;&#93;.items&#91;&#93;.skuStatus | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;enum&quot;: &#91;&quot;READY&quot;, &quot;ON_SALE&quot;, &quot;SOLD_OUT&quot;, &quot;PRIVATE&quot;, null&#93;} |
-| &#91;&#93;.items&#91;&#93;.purchasable | boolean | 필수 |  | — |
+| success | boolean | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.items | array | 필수 |  | — |
+| data.items&#91;&#93;.skuId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| data.items&#91;&#93;.productId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| data.items&#91;&#93;.quantity | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1} |
+| data.items&#91;&#93;.unitPrice | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| data.items&#91;&#93;.available | integer | 필수 | 현재 주문할 수 있는 재고 | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 0} |
+| data.items&#91;&#93;.status | string | 필수 | OUT_OF_STOCK은 재고가 담은 수량보다 적은 상태, NOT_ORDERABLE은 숨김·삭제·판매 종료 상태다. 표시용이며 주문할 때 다시 확인한다. | {&quot;enum&quot;: &#91;&quot;ORDERABLE&quot;, &quot;OUT_OF_STOCK&quot;, &quot;NOT_ORDERABLE&quot;&#93;} |
+| data.items&#91;&#93;.product | oneOf | 필수 | Catalog에 없는 SKU일 때만 null이며 이때 status는 NOT_ORDERABLE이다. | — |
+| error | null | 필수 |  | — |
 
 #### 401 · application/json
 
@@ -103,27 +103,61 @@ servers:
 tags:
 - Cart
 operationId: listMyCart
-summary: 본인 장바구니를 상품별 SKU 항목으로 조회
-description: 담긴 SKU만 상품별로 묶는다. 가격·재고는 현재 조회값이며 예약하지 않는다. 미매핑·삭제된 항목은 보존하고 purchasable=false로
-  표시한다. purchasable은 표시용이며 주문서 생성 시 원본을 다시 검증한다.
+summary: 장바구니 조회
+description: '최근 담은 상품부터 반환한다. 가격과 재고는 현재 값이며 담아도 재고를 선점하지 않는다.
+
+  Catalog에서 상품 정보를 조회하지 못하면 장바구니를 보여주지 않고 503을 반환한다. 담은 상품은 그대로 남는다.
+
+  주문할 때는 product.version을 POST /v1/orders의 productVersion으로 보내고 cartOrder를 true로 지정한다.'
 x-required-roles:
 - USER
 - SELLER
 responses:
   '200':
-    description: 상품별 묶음, 없으면 빈 배열
+    description: 성공
     content:
       application/json:
         schema:
-          type: array
-          items:
-            $ref: '#/components/schemas/CartProductGroup'
+          $ref: '#/components/schemas/CartEnvelope'
+        examples:
+          success:
+            value:
+              success: true
+              data:
+                items:
+                - skuId: 101
+                  productId: 8
+                  quantity: 2
+                  unitPrice: 10000
+                  available: 5
+                  status: ORDERABLE
+                  product:
+                    version: 3
+                    name: 반팔 티셔츠
+                    imageUrl: https://cdn.example.com/shirt.png
+                    options:
+                    - type: COLOR
+                      value: 흰색
+              error: null
   '401':
     $ref: '#/components/responses/Unauthorized'
   '403':
     $ref: '#/components/responses/Forbidden'
   '503':
-    $ref: '#/components/responses/AuthUnavailable'
+    description: 회원 로그인 상태 또는 상품 정보를 확인할 수 없음
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorEnvelope'
+        examples:
+          unavailable:
+            value:
+              success: false
+              data: null
+              error:
+                code: SERVICE_UNAVAILABLE
+                message: 잠시 후 다시 시도해 주세요.
+                requestId: request-001
 경로 공통 선언: {}
 적용 서버:
 - url: http://localhost:8083
@@ -134,9 +168,9 @@ responses:
 
 ## POST /v1/cart/items
 
-본인 장바구니에 SKU 추가
+장바구니 담기
 
-skuId 또는 기존 productId 중 하나만 지정한다. productId는 SKU가 정확히 하나일 때만 호환하고 0개/여러 개이면 409다. 같은 회원의 같은 SKU 중복도 409이며 수량을 누적하지 않는다. 판매 준비·중지·품절 여부로 담기 자체를 예약으로 바꾸지 않는다.
+이미 담은 SKU면 ALREADY_IN_CART로 거절하고 기존 수량을 유지한다. 수량은 PATCH로 바꾼다.
 
 **인증:** `[{"BearerAuth": []}]`
 **태그:** Cart
@@ -149,35 +183,30 @@ skuId 또는 기존 productId 중 하나만 지정한다. productId는 SKU가 �
 
 | 필드 | 타입 | 필수 | 설명 | 제약 |
 |---|---|---|---|---|
-| skuId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 선택 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
-| productId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 선택 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
-| quantity | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1, &quot;maximum&quot;: 2147483647} |
-| &#91;oneOf 1&#93;.skuId | integer | 필수 |  | {&quot;minimum&quot;: 1} |
-| &#91;oneOf 1&#93;.productId | null | 선택 |  | — |
-| &#91;oneOf 2&#93;.productId | integer | 필수 |  | {&quot;minimum&quot;: 1} |
-| &#91;oneOf 2&#93;.skuId | null | 선택 |  | — |
+| skuId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| quantity | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1} |
 
 ### 응답
 
 | 상태 코드 | 설명 |
 |---|---|
-| 201 | SKU 항목 생성 |
+| 201 | 담음 |
 | 400 | 요청 값·형식 또는 금액 범위 오류 |
 | 401 | 인증 누락·위조·만료 토큰. 사용자 JWT와 서비스 토큰은 대체되지 않는다. |
 | 403 | 검증된 주체의 권한 부족 또는 비활성 개발 API |
 | 404 | 대상이 없거나 다른 회원 소유. SELLER도 동일한 본인 조건 적용. |
-| 409 | 중복·상태·동시 수정·멱등키 입력 충돌 |
-| 503 | Shopping HTTP 오류·타임아웃·응답 계약 위반은 SHOPPING_UNAVAILABLE. Member 세션 인증 상태 확인 장애는 SERVICE_UNAVAILABLE. 확인된 상품 미존재 404와 구분한다. |
+| 409 | 이미 담은 SKU |
+| 503 | 회원 로그인 상태를 확인할 수 없음 |
 
 #### 201 · application/json
 
 | 필드 | 타입 | 필수 | 설명 | 제약 |
 |---|---|---|---|---|
-| id | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
-| productId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
-| skuId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
-| quantity | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1, &quot;maximum&quot;: 2147483647} |
-| version | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| success | boolean | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.skuId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| data.quantity | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1} |
+| error | null | 필수 |  | — |
 
 #### 400 · application/json
 
@@ -251,10 +280,8 @@ skuId 또는 기존 productId 중 하나만 지정한다. productId는 SKU가 �
 tags:
 - Cart
 operationId: addMyCartItem
-summary: 본인 장바구니에 SKU 추가
-description: skuId 또는 기존 productId 중 하나만 지정한다. productId는 SKU가 정확히 하나일 때만 호환하고 0개/여러
-  개이면 409다. 같은 회원의 같은 SKU 중복도 409이며 수량을 누적하지 않는다. 판매 준비·중지·품절 여부로 담기 자체를 예약으로 바꾸지
-  않는다.
+summary: 장바구니 담기
+description: 이미 담은 SKU면 ALREADY_IN_CART로 거절하고 기존 수량을 유지한다. 수량은 PATCH로 바꾼다.
 x-required-roles:
 - USER
 - SELLER
@@ -264,13 +291,26 @@ requestBody:
     application/json:
       schema:
         $ref: '#/components/schemas/AddCartItemRequest'
+      examples:
+        request:
+          value:
+            skuId: 101
+            quantity: 2
 responses:
   '201':
-    description: SKU 항목 생성
+    description: 담음
     content:
       application/json:
         schema:
-          $ref: '#/components/schemas/CartItem'
+          $ref: '#/components/schemas/CartItemEnvelope'
+        examples:
+          success:
+            value:
+              success: true
+              data:
+                skuId: 101
+                quantity: 2
+              error: null
   '400':
     $ref: '#/components/responses/BadRequest'
   '401':
@@ -280,9 +320,35 @@ responses:
   '404':
     $ref: '#/components/responses/NotFound'
   '409':
-    $ref: '#/components/responses/Conflict'
+    description: 이미 담은 SKU
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorEnvelope'
+        examples:
+          ALREADY_IN_CART:
+            value:
+              success: false
+              data: null
+              error:
+                code: ALREADY_IN_CART
+                message: 이미 장바구니에 담은 상품입니다.
+                requestId: request-001
   '503':
-    $ref: '#/components/responses/ShoppingUnavailable'
+    description: 회원 로그인 상태를 확인할 수 없음
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorEnvelope'
+        examples:
+          unavailable:
+            value:
+              success: false
+              data: null
+              error:
+                code: SERVICE_UNAVAILABLE
+                message: 잠시 후 다시 시도해 주세요.
+                requestId: request-001
 경로 공통 선언: {}
 적용 서버:
 - url: http://localhost:8083
@@ -291,11 +357,11 @@ responses:
   description: dev 네임스페이스 내부 Service 주소
 ```
 
-## PATCH /v1/cart/items/{itemId}
+## PATCH /v1/cart/items/{skuId}
 
-본인 SKU 항목의 절대 수량 변경
+장바구니 수량 변경
 
-
+quantity는 바꾼 뒤의 수량이다. 재고보다 많아도 저장하며 조회할 때 OUT_OF_STOCK으로 표시한다.
 
 **인증:** `[{"BearerAuth": []}]`
 **태그:** Cart
@@ -304,7 +370,7 @@ responses:
 
 | 이름 | 위치 | 필수 | 타입 | 설명 |
 |---|---|---|---|---|
-| itemId | path | 필수 | integer |  |
+| skuId | path | 필수 | integer |  |
 
 ### 요청 본문
 
@@ -320,22 +386,22 @@ responses:
 
 | 상태 코드 | 설명 |
 |---|---|
-| 200 | 변경한 항목 |
+| 200 | 성공 |
 | 400 | 요청 값·형식 또는 금액 범위 오류 |
 | 401 | 인증 누락·위조·만료 토큰. 사용자 JWT와 서비스 토큰은 대체되지 않는다. |
 | 403 | 검증된 주체의 권한 부족 또는 비활성 개발 API |
 | 404 | 대상이 없거나 다른 회원 소유. SELLER도 동일한 본인 조건 적용. |
-| 503 | JWT 세션 상태를 확인할 Member 또는 회원 저장소가 일시적으로 불가하여 요청을 허용하지 않음. |
+| 503 | 회원 로그인 상태를 확인할 수 없음 |
 
 #### 200 · application/json
 
 | 필드 | 타입 | 필수 | 설명 | 제약 |
 |---|---|---|---|---|
-| id | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
-| productId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
-| skuId | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
-| quantity | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1, &quot;maximum&quot;: 2147483647} |
-| version | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| success | boolean | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.skuId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| data.quantity | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1} |
+| error | null | 필수 |  | — |
 
 #### 400 · application/json
 
@@ -398,7 +464,8 @@ responses:
 tags:
 - Cart
 operationId: updateMyCartQuantity
-summary: 본인 SKU 항목의 절대 수량 변경
+summary: 장바구니 수량 변경
+description: quantity는 바꾼 뒤의 수량이다. 재고보다 많아도 저장하며 조회할 때 OUT_OF_STOCK으로 표시한다.
 x-required-roles:
 - USER
 - SELLER
@@ -408,13 +475,25 @@ requestBody:
     application/json:
       schema:
         $ref: '#/components/schemas/QuantityRequest'
+      examples:
+        request:
+          value:
+            quantity: 3
 responses:
   '200':
-    description: 변경한 항목
+    description: 성공
     content:
       application/json:
         schema:
-          $ref: '#/components/schemas/CartItem'
+          $ref: '#/components/schemas/CartItemEnvelope'
+        examples:
+          success:
+            value:
+              success: true
+              data:
+                skuId: 101
+                quantity: 3
+              error: null
   '400':
     $ref: '#/components/responses/BadRequest'
   '401':
@@ -424,10 +503,29 @@ responses:
   '404':
     $ref: '#/components/responses/NotFound'
   '503':
-    $ref: '#/components/responses/AuthUnavailable'
+    description: 회원 로그인 상태를 확인할 수 없음
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorEnvelope'
+        examples:
+          unavailable:
+            value:
+              success: false
+              data: null
+              error:
+                code: SERVICE_UNAVAILABLE
+                message: 잠시 후 다시 시도해 주세요.
+                requestId: request-001
 경로 공통 선언:
   parameters:
-  - $ref: '#/components/parameters/ItemId'
+  - name: skuId
+    in: path
+    required: true
+    schema:
+      type: integer
+      format: int64
+      minimum: 1
 적용 서버:
 - url: http://localhost:8083
   description: CommerceCore 서비스 로컬 직접 호출
@@ -435,11 +533,11 @@ responses:
   description: dev 네임스페이스 내부 Service 주소
 ```
 
-## DELETE /v1/cart/items/{itemId}
+## DELETE /v1/cart/items/{skuId}
 
-본인 SKU 항목 삭제
+장바구니 상품 삭제
 
-
+장바구니에 없는 SKU면 404다.
 
 **인증:** `[{"BearerAuth": []}]`
 **태그:** Cart
@@ -448,18 +546,18 @@ responses:
 
 | 이름 | 위치 | 필수 | 타입 | 설명 |
 |---|---|---|---|---|
-| itemId | path | 필수 | integer |  |
+| skuId | path | 필수 | integer |  |
 
 ### 응답
 
 | 상태 코드 | 설명 |
 |---|---|
-| 204 | 삭제, 응답 본문 없음 |
+| 204 | 삭제함. 응답 본문 없음 |
 | 400 | 요청 값·형식 또는 금액 범위 오류 |
 | 401 | 인증 누락·위조·만료 토큰. 사용자 JWT와 서비스 토큰은 대체되지 않는다. |
 | 403 | 검증된 주체의 권한 부족 또는 비활성 개발 API |
 | 404 | 대상이 없거나 다른 회원 소유. SELLER도 동일한 본인 조건 적용. |
-| 503 | JWT 세션 상태를 확인할 Member 또는 회원 저장소가 일시적으로 불가하여 요청을 허용하지 않음. |
+| 503 | 회원 로그인 상태를 확인할 수 없음 |
 
 #### 400 · application/json
 
@@ -522,13 +620,14 @@ responses:
 tags:
 - Cart
 operationId: deleteMyCartItem
-summary: 본인 SKU 항목 삭제
+summary: 장바구니 상품 삭제
+description: 장바구니에 없는 SKU면 404다.
 x-required-roles:
 - USER
 - SELLER
 responses:
   '204':
-    description: 삭제, 응답 본문 없음
+    description: 삭제함. 응답 본문 없음
   '400':
     $ref: '#/components/responses/BadRequest'
   '401':
@@ -538,10 +637,29 @@ responses:
   '404':
     $ref: '#/components/responses/NotFound'
   '503':
-    $ref: '#/components/responses/AuthUnavailable'
+    description: 회원 로그인 상태를 확인할 수 없음
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorEnvelope'
+        examples:
+          unavailable:
+            value:
+              success: false
+              data: null
+              error:
+                code: SERVICE_UNAVAILABLE
+                message: 잠시 후 다시 시도해 주세요.
+                requestId: request-001
 경로 공통 선언:
   parameters:
-  - $ref: '#/components/parameters/ItemId'
+  - name: skuId
+    in: path
+    required: true
+    schema:
+      type: integer
+      format: int64
+      minimum: 1
 적용 서버:
 - url: http://localhost:8083
   description: CommerceCore 서비스 로컬 직접 호출
@@ -558,89 +676,105 @@ responses:
 ```yaml
 components:
   schemas:
-    CartProductGroup:
+    CartEnvelope:
       type: object
       required:
-      - productId
-      - productName
-      - mainImageUrl
-      - saleEnabled
+      - success
+      - data
+      - error
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/Cart'
+        error:
+          type: 'null'
+    Cart:
+      type: object
+      required:
       - items
       properties:
-        productId:
-          type: integer
-          format: int64
-          minimum: 1
-        productName:
-          type:
-          - string
-          - 'null'
-        mainImageUrl:
-          type:
-          - string
-          - 'null'
-        saleEnabled:
-          type: boolean
         items:
           type: array
-          minItems: 1
           items:
-            $ref: '#/components/schemas/CartSkuView'
-    CartSkuView:
+            $ref: '#/components/schemas/CartItemDetail'
+    CartItemDetail:
       type: object
       required:
-      - id
       - skuId
+      - productId
       - quantity
-      - version
       - unitPrice
       - available
-      - skuStatus
-      - purchasable
+      - status
+      - product
       properties:
-        id:
+        skuId:
           type: integer
           format: int64
           minimum: 1
-        skuId:
-          type:
-          - integer
-          - 'null'
+        productId:
+          type: integer
           format: int64
           minimum: 1
         quantity:
           type: integer
           format: int32
           minimum: 1
-          maximum: 2147483647
-        version:
-          type: integer
-          format: int64
-          minimum: 0
         unitPrice:
-          type:
-          - integer
-          - 'null'
+          type: integer
           format: int64
           minimum: 1
         available:
-          type:
-          - integer
-          - 'null'
+          type: integer
           format: int32
           minimum: 0
-        skuStatus:
+          description: 현재 주문할 수 있는 재고
+        status:
+          type: string
+          enum:
+          - ORDERABLE
+          - OUT_OF_STOCK
+          - NOT_ORDERABLE
+          description: OUT_OF_STOCK은 재고가 담은 수량보다 적은 상태, NOT_ORDERABLE은 숨김·삭제·판매 종료
+            상태다. 표시용이며 주문할 때 다시 확인한다.
+        product:
+          description: Catalog에 없는 SKU일 때만 null이며 이때 status는 NOT_ORDERABLE이다.
+          oneOf:
+          - $ref: '#/components/schemas/CartProduct'
+          - type: 'null'
+    CartProduct:
+      type: object
+      required:
+      - version
+      - name
+      - imageUrl
+      - options
+      properties:
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+          description: 현재 상품 버전
+        name:
+          type: string
+        imageUrl:
           type:
           - string
           - 'null'
-          enum:
-          - READY
-          - ON_SALE
-          - SOLD_OUT
-          - PRIVATE
-          - null
-        purchasable:
-          type: boolean
+        options:
+          type: array
+          items:
+            type: object
+            required:
+            - type
+            - value
+            properties:
+              type:
+                type: string
+              value:
+                type: string
     ErrorEnvelope:
       type: object
       required:
@@ -660,75 +794,45 @@ components:
     AddCartItemRequest:
       type: object
       required:
+      - skuId
       - quantity
       properties:
         skuId:
-          type:
-          - integer
-          - 'null'
+          type: integer
           format: int64
           minimum: 1
-        productId:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          minimum: 1
-          deprecated: true
         quantity:
           type: integer
           format: int32
           minimum: 1
-          maximum: 2147483647
-      oneOf:
-      - required:
-        - skuId
-        properties:
-          skuId:
-            type: integer
-            minimum: 1
-          productId:
-            type: 'null'
-      - required:
-        - productId
-        properties:
-          productId:
-            type: integer
-            minimum: 1
-          skuId:
-            type: 'null'
+    CartItemEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/CartItem'
+        error:
+          type: 'null'
     CartItem:
       type: object
       required:
-      - id
-      - productId
       - skuId
       - quantity
-      - version
       properties:
-        id:
-          type: integer
-          format: int64
-          minimum: 1
-        productId:
-          type: integer
-          format: int64
-          minimum: 1
         skuId:
-          type:
-          - integer
-          - 'null'
+          type: integer
           format: int64
           minimum: 1
         quantity:
           type: integer
           format: int32
           minimum: 1
-          maximum: 2147483647
-        version:
-          type: integer
-          format: int64
-          minimum: 0
     QuantityRequest:
       type: object
       required:
@@ -771,21 +875,6 @@ components:
                   code: FORBIDDEN
                   message: 권한이 없습니다.
                   requestId: request-001
-    AuthUnavailable:
-      description: JWT 세션 상태를 확인할 Member 또는 회원 저장소가 일시적으로 불가하여 요청을 허용하지 않음.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorEnvelope'
-          examples:
-            authUnavailable:
-              value:
-                success: false
-                data: null
-                error:
-                  code: SERVICE_UNAVAILABLE
-                  message: 인증 상태를 확인할 수 없습니다.
-                  requestId: request-001
     BadRequest:
       description: 요청 값·형식 또는 금액 범위 오류
       content:
@@ -816,78 +905,6 @@ components:
                   code: NOT_FOUND
                   message: 대상을 찾을 수 없습니다.
                   requestId: request-001
-    Conflict:
-      description: 중복·상태·동시 수정·멱등키 입력 충돌
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorEnvelope'
-          examples:
-            conflict:
-              value:
-                success: false
-                data: null
-                error:
-                  code: CONFLICT
-                  message: 요청이 현재 상태와 충돌합니다.
-                  requestId: request-001
-            insufficientStock:
-              value:
-                success: false
-                data: null
-                error:
-                  code: CONFLICT
-                  message: 재고가 부족합니다.
-                  requestId: request-001
-            amountChanged:
-              value:
-                success: false
-                data: null
-                error:
-                  code: CONFLICT
-                  message: 주문 금액이 변경되었습니다.
-                  requestId: request-001
-            duplicateCartItem:
-              value:
-                success: false
-                data: null
-                error:
-                  code: CONFLICT
-                  message: 이미 장바구니에 있는 상품입니다. 수량을 변경해 주세요.
-                  requestId: request-001
-    ShoppingUnavailable:
-      description: Shopping HTTP 오류·타임아웃·응답 계약 위반은 SHOPPING_UNAVAILABLE. Member 세션
-        인증 상태 확인 장애는 SERVICE_UNAVAILABLE. 확인된 상품 미존재 404와 구분한다.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorEnvelope'
-          examples:
-            shoppingUnavailable:
-              value:
-                success: false
-                data: null
-                error:
-                  code: SHOPPING_UNAVAILABLE
-                  message: 상품 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.
-                  requestId: request-001
-            authUnavailable:
-              value:
-                success: false
-                data: null
-                error:
-                  code: SERVICE_UNAVAILABLE
-                  message: 인증 상태를 확인할 수 없습니다.
-                  requestId: request-001
-  parameters:
-    ItemId:
-      name: itemId
-      in: path
-      required: true
-      schema:
-        type: integer
-        format: int64
-        minimum: 1
   securitySchemes:
     BearerAuth:
       $ref: ./common.yaml#/components/securitySchemes/BearerAuth
@@ -928,4 +945,4 @@ components:
         세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 ```
 
-입력 SHA-256: `c67866cd77cc9411c1897c295d725cf6e2d7698edc46e6938b3202ea683e0c55`
+입력 SHA-256: `0551d6574f39e69c98974e52b92fc7c2d6e27de0441876d5ad5483f827738bf5`

@@ -6,7 +6,7 @@ info:
   description: |-
     상품·판매·재고·장바구니·쿠폰·주문·환불 API. 회원 요청의 소유자는 검증된 JWT sub에서 얻는다.
     다른 회원의 주문과 장바구니는 없는 것과 같게 404로 응답한다.
-    주문·환불·쿠폰의 JSON 응답은 ApiResponse 봉투이고, 장바구니·판매정보의 성공 응답은 봉투 없는 DTO/배열이다. 오류는 모두 ApiResponse 봉투이며 204는 본문이 없다.
+    주문·환불·장바구니·쿠폰의 JSON 응답은 ApiResponse 봉투이고, 판매정보의 성공 응답은 봉투 없는 DTO/배열이다. 오류는 모두 ApiResponse 봉투이며 204는 본문이 없다.
 
     주문은 DRAFT(주문서) → PENDING(결제 대기, 10분) → PROCESSING(승인 결과 확인, 최대 5분) → PAID 또는 EXPIRED로 바뀐다. 재고와 쿠폰은 결제하기에서 선점하고 품목 변경이나 만료 때 푼다.
     결제는 주문 API만 호출하면 되며 Core가 Payment를 호출한다. 승인 결과를 5분 안에 확인하지 못하면 주문을 만료하고 Payment에 보상을 요청한다.
@@ -1309,120 +1309,128 @@ paths:
                 unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
   /v1/cart/items:
     get:
-      tags:
-      - Cart
+      tags: [Cart]
       operationId: listMyCart
-      summary: 본인 장바구니를 상품별 SKU 항목으로 조회
-      description: 담긴 SKU만 상품별로 묶는다. 가격·재고는 현재 조회값이며 예약하지 않는다. 미매핑·삭제된 항목은 보존하고 purchasable=false로 표시한다.
-        purchasable은 표시용이며 주문서 생성 시 원본을 다시 검증한다.
-      x-required-roles:
-      - USER
-      - SELLER
+      summary: 장바구니 조회
+      description: |-
+        최근 담은 상품부터 반환한다. 가격과 재고는 현재 값이며 담아도 재고를 선점하지 않는다.
+        Catalog에서 상품 정보를 조회하지 못하면 장바구니를 보여주지 않고 503을 반환한다. 담은 상품은 그대로 남는다.
+        주문할 때는 product.version을 POST /v1/orders의 productVersion으로 보내고 cartOrder를 true로 지정한다.
+      x-required-roles: [USER, SELLER]
       responses:
         '200':
-          description: 상품별 묶음, 없으면 빈 배열
+          description: 성공
           content:
             application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/CartProductGroup'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+              schema: {$ref: '#/components/schemas/CartEnvelope'}
+              examples:
+                success: {value: {success: true, data: {items: [{skuId: 101, productId: 8, quantity: 2, unitPrice: 10000, available: 5, status: ORDERABLE, product: {version: 3, name: 반팔 티셔츠, imageUrl: "https://cdn.example.com/shirt.png", options: [{type: COLOR, value: 흰색}]}}]}, error: null}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '503':
-          $ref: '#/components/responses/AuthUnavailable'
+          description: 회원 로그인 상태 또는 상품 정보를 확인할 수 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
     post:
-      tags:
-      - Cart
+      tags: [Cart]
       operationId: addMyCartItem
-      summary: 본인 장바구니에 SKU 추가
-      description: skuId 또는 기존 productId 중 하나만 지정한다. productId는 SKU가 정확히 하나일 때만 호환하고 0개/여러 개이면 409다. 같은
-        회원의 같은 SKU 중복도 409이며 수량을 누적하지 않는다. 판매 준비·중지·품절 여부로 담기 자체를 예약으로 바꾸지 않는다.
-      x-required-roles:
-      - USER
-      - SELLER
+      summary: 장바구니 담기
+      description: |-
+        이미 담은 SKU면 ALREADY_IN_CART로 거절하고 기존 수량을 유지한다. 수량은 PATCH로 바꾼다.
+      x-required-roles: [USER, SELLER]
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AddCartItemRequest'
+            schema: {$ref: '#/components/schemas/AddCartItemRequest'}
+            examples:
+              request: {value: {skuId: 101, quantity: 2}}
       responses:
         '201':
-          description: SKU 항목 생성
+          description: 담음
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/CartItem'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+              schema: {$ref: '#/components/schemas/CartItemEnvelope'}
+              examples:
+                success: {value: {success: true, data: {skuId: 101, quantity: 2}, error: null}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: 이미 담은 SKU
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                ALREADY_IN_CART: {value: {success: false, data: null, error: {code: ALREADY_IN_CART, message: "이미 장바구니에 담은 상품입니다.", requestId: request-001}}}
         '503':
-          $ref: '#/components/responses/ShoppingUnavailable'
-  /v1/cart/items/{itemId}:
+          description: 회원 로그인 상태를 확인할 수 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
+  /v1/cart/items/{skuId}:
     parameters:
-    - $ref: '#/components/parameters/ItemId'
+      - {name: skuId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
     patch:
-      tags:
-      - Cart
+      tags: [Cart]
       operationId: updateMyCartQuantity
-      summary: 본인 SKU 항목의 절대 수량 변경
-      x-required-roles:
-      - USER
-      - SELLER
+      summary: 장바구니 수량 변경
+      description: |-
+        quantity는 바꾼 뒤의 수량이다. 재고보다 많아도 저장하며 조회할 때 OUT_OF_STOCK으로 표시한다.
+      x-required-roles: [USER, SELLER]
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/QuantityRequest'
+            schema: {$ref: '#/components/schemas/QuantityRequest'}
+            examples:
+              request: {value: {quantity: 3}}
       responses:
         '200':
-          description: 변경한 항목
+          description: 성공
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/CartItem'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+              schema: {$ref: '#/components/schemas/CartItemEnvelope'}
+              examples:
+                success: {value: {success: true, data: {skuId: 101, quantity: 3}, error: null}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '503':
-          $ref: '#/components/responses/AuthUnavailable'
+          description: 회원 로그인 상태를 확인할 수 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
     delete:
-      tags:
-      - Cart
+      tags: [Cart]
       operationId: deleteMyCartItem
-      summary: 본인 SKU 항목 삭제
-      x-required-roles:
-      - USER
-      - SELLER
+      summary: 장바구니 상품 삭제
+      description: |-
+        장바구니에 없는 SKU면 404다.
+      x-required-roles: [USER, SELLER]
       responses:
         '204':
-          description: 삭제, 응답 본문 없음
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+          description: 삭제함. 응답 본문 없음
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '503':
-          $ref: '#/components/responses/AuthUnavailable'
+          description: 회원 로그인 상태를 확인할 수 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
   /v1/seller/refunds:
     get:
       tags: [Seller Sales]
@@ -1794,7 +1802,6 @@ components:
     RefundId: {name: id, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
     OrderNumber: {"name": "orderNumber", "in": "path", "required": true, "schema": {"type": "string"}}
     PaymentId: {"name": "paymentId", "in": "path", "required": true, "schema": {"type": "integer", "format": "int64", "minimum": 1}}
-    ItemId: {"name": "itemId", "in": "path", "required": true, "schema": {"type": "integer", "format": "int64", "minimum": 1}}
     SalesId: {"name": "id", "in": "path", "required": true, "schema": {"type": "integer", "format": "int64", "minimum": 1}}
     OrderRequestKey: {name: X-Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 128}, description: 회원별 요청 식별자. 공백만 넣을 수 없다.}
   responses:
@@ -1931,89 +1938,6 @@ components:
             available: {type: integer, format: int32, minimum: 0}
             reserved: {type: integer, format: int32, minimum: 0}
             saleEnded: {type: boolean}
-    CartSkuView:
-      type: object
-      required:
-      - id
-      - skuId
-      - quantity
-      - version
-      - unitPrice
-      - available
-      - skuStatus
-      - purchasable
-      properties:
-        id:
-          type: integer
-          format: int64
-          minimum: 1
-        skuId:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          minimum: 1
-        quantity:
-          type: integer
-          format: int32
-          minimum: 1
-          maximum: 2147483647
-        version:
-          type: integer
-          format: int64
-          minimum: 0
-        unitPrice:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          minimum: 1
-        available:
-          type:
-          - integer
-          - 'null'
-          format: int32
-          minimum: 0
-        skuStatus:
-          type:
-          - string
-          - 'null'
-          enum:
-          - READY
-          - ON_SALE
-          - SOLD_OUT
-          - PRIVATE
-          - null
-        purchasable:
-          type: boolean
-    CartProductGroup:
-      type: object
-      required:
-      - productId
-      - productName
-      - mainImageUrl
-      - saleEnabled
-      - items
-      properties:
-        productId:
-          type: integer
-          format: int64
-          minimum: 1
-        productName:
-          type:
-          - string
-          - 'null'
-        mainImageUrl:
-          type:
-          - string
-          - 'null'
-        saleEnabled:
-          type: boolean
-        items:
-          type: array
-          minItems: 1
-          items:
-            $ref: '#/components/schemas/CartSkuView'
     DevImageResetEnvelope:
       type: object
       required:
@@ -2680,44 +2604,10 @@ components:
         error: { type: 'null' }
     AddCartItemRequest:
       type: object
-      required:
-      - quantity
+      required: [skuId, quantity]
       properties:
-        skuId:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          minimum: 1
-        productId:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          minimum: 1
-          deprecated: true
-        quantity:
-          type: integer
-          format: int32
-          minimum: 1
-          maximum: 2147483647
-      oneOf:
-      - required:
-        - skuId
-        properties:
-          skuId:
-            type: integer
-            minimum: 1
-          productId:
-            type: 'null'
-      - required:
-        - productId
-        properties:
-          productId:
-            type: integer
-            minimum: 1
-          skuId:
-            type: 'null'
+        skuId: {type: integer, format: int64, minimum: 1}
+        quantity: {type: integer, format: int32, minimum: 1}
     QuantityRequest:
       type: "object"
       required: ["quantity"]
@@ -2726,36 +2616,62 @@ components:
       description: "증감량이 아닌 최종 절대 수량."
     CartItem:
       type: object
-      required:
-      - id
-      - productId
-      - skuId
-      - quantity
-      - version
+      required: [skuId, quantity]
       properties:
-        id:
-          type: integer
-          format: int64
-          minimum: 1
-        productId:
-          type: integer
-          format: int64
-          minimum: 1
-        skuId:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          minimum: 1
-        quantity:
-          type: integer
-          format: int32
-          minimum: 1
-          maximum: 2147483647
-        version:
-          type: integer
-          format: int64
-          minimum: 0
+        skuId: {type: integer, format: int64, minimum: 1}
+        quantity: {type: integer, format: int32, minimum: 1}
+    CartItemEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: {type: boolean, const: true}
+        data: {$ref: '#/components/schemas/CartItem'}
+        error: {type: 'null'}
+    Cart:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/CartItemDetail'}}
+    CartItemDetail:
+      type: object
+      required: [skuId, productId, quantity, unitPrice, available, status, product]
+      properties:
+        skuId: {type: integer, format: int64, minimum: 1}
+        productId: {type: integer, format: int64, minimum: 1}
+        quantity: {type: integer, format: int32, minimum: 1}
+        unitPrice: {type: integer, format: int64, minimum: 1}
+        available: {type: integer, format: int32, minimum: 0, description: 현재 주문할 수 있는 재고}
+        status:
+          type: string
+          enum: [ORDERABLE, OUT_OF_STOCK, NOT_ORDERABLE]
+          description: OUT_OF_STOCK은 재고가 담은 수량보다 적은 상태, NOT_ORDERABLE은 숨김·삭제·판매 종료 상태다. 표시용이며 주문할 때 다시 확인한다.
+        product:
+          description: Catalog에 없는 SKU일 때만 null이며 이때 status는 NOT_ORDERABLE이다.
+          oneOf:
+            - {$ref: '#/components/schemas/CartProduct'}
+            - {type: 'null'}
+    CartProduct:
+      type: object
+      required: [version, name, imageUrl, options]
+      properties:
+        version: {type: integer, format: int32, minimum: 1, description: 현재 상품 버전}
+        name: {type: string}
+        imageUrl: {type: [string, 'null']}
+        options:
+          type: array
+          items:
+            type: object
+            required: [type, value]
+            properties:
+              type: {type: string}
+              value: {type: string}
+    CartEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: {type: boolean, const: true}
+        data: {$ref: '#/components/schemas/Cart'}
+        error: {type: 'null'}
     PaymentAttempt:
       type: "object"
       required: ["paymentId", "orderId", "scenario", "status", "requestedAt", "resolvedAt", "scheduledResolveAt"]

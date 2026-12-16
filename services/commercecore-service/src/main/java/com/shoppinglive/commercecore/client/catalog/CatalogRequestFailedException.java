@@ -1,4 +1,4 @@
-package com.shoppinglive.commercecore.order.client.catalog;
+package com.shoppinglive.commercecore.client.catalog;
 
 /** Catalog의 응답을 받지 못했거나 해석할 수 없다. 상품 버전이 없다는 뜻이 아니다. */
 public final class CatalogRequestFailedException extends RuntimeException {

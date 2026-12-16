@@ -1,9 +1,9 @@
 package com.shoppinglive.commercecore.order.service;
 
-import com.shoppinglive.commercecore.order.client.catalog.CatalogClient;
-import com.shoppinglive.commercecore.order.client.catalog.CatalogRequestFailedException;
-import com.shoppinglive.commercecore.order.client.catalog.ProductDisplay;
-import com.shoppinglive.commercecore.order.client.catalog.ProductVersion;
+import com.shoppinglive.commercecore.client.catalog.CatalogClient;
+import com.shoppinglive.commercecore.client.catalog.CatalogRequestFailedException;
+import com.shoppinglive.commercecore.client.catalog.ProductDisplay;
+import com.shoppinglive.commercecore.client.catalog.ProductVersion;
 import com.shoppinglive.commercecore.order.dto.OrderDetail;
 import com.shoppinglive.commercecore.order.dto.OrderView;
 import com.shoppinglive.commercecore.refund.dto.RefundQuantities;
