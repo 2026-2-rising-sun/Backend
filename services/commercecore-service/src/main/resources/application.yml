@@ -34,3 +34,22 @@ commercecore:
   payment-client:
     base-url: ${COMMERCECORE_PAYMENT_BASE_URL:http://localhost:8086}
     service-token: ${COMMERCECORE_PAYMENT_SERVICE_TOKEN:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name},%X{requestId:-}]"
