@@ -9,10 +9,13 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "sku")
@@ -20,8 +23,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class Sku {
-    private static final int MAX_SELLER_ID_LENGTH = 36;
-
     @Id
     @Column(name = "sku_id", nullable = false, updatable = false)
     private long skuId;
@@ -29,8 +30,9 @@ public class Sku {
     @Column(name = "product_id", nullable = false, updatable = false)
     private long productId;
 
-    @Column(name = "seller_id", nullable = false, updatable = false, length = MAX_SELLER_ID_LENGTH)
-    private String sellerId;
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "seller_id", nullable = false, updatable = false, length = 36)
+    private UUID sellerId;
 
     @Column(name = "price", nullable = false)
     private long price;
@@ -62,7 +64,7 @@ public class Sku {
     public static Sku create(
             final long skuId,
             final long productId,
-            final String sellerId,
+            final UUID sellerId,
             final long price,
             final int available) {
         final boolean invalidIdentity = skuId <= 0 || productId <= 0;
@@ -70,12 +72,8 @@ public class Sku {
             throw new InvalidSkuInitializationException("SKU와 상품 ID는 양수여야 합니다.");
         }
 
-        final boolean invalidSellerId =
-                sellerId == null
-                        || sellerId.isBlank()
-                        || sellerId.codePointCount(0, sellerId.length()) > MAX_SELLER_ID_LENGTH;
-        if (invalidSellerId) {
-            throw new InvalidSkuInitializationException("판매자 ID는 1~36자여야 합니다.");
+        if (sellerId == null) {
+            throw new InvalidSkuInitializationException("판매자 ID가 필요합니다.");
         }
 
         if (price <= 0) {

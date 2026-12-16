@@ -52,7 +52,7 @@ SKU 최초 등록
 | 필드 | 타입 | 필수 | 설명 | 제약 |
 |---|---|---|---|---|
 | productId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
-| sellerId | string | 필수 |  | {&quot;minLength&quot;: 1, &quot;maxLength&quot;: 36} |
+| sellerId | string | 필수 |  | {&quot;format&quot;: &quot;uuid&quot;} |
 | price | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | available | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 0} |
 
@@ -266,7 +266,7 @@ parameters:
   required: true
   schema:
     type: string
-    minLength: 1
+    format: uuid
 responses:
   '200':
     description: 판매자 SKU 조회 성공
@@ -317,7 +317,7 @@ SKU 판매 가격 변경
 
 | 필드 | 타입 | 필수 | 설명 | 제약 |
 |---|---|---|---|---|
-| sellerId | string | 필수 |  | {&quot;minLength&quot;: 1} |
+| sellerId | string | 필수 |  | {&quot;format&quot;: &quot;uuid&quot;} |
 | price | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 
 ### 응답
@@ -450,7 +450,7 @@ SKU 가용 재고 조정
 
 | 필드 | 타입 | 필수 | 설명 | 제약 |
 |---|---|---|---|---|
-| sellerId | string | 필수 |  | {&quot;minLength&quot;: 1} |
+| sellerId | string | 필수 |  | {&quot;format&quot;: &quot;uuid&quot;} |
 | quantityDelta | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;} |
 
 ### 응답
@@ -583,7 +583,7 @@ SKU 판매 종료
 
 | 필드 | 타입 | 필수 | 설명 | 제약 |
 |---|---|---|---|---|
-| sellerId | string | 필수 |  | {&quot;minLength&quot;: 1} |
+| sellerId | string | 필수 |  | {&quot;format&quot;: &quot;uuid&quot;} |
 
 ### 응답
 
@@ -1678,8 +1678,7 @@ components:
           minimum: 1
         sellerId:
           type: string
-          minLength: 1
-          maxLength: 36
+          format: uuid
         price:
           type: integer
           format: int64
@@ -1756,7 +1755,7 @@ components:
       properties:
         sellerId:
           type: string
-          minLength: 1
+          format: uuid
         price:
           type: integer
           format: int64
@@ -1769,7 +1768,7 @@ components:
       properties:
         sellerId:
           type: string
-          minLength: 1
+          format: uuid
         quantityDelta:
           type: integer
           format: int32
@@ -1780,7 +1779,7 @@ components:
       properties:
         sellerId:
           type: string
-          minLength: 1
+          format: uuid
     SalesLookup:
       type: object
       required:
@@ -2078,4 +2077,4 @@ components:
         세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 ```
 
-입력 SHA-256: `507d907a8bee5c57222760835689867627387868e0754a5fea7c7cf3e79e7c4d`
+입력 SHA-256: `61ed901598585035c7f03dbbe8c2f91b19cdb6749d9bb006f5e28a8f14251cb4`

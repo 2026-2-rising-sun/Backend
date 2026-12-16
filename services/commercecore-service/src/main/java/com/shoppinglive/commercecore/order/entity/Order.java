@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -25,13 +26,13 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Order {
     public enum Status {
+        DRAFT,
         PENDING,
         PROCESSING,
         PAID,
         // 이전에 고객 취소로 종료된 주문을 조회하기 위한 상태다.
         CANCELLED,
-        EXPIRED,
-        COMPENSATION_PENDING
+        EXPIRED
     }
 
     @Id
@@ -39,7 +40,7 @@ public class Order {
     @Column(name = "id", nullable = false, updatable = false)
     private Long id;
 
-    @Column(name = "order_number", nullable = false, updatable = false, length = 64, unique = true)
+    @Column(name = "order_number", nullable = false, length = 64, unique = true)
     private String orderNumber;
 
     @JdbcTypeCode(SqlTypes.VARCHAR)
@@ -62,7 +63,7 @@ public class Order {
     @Column(name = "discount_amount", nullable = false)
     private long discountAmount;
 
-    @Column(name = "expires_at", nullable = false, updatable = false)
+    @Column(name = "expires_at")
     private Instant expiresAt;
 
     @Column(name = "processing_expires_at")
@@ -74,34 +75,64 @@ public class Order {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    public static Order create(
-            UUID memberId, String requestKey, boolean cartOrder, Instant now, Instant expiresAt) {
+    public static Order create(UUID memberId, String requestKey, boolean cartOrder, Instant now) {
         Order order = new Order();
         order.memberId = memberId;
         order.requestKey = requestKey;
         order.cartOrder = cartOrder;
-        order.orderNumber = "PG-" + UUID.randomUUID();
-        order.status = Status.PENDING;
+        order.orderNumber = newOrderNumber();
+        order.status = Status.DRAFT;
         order.createdAt = order.updatedAt = now;
-        order.expiresAt = expiresAt;
         return order;
     }
 
-    public void include(OrderItem item) {
-        totalAmount = Math.addExact(totalAmount, item.grossAmount());
-        discountAmount = Math.addExact(discountAmount, item.getDiscountAmount());
+    public void updateAmounts(List<OrderItem> items, Instant now) {
+        if (status != Status.DRAFT) {
+            throw new IllegalStateException("주문서에서만 결제 금액을 바꿀 수 있습니다.");
+        }
+        long total = 0;
+        long discount = 0;
+        for (OrderItem item : items) {
+            total = Math.addExact(total, item.grossAmount());
+            discount = Math.addExact(discount, item.getDiscountAmount());
+        }
+        // Payment는 1원 이상만 승인한다.
+        if (total <= discount) {
+            throw new IllegalArgumentException("결제 금액은 1원 이상이어야 합니다.");
+        }
+        totalAmount = total;
+        discountAmount = discount;
+        updatedAt = now;
     }
 
-    public boolean startApproval(Instant now, Instant deadline) {
-        if (status == Status.PROCESSING) {
-            return false;
+    public long paymentAmount() {
+        return totalAmount - discountAmount;
+    }
+
+    public void startPayment(Instant now, Instant deadline) {
+        if (status != Status.DRAFT) {
+            throw new IllegalStateException("주문서에서만 결제를 시작할 수 있습니다.");
         }
+        expiresAt = deadline;
+        changeStatus(Status.PENDING, now);
+    }
+
+    /** 이전 결제창의 인증으로 승인할 수 없도록 주문번호를 새로 발급한다. */
+    public void returnToDraft(Instant now) {
+        if (status != Status.PENDING || !now.isBefore(expiresAt)) {
+            throw new IllegalStateException("결제 기한이 남은 주문만 주문서로 되돌릴 수 있습니다.");
+        }
+        orderNumber = newOrderNumber();
+        expiresAt = null;
+        changeStatus(Status.DRAFT, now);
+    }
+
+    public void startApproval(Instant now, Instant deadline) {
         if (status != Status.PENDING || !now.isBefore(expiresAt)) {
             throw new IllegalStateException("승인을 시작할 수 없는 주문입니다.");
         }
         processingExpiresAt = deadline;
         changeStatus(Status.PROCESSING, now);
-        return true;
     }
 
     public boolean pay(Instant now) {
@@ -115,27 +146,27 @@ public class Order {
         return true;
     }
 
-    public boolean expireIfDue(Instant now) {
-        if (status == Status.PENDING && !now.isBefore(expiresAt)) {
-            changeStatus(Status.EXPIRED, now);
-            return true;
+    /** 결제되지 않은 것이 확실할 때만 호출한다. 결제 기한이 지났으면 EXPIRED로 끝낸다. */
+    public void declineApproval(Instant now) {
+        if (status != Status.PROCESSING) {
+            throw new IllegalStateException("승인 대기 중인 주문만 거절을 반영할 수 있습니다.");
         }
-        if (status == Status.PROCESSING && !now.isBefore(processingExpiresAt)) {
-            changeStatus(Status.COMPENSATION_PENDING, now);
-            return true;
-        }
-        return false;
+        processingExpiresAt = null;
+        changeStatus(now.isBefore(expiresAt) ? Status.PENDING : Status.EXPIRED, now);
     }
 
-    public boolean finishCompensation(Instant now) {
-        if (status == Status.EXPIRED) {
+    public boolean expireIfDue(Instant now) {
+        boolean paymentOverdue = status == Status.PENDING && !now.isBefore(expiresAt);
+        boolean approvalOverdue = status == Status.PROCESSING && !now.isBefore(processingExpiresAt);
+        if (!paymentOverdue && !approvalOverdue) {
             return false;
-        }
-        if (status != Status.COMPENSATION_PENDING) {
-            throw new IllegalStateException("시스템 보상 결과를 기다리는 주문만 종료할 수 있습니다.");
         }
         changeStatus(Status.EXPIRED, now);
         return true;
+    }
+
+    private static String newOrderNumber() {
+        return "PG-" + UUID.randomUUID();
     }
 
     private void changeStatus(Status next, Instant now) {

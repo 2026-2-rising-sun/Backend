@@ -5,11 +5,7 @@ import java.util.UUID;
 import org.springframework.util.Assert;
 
 public record CreateOrderCommand(
-        UUID memberId,
-        String requestKey,
-        boolean cartOrder,
-        List<Item> items,
-        long expectedAmount) {
+        UUID memberId, String requestKey, boolean cartOrder, List<Item> items) {
     private static final int MAX_REQUEST_KEY_LENGTH = 128;
 
     /** 같은 키의 재전송은 품목이 달라도 최초 주문을 반환하므로 품목은 여기서 검증하지 않는다. */

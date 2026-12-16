@@ -35,7 +35,7 @@ public interface SkuRepository extends JpaRepository<Sku, Long> {
                     """
             INSERT INTO sku (sku_id, product_id, seller_id, price, available, reserved,
                              is_sale_ended, created_at, updated_at)
-            VALUES (:#{#sku.skuId}, :#{#sku.productId}, :#{#sku.sellerId}, :#{#sku.price},
+            VALUES (:#{#sku.skuId}, :#{#sku.productId}, :#{#sku.sellerId.toString()}, :#{#sku.price},
                     :#{#sku.available}, :#{#sku.reserved}, :#{#sku.saleEnded}, :#{#sku.createdAt}, :#{#sku.updatedAt})
             ON CONFLICT (sku_id) DO NOTHING
             """,

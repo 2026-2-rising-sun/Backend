@@ -10,13 +10,18 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "coupon_definition")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class CouponDefinition {
     @Id @Getter private String couponId;
-    private String sellerId;
+
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    private UUID sellerId;
+
     private String name;
     @Getter private long fixedDiscount;
     private int issuanceLimit;
@@ -27,10 +32,8 @@ public class CouponDefinition {
     private Instant createdAt;
     private Instant updatedAt;
 
-    public CouponDefinition(String sellerId, RegisterCouponRequest request, Instant now) {
+    public CouponDefinition(UUID sellerId, RegisterCouponRequest request, Instant now) {
         if (sellerId == null
-                || sellerId.isBlank()
-                || sellerId.length() > 36
                 || request == null
                 || request.name() == null
                 || request.name().isBlank()

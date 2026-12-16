@@ -21,6 +21,6 @@ class CreateOrderCommandTest {
     }
 
     private CreateOrderCommand commandWithKey(String requestKey) {
-        return new CreateOrderCommand(UUID.randomUUID(), requestKey, false, List.of(), 0);
+        return new CreateOrderCommand(UUID.randomUUID(), requestKey, false, List.of());
     }
 }

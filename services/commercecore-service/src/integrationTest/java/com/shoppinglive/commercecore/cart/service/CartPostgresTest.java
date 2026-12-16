@@ -45,6 +45,8 @@ import org.springframework.transaction.support.TransactionTemplate;
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
         properties = "spring.jpa.hibernate.ddl-auto=validate")
 class CartPostgresTest {
+    private static final UUID SELLER_ID = UUID.fromString("3f2a1c00-0000-4000-8000-000000000001");
+
     @Configuration(proxyBeanMethods = false)
     @ImportAutoConfiguration({
         org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration.class,
@@ -88,7 +90,7 @@ class CartPostgresTest {
     final UUID memberId = UUID.randomUUID();
 
     void register(long skuId) {
-        skuRepository.saveAndFlush(Sku.create(skuId, 100, "seller", 500, 10));
+        skuRepository.saveAndFlush(Sku.create(skuId, 100, SELLER_ID, 500, 10));
     }
 
     @Test

@@ -14,13 +14,21 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "member_coupon")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MemberCoupon {
+    public enum Status {
+        AVAILABLE,
+        RESERVED,
+        USED
+    }
+
     @Id @Getter private String id;
     @Getter private String couponId;
 
     @JdbcTypeCode(SqlTypes.VARCHAR)
     private UUID memberId;
 
-    private String status;
+    @Enumerated(EnumType.STRING)
+    private Status status;
+
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -28,41 +36,41 @@ public class MemberCoupon {
         this.id = UUID.randomUUID().toString();
         this.couponId = couponId;
         this.memberId = memberId;
-        status = "AVAILABLE";
+        status = Status.AVAILABLE;
         createdAt = updatedAt = now;
     }
 
     public void requireAvailable() {
-        requireStatus("AVAILABLE");
+        requireStatus(Status.AVAILABLE);
     }
 
     public void reserve(Instant now) {
         requireAvailable();
-        status = "RESERVED";
+        status = Status.RESERVED;
         updatedAt = now;
     }
 
     public void confirmUse(Instant now) {
-        requireStatus("RESERVED");
-        status = "USED";
+        requireStatus(Status.RESERVED);
+        status = Status.USED;
         updatedAt = now;
     }
 
     public void release(Instant now) {
-        requireStatus("RESERVED");
-        status = "AVAILABLE";
+        requireStatus(Status.RESERVED);
+        status = Status.AVAILABLE;
         updatedAt = now;
     }
 
-    private void requireStatus(String expected) {
-        if (!status.equals(expected)) {
+    private void requireStatus(Status expected) {
+        if (status != expected) {
             throw new InvalidCouponException("쿠폰의 현재 상태에서는 요청을 처리할 수 없습니다.");
         }
     }
 
     public void restore(Instant now) {
-        requireStatus("USED");
-        status = "AVAILABLE";
+        requireStatus(Status.USED);
+        status = Status.AVAILABLE;
         updatedAt = now;
     }
 }

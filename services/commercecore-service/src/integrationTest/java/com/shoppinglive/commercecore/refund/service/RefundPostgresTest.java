@@ -126,7 +126,7 @@ class RefundPostgresTest {
         jdbc.update(
                 """
                 INSERT INTO sku(sku_id,product_id,seller_id,price,available,reserved,is_sale_ended,created_at,updated_at)
-                VALUES (100,1,'seller-a',4000,0,0,false,now(),now()),(200,2,'seller-b',1000,0,0,false,now(),now())
+                VALUES (100,1,'3f2a1c00-0000-4000-8000-000000000001',4000,0,0,false,now(),now()),(200,2,'3f2a1c00-0000-4000-8000-000000000002',1000,0,0,false,now(),now())
                 """);
         jdbc.update(
                 """

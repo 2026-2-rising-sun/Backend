@@ -89,7 +89,7 @@ paths:
         - name: sellerId
           in: query
           required: true
-          schema: {type: string, minLength: 1}
+          schema: {type: string, format: uuid}
       responses:
         '200':
           description: 판매자 SKU 조회 성공
@@ -2078,26 +2078,26 @@ components:
       required: [productId, sellerId, price, available]
       properties:
         productId: {type: integer, format: int64, minimum: 1}
-        sellerId: {type: string, minLength: 1, maxLength: 36}
+        sellerId: {type: string, format: uuid}
         price: {type: integer, format: int64, minimum: 1}
         available: {type: integer, format: int32, minimum: 0}
     SkuPriceChangeRequest:
       type: object
       required: [sellerId, price]
       properties:
-        sellerId: {type: string, minLength: 1}
+        sellerId: {type: string, format: uuid}
         price: {type: integer, format: int64, minimum: 1}
     SkuStockAdjustmentRequest:
       type: object
       required: [sellerId, quantityDelta]
       properties:
-        sellerId: {type: string, minLength: 1}
+        sellerId: {type: string, format: uuid}
         quantityDelta: {type: integer, format: int32}
     SkuSaleEndRequest:
       type: object
       required: [sellerId]
       properties:
-        sellerId: {type: string, minLength: 1}
+        sellerId: {type: string, format: uuid}
     InternalSellerSkuEnvelope:
       type: object
       required: [success, data, error]

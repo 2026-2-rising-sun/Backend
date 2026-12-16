@@ -5,9 +5,19 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  task:
+    scheduling:
+      pool:
+        # 예약 작업 하나가 느려져도 주문 만료와 이벤트 발행이 밀리지 않도록 작업 수만큼 둔다.
+        size: 5
 
 shoppinglive:
   outbox:
     relay:
       excluded-topics:
         - commerce.catalog.sku-changes.v1
+
+commercecore:
+  payment-client:
+    base-url: ${COMMERCECORE_PAYMENT_BASE_URL:http://localhost:8086}
+    service-token: ${COMMERCECORE_PAYMENT_SERVICE_TOKEN:}

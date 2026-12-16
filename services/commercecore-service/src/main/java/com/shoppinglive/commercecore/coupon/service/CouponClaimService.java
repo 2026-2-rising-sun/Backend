@@ -14,23 +14,23 @@ import org.springframework.util.Assert;
 @Service
 @RequiredArgsConstructor
 public class CouponClaimService {
-    private final CouponDefinitionRepository definitions;
-    private final MemberCouponRepository coupons;
+    private final CouponDefinitionRepository couponDefinitionRepository;
+    private final MemberCouponRepository memberCouponRepository;
 
     @Transactional
     public CouponClaimResult claim(UUID memberId, String couponId) {
         Assert.notNull(memberId, "회원 ID가 필요합니다.");
         var definition =
-                definitions
+                couponDefinitionRepository
                         .findLockedByCouponId(couponId)
                         .orElseThrow(() -> new InvalidCouponException("쿠폰을 찾을 수 없습니다."));
-        var existing = coupons.findByCouponIdAndMemberId(couponId, memberId);
+        var existing = memberCouponRepository.findByCouponIdAndMemberId(couponId, memberId);
         if (existing.isPresent()) {
             return new CouponClaimResult(existing.get().getId(), false);
         }
-        Instant now = Instant.now();
+        Instant now = couponDefinitionRepository.databaseTime();
         definition.issue(now);
-        var issued = coupons.save(new MemberCoupon(couponId, memberId, now));
+        var issued = memberCouponRepository.save(new MemberCoupon(couponId, memberId, now));
         return new CouponClaimResult(issued.getId(), true);
     }
 }

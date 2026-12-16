@@ -1,9 +1,13 @@
 package com.shoppinglive.commercecore.order.service;
 
 import com.shoppinglive.commercecore.cart.service.CartService;
-import com.shoppinglive.commercecore.coupon.service.CouponRedemptionService;
+import com.shoppinglive.commercecore.order.dto.ApprovalStart;
+import com.shoppinglive.commercecore.order.dto.OrderPayment;
+import com.shoppinglive.commercecore.order.dto.SellerAmount;
 import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.entity.OrderItem;
+import com.shoppinglive.commercecore.order.event.PaymentCompensationOutbox;
+import com.shoppinglive.commercecore.order.exception.OrderAmountChangedException;
 import com.shoppinglive.commercecore.order.exception.OrderNotFoundException;
 import com.shoppinglive.commercecore.order.repository.OrderItemRepository;
 import com.shoppinglive.commercecore.order.repository.OrderRepository;
@@ -11,111 +15,165 @@ import com.shoppinglive.commercecore.sku.service.SkuService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 결제에 따른 주문 상태와 예약을 한 트랜잭션에서 바꾼다. Payment는 호출하지 않는다. */
 @Service
 @RequiredArgsConstructor
 @Transactional
 public class OrderPaymentService {
-    private static final Duration APPROVAL_RESULT_LIMIT = Duration.ofMinutes(10);
+    private static final Duration APPROVAL_START_LIMIT = Duration.ofMinutes(10);
+    // Payment가 멈춘 승인을 다시 확인하는 데 약 4분이 걸리므로 그보다 길게 기다린다.
+    private static final Duration APPROVAL_RESULT_LIMIT = Duration.ofMinutes(5);
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
+    private final OrderReservationService orderReservationService;
     private final SkuService skuService;
-    private final CouponRedemptionService couponRedemptionService;
     private final CartService cartService;
-
-    /** 기한이 지난 주문은 승인을 시작하지 않고 EXPIRED 또는 COMPENSATION_PENDING을 반환한다. */
-    public Order.Status startApproval(long orderId) {
-        Order order = findOrderForUpdate(orderId);
-        Instant now = orderRepository.databaseTime();
-        applyDeadlineIfDue(order, now);
-        if (isClosedByDeadline(order)) {
-            return order.getStatus();
-        }
-        order.startApproval(now, now.plus(APPROVAL_RESULT_LIMIT));
-        return order.getStatus();
-    }
+    private final PaymentCompensationOutbox paymentCompensationOutbox;
 
     /**
-     * 승인 사실을 확인한 호출자가 사용한다. PAID가 아니면 구매로 확정되지 않았으므로 승인을 취소해야 한다. COMPENSATION_PENDING은 예약을 유지하고,
-     * EXPIRED는 이미 예약을 해제한 상태다.
+     * 주문서의 재고와 쿠폰을 예약하고 결제 기한을 정한다. 이미 결제 대기 중이면 예약과 기한을 유지한다.
+     *
+     * @throws OrderAmountChangedException 고객이 확인한 금액과 다를 때. 이번 호출의 예약은 롤백되고, 이미 결제 대기 중이던 주문의 예약은
+     *     유지된다.
      */
+    public OrderPayment startPayment(UUID memberId, String orderNumber, long expectedAmount) {
+        Order order = findOrderForUpdate(memberId, orderNumber);
+        Instant now = orderRepository.databaseTime();
+        expireIfDue(order, now);
+        List<OrderItem> orderItems = findItems(order);
+        if (order.getStatus() == Order.Status.DRAFT) {
+            boolean priceChanged = orderReservationService.reserve(memberId, orderItems, now);
+            order.updateAmounts(orderItems, now);
+            if (priceChanged || order.paymentAmount() != expectedAmount) {
+                throw new OrderAmountChangedException(order.paymentAmount());
+            }
+            order.startPayment(now, now.plus(APPROVAL_START_LIMIT));
+        } else if (order.getStatus() == Order.Status.PENDING
+                && order.paymentAmount() != expectedAmount) {
+            throw new OrderAmountChangedException(order.paymentAmount());
+        }
+        return new OrderPayment(
+                memberId,
+                order.getOrderNumber(),
+                order.getStatus(),
+                order.paymentAmount(),
+                order.getExpiresAt(),
+                sellerAmounts(orderItems));
+    }
+
+    /** 결제 대기 주문만 승인을 시작한다. 기한이 지났거나 이미 승인을 요청했으면 현재 상태만 반환한다. */
+    public ApprovalStart startApproval(UUID memberId, String orderNumber) {
+        Order order = findOrderForUpdate(memberId, orderNumber);
+        Instant now = orderRepository.databaseTime();
+        expireIfDue(order, now);
+        boolean started = order.getStatus() == Order.Status.PENDING;
+        if (started) {
+            order.startApproval(now, now.plus(APPROVAL_RESULT_LIMIT));
+        }
+        return new ApprovalStart(
+                order.getId(),
+                order.getStatus(),
+                order.paymentAmount(),
+                order.getProcessingExpiresAt(),
+                started);
+    }
+
+    /** 승인을 확인한 호출자가 사용한다. 결과 확인 기한이 지났으면 구매를 확정하지 않고 EXPIRED를 반환한다. */
     public Order.Status confirmApproval(long orderId) {
         Order order = findOrderForUpdate(orderId);
         Instant now = orderRepository.databaseTime();
-        applyDeadlineIfDue(order, now);
-        if (isClosedByDeadline(order)) {
-            return order.getStatus();
-        }
-        if (order.pay(now)) {
+        expireIfDue(order, now);
+        if (order.getStatus() != Order.Status.EXPIRED && order.pay(now)) {
             completePurchase(order, now);
         }
         return order.getStatus();
     }
 
+    /** 결제되지 않은 것이 확실할 때만 호출한다. 다른 시도의 늦은 응답이면 현재 상태를 바꾸지 않는다. */
+    public Order.Status declineApproval(long orderId, Instant resultDeadline) {
+        Order order = findOrderForUpdate(orderId);
+        boolean currentAttempt =
+                order.getStatus() == Order.Status.PROCESSING
+                        && order.getProcessingExpiresAt().equals(resultDeadline);
+        if (currentAttempt) {
+            Instant now = orderRepository.databaseTime();
+            order.declineApproval(now);
+            if (order.getStatus() == Order.Status.EXPIRED) {
+                cancelItems(order, findItems(order), now);
+            }
+        }
+        return order.getStatus();
+    }
+
     public void processDeadline(long orderId) {
-        Order order = findOrderForUpdate(orderId);
-        applyDeadlineIfDue(order, orderRepository.databaseTime());
+        expireIfDue(findOrderForUpdate(orderId), orderRepository.databaseTime());
     }
 
-    /** 미승인 확정 또는 늦은 승인 취소 완료를 확인한 뒤에만 예약을 해제한다. */
-    public void completeCompensation(long orderId) {
-        Order order = findOrderForUpdate(orderId);
-        Instant now = orderRepository.databaseTime();
-        if (order.finishCompensation(now)) {
-            releaseReservations(order, now);
+    private void expireIfDue(Order order, Instant now) {
+        boolean approvalRequested = order.getStatus() == Order.Status.PROCESSING;
+        if (!order.expireIfDue(now)) {
+            return;
+        }
+        List<OrderItem> orderItems = findItems(order);
+        cancelItems(order, orderItems, now);
+        // 응답만 유실되고 결제됐을 수 있으므로 실제 결제 여부 확인과 환불을 Payment에 맡긴다.
+        if (approvalRequested) {
+            paymentCompensationOutbox.record(order, sellerAmounts(orderItems), now);
         }
     }
 
-    private void applyDeadlineIfDue(Order order, Instant now) {
-        if (order.expireIfDue(now) && order.getStatus() == Order.Status.EXPIRED) {
-            releaseReservations(order, now);
-        }
-    }
-
-    private boolean isClosedByDeadline(Order order) {
-        return order.getStatus() == Order.Status.EXPIRED
-                || order.getStatus() == Order.Status.COMPENSATION_PENDING;
+    private void cancelItems(Order order, List<OrderItem> orderItems, Instant now) {
+        // 품목을 취소하면 쿠폰 연결이 지워지므로 예약을 먼저 해제한다.
+        orderReservationService.release(order.getMemberId(), orderItems);
+        orderItems.forEach(item -> item.cancel(now));
     }
 
     private void completePurchase(Order order, Instant now) {
-        List<OrderItem> orderItems = orderItemRepository.findByOrderIdOrderBySkuId(order.getId());
+        List<OrderItem> orderItems = findItems(order);
         if (order.isCartOrder()) {
             cartService.removeItems(
                     order.getMemberId(), orderItems.stream().map(OrderItem::getSkuId).toList());
         }
-        for (OrderItem item : orderItems) {
-            skuService.consume(item.getSkuId(), item.getQuantity());
-            item.markPaid(now);
-        }
-        couponRedemptionService.confirmUse(order.getMemberId(), linkedCouponIds(orderItems));
+        orderReservationService.confirm(order.getMemberId(), orderItems);
+        orderItems.forEach(item -> item.markPaid(now));
     }
 
-    private void releaseReservations(Order order, Instant now) {
-        List<OrderItem> orderItems = orderItemRepository.findByOrderIdOrderBySkuId(order.getId());
-        // 품목을 취소하면 쿠폰 연결이 지워지므로 해제할 쿠폰을 먼저 모은다.
-        List<String> memberCouponIds = linkedCouponIds(orderItems);
+    private List<SellerAmount> sellerAmounts(List<OrderItem> orderItems) {
+        Map<Long, UUID> sellerIdsBySkuId =
+                skuService.getSellerIds(orderItems.stream().map(OrderItem::getSkuId).toList());
+        Map<UUID, Long> amountsBySellerId = new TreeMap<>();
         for (OrderItem item : orderItems) {
-            skuService.release(item.getSkuId(), item.getQuantity());
-            item.cancel(now);
+            amountsBySellerId.merge(
+                    sellerIdsBySkuId.get(item.getSkuId()), item.paymentAmount(), Math::addExact);
         }
-        couponRedemptionService.release(order.getMemberId(), memberCouponIds);
-    }
-
-    private List<String> linkedCouponIds(List<OrderItem> orderItems) {
-        return orderItems.stream()
-                .map(OrderItem::getMemberCouponId)
-                .filter(Objects::nonNull)
+        // Payment는 판매자별 금액을 1원 이상만 받는다.
+        return amountsBySellerId.entrySet().stream()
+                .filter(entry -> entry.getValue() > 0)
+                .map(entry -> new SellerAmount(entry.getKey(), entry.getValue()))
                 .toList();
+    }
+
+    private List<OrderItem> findItems(Order order) {
+        return orderItemRepository.findByOrderIdOrderBySkuId(order.getId());
     }
 
     private Order findOrderForUpdate(long orderId) {
         return orderRepository
                 .findLockedById(orderId)
                 .orElseThrow(() -> new OrderNotFoundException(orderId));
+    }
+
+    private Order findOrderForUpdate(UUID memberId, String orderNumber) {
+        return orderRepository
+                .findLockedByMemberIdAndOrderNumber(memberId, orderNumber)
+                .orElseThrow(() -> new OrderNotFoundException(orderNumber));
     }
 }
