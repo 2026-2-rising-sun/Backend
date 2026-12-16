@@ -10,14 +10,20 @@ import com.shoppinglive.payment.payment.entity.PaymentStatus;
 import com.shoppinglive.payment.payment.repository.PaymentRepository;
 import com.shoppinglive.payment.payment.repository.PaymentSellerAmountRepository;
 import com.shoppinglive.payment.routing.service.PgRouter;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,16 +40,19 @@ public class PaymentService {
     private final PaymentSellerAmountRepository sellerAmounts;
     private final JdbcTemplate jdbc;
     private final PgRouter router;
+    private final BigDecimal defaultCommissionRate;
 
     public PaymentService(
             PaymentRepository payments,
             PaymentSellerAmountRepository sellerAmounts,
             JdbcTemplate jdbc,
-            PgRouter router) {
+            PgRouter router,
+            @Value("${payment.default-commission-rate}") BigDecimal defaultCommissionRate) {
         this.payments = payments;
         this.sellerAmounts = sellerAmounts;
         this.jdbc = jdbc;
         this.router = router;
+        this.defaultCommissionRate = defaultCommissionRate;
     }
 
     public record Created(Payment payment, boolean isNew) {}
@@ -58,14 +67,7 @@ public class PaymentService {
         if (sum != request.amount()) {
             throw new PaymentException(PaymentError.SUM_MISMATCH);
         }
-        long distinct =
-                request.sellerAmounts().stream()
-                        .map(SellerAmountRequest::sellerOrderNumber)
-                        .distinct()
-                        .count();
-        if (distinct != request.sellerAmounts().size()) {
-            throw new PaymentException(PaymentError.INVALID_REQUEST, "판매자 주문 번호가 요청 안에서 겹칩니다.");
-        }
+        requireDistinctSellers(request.sellerAmounts());
         Instant now = dbNow();
         String buyerId = request.buyerId().toString();
         // 같은 orderRef가 이미 있으면 expiresAt은 보지 않는다(재시도 본문의 expiresAt이 지났어도 기존 결제로 응답).
@@ -100,7 +102,10 @@ public class PaymentService {
         // 같은 번호를 잘못 재사용한 두 요청이 반대 순서로 넣어 교착되지 않게 번호 순으로 넣는다.
         List<SellerAmountRequest> sellers =
                 request.sellerAmounts().stream()
-                        .sorted(Comparator.comparing(SellerAmountRequest::sellerOrderNumber))
+                        .sorted(
+                                Comparator.comparing(
+                                        SellerAmountRequest::sellerOrderNumber,
+                                        Comparator.nullsFirst(Comparator.naturalOrder())))
                         .toList();
         for (SellerAmountRequest seller : sellers) {
             int saved =
@@ -109,7 +114,8 @@ public class PaymentService {
                             seller.sellerOrderNumber(),
                             seller.sellerId().toString(),
                             seller.amount(),
-                            seller.commissionRate());
+                            Objects.requireNonNullElse(
+                                    seller.commissionRate(), defaultCommissionRate));
             if (saved == 0) {
                 // 정상 Commerce라면 생기지 않는다. 예외로 결제 행까지 되돌린다.
                 log.warn(
@@ -174,6 +180,20 @@ public class PaymentService {
             throw new PaymentException(PaymentError.PAYMENT_CLOSED);
         }
         return new Created(payment, false);
+    }
+
+    private static void requireDistinctSellers(List<SellerAmountRequest> sellers) {
+        Set<UUID> sellerIds = new HashSet<>();
+        Set<String> sellerOrderNumbers = new HashSet<>();
+        for (SellerAmountRequest seller : sellers) {
+            if (!sellerIds.add(seller.sellerId())) {
+                throw new PaymentException(PaymentError.INVALID_REQUEST, "판매자 ID가 요청 안에서 겹칩니다.");
+            }
+            String number = seller.sellerOrderNumber();
+            if (number != null && !sellerOrderNumbers.add(number)) {
+                throw new PaymentException(PaymentError.INVALID_REQUEST, "판매자 주문 번호가 요청 안에서 겹칩니다.");
+            }
+        }
     }
 
     private Instant dbNow() {

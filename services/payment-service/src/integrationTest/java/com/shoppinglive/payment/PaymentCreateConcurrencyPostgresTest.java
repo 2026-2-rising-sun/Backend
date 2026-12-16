@@ -68,7 +68,7 @@ class PaymentCreateConcurrencyPostgresTest {
                  "expiresAt":"%s","sellerAmounts":[
                    {"sellerOrderNumber":"%s-S1","sellerId":"7a1c0000-0000-4000-8000-000000000001",
                     "amount":20000,"commissionRate":0.1000},
-                   {"sellerOrderNumber":"%s-S2","sellerId":"7a1c0000-0000-4000-8000-000000000001",
+                   {"sellerOrderNumber":"%s-S2","sellerId":"7a1c0000-0000-4000-8000-000000000002",
                     "amount":10000,"commissionRate":0.0550}]}
                 """
                         .formatted(orderRef, expiresAt, orderRef, orderRef);
@@ -207,7 +207,7 @@ class PaymentCreateConcurrencyPostgresTest {
                  "expiresAt":"%s","sellerAmounts":[
                    {"sellerOrderNumber":"%s-S1","sellerId":"7a1c0000-0000-4000-8000-000000000001",
                     "amount":20000,"commissionRate":0.1000},
-                   {"sellerOrderNumber":"%s-S2","sellerId":"7a1c0000-0000-4000-8000-000000000001",
+                   {"sellerOrderNumber":"%s-S2","sellerId":"7a1c0000-0000-4000-8000-000000000002",
                     "amount":10000,"commissionRate":0.0550}]}
                 """
                 .formatted(orderRef, expiresAt, sellerPrefix, sellerPrefix);
