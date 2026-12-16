@@ -56,7 +56,7 @@ UNKNOWN은 수량·금액 예약을 유지한다. SUCCEEDED만 이번 수량을 
 
 요청/결과 토픽은 `commerce.refund.requests.v1` / `payment.refund.results.v1`, 승인 사실은 `payment.execution.results.v1`이다. 기존 구 하이픈 승인·환불 결과 listener는 #390에서 삭제됐다. Notification/Live와 기존 `commerce.payment-group.v1` 알림은 유지한다.
 
-결과는 source/version/eventId/key/orderRef·고정 요청ID(영숫자·밑줄·하이픈1~64자)·paymentId·목적·사유·통화·요청시각·금액·판매자/항목/수량을 원문과 대조한다. executionId는 고정하며 resultVersion의 동일버전 다른 본문·동일eventId 다른 본문·모순 종료 결과를 거절한다. 낮은 UNKNOWN과 같은 종료 의미 재전달은 자원 효과0회다. 미등록·불일치 결과나 DB 실패는 예외로 남겨 listener가 무한 backoff 재전달하며 성공 ack하지 않는다. 별도 격리/DLQ 운영 화면은 이번 Core 구현 범위 밖이다.
+결과는 source/version/eventId/key/orderRef·고정 요청ID(영숫자·밑줄·하이픈1~64자)·paymentId만 확인하고, 요청ID로 찾은 저장 원문의 목적·금액·대상·수량으로 반영한다(#500). 결과가 요구하는 필드는 refundRequestId·orderRef·paymentId·executionId·resultVersion·status·refundedAmount·resolvedAt·nextActionAt·failureCode다. 전환 기간에는 요청 원문 필드(purpose·reason·currency·amount·items·requestedAt)가 함께 온 옛 결과도 받되 그 값은 읽거나 대조하지 않고 버린다. 그 밖의 모르는 필드는 계약 위반이다. executionId는 고정하며 resultVersion의 동일버전 다른 본문·동일eventId 다른 본문·모순 종료 결과를 거절한다. 낮은 UNKNOWN과 같은 종료 의미 재전달은 자원 효과0회다. 미등록·불일치 결과나 DB 실패는 예외로 남겨 listener가 무한 backoff 재전달하며 성공 ack하지 않는다. 별도 격리/DLQ 운영 화면은 이번 Core 구현 범위 밖이다.
 
 사용자 환불의 결과 반영·재고/쿠폰·주문·요청/결과 원장·기존 환불 알림 Outbox는 같은 Core TX다. 시스템 완료는 원문·COMPLETED/outcome·COMPENSATION_PENDING→CANCELLED(전환 때 못 한 예약 해제 포함)만 같은 TX에 저장하며 PaymentFailed나 계약에 없는 OrderFailed를 합성하지 않는다. 승인 거절은 재결제를 위해 알림을 보내지 않고, PaymentFailed는 Payment CANCELED로 주문이 FAILED가 될 때만 보낸다. 별도 시스템 보상 완료 알림은 후속 범위다. Payment의 실제 PG 실행과 Core 로컬 반영은 별도 TX이며 Core rollback이 이미 실행된 금전 환불을 취소하지 않는다.
 
@@ -84,7 +84,7 @@ V115는 신규 intent/결과event 원장·이전 항목 상태·CANCEL_PENDING C
 
 ## 현재 검증 경계
 
-환불 공통 요청은 `commerce.refund.requests.v1`, 공통 결과는 `payment.refund.results.v1`이며 두 목적 모두 처음부터 존재하는 orderRef(groupNumber)를 key로 쓴다. Core는 저장된 refundRequestId·목적·원문으로 결과를 검증한다. Payment의 consumer·PG 환불·결과 producer는 Payment 서비스가 구현했다(이슈 #385·#370·#386, PR #394~#396). 대사는 후순위다. Core 결과 테스트는 fixture 주입이고, 두 서비스를 함께 띄운 확인은 [#416~#418 기록](../../../../worklog/2026-11-27-core-payment-retry.md)에 있다. 기존 원문에 paymentId가 없고 결과에만 새 ID가 있는 경우에는 검증된 기존 binding이 없으면 적용을 보류하고 재전달한다. 현재 Payment GET 계약의 필드로 안전한 연결 복구를 증명하지 못했으므로 미해결이며 새 필드를 가정하거나 검증을 완화하지 않는다.
+환불 공통 요청은 `commerce.refund.requests.v1`, 공통 결과는 `payment.refund.results.v1`이며 두 목적 모두 처음부터 존재하는 orderRef(groupNumber)를 key로 쓴다. Core는 결과의 refundRequestId로 저장된 원문을 찾아 orderRef·paymentId를 확인하고 목적·금액·대상은 원문 기준으로 반영한다. Payment의 consumer·PG 환불·결과 producer는 Payment 서비스가 구현했다(이슈 #385·#370·#386, PR #394~#396). 대사는 후순위다. Core 결과 테스트는 fixture 주입이고, 두 서비스를 함께 띄운 확인은 [#416~#418 기록](../../../../worklog/2026-11-27-core-payment-retry.md)에 있다. 기존 원문에 paymentId가 없고 결과에만 새 ID가 있는 경우에는 검증된 기존 binding이 없으면 적용을 보류하고 재전달한다. 현재 Payment GET 계약의 필드로 안전한 연결 복구를 증명하지 못했으므로 미해결이며 새 필드를 가정하거나 검증을 완화하지 않는다.
 
 V116은 기적용 V115를 변경하지 않고 상태 CHECK와 활성 회원 인덱스를 확장한다. 기존 미완료 시스템 보상과 진행 주문만 새 대기 상태로 이행하고 원문·요청ID·예약과 이미 종료한 주문은 보존한다.
 

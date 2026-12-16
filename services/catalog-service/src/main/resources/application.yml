@@ -54,6 +54,10 @@ catalog:
       check-interval: 1m
       batch-size: 500
       lock-at-most-for: 30m
+  # 상품 카드 문구 A/B 배정 (ADR 0482 초안). A 그룹 비율(%)이며 실험 도중에는 바꾸지 않는다.
+  experiments:
+    copy:
+      a-percent: ${CATALOG_COPY_EXPERIMENT_A_PERCENT:50}
   # 조회수 랭킹. 상세 조회수를 메모리에 모아 flush-interval 마다 시간 칸에 더하고, cron 마다 최근 window 합으로 점수를 다시 계산한다.
   ranking:
     flush-interval: 1m
@@ -62,6 +66,11 @@ catalog:
     window: 7d
 
 shoppinglive:
+  # 행동 기록(catalog.behavior.v1)은 Debezium(CDC)이 event_outbox 에서 보낸다. 지금 Catalog 는 공통 relay 를 쓰지 않지만,
+  # 나중에 OutboxConfiguration 을 가져와도 같은 행을 relay 가 또 보내지 않게 미리 뺀다.
+  outbox:
+    relay:
+      excluded-topics: [catalog.behavior.v1]
   security:
     session:
       base-url: ${MEMBER_SESSION_BASE_URL:}

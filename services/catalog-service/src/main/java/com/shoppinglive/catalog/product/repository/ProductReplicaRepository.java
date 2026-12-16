@@ -31,11 +31,14 @@ public class ProductReplicaRepository {
         args.put("saleEnabled", p.saleEnabled());
         args.put("initialSkuCount", p.initialSkuCount());
         args.put("deletedAt", p.deletedAt() == null ? null : Timestamp.from(p.deletedAt()));
+        args.put("originalPrice", p.originalPrice());
+        args.put("freeShipping", p.freeShipping());
+        args.put("deliveryType", p.deliveryType() == null ? null : p.deliveryType().name());
         try {
             if (jdbc.update(
                             """
-    INSERT INTO product (id,name,description,category,main_image_id,main_image_url,seller_id,version,created_at,updated_at,sale_enabled,deleted_at,initial_sku_count)
-    SELECT :id,:name,:description,:category,:imageId,:url,:seller,:version,:created,:updated,:saleEnabled,:deletedAt,:initialSkuCount
+    INSERT INTO product (id,name,description,category,main_image_id,main_image_url,seller_id,version,created_at,updated_at,sale_enabled,deleted_at,initial_sku_count,original_price,free_shipping,delivery_type)
+    SELECT :id,:name,:description,:category,:imageId,:url,:seller,:version,:created,:updated,:saleEnabled,:deletedAt,:initialSkuCount,:originalPrice,:freeShipping,:deliveryType
     WHERE NOT EXISTS (SELECT 1 FROM product WHERE id=:id)
     """,
                             args)
@@ -49,7 +52,8 @@ public class ProductReplicaRepository {
     main_image_url=:url,seller_id=:seller,version=:version,created_at=:created,updated_at=:updated,
     sale_enabled=CASE WHEN deleted_at IS NOT NULL THEN FALSE ELSE :saleEnabled END,
     deleted_at=COALESCE(deleted_at,:deletedAt),
-    initial_sku_count=COALESCE(initial_sku_count,:initialSkuCount)
+    initial_sku_count=COALESCE(initial_sku_count,:initialSkuCount),
+    original_price=:originalPrice,free_shipping=:freeShipping,delivery_type=:deliveryType
    WHERE id=:id AND version<:version
    """,
                         args)

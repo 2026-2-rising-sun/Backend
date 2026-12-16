@@ -30,3 +30,6 @@ dependencies {
 }
 
 tasks.named<Jar>("jar") { enabled = false }
+
+// 행동 기록 저장 본문을 이벤트 계약 검사(check_events.py --samples)의 표본으로 남긴다.
+tasks.named<Test>("integrationTest") { outputs.dir(layout.buildDirectory.dir("contract-samples")) }
