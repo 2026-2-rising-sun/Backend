@@ -256,7 +256,7 @@ public class ManagedProductRepository {
     /** 요청한 버전의 이름·사진과 상품의 현재 주문 가능 여부, SKU의 현재 옵션. 없는 버전과 상품에 속하지 않는 SKU는 결과에 없다. */
     public List<DisplayRow> findDisplays(Collection<ProductDisplays.Item> items) {
         if (items.isEmpty()) return List.of();
-        List<DisplayRow> rows =
+        return withOptions(
                 jdbc.query(
                         """
                         SELECT s.sku_id, h.product_version, h.name, h.image_key, p.publication_status,
@@ -277,17 +277,37 @@ public class ManagedProductRepository {
                                                             item.version()
                                                         })
                                         .toList()),
-                        (rs, n) ->
-                                new DisplayRow(
-                                        rs.getLong("sku_id"),
-                                        rs.getInt("product_version"),
-                                        rs.getString("name"),
-                                        rs.getString("image_key"),
-                                        !rs.getBoolean("deleted")
-                                                && PublicationStatus.valueOf(
-                                                                rs.getString("publication_status"))
-                                                        .orderable(),
-                                        List.of()));
+                        ManagedProductRepository::displayRow));
+    }
+
+    /** SKU가 속한 상품의 현재 버전과 이름·사진. 상품 행에서 함께 읽어 서로 다른 버전이 섞이지 않는다. 없는 SKU는 결과에 없다. */
+    public List<DisplayRow> findCurrentDisplays(Collection<Long> skuIds) {
+        return withOptions(
+                jdbc.query(
+                        """
+                        SELECT s.sku_id, p.version AS product_version, p.name, p.image_key, p.publication_status,
+                               p.deleted_at IS NOT NULL AS deleted
+                        FROM display_sku s
+                        JOIN product p ON p.id = s.product_id
+                        WHERE s.sku_id IN (:ids)
+                        """,
+                        Map.of("ids", skuIds),
+                        ManagedProductRepository::displayRow));
+    }
+
+    private static DisplayRow displayRow(ResultSet rs, int row) throws SQLException {
+        return new DisplayRow(
+                rs.getLong("sku_id"),
+                rs.getInt("product_version"),
+                rs.getString("name"),
+                rs.getString("image_key"),
+                !rs.getBoolean("deleted")
+                        && PublicationStatus.valueOf(rs.getString("publication_status"))
+                                .orderable(),
+                List.of());
+    }
+
+    private List<DisplayRow> withOptions(List<DisplayRow> rows) {
         Map<Long, List<SkuOption>> options =
                 findOptions(rows.stream().map(DisplayRow::skuId).distinct().toList());
         return rows.stream()

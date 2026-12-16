@@ -1949,6 +1949,173 @@ responses:
   description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
 ```
 
+## POST /v1/internal/product-displays/current
+
+SKU별 현재 상품 이름·사진·옵션 일괄 조회
+
+장바구니처럼 SKU ID만 아는 곳에서 사용한다. version·name·imageUrl은 같은 시점의 현재 값이며 주문할 때 이 version을 보낸다. 숨기거나 삭제한 상품도 orderable=false로 포함한다. 없는 SKU는 items에서 빼고 200으로 응답한다. items의 순서는 요청 순서와 다를 수 있다. 5xx와 시간 초과는 조회 실패이며 없는 SKU로 처리하면 안 된다.
+
+**인증:** `[{"ServiceToken": []}]`
+**태그:** Internal Product
+
+### 요청 본문
+
+본문: 필수
+
+**application/json**
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| skuIds | array | 필수 | 같은 skuId를 두 번 보내면 400이다. | {&quot;minItems&quot;: 1, &quot;maxItems&quot;: 100} |
+
+```json
+{
+  "skuIds": [
+    101,
+    102
+  ]
+}
+```
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | 찾은 상품 표시 정보 |
+| 400 | 요청 형식 또는 값이 올바르지 않음 |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+| 403 | 역할이나 호출 서비스가 다르거나 본인 상품이 아님 |
+
+#### 200 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | schema | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.items | array | 필수 |  | — |
+| data.items&#91;&#93;.skuId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.items&#91;&#93;.version | integer | 필수 | name과 imageUrl이 속한 상품 버전 | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1} |
+| data.items&#91;&#93;.name | string | 필수 |  | — |
+| data.items&#91;&#93;.imageUrl | string | 필수 |  | — |
+| data.items&#91;&#93;.orderable | boolean | 필수 | 상품이 지금 새 주문을 받을 수 있는지. 요청한 버전이 아니라 상품의 현재 상태로 정한다. 공개·품절이면 true, 숨김·삭제했거나 Core에 SKU를 등록하는 중이면 false다. 재고는 Core가 판단한다. | — |
+| data.items&#91;&#93;.options | array | 필수 |  | — |
+| error | null | 필수 |  | — |
+
+```json
+{
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "skuId": 101,
+        "version": 2,
+        "name": "반팔 티셔츠",
+        "imageUrl": "/api/catalog/v1/product-images/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.png",
+        "orderable": true,
+        "options": [
+          {
+            "type": "COLOR",
+            "value": "흰색"
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}
+```
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 403 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+security:
+- ServiceToken: []
+x-allowed-callers:
+- commercecore
+tags:
+- Internal Product
+summary: SKU별 현재 상품 이름·사진·옵션 일괄 조회
+operationId: findCurrentProductDisplays
+description: 장바구니처럼 SKU ID만 아는 곳에서 사용한다. version·name·imageUrl은 같은 시점의 현재 값이며 주문할
+  때 이 version을 보낸다. 숨기거나 삭제한 상품도 orderable=false로 포함한다. 없는 SKU는 items에서 빼고 200으로 응답한다.
+  items의 순서는 요청 순서와 다를 수 있다. 5xx와 시간 초과는 조회 실패이며 없는 SKU로 처리하면 안 된다.
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/CurrentProductDisplayRequest'
+      example:
+        skuIds:
+        - 101
+        - 102
+responses:
+  '200':
+    description: 찾은 상품 표시 정보
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ProductDisplayEnvelope'
+        example:
+          success: true
+          data:
+            items:
+            - skuId: 101
+              version: 2
+              name: 반팔 티셔츠
+              imageUrl: /api/catalog/v1/product-images/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.png
+              orderable: true
+              options:
+              - type: COLOR
+                value: 흰색
+          error: null
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
 ## 전체 스키마 원본
 
 공통·순환 참조는 계약의 components 정의를 따릅니다.
@@ -2932,6 +3099,21 @@ components:
                       $ref: '#/components/schemas/SkuOption'
         error:
           type: 'null'
+    CurrentProductDisplayRequest:
+      type: object
+      required:
+      - skuIds
+      properties:
+        skuIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          description: 같은 skuId를 두 번 보내면 400이다.
+          items:
+            type: integer
+            format: int64
+            minimum: 1
   parameters:
     ProductId:
       name: productId
@@ -2981,4 +3163,4 @@ components:
         세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 ```
 
-입력 SHA-256: `070768a7054e1a9d85afe53d49f88f15a71b45cac943fbb713906f83bd00bb48`
+입력 SHA-256: `32f2bbc4c793687cc39987cdb63197c934bf0820d563e51b1c06440553186190`

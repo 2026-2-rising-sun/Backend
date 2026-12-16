@@ -28,7 +28,9 @@ public class CatalogSecurityConfiguration {
                 .authorizeHttpRequests(
                         auth ->
                                 auth.requestMatchers(
-                                                HttpMethod.POST, "/v1/internal/product-displays")
+                                                HttpMethod.POST,
+                                                "/v1/internal/product-displays",
+                                                "/v1/internal/product-displays/current")
                                         .hasAuthority("SERVICE_commercecore")
                                         .anyRequest()
                                         .denyAll())
