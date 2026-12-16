@@ -2,23 +2,18 @@ package com.shoppinglive.commercecore.order.service;
 
 import com.shoppinglive.commercecore.cart.exception.CartItemNotFoundException;
 import com.shoppinglive.commercecore.cart.service.CartService;
-import com.shoppinglive.commercecore.coupon.dto.CouponItemDiscount;
-import com.shoppinglive.commercecore.coupon.dto.CouponItemSelection;
-import com.shoppinglive.commercecore.coupon.service.CouponRedemptionService;
 import com.shoppinglive.commercecore.order.client.catalog.CatalogProductVersionClient;
 import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
 import com.shoppinglive.commercecore.order.dto.OrderView;
 import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.entity.OrderItem;
 import com.shoppinglive.commercecore.order.exception.CartQuantityChangedException;
-import com.shoppinglive.commercecore.order.exception.OrderAmountChangedException;
+import com.shoppinglive.commercecore.order.exception.OrderNotFoundException;
 import com.shoppinglive.commercecore.order.exception.ProductVersionNotFoundException;
 import com.shoppinglive.commercecore.order.repository.OrderItemRepository;
 import com.shoppinglive.commercecore.order.repository.OrderRepository;
 import com.shoppinglive.commercecore.sku.service.SkuService;
-import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,23 +23,25 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class OrderService {
-    private static final Duration APPROVAL_START_LIMIT = Duration.ofMinutes(10);
-    private static final int MAX_CART_ORDER_ITEMS = 100;
+    private static final int MAX_ORDER_ITEMS = 100;
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final SkuService skuService;
     private final CartService cartService;
-    private final CouponRedemptionService couponRedemptionService;
+    private final OrderReservationService orderReservationService;
     private final ObjectProvider<CatalogProductVersionClient> catalogProductVersionClientProvider;
 
+    /** 재고와 쿠폰을 예약하지 않고 주문서만 저장한다. 같은 요청 키로 다시 부르면 기존 주문을 반환한다. */
     @Transactional
     public OrderView createOrder(CreateOrderCommand command) {
         UUID memberId = command.memberId();
@@ -54,57 +51,90 @@ public class OrderService {
                 orderRepository.findByMemberIdAndRequestKey(memberId, requestKey);
         if (existingOrder.isPresent()) {
             Order order = existingOrder.get();
-            return OrderView.from(
-                    order, orderItemRepository.findByOrderIdOrderBySkuId(order.getId()));
+            return OrderView.from(order, findItems(order));
         }
 
-        validateItems(command);
-        // 동시 주문의 SKU 잠금 순서를 맞춰 교착 위험을 줄인다.
-        List<CreateOrderCommand.Item> requestedItems =
-                command.items().stream()
-                        .sorted(Comparator.comparingLong(CreateOrderCommand.Item::skuId))
-                        .toList();
-        validateProductVersions(requestedItems);
+        validateItems(command.items());
         if (command.cartOrder()) {
-            validateCart(memberId, requestedItems);
+            validateCart(memberId, command.items());
         }
-
         Instant now = orderRepository.databaseTime();
         Order order =
-                orderRepository.save(
-                        Order.create(
-                                memberId,
-                                requestKey,
-                                command.cartOrder(),
-                                now,
-                                now.plus(APPROVAL_START_LIMIT)));
-        List<OrderItem> orderItems = reserveItems(order.getId(), requestedItems, now);
-        reserveCoupons(memberId, requestedItems, orderItems);
-        orderItems.forEach(order::include);
-        validatePaymentAmount(order, command.expectedAmount());
+                orderRepository.save(Order.create(memberId, requestKey, command.cartOrder(), now));
+        return saveItems(order, command.items(), now);
+    }
+
+    /** 주문서의 품목 전체를 바꾼다. 결제 대기 주문은 예약을 풀고 새 주문번호를 발급하므로, 호출자는 반환된 주문번호를 사용해야 한다. */
+    @Transactional
+    public OrderView changeItems(
+            UUID memberId, String orderNumber, List<CreateOrderCommand.Item> requestedItems) {
+        // Catalog 응답을 기다리는 동안 주문을 잠그지 않도록 먼저 검증한다.
+        validateItems(requestedItems);
+        Order order = findOrderForUpdate(memberId, orderNumber);
+        Instant now = orderRepository.databaseTime();
+        List<OrderItem> previousItems = findItems(order);
+        if (order.getStatus() != Order.Status.DRAFT) {
+            order.returnToDraft(now);
+            orderReservationService.release(memberId, previousItems);
+            log.info("주문 수정으로 주문번호 변경. 이전={}, 현재={}", orderNumber, order.getOrderNumber());
+        }
+        orderItemRepository.deleteAll(previousItems);
+        return saveItems(order, requestedItems, now);
+    }
+
+    /** 바뀐 판매가와 할인액을 주문서에 반영하고 결제 금액을 반환한다. 결제를 시작한 주문은 바꾸지 않는다. */
+    @Transactional
+    public long refreshAmount(UUID memberId, String orderNumber) {
+        Order order = findOrderForUpdate(memberId, orderNumber);
+        if (order.getStatus() == Order.Status.DRAFT) {
+            List<OrderItem> orderItems = findItems(order);
+            Instant now = orderRepository.databaseTime();
+            orderReservationService.applyCurrentPrices(memberId, orderItems, now);
+            order.updateAmounts(orderItems, now);
+        }
+        return order.paymentAmount();
+    }
+
+    private OrderView saveItems(
+            Order order, List<CreateOrderCommand.Item> requestedItems, Instant now) {
+        List<OrderItem> orderItems =
+                requestedItems.stream()
+                        .sorted(Comparator.comparingLong(CreateOrderCommand.Item::skuId))
+                        .map(
+                                item ->
+                                        orderItemRepository.save(
+                                                OrderItem.create(
+                                                        order.getId(),
+                                                        item.skuId(),
+                                                        item.productVersion(),
+                                                        item.quantity(),
+                                                        item.memberCouponId(),
+                                                        now)))
+                        .toList();
+        orderReservationService.applyCurrentPrices(order.getMemberId(), orderItems, now);
+        order.updateAmounts(orderItems, now);
         return OrderView.from(order, orderItems);
     }
 
-    private void validatePaymentAmount(Order order, long expectedAmount) {
-        long paymentAmount = order.getTotalAmount() - order.getDiscountAmount();
-        if (paymentAmount != expectedAmount) {
-            throw new OrderAmountChangedException();
-        }
-        // Payment는 1원 이상만 승인하므로 결제할 수 없는 주문이 재고와 쿠폰을 예약하지 않게 한다.
-        if (paymentAmount <= 0) {
-            throw new IllegalArgumentException("결제 금액은 1원 이상이어야 합니다.");
-        }
+    private List<OrderItem> findItems(Order order) {
+        return orderItemRepository.findByOrderIdOrderBySkuId(order.getId());
     }
 
-    private void validateItems(CreateOrderCommand command) {
-        if (command.items() == null || command.items().isEmpty()) {
+    private Order findOrderForUpdate(UUID memberId, String orderNumber) {
+        return orderRepository
+                .findLockedByMemberIdAndOrderNumber(memberId, orderNumber)
+                .orElseThrow(() -> new OrderNotFoundException(orderNumber));
+    }
+
+    private void validateItems(List<CreateOrderCommand.Item> requestedItems) {
+        if (requestedItems == null || requestedItems.isEmpty()) {
             throw new IllegalArgumentException("구매할 품목이 필요합니다.");
         }
-        if (command.cartOrder() && command.items().size() > MAX_CART_ORDER_ITEMS) {
-            throw new IllegalArgumentException("장바구니 주문은 최대 100개 SKU를 선택할 수 있습니다.");
+        if (requestedItems.size() > MAX_ORDER_ITEMS) {
+            throw new IllegalArgumentException("한 번에 최대 100종류까지 주문할 수 있습니다.");
         }
         Set<Long> selectedSkuIds = new HashSet<>();
-        for (CreateOrderCommand.Item item : command.items()) {
+        for (CreateOrderCommand.Item item : requestedItems) {
             if (item == null
                     || item.skuId() <= 0
                     || item.productVersion() <= 0
@@ -113,6 +143,7 @@ public class OrderService {
                 throw new IllegalArgumentException("구매 품목의 SKU·버전·수량을 확인해 주세요.");
             }
         }
+        validateProductVersions(requestedItems);
     }
 
     private void validateProductVersions(List<CreateOrderCommand.Item> requestedItems) {
@@ -144,60 +175,6 @@ public class OrderService {
             if (cartQuantity != item.quantity()) {
                 throw new CartQuantityChangedException();
             }
-        }
-    }
-
-    private List<OrderItem> reserveItems(
-            long orderId, List<CreateOrderCommand.Item> requestedItems, Instant now) {
-        List<OrderItem> orderItems = new ArrayList<>();
-        for (CreateOrderCommand.Item item : requestedItems) {
-            long unitPrice = skuService.reserveForOrder(item.skuId(), item.quantity());
-            orderItems.add(
-                    orderItemRepository.save(
-                            OrderItem.create(
-                                    orderId,
-                                    item.skuId(),
-                                    item.productVersion(),
-                                    item.quantity(),
-                                    unitPrice,
-                                    now)));
-        }
-        return orderItems;
-    }
-
-    private void reserveCoupons(
-            UUID memberId,
-            List<CreateOrderCommand.Item> requestedItems,
-            List<OrderItem> orderItems) {
-        Map<Long, String> memberCouponIdsBySkuId = new HashMap<>();
-        for (CreateOrderCommand.Item item : requestedItems) {
-            if (item.memberCouponId() != null) {
-                memberCouponIdsBySkuId.put(item.skuId(), item.memberCouponId());
-            }
-        }
-        if (memberCouponIdsBySkuId.isEmpty()) {
-            return;
-        }
-
-        Map<Long, OrderItem> discountedItemsById = new HashMap<>();
-        List<CouponItemSelection> selections = new ArrayList<>();
-        for (OrderItem item : orderItems) {
-            String memberCouponId = memberCouponIdsBySkuId.get(item.getSkuId());
-            if (memberCouponId != null) {
-                discountedItemsById.put(item.getId(), item);
-                selections.add(
-                        new CouponItemSelection(
-                                item.getId(),
-                                item.getSkuId(),
-                                item.getUnitPrice(),
-                                item.getQuantity(),
-                                memberCouponId));
-            }
-        }
-        for (CouponItemDiscount discount : couponRedemptionService.reserve(memberId, selections)) {
-            discountedItemsById
-                    .get(discount.itemId())
-                    .applyCoupon(discount.memberCouponId(), discount.discountAmount());
         }
     }
 }

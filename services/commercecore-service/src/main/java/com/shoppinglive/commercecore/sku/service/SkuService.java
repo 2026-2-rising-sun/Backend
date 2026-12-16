@@ -5,7 +5,12 @@ import com.shoppinglive.commercecore.sku.entity.Sku;
 import com.shoppinglive.commercecore.sku.event.SkuSnapshotOutbox;
 import com.shoppinglive.commercecore.sku.exception.SkuNotFoundException;
 import com.shoppinglive.commercecore.sku.exception.SkuOwnershipConflictException;
+import com.shoppinglive.commercecore.sku.exception.SkuSaleEndedException;
 import com.shoppinglive.commercecore.sku.repository.SkuRepository;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -29,7 +34,7 @@ public class SkuService {
     public boolean registerSku(
             final long skuId,
             final long productId,
-            final String sellerId,
+            final UUID sellerId,
             final long price,
             final int available) {
         final Sku sku = Sku.create(skuId, productId, sellerId, price, available);
@@ -47,7 +52,7 @@ public class SkuService {
     }
 
     @Transactional(readOnly = true)
-    public SellerSkuView getSellerSku(final long skuId, final String sellerId) {
+    public SellerSkuView getSellerSku(final long skuId, final UUID sellerId) {
         final Sku sku =
                 skuRepository.findById(skuId).orElseThrow(() -> new SkuNotFoundException(skuId));
         verifySeller(sku, sellerId);
@@ -61,7 +66,7 @@ public class SkuService {
     }
 
     @Transactional
-    public void changePrice(final long skuId, final String sellerId, final long newPrice) {
+    public void changePrice(final long skuId, final UUID sellerId, final long newPrice) {
         final Sku sku = findSellerSkuForUpdate(skuId, sellerId);
         if (sku.changePrice(newPrice)) {
             snapshotOutbox.recordPriceChange(sku);
@@ -70,18 +75,13 @@ public class SkuService {
 
     @Transactional
     public void adjustAvailableStock(
-            final long skuId, final String sellerId, final int quantityDelta) {
+            final long skuId, final UUID sellerId, final int quantityDelta) {
         findSellerSkuForUpdate(skuId, sellerId).adjustAvailableStock(quantityDelta);
     }
 
     @Transactional
-    public void endSale(final long skuId, final String sellerId) {
+    public void endSale(final long skuId, final UUID sellerId) {
         findSellerSkuForUpdate(skuId, sellerId).endSale();
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void reserve(final long skuId, final int quantity) {
-        reserveForOrder(skuId, quantity);
     }
 
     @Transactional(readOnly = true)
@@ -89,6 +89,23 @@ public class SkuService {
         return skuRepository
                 .findProductId(skuId)
                 .orElseThrow(() -> new SkuNotFoundException(skuId));
+    }
+
+    /** 예약하지 않고 현재 판매가를 조회한다. 판매가 종료됐으면 주문할 수 없으므로 거절한다. */
+    @Transactional(readOnly = true)
+    public long getOrderPrice(final long skuId) {
+        final Sku sku =
+                skuRepository.findById(skuId).orElseThrow(() -> new SkuNotFoundException(skuId));
+        if (sku.isSaleEnded()) {
+            throw new SkuSaleEndedException(skuId);
+        }
+        return sku.getPrice();
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, UUID> getSellerIds(final List<Long> skuIds) {
+        return skuRepository.findAllById(skuIds).stream()
+                .collect(Collectors.toMap(Sku::getSkuId, Sku::getSellerId));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -113,7 +130,7 @@ public class SkuService {
         findSkuForUpdate(skuId).restock(quantity);
     }
 
-    private Sku findSellerSkuForUpdate(final long skuId, final String sellerId) {
+    private Sku findSellerSkuForUpdate(final long skuId, final UUID sellerId) {
         final Sku sku = findSkuForUpdate(skuId);
         verifySeller(sku, sellerId);
         return sku;
@@ -125,7 +142,7 @@ public class SkuService {
                 .orElseThrow(() -> new SkuNotFoundException(skuId));
     }
 
-    private void verifySeller(final Sku sku, final String sellerId) {
+    private void verifySeller(final Sku sku, final UUID sellerId) {
         if (!sku.getSellerId().equals(sellerId)) {
             throw new SkuOwnershipConflictException(sku.getSkuId());
         }

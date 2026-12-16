@@ -1,22 +1,22 @@
 package com.shoppinglive.commercecore.sku.dto;
 
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
+import java.util.UUID;
 
 public final class SkuRequests {
     private SkuRequests() {}
 
     public record Registration(
             @NotNull @Positive Long productId,
-            @NotBlank String sellerId,
+            @NotNull UUID sellerId,
             @NotNull @Positive Long price,
             @NotNull @PositiveOrZero Integer available) {}
 
-    public record PriceChange(@NotBlank String sellerId, @NotNull @Positive Long price) {}
+    public record PriceChange(@NotNull UUID sellerId, @NotNull @Positive Long price) {}
 
-    public record StockAdjustment(@NotBlank String sellerId, @NotNull Integer quantityDelta) {}
+    public record StockAdjustment(@NotNull UUID sellerId, @NotNull Integer quantityDelta) {}
 
-    public record SaleEnd(@NotBlank String sellerId) {}
+    public record SaleEnd(@NotNull UUID sellerId) {}
 }

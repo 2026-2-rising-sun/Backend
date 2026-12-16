@@ -7,14 +7,17 @@ import com.shoppinglive.commercecore.coupon.exception.InvalidCouponException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.*;
 
 class CouponDefinitionTest {
+    private static final UUID SELLER_ID = UUID.fromString("3f2a1c00-0000-4000-8000-000000000001");
+
     private final Instant start = Instant.parse("2026-12-13T00:00:00Z");
 
     private CouponDefinition create(int limit, Instant end, Instant expiry) {
         return new CouponDefinition(
-                "seller",
+                SELLER_ID,
                 new RegisterCouponRequest("정액 할인", 2000, limit, start, end, expiry, List.of(1L)),
                 start);
     }

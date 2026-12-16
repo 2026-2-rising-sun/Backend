@@ -43,13 +43,13 @@ public class OrderItem {
     @Column(name = "quantity", nullable = false, updatable = false)
     private int quantity;
 
-    @Column(name = "unit_price", nullable = false, updatable = false)
+    @Column(name = "unit_price", nullable = false)
     private long unitPrice;
 
     @Column(name = "discount_amount", nullable = false)
     private long discountAmount;
 
-    @Column(name = "member_coupon_id", length = 36, unique = true)
+    @Column(name = "member_coupon_id", length = 36)
     private String memberCouponId;
 
     @Enumerated(EnumType.STRING)
@@ -62,22 +62,23 @@ public class OrderItem {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** 금액은 {@link #applyPrice}로 채운다. */
     public static OrderItem create(
             long orderId,
             long skuId,
             int productVersion,
             int quantity,
-            long unitPrice,
+            String memberCouponId,
             Instant now) {
-        if (quantity <= 0 || unitPrice < 0 || productVersion <= 0) {
-            throw new IllegalArgumentException("주문 품목의 버전·가격·수량이 올바르지 않습니다.");
+        if (quantity <= 0 || productVersion <= 0) {
+            throw new IllegalArgumentException("주문 품목의 버전·수량이 올바르지 않습니다.");
         }
         OrderItem item = new OrderItem();
         item.orderId = orderId;
         item.skuId = skuId;
         item.productVersion = productVersion;
         item.quantity = quantity;
-        item.unitPrice = unitPrice;
+        item.memberCouponId = memberCouponId;
         item.createdAt = item.updatedAt = now;
         item.status = Status.PENDING;
         return item;
@@ -87,16 +88,25 @@ public class OrderItem {
         return Math.multiplyExact(unitPrice, quantity);
     }
 
-    public void applyCoupon(String memberCouponId, long discountAmount) {
+    public long paymentAmount() {
+        return grossAmount() - discountAmount;
+    }
+
+    /** 저장된 단가나 할인액이 바뀌었으면 true를 반환한다. */
+    public boolean applyPrice(long unitPrice, long discountAmount, Instant now) {
         if (status != Status.PENDING
-                || this.memberCouponId != null
-                || memberCouponId == null
+                || unitPrice <= 0
                 || discountAmount < 0
-                || discountAmount > grossAmount()) {
-            throw new IllegalArgumentException("주문 품목에 적용할 수 없는 할인입니다.");
+                || discountAmount > Math.multiplyExact(unitPrice, quantity)) {
+            throw new IllegalArgumentException("주문 품목에 적용할 수 없는 금액입니다.");
         }
-        this.memberCouponId = memberCouponId;
+        if (this.unitPrice == unitPrice && this.discountAmount == discountAmount) {
+            return false;
+        }
+        this.unitPrice = unitPrice;
         this.discountAmount = discountAmount;
+        updatedAt = now;
+        return true;
     }
 
     public void markPaid(Instant now) {

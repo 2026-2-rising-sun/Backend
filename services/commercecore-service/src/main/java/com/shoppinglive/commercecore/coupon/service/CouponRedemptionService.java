@@ -16,23 +16,26 @@ import org.springframework.util.Assert;
 @Service
 @RequiredArgsConstructor
 public class CouponRedemptionService {
-    private final MemberCouponRepository coupons;
-    private final CouponDefinitionRepository definitions;
-    private final CouponTargetRepository targets;
+    private final MemberCouponRepository memberCouponRepository;
+    private final CouponDefinitionRepository couponDefinitionRepository;
+    private final CouponTargetRepository couponTargetRepository;
 
+    /** 주문과 쿠폰이 같은 시각으로 기한을 판단하도록 호출자의 시각을 받는다. 예약하지 않는다. */
     @Transactional(readOnly = true)
-    public List<CouponItemDiscount> preview(UUID memberId, List<CouponItemSelection> items) {
+    public List<CouponItemDiscount> preview(
+            UUID memberId, List<CouponItemSelection> items, Instant now) {
         Assert.notNull(memberId, "회원 ID가 필요합니다.");
-        return applySelections(memberId, items, false);
+        return applySelections(memberId, items, false, now);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<CouponItemDiscount> reserve(UUID memberId, List<CouponItemSelection> items) {
-        return applySelections(memberId, items, true);
+    public List<CouponItemDiscount> reserve(
+            UUID memberId, List<CouponItemSelection> items, Instant now) {
+        return applySelections(memberId, items, true, now);
     }
 
     private List<CouponItemDiscount> applySelections(
-            UUID memberId, List<CouponItemSelection> items, boolean reserve) {
+            UUID memberId, List<CouponItemSelection> items, boolean reserve, Instant now) {
         var selectedCouponIds = new TreeSet<String>();
         var itemIds = new HashSet<Long>();
         for (var item : items) {
@@ -48,23 +51,22 @@ public class CouponRedemptionService {
         for (String id : selectedCouponIds) {
             var owned =
                     reserve
-                            ? coupons.findLockedByIdAndMemberId(id, memberId)
-                            : coupons.findByIdAndMemberId(id, memberId);
+                            ? memberCouponRepository.findLockedByIdAndMemberId(id, memberId)
+                            : memberCouponRepository.findByIdAndMemberId(id, memberId);
             couponsById.put(id, owned.orElseThrow(CouponRedemptionService::missingCoupon));
         }
         var result = new ArrayList<CouponItemDiscount>();
-        var now = Instant.now();
         for (var item : items) {
             long discount = 0;
             if (item.memberCouponId() != null) {
                 var coupon = couponsById.get(item.memberCouponId());
                 coupon.requireAvailable();
                 var key = new CouponTarget.Key(coupon.getCouponId(), item.skuId());
-                if (!targets.existsById(key)) {
+                if (!couponTargetRepository.existsById(key)) {
                     throw new InvalidCouponException("쿠폰 적용 대상 SKU가 아닙니다.");
                 }
                 var definition =
-                        definitions
+                        couponDefinitionRepository
                                 .findById(coupon.getCouponId())
                                 .orElseThrow(CouponRedemptionService::missingCoupon);
                 discount = definition.discountFor(item.unitPrice(), item.quantity(), now);
@@ -96,7 +98,8 @@ public class CouponRedemptionService {
         Instant now = Instant.now();
         for (String id : sortedCouponIds) {
             var coupon =
-                    coupons.findLockedByIdAndMemberId(id, memberId)
+                    memberCouponRepository
+                            .findLockedByIdAndMemberId(id, memberId)
                             .orElseThrow(CouponRedemptionService::missingCoupon);
             change.accept(coupon, now);
         }

@@ -35,7 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
         properties = "commercecore.sku.inventory-snapshot-delay=250ms")
 class SkuCdcKafkaTest {
     private static final String TOPIC = "commerce.catalog.sku-changes.v1";
-    private static final String SELLER_ID = "sku-cdc-test-seller";
+    private static final UUID SELLER_ID = UUID.fromString("3f2a1c00-0000-4000-8000-000000000001");
 
     @Autowired SkuService skuService;
     @Autowired TransactionTemplate transactions;

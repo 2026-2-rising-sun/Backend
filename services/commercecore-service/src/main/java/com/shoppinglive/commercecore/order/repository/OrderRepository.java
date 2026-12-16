@@ -1,5 +1,6 @@
 package com.shoppinglive.commercecore.order.repository;
 
+import com.shoppinglive.commercecore.order.dto.ApprovalInProgress;
 import com.shoppinglive.commercecore.order.entity.Order;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -19,6 +20,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Order> findLockedById(long id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Order> findLockedByMemberIdAndOrderNumber(UUID memberId, String orderNumber);
+
     @Query(
             """
             select o.id from Order o
@@ -28,6 +32,17 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             order by o.id
             """)
     List<Long> findDueIds(Instant now, long lastOrderId, Limit limit);
+
+    @Query(
+            """
+            select new com.shoppinglive.commercecore.order.dto.ApprovalInProgress(
+                o.id, o.orderNumber, o.processingExpiresAt)
+            from Order o
+            where o.id > :lastOrderId
+              and o.status = PROCESSING and o.processingExpiresAt > :now
+            order by o.id
+            """)
+    List<ApprovalInProgress> findApprovalsInProgress(Instant now, long lastOrderId, Limit limit);
 
     /** 주문 행이 없을 때도 같은 회원·요청 키의 처리를 트랜잭션이 끝날 때까지 직렬화한다. */
     @Query(

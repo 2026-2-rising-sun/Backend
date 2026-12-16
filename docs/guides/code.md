@@ -50,6 +50,27 @@ items.sort(comparing(Item::productId));
 - 모양이 비슷한 코드보다 의미와 변경 이유가 같은 코드를 공통화한다. 서비스 고유 업무 규칙은 해당 서비스가 소유한다.
 - 공통 모듈 변경 전 소비 서비스를 확인한다. 공통 엔티티·삭제 정책 변경 전 대상 엔티티, ID·시간·삭제/복구 동작, 조회·유일성·API·이벤트 영향을 조사한다.
 
+## 입력 검증의 판단 기준
+
+| 검증 | 위치 |
+|---|---|
+| 필수 값, 길이, 형식, 양수 여부, 목록 개수 | 요청 DTO의 Bean Validation (`@NotNull`, `@NotBlank`, `@Size`, `@Positive` 등) |
+| 다른 데이터나 현재 상태가 필요한 업무 규칙 (재고, 쿠폰 사용 가능 여부, 주문 상태) | Service, 엔티티 |
+| 어떤 경로로 들어와도 깨지면 안 되는 조건 (가격 1원 이상, 재고 0 이상) | 엔티티. 필요하면 DB 제약도 둔다 |
+| 호출자의 신원과 권한 | Security. 요청 본문의 값은 검증하지 않는다 |
+
+- 요청 DTO는 `@Valid`로 받는다. 문자열에는 DB 컬럼 길이에 맞춰 `@Size(max = ...)`를 둔다.
+- UUID, 시각, 상태값은 `String`으로 받아 직접 검사하지 않고 `UUID`, `Instant`, enum 타입으로 받는다. 형식이 틀린 값은 요청을 읽을 때 거절된다.
+- 컨트롤러를 거치지 않는 호출도 있으므로 DTO에서 검사했다는 이유로 엔티티의 조건을 없애지 않는다. 반대로 단순한 형식 검사를 여러 계층에 반복하지 않는다.
+
+```java
+// 피할 예: "seller"처럼 잘못된 값도 통과한다.
+public record PriceChange(@NotBlank String sellerId, @NotNull @Positive Long price) {}
+
+// 권장 예
+public record PriceChange(@NotNull UUID sellerId, @NotNull @Positive Long price) {}
+```
+
 ## DB 접근 방식의 판단 기준
 
 | 상황 | 사용 기술 |

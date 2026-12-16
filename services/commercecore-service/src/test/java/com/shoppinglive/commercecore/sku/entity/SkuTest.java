@@ -4,22 +4,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.shoppinglive.commercecore.sku.exception.InvalidSkuInitializationException;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 class SkuTest {
+    private static final UUID SELLER_ID = UUID.fromString("3f2a1c00-0000-4000-8000-000000000001");
+
     @Test
     @DisplayName("Catalog에서 받은 소속과 가격으로 가용 10개·예약 0개인 SKU를 생성한다")
     void initializesTradeValues() {
-        final Sku sku = Sku.create(501, 71, "seller-3", 12000, 10);
+        final Sku sku = Sku.create(501, 71, SELLER_ID, 12000, 10);
 
         assertThat(sku.getSkuId()).isEqualTo(501);
         assertThat(sku.getProductId()).isEqualTo(71);
-        assertThat(sku.getSellerId()).isEqualTo("seller-3");
+        assertThat(sku.getSellerId()).isEqualTo(SELLER_ID);
         assertThat(sku.getPrice()).isEqualTo(12000);
         assertThat(sku.getAvailable()).isEqualTo(10);
         assertThat(sku.getReserved()).isZero();
@@ -30,7 +31,7 @@ class SkuTest {
     @Test
     @DisplayName("최소 가격 1원과 가용 재고 0개로도 등록할 수 있다")
     void acceptsZeroStockAndMinimumPrice() {
-        assertThat(Sku.create(1, 1, "a".repeat(36), 1, 0).getAvailable()).isZero();
+        assertThat(Sku.create(1, 1, SELLER_ID, 1, 0).getAvailable()).isZero();
     }
 
     @ParameterizedTest
@@ -39,15 +40,13 @@ class SkuTest {
     void rejectsInvalidTradeValues(
             final long skuId, final long productId, final long price, final int available) {
         assertThatExceptionOfType(InvalidSkuInitializationException.class)
-                .isThrownBy(() -> Sku.create(skuId, productId, "seller", price, available));
+                .isThrownBy(() -> Sku.create(skuId, productId, SELLER_ID, price, available));
     }
 
-    @ParameterizedTest
-    @NullAndEmptySource
-    @ValueSource(strings = {" ", "1234567890123456789012345678901234567"})
-    @DisplayName("판매자 ID가 누락되거나 길이 제한을 넘으면 거절한다")
-    void rejectsInvalidSeller(final String sellerId) {
+    @Test
+    @DisplayName("판매자 ID가 없으면 거절한다")
+    void rejectsMissingSeller() {
         assertThatExceptionOfType(InvalidSkuInitializationException.class)
-                .isThrownBy(() -> Sku.create(1, 1, sellerId, 100, 0));
+                .isThrownBy(() -> Sku.create(1, 1, null, 100, 0));
     }
 }

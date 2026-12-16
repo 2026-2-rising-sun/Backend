@@ -9,6 +9,7 @@ import com.shoppinglive.commercecore.coupon.repository.CouponTargetRepository;
 import com.shoppinglive.commercecore.sku.service.SkuService;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,25 +17,26 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class CouponRegistrationService {
-    private final SkuService skus;
-    private final CouponDefinitionRepository definitions;
-    private final CouponTargetRepository targets;
+    private final SkuService skuService;
+    private final CouponDefinitionRepository couponDefinitionRepository;
+    private final CouponTargetRepository couponTargetRepository;
 
     @Transactional
-    public String registerCoupon(String sellerId, RegisterCouponRequest request) {
+    public String registerCoupon(UUID sellerId, RegisterCouponRequest request) {
         var definition = new CouponDefinition(sellerId, request, Instant.now());
         var skuIds = request.skuIds();
         if (skuIds.isEmpty() || new HashSet<>(skuIds).size() != skuIds.size()) {
             throw new InvalidCouponException("대상 SKU를 중복 없이 지정해 주세요.");
         }
         for (long skuId : skuIds) {
-            if (skus.getSellerSku(skuId, sellerId).saleEnded()) {
+            if (skuService.getSellerSku(skuId, sellerId).saleEnded()) {
                 throw new InvalidCouponException("판매 종료된 SKU에는 쿠폰을 등록할 수 없습니다.");
             }
         }
-        definitions.save(definition);
+        couponDefinitionRepository.save(definition);
         String couponId = definition.getCouponId();
-        targets.saveAll(skuIds.stream().map(id -> new CouponTarget(couponId, id)).toList());
+        couponTargetRepository.saveAll(
+                skuIds.stream().map(id -> new CouponTarget(couponId, id)).toList());
         return couponId;
     }
 }

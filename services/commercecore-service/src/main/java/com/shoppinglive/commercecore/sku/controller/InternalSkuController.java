@@ -8,8 +8,8 @@ import com.shoppinglive.commercecore.sku.dto.SkuRequests.StockAdjustment;
 import com.shoppinglive.commercecore.sku.service.SkuService;
 import com.shoppinglive.common.core.ApiResponse;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -45,8 +45,7 @@ public class InternalSkuController {
 
     @GetMapping("/{skuId}")
     public ApiResponse<SellerSkuView> get(
-            @PathVariable @Positive final long skuId,
-            @RequestParam @NotBlank final String sellerId) {
+            @PathVariable @Positive final long skuId, @RequestParam final UUID sellerId) {
         return ApiResponse.ok(skuService.getSellerSku(skuId, sellerId));
     }
 
