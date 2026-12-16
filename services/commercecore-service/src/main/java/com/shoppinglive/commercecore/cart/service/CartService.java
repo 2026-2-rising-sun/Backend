@@ -49,6 +49,14 @@ public class CartService {
     }
 
     @Transactional
+    public void removeItem(UUID memberId, long skuId) {
+        if (removeItems(memberId, List.of(skuId)) == 0) {
+            throw new CartItemNotFoundException();
+        }
+    }
+
+    /** 이미 지운 SKU는 건너뛰고 삭제한 건수를 반환한다. */
+    @Transactional
     public int removeItems(UUID memberId, List<Long> skuIds) {
         Assert.notNull(memberId, "회원 ID가 필요합니다.");
 

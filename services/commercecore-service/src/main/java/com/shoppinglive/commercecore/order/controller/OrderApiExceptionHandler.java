@@ -1,8 +1,8 @@
 package com.shoppinglive.commercecore.order.controller;
 
 import com.shoppinglive.commercecore.cart.exception.CartItemNotFoundException;
+import com.shoppinglive.commercecore.client.catalog.CatalogRequestFailedException;
 import com.shoppinglive.commercecore.coupon.exception.InvalidCouponException;
-import com.shoppinglive.commercecore.order.client.catalog.CatalogRequestFailedException;
 import com.shoppinglive.commercecore.order.client.payment.PaymentRequestFailedException;
 import com.shoppinglive.commercecore.order.exception.CartQuantityChangedException;
 import com.shoppinglive.commercecore.order.exception.InvalidOrderException;

@@ -1,6 +1,7 @@
 package com.shoppinglive.commercecore.sku.service;
 
 import com.shoppinglive.commercecore.sku.dto.SellerSkuView;
+import com.shoppinglive.commercecore.sku.dto.SkuInfo;
 import com.shoppinglive.commercecore.sku.entity.Sku;
 import com.shoppinglive.commercecore.sku.event.SkuSnapshotOutbox;
 import com.shoppinglive.commercecore.sku.exception.SkuNotFoundException;
@@ -96,6 +97,12 @@ public class SkuService {
             }
         }
         return productIdsBySkuId;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, SkuInfo> getSkuInfos(List<Long> skuIds) {
+        return skuRepository.findAllById(skuIds).stream()
+                .collect(Collectors.toMap(Sku::getSkuId, SkuInfo::from));
     }
 
     /** 예약하지 않고 현재 판매가를 조회한다. 판매가 종료됐으면 주문할 수 없으므로 거절한다. */

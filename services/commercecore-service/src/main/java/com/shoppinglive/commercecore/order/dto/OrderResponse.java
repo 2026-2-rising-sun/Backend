@@ -1,6 +1,6 @@
 package com.shoppinglive.commercecore.order.dto;
 
-import com.shoppinglive.commercecore.order.client.catalog.ProductDisplay;
+import com.shoppinglive.commercecore.client.catalog.ProductDisplay;
 import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.entity.OrderItem;
 import java.time.Instant;

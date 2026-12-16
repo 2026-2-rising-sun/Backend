@@ -18,10 +18,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.commercecore.CommerceCoreServiceApplication;
-import com.shoppinglive.commercecore.order.client.catalog.CatalogClient;
-import com.shoppinglive.commercecore.order.client.catalog.CatalogRequestFailedException;
-import com.shoppinglive.commercecore.order.client.catalog.ProductDisplay;
-import com.shoppinglive.commercecore.order.client.catalog.ProductVersion;
+import com.shoppinglive.commercecore.client.catalog.CatalogClient;
+import com.shoppinglive.commercecore.client.catalog.CatalogRequestFailedException;
+import com.shoppinglive.commercecore.client.catalog.ProductDisplay;
+import com.shoppinglive.commercecore.client.catalog.ProductVersion;
 import com.shoppinglive.commercecore.order.client.payment.ApprovalResult;
 import com.shoppinglive.commercecore.order.client.payment.ApprovalResult.Outcome;
 import com.shoppinglive.commercecore.order.client.payment.PaymentClient;

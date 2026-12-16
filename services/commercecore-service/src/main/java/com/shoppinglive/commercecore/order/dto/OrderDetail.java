@@ -1,6 +1,6 @@
 package com.shoppinglive.commercecore.order.dto;
 
-import com.shoppinglive.commercecore.order.client.catalog.ProductDisplay;
+import com.shoppinglive.commercecore.client.catalog.ProductDisplay;
 import com.shoppinglive.commercecore.refund.dto.RefundQuantities;
 import java.util.List;
 

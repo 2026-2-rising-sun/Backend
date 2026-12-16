@@ -1,4 +1,4 @@
-package com.shoppinglive.commercecore.order.client.catalog;
+package com.shoppinglive.commercecore.client.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -49,7 +49,7 @@ class CatalogClientTest {
                                     exchange.getRequestBody().readAllBytes(),
                                     StandardCharsets.UTF_8);
                     requestedItemCounts.add(
-                            objectMapper.readTree(requestBody).path("items").size());
+                            objectMapper.readTree(requestBody).elements().next().size());
                     byte[] body = replyBody.getBytes(StandardCharsets.UTF_8);
                     exchange.getResponseHeaders().add("Content-Type", "application/json");
                     exchange.sendResponseHeaders(replyStatus, body.length);
@@ -129,6 +129,24 @@ class CatalogClientTest {
         assertThat(requestedItemCounts).containsExactly(100, 100, 1);
     }
 
+    @Test
+    @DisplayName("현재 상품 정보를 SKU ID로 100개씩 나눠 조회하고 없는 SKU는 결과에서 뺀다")
+    void findsCurrentProducts() throws Exception {
+        replyBody =
+                """
+                {"data":{"items":[{"skuId":7,"version":3,"name":"양말","imageUrl":"https://cdn/7.png",
+                  "orderable":true,"options":[]}]}}
+                """;
+        Map<Long, ProductDisplay> products =
+                client.findCurrentProducts(LongStream.rangeClosed(1, 101).boxed().toList());
+        assertThat(products).containsOnlyKeys(7L);
+        assertThat(products.get(7L).version()).isEqualTo(3);
+        assertThat(requestedItemCounts).containsExactly(100, 1);
+        assertThat(requestPath).isEqualTo("POST /v1/internal/product-displays/current");
+        assertThat(objectMapper.readTree(requestBody))
+                .isEqualTo(objectMapper.readTree("{\"skuIds\":[101]}"));
+    }
+
     @ParameterizedTest(name = "HTTP {0}, 본문 {1}")
     @CsvSource(
             delimiter = '|',
@@ -146,6 +164,8 @@ class CatalogClientTest {
         replyStatus = status;
         replyBody = body;
         assertThatThrownBy(() -> client.findProducts(REQUESTED))
+                .isInstanceOf(CatalogRequestFailedException.class);
+        assertThatThrownBy(() -> client.findCurrentProducts(List.of(101L)))
                 .isInstanceOf(CatalogRequestFailedException.class);
     }
 

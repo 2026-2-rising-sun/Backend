@@ -57,12 +57,12 @@ public class CommerceCoreSecurityConfiguration {
 
     @Bean
     @Order(2)
-    SecurityFilterChain memberOrders(
+    SecurityFilterChain memberRequests(
             final HttpSecurity http,
             final MemberJwtAuthenticationConverter converter,
             final JsonSecurityErrorHandler errors)
             throws Exception {
-        return http.securityMatcher("/v1/orders", "/v1/orders/**")
+        return http.securityMatcher("/v1/orders/**", "/v1/cart/**")
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(
                         session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
