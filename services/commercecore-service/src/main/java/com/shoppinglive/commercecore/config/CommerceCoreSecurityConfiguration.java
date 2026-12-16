@@ -28,7 +28,7 @@ import org.springframework.security.web.authentication.AnonymousAuthenticationFi
 public class CommerceCoreSecurityConfiguration {
     @Bean
     @Order(1)
-    SecurityFilterChain internalSku(
+    SecurityFilterChain catalogRequests(
             final HttpSecurity http,
             final ServiceCallerProperties callers,
             final JsonSecurityErrorHandler errors,
@@ -39,7 +39,7 @@ public class CommerceCoreSecurityConfiguration {
             tokens.putIfAbsent("catalog", catalogToken);
         }
 
-        return http.securityMatcher("/v1/internal/skus", "/v1/internal/skus/**")
+        return http.securityMatcher("/v1/internal/skus/**", "/v1/internal/coupon-snapshots/**")
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(
                         session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -62,7 +62,12 @@ public class CommerceCoreSecurityConfiguration {
             final MemberJwtAuthenticationConverter converter,
             final JsonSecurityErrorHandler errors)
             throws Exception {
-        return http.securityMatcher("/v1/orders/**", "/v1/cart/**")
+        return http.securityMatcher(
+                        "/v1/orders/**",
+                        "/v1/cart/**",
+                        "/v1/coupons/**",
+                        "/v1/me/coupons",
+                        "/v1/seller/coupons/**")
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(
                         session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -70,7 +75,12 @@ public class CommerceCoreSecurityConfiguration {
                         handler ->
                                 handler.authenticationEntryPoint(errors)
                                         .accessDeniedHandler(errors))
-                .authorizeHttpRequests(auth -> auth.anyRequest().hasAnyRole("USER", "SELLER"))
+                .authorizeHttpRequests(
+                        auth ->
+                                auth.requestMatchers("/v1/seller/**")
+                                        .hasRole("SELLER")
+                                        .anyRequest()
+                                        .hasAnyRole("USER", "SELLER"))
                 .oauth2ResourceServer(
                         oauth ->
                                 oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter))

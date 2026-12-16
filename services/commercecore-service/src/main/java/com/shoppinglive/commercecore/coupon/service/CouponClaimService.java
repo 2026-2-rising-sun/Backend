@@ -2,7 +2,8 @@ package com.shoppinglive.commercecore.coupon.service;
 
 import com.shoppinglive.commercecore.coupon.dto.CouponClaimResult;
 import com.shoppinglive.commercecore.coupon.entity.MemberCoupon;
-import com.shoppinglive.commercecore.coupon.exception.InvalidCouponException;
+import com.shoppinglive.commercecore.coupon.event.CouponInfoOutbox;
+import com.shoppinglive.commercecore.coupon.exception.CouponNotFoundException;
 import com.shoppinglive.commercecore.coupon.repository.*;
 import java.time.Instant;
 import java.util.UUID;
@@ -16,6 +17,7 @@ import org.springframework.util.Assert;
 public class CouponClaimService {
     private final CouponDefinitionRepository couponDefinitionRepository;
     private final MemberCouponRepository memberCouponRepository;
+    private final CouponInfoOutbox couponInfoOutbox;
 
     @Transactional
     public CouponClaimResult claim(UUID memberId, String couponId) {
@@ -23,7 +25,7 @@ public class CouponClaimService {
         var definition =
                 couponDefinitionRepository
                         .findLockedByCouponId(couponId)
-                        .orElseThrow(() -> new InvalidCouponException("쿠폰을 찾을 수 없습니다."));
+                        .orElseThrow(() -> new CouponNotFoundException(couponId));
         var existing = memberCouponRepository.findByCouponIdAndMemberId(couponId, memberId);
         if (existing.isPresent()) {
             return new CouponClaimResult(existing.get().getId(), false);
@@ -31,6 +33,7 @@ public class CouponClaimService {
         Instant now = couponDefinitionRepository.databaseTime();
         definition.issue(now);
         var issued = memberCouponRepository.save(new MemberCoupon(couponId, memberId, now));
+        couponInfoOutbox.recordIssued(definition, issued);
         return new CouponClaimResult(issued.getId(), true);
     }
 }

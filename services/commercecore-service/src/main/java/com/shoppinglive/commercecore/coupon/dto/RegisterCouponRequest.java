@@ -1,21 +1,19 @@
 package com.shoppinglive.commercecore.coupon.dto;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 
 public record RegisterCouponRequest(
-        String name,
-        long fixedDiscount,
-        int issuanceLimit,
-        Instant startsAt,
-        Instant endsAt,
-        Instant expiresAt,
-        List<Long> skuIds) {
-    public RegisterCouponRequest {
-        if (skuIds == null || skuIds.stream().anyMatch(id -> id == null || id <= 0)) {
-            throw new com.shoppinglive.commercecore.coupon.exception.InvalidCouponException(
-                    "대상 SKU 번호를 확인해 주세요.");
-        }
-        skuIds = List.copyOf(skuIds);
-    }
-}
+        @NotBlank @Size(max = 100) String name,
+        @Positive long fixedDiscount,
+        @Positive @Max(10_000) int issuanceLimit,
+        @NotNull Instant startsAt,
+        @NotNull Instant endsAt,
+        @NotNull Instant expiresAt,
+        @NotEmpty @Size(max = 100) List<@NotNull @Positive Long> skuIds) {}

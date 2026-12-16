@@ -11,6 +11,7 @@ import com.shoppinglive.commercecore.client.catalog.ProductDisplay;
 import com.shoppinglive.commercecore.client.catalog.ProductVersion;
 import com.shoppinglive.commercecore.coupon.dto.*;
 import com.shoppinglive.commercecore.coupon.entity.CouponDefinition;
+import com.shoppinglive.commercecore.coupon.event.CouponInfoOutbox;
 import com.shoppinglive.commercecore.coupon.exception.InvalidCouponException;
 import com.shoppinglive.commercecore.coupon.repository.CouponDefinitionRepository;
 import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
@@ -112,6 +113,7 @@ class CouponPostgresTest {
     static class Config {}
 
     @MockitoBean SkuSnapshotOutbox skuOutbox;
+    @MockitoBean CouponInfoOutbox couponOutbox;
     @MockitoBean PaymentCompensationOutbox compensationOutbox;
     @Autowired CartService cart;
     @Autowired OrderQueryService orderQueries;
