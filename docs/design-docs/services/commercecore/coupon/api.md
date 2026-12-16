@@ -35,7 +35,7 @@ servers:
 본인 쿠폰만 최근 등록한 순서로 조회한다.
 
 **인증:** `[{"BearerAuth": []}]`
-**태그:** Seller Sales
+**태그:** Seller Coupons
 
 ### 요청 파라미터
 
@@ -136,7 +136,7 @@ servers:
 
 ```yaml
 tags:
-- Seller Sales
+- Seller Coupons
 operationId: listSellerCoupons
 summary: 본인 쿠폰 목록
 description: 본인 쿠폰만 최근 등록한 순서로 조회한다.
@@ -225,7 +225,7 @@ responses:
 본인이 판매하는 SKU만 대상으로 지정한다. 다른 판매자의 SKU는 403, 없는 SKU는 404, 판매 종료된 SKU는 400이다. 수량은 최대 10000장, 발급 기간은 시작 포함·종료 제외 최대 720시간이고 사용 만료는 발급 종료 이후여야 한다. 등록한 쿠폰은 수정할 수 없다.
 
 **인증:** `[{"BearerAuth": []}]`
-**태그:** Seller Sales
+**태그:** Seller Coupons
 
 ### 요청 본문
 
@@ -267,7 +267,7 @@ responses:
 | 401 | 인증 누락·위조·만료 토큰. 사용자 JWT와 서비스 토큰은 대체되지 않는다. |
 | 403 | 검증된 주체의 권한 부족 또는 비활성 개발 API |
 | 404 | 대상이 없거나 다른 회원 소유. SELLER도 동일한 본인 조건 적용. |
-| 503 | Shopping HTTP 오류·타임아웃·응답 계약 위반은 SHOPPING_UNAVAILABLE. Member 세션 인증 상태 확인 장애는 SERVICE_UNAVAILABLE. 확인된 상품 미존재 404와 구분한다. |
+| 503 | JWT 세션 상태를 확인할 Member 또는 회원 저장소가 일시적으로 불가하여 요청을 허용하지 않음. |
 
 #### 201 · application/json
 
@@ -366,7 +366,7 @@ responses:
 
 ```yaml
 tags:
-- Seller Sales
+- Seller Coupons
 operationId: createSellerCoupon
 summary: 판매자 정액 쿠폰 생성
 x-required-roles:
@@ -421,7 +421,7 @@ responses:
   '404':
     $ref: '#/components/responses/NotFound'
   '503':
-    $ref: '#/components/responses/ShoppingUnavailable'
+    $ref: '#/components/responses/AuthUnavailable'
 경로 공통 선언: {}
 적용 서버:
 - url: http://localhost:8083
@@ -437,7 +437,7 @@ responses:
 다른 판매자의 쿠폰은 403, 없는 쿠폰은 404이다.
 
 **인증:** `[{"BearerAuth": []}]`
-**태그:** Seller Sales
+**태그:** Seller Coupons
 
 ### 요청 파라미터
 
@@ -520,7 +520,7 @@ responses:
 
 ```yaml
 tags:
-- Seller Sales
+- Seller Coupons
 operationId: getSellerCoupon
 summary: 본인 쿠폰 상세
 description: 다른 판매자의 쿠폰은 403, 없는 쿠폰은 404이다.
@@ -1675,30 +1675,6 @@ components:
                   code: NOT_FOUND
                   message: 대상을 찾을 수 없습니다.
                   requestId: request-001
-    ShoppingUnavailable:
-      description: Shopping HTTP 오류·타임아웃·응답 계약 위반은 SHOPPING_UNAVAILABLE. Member 세션
-        인증 상태 확인 장애는 SERVICE_UNAVAILABLE. 확인된 상품 미존재 404와 구분한다.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorEnvelope'
-          examples:
-            shoppingUnavailable:
-              value:
-                success: false
-                data: null
-                error:
-                  code: SHOPPING_UNAVAILABLE
-                  message: 상품 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.
-                  requestId: request-001
-            authUnavailable:
-              value:
-                success: false
-                data: null
-                error:
-                  code: SERVICE_UNAVAILABLE
-                  message: 인증 상태를 확인할 수 없습니다.
-                  requestId: request-001
   securitySchemes:
     BearerAuth:
       $ref: ./common.yaml#/components/securitySchemes/BearerAuth
@@ -1739,4 +1715,4 @@ components:
         세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 ```
 
-입력 SHA-256: `39c53767663db8d84098dce5589433f17feca453e3c4b3392a74176289eb7d00`
+입력 SHA-256: `ac1fe3387f7b9580e76ab4d812610dc876784ad56671d2b4013de5ff4824c51b`
