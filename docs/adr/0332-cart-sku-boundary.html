@@ -16,7 +16,7 @@
 </ul>
 </div>
 </div></aside><main id="content"><h1>ADR 0332: Cart의 SKU 조작 단위와 결제 성공 후 정리 경계</h1><p>결정 상태: 업무 방향 채택 · 2026-11-18 #340 성공 정리 채택 · 2026-12-13 ID·version 유지 결정을 <a href="#2026-12-13-후속-결정-회원sku-복합-키">복합 키 결정</a>으로 대체</p>
-<p>구현 상태: CommerceCore 2단계에서 복합 키 구조와 주문 연결 로직을 구현했다. 공개 API와 실제 Payment 결과는 연결하지 않았다. 아래 2026-11 기록은 당시 구조를 설명한다. <a href="../worklog/plans/active/332-cart-module/README.html">실행 계획</a> · <a href="../design-docs/services/commercecore/cart/overview.html">설계</a> · <a href="https://github.com/2026-2-rising-sun/Backend/issues/332">Cart #332</a> · <a href="https://github.com/2026-2-rising-sun/Backend/issues/340">정리 검토 #340</a></p>
+<p>구현 상태: CommerceCore 2단계에서 복합 키 구조와 주문 연결 로직을 구현했다. SKU ID 기준의 공개 API와 Payment 승인 결과도 연결했다. 아래 2026-11 기록은 당시 구조를 설명한다. <a href="../worklog/plans/active/332-cart-module/README.html">실행 계획</a> · <a href="../design-docs/services/commercecore/cart/overview.html">설계</a> · <a href="https://github.com/2026-2-rising-sun/Backend/issues/332">Cart #332</a> · <a href="https://github.com/2026-2-rising-sun/Backend/issues/340">정리 검토 #340</a></p>
 <h2 id="문제">문제</h2>
 <p>개편 전 Cart는 상품 하나당 한 항목이며 Order 패키지 안에 있었다. Product–SKU 1:N과 SKU별 가격·재고로 바꾸려면 구매 단위를 구분해야 한다. 결제 성공 정리는 Order에 저장한 Cart ID·버전을 사용하고 선택 환불도 이 ID에 의존한다. 사용자는 Order가 Cart 정보를 많이 갖는 구조와 관리 비용을 지적했다.</p>
 <h2 id="결정과-이유">결정과 이유</h2>
@@ -44,6 +44,6 @@
 <p>CommerceCore 2단계 구조에서 <code>cart_item</code>의 기본 키를 <code>(member_id, sku_id)</code>로 바꾸고 <code>id</code>, <code>version</code>, <code>product_id</code>를 제거한다. 주문 품목도 장바구니 행의 ID와 version을 저장하지 않는다. 위의 ID·version 유지와 미매핑 행 보존 결정을 대체한다. 회원과 구매 SKU로 결제 성공 후 정리하는 #340 결정은 유지한다.</p>
 <p>앞선 결정에서 ID와 version을 남긴 이유는 주문 생성 검증과 선택 환불이었다. 2단계에서는 주문 생성 때 SKU와 수량을 비교하고, 환불은 주문 품목을 기준으로 처리하므로 두 값이 필요하지 않다. 같은 회원의 같은 SKU는 한 행뿐이어서 회원과 SKU만으로 행을 식별할 수 있다.</p>
 <p>대신 수량이 그대로면 삭제 후 다시 담은 행을 구분하지 못한다. 주문 생성은 장바구니를 잠그지 않으므로 조회 직후의 변경도 주문에 반영하지 않는다. 주문 수량은 주문 품목에 따로 저장되고, #340에서 결제 중 장바구니 변경에 강한 정합성 비용을 들이지 않기로 했으므로 이 차이를 받아들인다.</p>
-<p><code>itemId</code>와 <code>version</code>을 사용하는 공개 API 계약은 아직 바꾸지 않았다. 현재 동작과 남은 연결은 <a href="../design-docs/services/commercecore/cart/overview.html">Cart 설계</a>에 있다.</p><p class="muted fingerprint">MD SHA-256: <code>6791c701df425efcef6621a6611053c597cda7e1e1b622f9c727c906d0b2a838</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>공개 API도 <code>itemId</code>와 <code>version</code> 대신 SKU ID로 항목을 구분한다. 현재 동작은 <a href="../design-docs/services/commercecore/cart/overview.html">Cart 설계</a>에 있다.</p><p class="muted fingerprint">MD SHA-256: <code>96fb99143f40ba967c8ddc13aaa3da731f4cbbc489133191affd5fcb2c8106c2</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>
