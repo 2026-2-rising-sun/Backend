@@ -16,6 +16,16 @@ shoppinglive:
     relay:
       excluded-topics:
         - commerce.catalog.sku-changes.v1
+  security:
+    session:
+      base-url: ${MEMBER_SESSION_BASE_URL:}
+      service-token: ${COMMERCECORE_MEMBER_SERVICE_TOKEN:}
+      connect-timeout: 1s
+      read-timeout: 1s
+    jwt:
+      issuer: shoppinglive-member
+      audience: shoppinglive-api
+      public-key-set-location: ${MEMBER_JWT_PUBLIC_KEY_SET_LOCATION}
 
 commercecore:
   catalog-client:

@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -22,6 +24,17 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Order> findLockedByMemberIdAndOrderNumber(UUID memberId, String orderNumber);
+
+    /** 고객의 주문 내역. 결제하지 않고 만료된 주문은 빼고, 결제 결과를 확인하지 못하고 만료된 주문은 환불을 안내해야 하므로 남긴다. */
+    @Query(
+            """
+            select o from Order o
+            where o.memberId = :memberId
+              and (o.status in (PENDING, PROCESSING, PAID)
+                or (o.status = EXPIRED and o.processingExpiresAt is not null))
+            order by o.createdAt desc, o.id desc
+            """)
+    Page<Order> findOrderHistory(UUID memberId, Pageable pageable);
 
     @Query(
             """

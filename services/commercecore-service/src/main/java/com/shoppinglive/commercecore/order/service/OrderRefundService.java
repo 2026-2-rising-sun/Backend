@@ -7,6 +7,7 @@ import com.shoppinglive.commercecore.order.repository.OrderItemRepository;
 import com.shoppinglive.commercecore.order.repository.OrderRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -46,13 +47,13 @@ public class OrderRefundService {
                 .toList();
     }
 
-    /** 결제가 확정된 시각을 반환한다. 결제된 본인 주문이 아니면 찾을 수 없는 주문으로 처리한다. */
-    public Instant getPaidAt(UUID memberId, String orderNumber) {
-        return orderRepository
-                .findByMemberIdAndOrderNumber(memberId, orderNumber)
-                .filter(order -> order.getStatus() == Order.Status.PAID)
-                .map(Order::getPaidAt)
-                .orElseThrow(() -> new OrderNotFoundException(orderNumber));
+    /** 결제가 확정된 시각을 반환한다. 결제되지 않은 주문이면 비어 있다. */
+    public Optional<Instant> findPaidAt(UUID memberId, String orderNumber) {
+        Order order =
+                orderRepository
+                        .findByMemberIdAndOrderNumber(memberId, orderNumber)
+                        .orElseThrow(() -> new OrderNotFoundException(orderNumber));
+        return Optional.ofNullable(order.getPaidAt());
     }
 
     /** 환불 결과를 최초 반영하는 트랜잭션이 품목 잠금과 쿠폰 복원 후 호출한다. */

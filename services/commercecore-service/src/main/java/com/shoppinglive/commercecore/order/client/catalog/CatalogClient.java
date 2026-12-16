@@ -14,6 +14,8 @@ import org.springframework.web.client.RestClientException;
 @Component
 public class CatalogClient {
     private static final String PRODUCT_DISPLAYS = "/v1/internal/product-displays";
+    // Catalog가 한 요청에서 받는 최대 개수다.
+    private static final int MAX_PRODUCTS_PER_REQUEST = 100;
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(1);
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(2);
 
@@ -29,11 +31,21 @@ public class CatalogClient {
     }
 
     /**
-     * 상품 정보를 한 번에 조회해 요청한 상품 버전별로 반환한다. Catalog에 없는 버전은 결과에서 빠진다.
+     * 상품 정보를 100개씩 나눠 조회해 요청한 상품 버전별로 반환한다. Catalog에 없는 버전은 결과에서 빠진다.
      *
      * @throws CatalogRequestFailedException 응답을 받지 못했거나 해석할 수 없을 때
      */
     public Map<ProductVersion, ProductDisplay> findProducts(List<ProductVersion> productVersions) {
+        Map<ProductVersion, ProductDisplay> products = new HashMap<>();
+        for (int from = 0; from < productVersions.size(); from += MAX_PRODUCTS_PER_REQUEST) {
+            int to = Math.min(from + MAX_PRODUCTS_PER_REQUEST, productVersions.size());
+            products.putAll(requestProducts(productVersions.subList(from, to)));
+        }
+        return products;
+    }
+
+    private Map<ProductVersion, ProductDisplay> requestProducts(
+            List<ProductVersion> productVersions) {
         Response response;
         try {
             response =

@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.shoppinglive.commercecore.CommerceCoreServiceApplication;
+import com.shoppinglive.commercecore.security.MemberSecuritySupport;
 import com.shoppinglive.commercecore.sku.repository.SkuRepository;
 import com.shoppinglive.commercecore.sku.service.SkuService;
 import com.shoppinglive.common.security.ServiceTokenAuthenticationFilter;
@@ -40,7 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
             "commercecore.sku.inventory-snapshot-delay=1h"
         })
 @AutoConfigureMockMvc
-class InternalSkuHttpPostgresTest {
+class InternalSkuHttpPostgresTest extends MemberSecuritySupport {
     private static final String API = "/v1/internal/skus/{skuId}";
     private static final String TOKEN_HEADER = ServiceTokenAuthenticationFilter.HEADER;
     private static final String SCHEMA =

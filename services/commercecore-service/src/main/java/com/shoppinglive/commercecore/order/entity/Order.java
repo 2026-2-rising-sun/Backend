@@ -1,5 +1,7 @@
 package com.shoppinglive.commercecore.order.entity;
 
+import com.shoppinglive.commercecore.coupon.exception.InvalidCouponException;
+import com.shoppinglive.commercecore.order.exception.OrderNotEditableException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -100,9 +102,9 @@ public class Order {
             total = Math.addExact(total, item.grossAmount());
             discount = Math.addExact(discount, item.getDiscountAmount());
         }
-        // Payment는 1원 이상만 승인한다.
+        // Payment는 1원 이상만 승인한다. 상품 가격은 1원 이상이므로 할인이 클 때만 0원이 된다.
         if (total <= discount) {
-            throw new IllegalArgumentException("결제 금액은 1원 이상이어야 합니다.");
+            throw new InvalidCouponException("결제 금액은 1원 이상이어야 합니다.");
         }
         totalAmount = total;
         discountAmount = discount;
@@ -124,7 +126,7 @@ public class Order {
     /** 이전 결제창의 인증으로 승인할 수 없도록 주문번호를 새로 발급한다. */
     public void returnToDraft(Instant now) {
         if (status != Status.PENDING || !now.isBefore(expiresAt)) {
-            throw new IllegalStateException("결제 기한이 남은 주문만 주문서로 되돌릴 수 있습니다.");
+            throw new OrderNotEditableException("결제 기한이 남은 주문만 주문서로 되돌릴 수 있습니다.");
         }
         orderNumber = newOrderNumber();
         expiresAt = null;

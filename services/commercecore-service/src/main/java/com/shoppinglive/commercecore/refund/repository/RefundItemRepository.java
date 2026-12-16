@@ -8,6 +8,29 @@ import org.springframework.data.repository.query.Param;
 public interface RefundItemRepository extends JpaRepository<RefundItem, RefundItemId> {
     List<RefundItem> findByIdRefundRequestIdOrderByIdOrderItemIdAsc(long refundRequestId);
 
+    List<RefundItem> findByIdOrderItemIdInOrderByIdOrderItemIdAsc(List<Long> orderItemIds);
+
+    interface ItemQuantities {
+        long getOrderItemId();
+
+        long getRefunded();
+
+        /** 성공한 수량과 처리 중인 수량의 합 */
+        long getRefundedOrPending();
+    }
+
+    /** 환불을 신청한 적이 없거나 모두 실패한 품목은 결과에서 빠진다. */
+    @Query(
+            """
+            select item.id.orderItemId as orderItemId,
+                   sum(case when request.status = SUCCEEDED then item.quantity else 0 end) as refunded,
+                   sum(item.quantity) as refundedOrPending
+            from RefundItem item join RefundRequest request on request.id = item.id.refundRequestId
+            where item.id.orderItemId in :orderItemIds and request.status in (SUCCEEDED, PENDING)
+            group by item.id.orderItemId
+            """)
+    List<ItemQuantities> sumQuantities(List<Long> orderItemIds);
+
     interface Totals {
         long getQuantity();
 

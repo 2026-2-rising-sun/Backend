@@ -9,8 +9,10 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -28,6 +30,7 @@ class CatalogClientTest {
     private CatalogClient client;
     private int replyStatus = 200;
     private String replyBody;
+    private final List<Integer> requestedItemCounts = new ArrayList<>();
     private String requestPath;
     private String requestToken;
     private String requestBody;
@@ -45,6 +48,8 @@ class CatalogClientTest {
                             new String(
                                     exchange.getRequestBody().readAllBytes(),
                                     StandardCharsets.UTF_8);
+                    requestedItemCounts.add(
+                            objectMapper.readTree(requestBody).path("items").size());
                     byte[] body = replyBody.getBytes(StandardCharsets.UTF_8);
                     exchange.getResponseHeaders().add("Content-Type", "application/json");
                     exchange.sendResponseHeaders(replyStatus, body.length);
@@ -111,6 +116,17 @@ class CatalogClientTest {
         assertThat(products).hasSize(2);
         assertThat(products.get(first).name()).isEqualTo("기본 티셔츠");
         assertThat(products.get(second).name()).isEqualTo("겨울 티셔츠");
+    }
+
+    @Test
+    @DisplayName("상품이 100개를 넘으면 100개씩 나눠 조회한다")
+    void splitsRequestsByCatalogLimit() {
+        replyBody = "{\"data\":{\"items\":[]}}";
+        client.findProducts(
+                LongStream.rangeClosed(1, 201)
+                        .mapToObj(skuId -> new ProductVersion(skuId, 10, 1))
+                        .toList());
+        assertThat(requestedItemCounts).containsExactly(100, 100, 1);
     }
 
     @ParameterizedTest(name = "HTTP {0}, 본문 {1}")

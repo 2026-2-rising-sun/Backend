@@ -12,6 +12,8 @@ import org.springframework.data.jpa.repository.Query;
 public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
     List<OrderItem> findByOrderIdOrderBySkuId(long orderId);
 
+    List<OrderItem> findByOrderIdInOrderBySkuId(List<Long> orderIds);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<OrderItem> findLockedById(long id);
 

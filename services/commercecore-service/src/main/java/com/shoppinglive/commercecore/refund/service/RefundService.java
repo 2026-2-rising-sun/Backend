@@ -11,6 +11,7 @@ import com.shoppinglive.commercecore.refund.entity.RefundItemId;
 import com.shoppinglive.commercecore.refund.entity.RefundRequest;
 import com.shoppinglive.commercecore.refund.entity.RefundStatus;
 import com.shoppinglive.commercecore.refund.event.RefundRequestOutbox;
+import com.shoppinglive.commercecore.refund.exception.InvalidRefundException;
 import com.shoppinglive.commercecore.refund.exception.RefundConflictException;
 import com.shoppinglive.commercecore.refund.repository.RefundItemRepository;
 import com.shoppinglive.commercecore.refund.repository.RefundRequestRepository;
@@ -65,6 +66,10 @@ public class RefundService {
                     request.getId(), request.getStatus(), total(findItems(request.getId())));
         }
 
+        Instant paidAt =
+                orderRefundService
+                        .findPaidAt(memberId, orderNumber)
+                        .orElseThrow(() -> new RefundConflictException("결제한 주문만 환불할 수 있습니다."));
         List<OrderRefundService.Item> orderItems =
                 orderRefundService.lockItems(
                         memberId, orderNumber, List.copyOf(quantitiesByItemId.keySet()));
@@ -72,8 +77,7 @@ public class RefundService {
             throw new RefundConflictException("같은 회원의 같은 원주문 품목만 신청할 수 있습니다.");
         }
         Instant now = refundRequestRepository.databaseTime();
-        Instant paidAt = orderRefundService.getPaidAt(memberId, orderNumber);
-        if (!now.isBefore(paidAt.plus(REFUND_PERIOD))) {
+        if (!isWithinRefundPeriod(paidAt, now)) {
             throw new RefundConflictException("환불 접수 가능 기간이 아닙니다.");
         }
 
@@ -90,6 +94,10 @@ public class RefundService {
         refundRequestOutbox.record(
                 request.getId(), orderNumber, amount, sellerAmounts(orderItems, refundItems), now);
         return new RefundReceipt(request.getId(), request.getStatus(), amount);
+    }
+
+    static boolean isWithinRefundPeriod(Instant paidAt, Instant now) {
+        return now.isBefore(paidAt.plus(REFUND_PERIOD));
     }
 
     /**
@@ -162,7 +170,7 @@ public class RefundService {
                 || !hasText(command.idempotencyKey(), 128)
                 || command.items() == null
                 || command.items().isEmpty()) {
-            throw new IllegalArgumentException("환불 요청의 회원·주문·키·품목을 확인하세요.");
+            throw new InvalidRefundException("환불 요청의 회원·주문·키·품목을 확인하세요.");
         }
         SortedMap<Long, Integer> quantitiesByItemId = new TreeMap<>();
         for (RefundCommand.Item item : command.items()) {
@@ -171,7 +179,7 @@ public class RefundService {
                     || item.quantity() <= 0
                     || quantitiesByItemId.putIfAbsent(item.orderItemId(), item.quantity())
                             != null) {
-                throw new IllegalArgumentException("환불 대상과 수량은 양수이고 품목은 중복될 수 없습니다.");
+                throw new InvalidRefundException("환불 대상과 수량은 양수이고 품목은 중복될 수 없습니다.");
             }
         }
         return quantitiesByItemId;

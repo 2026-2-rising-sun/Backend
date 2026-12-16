@@ -11,6 +11,7 @@ import com.shoppinglive.commercecore.order.dto.OrderView;
 import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.entity.OrderItem;
 import com.shoppinglive.commercecore.order.exception.CartQuantityChangedException;
+import com.shoppinglive.commercecore.order.exception.InvalidOrderException;
 import com.shoppinglive.commercecore.order.exception.OrderNotFoundException;
 import com.shoppinglive.commercecore.order.exception.ProductNotOrderableException;
 import com.shoppinglive.commercecore.order.exception.ProductVersionNotFoundException;
@@ -166,10 +167,10 @@ public class OrderService {
 
     private void validateItems(List<CreateOrderCommand.Item> requestedItems) {
         if (requestedItems == null || requestedItems.isEmpty()) {
-            throw new IllegalArgumentException("구매할 품목이 필요합니다.");
+            throw new InvalidOrderException("구매할 품목이 필요합니다.");
         }
         if (requestedItems.size() > MAX_ORDER_ITEMS) {
-            throw new IllegalArgumentException("한 번에 최대 100종류까지 주문할 수 있습니다.");
+            throw new InvalidOrderException("한 번에 최대 100종류까지 주문할 수 있습니다.");
         }
         Set<Long> selectedSkuIds = new HashSet<>();
         for (CreateOrderCommand.Item item : requestedItems) {
@@ -178,7 +179,7 @@ public class OrderService {
                     || item.productVersion() <= 0
                     || item.quantity() <= 0
                     || !selectedSkuIds.add(item.skuId())) {
-                throw new IllegalArgumentException("구매 품목의 SKU·버전·수량을 확인해 주세요.");
+                throw new InvalidOrderException("구매 품목의 SKU·버전·수량을 확인해 주세요.");
             }
         }
     }
