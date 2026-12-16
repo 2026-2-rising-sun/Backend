@@ -24,6 +24,9 @@ spring:
       # 임베디드 broker 테스트는 이 값을 true 로 다시 켠다.
       auto-startup: false
 catalog:
+  image:
+    dir: ${java.io.tmpdir}/shoppinglive-catalog-images-test
+    public-base-url: /api/catalog/v1/product-images
   # main 과 같은 기본값. HTTP 경로를 검증하는 테스트는 catalog.sales.source=http 를 명시한다.
   sales:
     source: replica

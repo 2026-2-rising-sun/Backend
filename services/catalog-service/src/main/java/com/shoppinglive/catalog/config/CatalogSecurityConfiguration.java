@@ -39,11 +39,14 @@ public class CatalogSecurityConfiguration {
                                             "/v1/products/{id}",
                                             "/v1/products/{id}/purchase-check",
                                             "/v1/products/{id}/coupons",
+                                            "/v1/product-images/{imageKey}",
                                             "/v1/experiments/{experimentKey}/assignment",
                                             "/v1/banners")
                                     .permitAll()
                                     .requestMatchers(HttpMethod.POST, "/v1/behavior-events")
-                                    .permitAll();
+                                    .permitAll()
+                                    .requestMatchers("/v1/seller/products/**")
+                                    .hasRole("SELLER");
                             auth.anyRequest().denyAll();
                         })
                 .oauth2ResourceServer(

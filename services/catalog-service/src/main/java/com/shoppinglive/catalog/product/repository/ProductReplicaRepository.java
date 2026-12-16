@@ -7,7 +7,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-/** 상품 사본은 더 큰 버전만 반영한다. 키 충돌 후 재시도 쿼리는 별도 자동 커밋에서 실행한다. */
+/** 상품 사본은 더 큰 버전만 반영하고, Catalog가 직접 등록한 상품은 덮어쓰지 않는다. 키 충돌 후 재시도 쿼리는 별도 자동 커밋에서 실행한다. */
 @Repository
 public class ProductReplicaRepository {
     private final NamedParameterJdbcTemplate jdbc;
@@ -54,7 +54,7 @@ public class ProductReplicaRepository {
     deleted_at=COALESCE(deleted_at,:deletedAt),
     initial_sku_count=COALESCE(initial_sku_count,:initialSkuCount),
     original_price=:originalPrice,free_shipping=:freeShipping,delivery_type=:deliveryType
-   WHERE id=:id AND version<:version
+   WHERE id=:id AND version<:version AND registration_key IS NULL
    """,
                         args)
                 == 1;

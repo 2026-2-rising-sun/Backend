@@ -1,6 +1,11 @@
 spring:
   application:
     name: catalog-service
+  servlet:
+    multipart:
+      # 이미지 검증 한도 5MB보다 크게 두어 서비스가 일관된 입력 오류를 반환한다.
+      max-file-size: 6MB
+      max-request-size: 7MB
   jpa:
     # 스키마는 Flyway 가 소유한다. Hibernate 는 엔티티 매핑이 실제 스키마와 맞는지 검증만.
     hibernate:
@@ -13,6 +18,9 @@ spring:
     uris: ${CATALOG_ELASTICSEARCH_URIS:http://localhost:9200}
 server:
   port: 8082
+  tomcat:
+    # 한도를 넘은 업로드도 연결을 끊지 않고 입력 오류로 응답한다.
+    max-swallow-size: 10MB
 
 catalog:
   legacy-events:
@@ -32,6 +40,13 @@ catalog:
   # http 는 되돌리기 스위치다 (CATALOG_SALES_SOURCE=http). 처음 전환하는 환경은 CATALOG_SALES_BACKFILL_ENABLED=true 로 한 번 채운다.
   sales:
     source: ${CATALOG_SALES_SOURCE:replica}
+  # 상품 이미지. 기본 폴더는 업로드한 파일이 git 작업 트리에 생기지 않게 레포 밖에 둔다. 주소는 public-base-url 에 이미지 키를 붙여 만든다.
+  image:
+    dir: ${CATALOG_IMAGE_DIR:${user.home}/.shoppinglive/catalog-images}
+    public-base-url: ${CATALOG_IMAGE_PUBLIC_BASE_URL:/api/catalog/v1/product-images}
+  # Core 에 아직 등록하지 못한 SKU 를 이어서 등록하는 주기.
+  core-sku-sync:
+    interval: 1m
   # 쿠폰 replica 동기화 (초기 적재 + 주기 대조). Commerce 주소·token 은 sales-client 설정을 같이 쓴다.
   # 기본은 꺼 둔다. Commerce 를 같이 띄우는 local·dev 프로필에서만 켠다.
   coupons:
