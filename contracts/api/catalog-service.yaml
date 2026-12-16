@@ -602,6 +602,35 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '503':
           $ref: '#/components/responses/SalesUnavailable'
+  /v1/seller/products:
+    get:
+      x-required-roles: [SELLER]
+      tags: [Seller Product]
+      summary: 본인 상품 목록
+      operationId: listSellerProducts
+      description: >-
+        로그인한 판매자가 Catalog에 등록한 상품만 최근 등록한 순서로 조회한다. 품절 상품과 Core에 등록 중인 상품(READY)은 포함하고
+        삭제한 상품과 이전 Core 상품은 뺀다. items 한 건은 등록·수정 응답과 같은 형식이다.
+      parameters:
+      - name: page
+        in: query
+        schema: {type: integer, format: int32, minimum: 0, default: 0}
+      - name: size
+        in: query
+        schema: {type: integer, format: int32, minimum: 1, maximum: 100, default: 20}
+      responses:
+        '200':
+          description: 본인 상품 페이지. 마지막 페이지를 넘으면 items가 빈 목록이다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerProductPageEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /v1/seller/products/registrations:
     post:
       x-required-roles: [SELLER]
@@ -1061,6 +1090,23 @@ components:
         success: {const: true}
         data:
           $ref: '#/components/schemas/SellerProduct'
+        error: {type: 'null'}
+    SellerProductPageEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: {const: true}
+        data:
+          type: object
+          required: [items, page, size, totalElements]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SellerProduct'
+            page: {type: integer, format: int32, minimum: 0}
+            size: {type: integer, format: int32, minimum: 1, maximum: 100}
+            totalElements: {type: integer, format: int64, minimum: 0}
         error: {type: 'null'}
     ProductDisplayRequest:
       type: object

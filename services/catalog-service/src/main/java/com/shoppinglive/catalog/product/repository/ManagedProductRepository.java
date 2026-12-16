@@ -72,6 +72,25 @@ public class ManagedProductRepository {
                 .findFirst();
     }
 
+    /** 판매자의 상품을 최근 등록한 순서로 조회한다. 삭제한 상품은 뺀다. */
+    public List<ManagedProduct> findBySeller(String sellerId, int limit, long offset) {
+        return jdbc.query(
+                SELECT_PRODUCT
+                        + " seller_id = :seller AND deleted_at IS NULL ORDER BY id DESC LIMIT :limit OFFSET :offset",
+                Map.of("seller", sellerId, "limit", limit, "offset", offset),
+                PRODUCT);
+    }
+
+    public long countBySeller(String sellerId) {
+        return jdbc.queryForObject(
+                """
+                SELECT COUNT(*) FROM product
+                WHERE registration_key IS NOT NULL AND seller_id = :seller AND deleted_at IS NULL
+                """,
+                Map.of("seller", sellerId),
+                Long.class);
+    }
+
     public Optional<ManagedProduct> lock(long productId) {
         return jdbc
                 .query(SELECT_PRODUCT + " id = :id FOR UPDATE", Map.of("id", productId), PRODUCT)
@@ -231,26 +250,35 @@ public class ManagedProductRepository {
     }
 
     public List<SellerProductResponse.Sku> findSkus(long productId) {
-        record Row(long skuId, long price, int available) {}
+        return findSkus(List.of(productId)).getOrDefault(productId, List.of());
+    }
+
+    /** 여러 상품의 SKU와 옵션을 상품 수와 관계없이 쿼리 두 번으로 조회해 상품 ID별로 묶는다. */
+    public Map<Long, List<SellerProductResponse.Sku>> findSkus(Collection<Long> productIds) {
+        if (productIds.isEmpty()) return Map.of();
+        record Row(long productId, long skuId, long price, int available) {}
         List<Row> rows =
                 jdbc.query(
-                        "SELECT sku_id, unit_price, available FROM display_sku WHERE product_id = :id ORDER BY sku_id",
-                        Map.of("id", productId),
+                        "SELECT product_id, sku_id, unit_price, available FROM display_sku WHERE product_id IN (:ids) ORDER BY sku_id",
+                        Map.of("ids", productIds),
                         (rs, n) ->
                                 new Row(
+                                        rs.getLong("product_id"),
                                         rs.getLong("sku_id"),
                                         rs.getLong("unit_price"),
                                         rs.getInt("available")));
         Map<Long, List<SkuOption>> options = findOptions(rows.stream().map(Row::skuId).toList());
-        return rows.stream()
-                .map(
-                        row ->
-                                new SellerProductResponse.Sku(
-                                        row.skuId(),
-                                        options.getOrDefault(row.skuId(), List.of()),
-                                        row.price(),
-                                        row.available()))
-                .toList();
+        Map<Long, List<SellerProductResponse.Sku>> skus = new HashMap<>();
+        for (Row row : rows) {
+            skus.computeIfAbsent(row.productId(), id -> new ArrayList<>())
+                    .add(
+                            new SellerProductResponse.Sku(
+                                    row.skuId(),
+                                    options.getOrDefault(row.skuId(), List.of()),
+                                    row.price(),
+                                    row.available()));
+        }
+        return skus;
     }
 
     /** 요청한 버전의 이름·사진과 상품의 현재 주문 가능 여부, SKU의 현재 옵션. 없는 버전과 상품에 속하지 않는 SKU는 결과에 없다. */

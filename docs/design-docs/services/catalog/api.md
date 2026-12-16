@@ -1225,6 +1225,132 @@ responses:
   description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
 ```
 
+## GET /v1/seller/products
+
+본인 상품 목록
+
+로그인한 판매자가 Catalog에 등록한 상품만 최근 등록한 순서로 조회한다. 품절 상품과 Core에 등록 중인 상품(READY)은 포함하고 삭제한 상품과 이전 Core 상품은 뺀다. items 한 건은 등록·수정 응답과 같은 형식이다.
+
+**인증:** `[{"BearerAuth": []}]`
+**태그:** Seller Product
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| page | query | 선택 | integer |  |
+| size | query | 선택 | integer |  |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | 본인 상품 페이지. 마지막 페이지를 넘으면 items가 빈 목록이다. |
+| 400 | 요청 형식 또는 값이 올바르지 않음 |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+| 403 | 역할이나 호출 서비스가 다르거나 본인 상품이 아님 |
+
+#### 200 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | schema | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.items | array | 필수 |  | — |
+| data.items&#91;&#93;.productId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.items&#91;&#93;.version | integer | 필수 | 이름·설명·사진이 바뀔 때마다 1 오른다. | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1} |
+| data.items&#91;&#93;.name | string | 필수 |  | — |
+| data.items&#91;&#93;.description | string | 필수 |  | — |
+| data.items&#91;&#93;.category | schema | 필수 |  | — |
+| data.items&#91;&#93;.mainImageUrl | string | 필수 |  | — |
+| data.items&#91;&#93;.status | string | 필수 | READY면 Core에 SKU를 등록하는 중이라 아직 주문할 수 없다. | {&quot;enum&quot;: &#91;&quot;READY&quot;, &quot;ON_SALE&quot;, &quot;SOLD_OUT&quot;, &quot;PRIVATE&quot;&#93;} |
+| data.items&#91;&#93;.skus | array | 필수 |  | — |
+| data.page | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 0} |
+| data.size | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1, &quot;maximum&quot;: 100} |
+| data.totalElements | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| error | null | 필수 |  | — |
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 403 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+x-required-roles:
+- SELLER
+tags:
+- Seller Product
+summary: 본인 상품 목록
+operationId: listSellerProducts
+description: 로그인한 판매자가 Catalog에 등록한 상품만 최근 등록한 순서로 조회한다. 품절 상품과 Core에 등록 중인 상품(READY)은
+  포함하고 삭제한 상품과 이전 Core 상품은 뺀다. items 한 건은 등록·수정 응답과 같은 형식이다.
+parameters:
+- name: page
+  in: query
+  schema:
+    type: integer
+    format: int32
+    minimum: 0
+    default: 0
+- name: size
+  in: query
+  schema:
+    type: integer
+    format: int32
+    minimum: 1
+    maximum: 100
+    default: 20
+responses:
+  '200':
+    description: 본인 상품 페이지. 마지막 페이지를 넘으면 items가 빈 목록이다.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SellerProductPageEnvelope'
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
 ## POST /v1/seller/products/registrations
 
 상품·사진·옵션·SKU 등록
@@ -2881,51 +3007,7 @@ components:
           maxLength: 32
           description: 화면이 정한 바탕색 이름. 지금 값은 메인 배너 berry, raspberry, plum, 브랜드 배너 sand,
             fog다. 화면이 모르는 값이면 기본색을 쓴다.
-    RegisterProductRequest:
-      type: object
-      required:
-      - name
-      - description
-      - skus
-      description: 이름·설명·옵션 값은 앞뒤 공백을 뺀 값을 저장하고 길이도 그 값으로 검사한다.
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 100
-        description:
-          type: string
-          minLength: 1
-          maxLength: 2000
-        category:
-          description: 생략하거나 null이면 미분류다.
-          anyOf:
-          - $ref: '#/components/schemas/ProductCategory'
-          - type: 'null'
-        skus:
-          type: array
-          minItems: 1
-          maxItems: 100
-          items:
-            type: object
-            required:
-            - price
-            - initialStock
-            properties:
-              options:
-                type: array
-                description: 옵션 종류마다 값 하나. SKU가 하나면 생략할 수 있다.
-                items:
-                  $ref: '#/components/schemas/SkuOption'
-              price:
-                type: integer
-                format: int64
-                minimum: 1
-              initialStock:
-                type: integer
-                format: int32
-                minimum: 0
-    SellerProductEnvelope:
+    SellerProductPageEnvelope:
       type: object
       required:
       - success
@@ -2935,7 +3017,30 @@ components:
         success:
           const: true
         data:
-          $ref: '#/components/schemas/SellerProduct'
+          type: object
+          required:
+          - items
+          - page
+          - size
+          - totalElements
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SellerProduct'
+            page:
+              type: integer
+              format: int32
+              minimum: 0
+            size:
+              type: integer
+              format: int32
+              minimum: 1
+              maximum: 100
+            totalElements:
+              type: integer
+              format: int64
+              minimum: 0
         error:
           type: 'null'
     SellerProduct:
@@ -3001,6 +3106,63 @@ components:
                 type: integer
                 format: int32
                 description: 등록할 때 입력한 재고
+    RegisterProductRequest:
+      type: object
+      required:
+      - name
+      - description
+      - skus
+      description: 이름·설명·옵션 값은 앞뒤 공백을 뺀 값을 저장하고 길이도 그 값으로 검사한다.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        category:
+          description: 생략하거나 null이면 미분류다.
+          anyOf:
+          - $ref: '#/components/schemas/ProductCategory'
+          - type: 'null'
+        skus:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required:
+            - price
+            - initialStock
+            properties:
+              options:
+                type: array
+                description: 옵션 종류마다 값 하나. SKU가 하나면 생략할 수 있다.
+                items:
+                  $ref: '#/components/schemas/SkuOption'
+              price:
+                type: integer
+                format: int64
+                minimum: 1
+              initialStock:
+                type: integer
+                format: int32
+                minimum: 0
+    SellerProductEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          const: true
+        data:
+          $ref: '#/components/schemas/SellerProduct'
+        error:
+          type: 'null'
     UpdateProductRequest:
       type: object
       required:
@@ -3163,4 +3325,4 @@ components:
         세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 ```
 
-입력 SHA-256: `32f2bbc4c793687cc39987cdb63197c934bf0820d563e51b1c06440553186190`
+입력 SHA-256: `9db74c5a9c3efdef90ef948ea2ee7d636ad40a0e44d8f46e17a6f102d7af3400`
