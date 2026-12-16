@@ -18,7 +18,6 @@
 
 | 모듈 | 명세 |
 |---|---|
-| Product | [MD](product/api.md) · [HTML](product/api.html) |
 | SKU | [MD](sku/api.md) · [HTML](sku/api.html) |
 | Cart | [MD](cart/api.md) · [HTML](cart/api.html) |
 | Order | [MD](order/api.md) · [HTML](order/api.html) |

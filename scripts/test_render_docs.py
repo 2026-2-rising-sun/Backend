@@ -83,11 +83,11 @@ components:
     def test_module_api_views_cover_each_route_once_and_reject_unknown_ownership(self):
         """모듈별 명세가 경로를 중복·누락하지 않고 새 미분류 API를 알린다."""
         spec = api.yaml.safe_load(self.source.read_text())
-        paths = ['/v1/seller/products', '/v1/sales', '/v1/cart/items', '/v1/orders', '/v1/coupons']
+        paths = ['/v1/internal/skus/{skuId}', '/v1/cart/items', '/v1/orders', '/v1/coupons']
         spec['paths'] = {path: {'get': {'responses': {'200': {'description': '성공'}}}} for path in paths}
         self.source.write_text(api.yaml.safe_dump(spec, allow_unicode=True))
         covered = []
-        for module in ('product', 'sku', 'cart', 'order', 'coupon'):
+        for module in ('sku', 'cart', 'order', 'coupon'):
             _, md, _, _, selected = api.markdown_for(self.root, 'example', module)
             self.assertEqual(len(selected), 1)
             covered.extend(row[0] for row in selected)

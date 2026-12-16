@@ -98,8 +98,7 @@ def module_for(route):
     """기존 공개 경로를 소유 모듈로 분류한다. 모르는 경로는 누락 대신 오류로 알린다."""
     if 'coupon' in route: return 'coupon'
     if '/cart/' in route or route.endswith('/cart'): return 'cart'
-    if '/product' in route: return 'product'
-    if '/sales' in route or route.startswith('/v1/internal/skus/'): return 'sku'
+    if route.startswith('/v1/internal/skus/'): return 'sku'
     if any(part in route for part in ('/order', '/payment', '/refund')): return 'order'
     raise ValueError('CommerceCore API의 모듈 분류가 필요합니다: ' + route)
 
@@ -287,7 +286,7 @@ window.addEventListener('hashchange',reveal);reveal();
 def targets():
     for service in SERVICES:
         if service=='commercecore':
-            for module in ('product','sku','cart','order','coupon'):yield service,module
+            for module in ('sku','cart','order','coupon'):yield service,module
         else:yield service,None
 
 
