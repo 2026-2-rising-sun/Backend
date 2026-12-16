@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -679,6 +680,138 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
     }
 
     @Test
+    @DisplayName("가격을 바꾸면 Core에 전달하고 상세와 본인 상품 목록에도 새 가격이 보인다")
+    void changesPrice() throws Exception {
+        JsonNode created = registered("key-1", shirt("티셔츠"), WHITE);
+        long productId = created.path("productId").asLong();
+        long skuId = created.at("/skus/0/skuId").asLong();
+
+        changePrice(productId, skuId, "{\"price\":12000}", sellerBearer())
+                .andExpect(status().isNoContent());
+
+        CoreStub.Request request = CORE.requests.getLast();
+        assertThat(request.path()).isEqualTo("PUT /v1/internal/skus/" + skuId + "/price");
+        assertThat(mapper.readTree(request.body()))
+                .isEqualTo(
+                        mapper.readTree(
+                                "{\"sellerId\":\"%s\",\"price\":12000}"
+                                        .formatted(JwtTestTokens.SELLER)));
+        JsonNode detail = detail(productId);
+        assertThat(detail.path("price").asLong()).isEqualTo(12000);
+        assertThat(detail.at("/skus/0/price").asLong()).isEqualTo(12000);
+        assertThat(detail.path("version").asInt()).isEqualTo(1);
+        assertThat(sellerProducts("", sellerBearer()).at("/items/0/skus/0/price").asLong())
+                .isEqualTo(12000);
+    }
+
+    @Test
+    @DisplayName("Core만 바뀌고 Catalog 저장이 실패하면 같은 가격으로 다시 보내 맞춘다")
+    void repairsPriceByRetry() throws Exception {
+        JsonNode created = registered("key-1", shirt("티셔츠"), WHITE);
+        long productId = created.path("productId").asLong();
+        long skuId = created.at("/skus/0/skuId").asLong();
+        jdbc.execute(
+                "ALTER TABLE display_sku ADD CONSTRAINT reject_price CHECK (unit_price <> 12000)");
+        try {
+            changePrice(productId, skuId, "{\"price\":12000}", sellerBearer())
+                    .andExpect(status().isInternalServerError());
+        } finally {
+            jdbc.execute("ALTER TABLE display_sku DROP CONSTRAINT reject_price");
+        }
+        assertThat(CORE.requests.getLast().path()).endsWith("/price");
+        assertThat(detail(productId).path("price").asLong()).isEqualTo(19000);
+
+        changePrice(productId, skuId, "{\"price\":12000}", sellerBearer())
+                .andExpect(status().isNoContent());
+        assertThat(detail(productId).path("price").asLong()).isEqualTo(12000);
+    }
+
+    @Test
+    @DisplayName("재고 증감을 Core에 그대로 전달한다")
+    void adjustsStock() throws Exception {
+        JsonNode created = registered("key-1", shirt("티셔츠"), WHITE);
+        long skuId = created.at("/skus/0/skuId").asLong();
+
+        adjustStock(created.path("productId").asLong(), skuId, "{\"quantityDelta\":-3}")
+                .andExpect(status().isNoContent());
+
+        CoreStub.Request request = CORE.requests.getLast();
+        assertThat(request.path())
+                .isEqualTo("POST /v1/internal/skus/" + skuId + "/stock-adjustments");
+        assertThat(mapper.readTree(request.body()))
+                .isEqualTo(
+                        mapper.readTree(
+                                "{\"sellerId\":\"%s\",\"quantityDelta\":-3}"
+                                        .formatted(JwtTestTokens.SELLER)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"400,400", "404,404", "409,409", "401,503", "500,503", "0,503"})
+    @DisplayName("Core가 거절하거나 응답하지 않으면 한 번만 보내고 화면의 가격을 바꾸지 않는다")
+    void reportsCoreFailureWithoutRetry(int coreStatus, int expected) throws Exception {
+        JsonNode created = registered("key-1", shirt("티셔츠"), WHITE);
+        long productId = created.path("productId").asLong();
+        long skuId = created.at("/skus/0/skuId").asLong();
+        CORE.requests.clear();
+        CORE.status = coreStatus;
+
+        ResultActions stock = adjustStock(productId, skuId, "{\"quantityDelta\":5}");
+        assertThat(CORE.requests).hasSize(1);
+        ResultActions price = changePrice(productId, skuId, "{\"price\":12000}", sellerBearer());
+
+        stock.andExpect(status().is(expected));
+        price.andExpect(status().is(expected));
+        if (expected == 503) {
+            assertThat(message(stock)).contains("두 번 적용", "현재 재고를 먼저 확인");
+            assertThat(message(price)).contains("같은 가격으로 다시 시도");
+        }
+        assertThat(detail(productId).path("price").asLong()).isEqualTo(19000);
+    }
+
+    @Test
+    @DisplayName("본인 상품의 등록을 마친 SKU만 가격과 재고를 바꾸고 나머지는 Core에 보내지 않는다")
+    void changesOnlyOwnRegisteredSku() throws Exception {
+        JsonNode created = registered("key-1", shirt("티셔츠"), WHITE);
+        JsonNode another = registered("key-2", shirt("다른 상품"), WHITE);
+        CORE.status = 500;
+        JsonNode pending = registered("key-3", shirt("등록 중"), WHITE);
+        CORE.reset();
+        long productId = created.path("productId").asLong();
+        long skuId = created.at("/skus/0/skuId").asLong();
+        String price = "{\"price\":12000}";
+        String otherSeller =
+                "Bearer " + TOKENS.token(JwtTestTokens.MEMBER_A, Set.of("USER", "SELLER"));
+
+        mvc.perform(
+                        put("/v1/seller/products/1/skus/1/price")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(price))
+                .andExpect(status().isUnauthorized());
+        changePrice(productId, skuId, price, userBearer()).andExpect(status().isForbidden());
+        changePrice(productId, skuId, price, otherSeller).andExpect(status().isForbidden());
+        changePrice(productId, another.at("/skus/0/skuId").asLong(), price, sellerBearer())
+                .andExpect(status().isNotFound());
+        changePrice(
+                        pending.path("productId").asLong(),
+                        pending.at("/skus/0/skuId").asLong(),
+                        price,
+                        sellerBearer())
+                .andExpect(status().isConflict());
+        for (String body : List.of("{}", "{\"price\":0}", "{\"price\":\"a\"}")) {
+            changePrice(productId, skuId, body, sellerBearer()).andExpect(status().isBadRequest());
+        }
+        adjustStock(productId, skuId, "{}").andExpect(status().isBadRequest());
+        adjustStock(productId, another.at("/skus/0/skuId").asLong(), "{\"quantityDelta\":1}")
+                .andExpect(status().isNotFound());
+        assertThat(CORE.requests).isEmpty();
+
+        remove(productId, 1, sellerBearer()).andExpect(status().isNoContent());
+        CORE.requests.clear();
+        adjustStock(productId, skuId, "{\"quantityDelta\":1}").andExpect(status().isNotFound());
+        assertThat(CORE.requests).isEmpty();
+    }
+
+    @Test
     @DisplayName("판매자만 본인 상품을 바꿀 수 있다")
     void requiresOwningSeller() throws Exception {
         long productId = registered("key-1", shirt("티셔츠"), WHITE).path("productId").asLong();
@@ -797,6 +930,28 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
         return mvc.perform(
                 delete("/v1/seller/products/" + productId + "?version=" + version)
                         .header("Authorization", bearer));
+    }
+
+    private ResultActions changePrice(long productId, long skuId, String body, String bearer)
+            throws Exception {
+        return mvc.perform(
+                put("/v1/seller/products/%d/skus/%d/price".formatted(productId, skuId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", bearer));
+    }
+
+    private ResultActions adjustStock(long productId, long skuId, String body) throws Exception {
+        return mvc.perform(
+                post("/v1/seller/products/%d/skus/%d/stock-adjustments".formatted(productId, skuId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header("Authorization", sellerBearer()));
+    }
+
+    private String message(ResultActions result) throws Exception {
+        String body = result.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return mapper.readTree(body).at("/error/message").asText();
     }
 
     private JsonNode sellerProducts(String query, String bearer) throws Exception {
@@ -949,7 +1104,7 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
         }
     }
 
-    /** 받은 요청을 기록하고 정한 상태 코드로 답한다. */
+    /** 받은 요청을 기록하고 정한 상태 코드로 답한다. 0이면 응답 없이 연결을 끊는다. */
     private static final class CoreStub {
         private final List<Request> requests = new CopyOnWriteArrayList<>();
         private final HttpServer server;
@@ -975,7 +1130,7 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
                                         new String(
                                                 exchange.getRequestBody().readAllBytes(),
                                                 StandardCharsets.UTF_8)));
-                        exchange.sendResponseHeaders(status, -1);
+                        if (status != 0) exchange.sendResponseHeaders(status, -1);
                         exchange.close();
                     });
             server.start();
