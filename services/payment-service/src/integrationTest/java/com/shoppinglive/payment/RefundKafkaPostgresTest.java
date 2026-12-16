@@ -129,12 +129,12 @@ class RefundKafkaPostgresTest extends RefundPostgresTestSupport {
     }
 
     @Test
-    @DisplayName("[REF-ACCEPT-07] paymentId가 없는 요청은 결과 없이 재시도 없이 DLT로 가고 뒤 메시지는 계속 처리된다")
-    void missingPaymentIdIsDeadLetteredWithoutRetry() throws Exception {
+    @DisplayName("[REF-ACCEPT-07] paymentId가 양의 정수가 아닌 요청은 결과 없이 재시도 없이 DLT로 가고 뒤 메시지는 계속 처리된다")
+    void invalidPaymentIdIsDeadLetteredWithoutRetry() throws Exception {
         String invalid = newOrderRef();
         String next = newOrderRef();
         ObjectNode request = request(invalid, 7001L, "USER_REFUND");
-        request.remove("paymentId");
+        request.put("paymentId", 0);
 
         send(invalid, envelope(invalid, request));
         send(next, envelope(next, request(next, 7001L, "USER_REFUND")));

@@ -23,6 +23,8 @@ server:
   port: 8086
 payment:
   core-service-token: ${COMMERCECORE_PAYMENT_SERVICE_TOKEN}
+  # 결제 생성 요청에 수수료율이 없을 때 판매자별 금액과 함께 저장한다. 0 이상 1 이하, 소수 4자리까지.
+  default-commission-rate: ${PAYMENT_DEFAULT_COMMISSION_RATE:0.1}
   toss:
     base-url: ${PAYMENT_TOSS_BASE_URL:https://api.tosspayments.com}
     # 비어 있으면 기동은 하고 토스 호출은 NotSent다(TossClientConfiguration).

@@ -57,6 +57,44 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ExtendWith(OutputCaptureExtension.class)
 class CompensationPostgresTest extends RecoveryPostgresTestSupport {
     @Test
+    @DisplayName("[REF-LATE-01] APPROVED 결제에 판매자 ID로 온 시스템 보상도 전액 취소하고 판매자 ID로 환불 금액을 남긴다")
+    void compensatesBySellerId() throws Exception {
+        ApproveCommand c = approved();
+        String sellerId = UUID.randomUUID().toString();
+        jdbc.update(
+                "INSERT INTO payment_seller_amount(payment_id, seller_id, amount, commission_rate)"
+                        + " VALUES (?, ?, ?, 0.1)",
+                paymentId(c.orderRef()),
+                sellerId,
+                AMOUNT);
+        tossCancel(
+                c,
+                new TossResult.Success(canceledBy(c, PaymentOutcomeService.COMPENSATION_REASON)));
+        ObjectNode payload = JSON.createObjectNode();
+        payload.put("refundRequestId", "comp-" + c.orderRef());
+        payload.put("orderRef", c.orderRef());
+        payload.put("purpose", "SYSTEM_COMPENSATION");
+        payload.put("reason", "APPROVAL_UNKNOWN");
+        payload.put("currency", "KRW");
+        payload.put("amount", AMOUNT);
+        payload.putArray("items").addObject().put("sellerId", sellerId).put("amount", AMOUNT);
+        payload.put("requestedAt", "2026-12-20T06:00:00Z");
+        Refund refund =
+                intake.receive(JSON.readTree(JSON.writeValueAsString(payload))).orElseThrow();
+
+        intake.execute(refund);
+
+        assertResolved(c, refund, "SUCCEEDED", AMOUNT);
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT seller_id FROM refund_item WHERE refund_id = ?",
+                                String.class,
+                                refund.getId()))
+                .isEqualTo(sellerId);
+        assertThat(refundResults(c).get(0).get("payload").has("paymentId")).isFalse();
+    }
+
+    @Test
     @DisplayName("[PAY-ROUTE-03] MOCK_2 시스템 보상의 조회와 취소는 해당 PG로만 간다")
     void routesCompensationCancelToStoredPg() throws Exception {
         ApproveCommand c = approving();

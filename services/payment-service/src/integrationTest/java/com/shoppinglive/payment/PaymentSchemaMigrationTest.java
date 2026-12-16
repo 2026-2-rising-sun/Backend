@@ -70,7 +70,7 @@ class PaymentSchemaMigrationTest {
     }
 
     @Test
-    @DisplayName("V1–V5가 빈 스키마에 적용되고 옛 결제 테이블 4개는 지워지며 event_outbox는 남는다")
+    @DisplayName("모든 마이그레이션이 빈 스키마에 적용되고 옛 결제 테이블 4개는 지워지며 event_outbox는 남는다")
     void migrationsReplaceLegacyTables() {
         assertThat(migrated.success).isTrue();
         assertThat(flyway.info().pending()).isEmpty();
@@ -92,6 +92,56 @@ class PaymentSchemaMigrationTest {
                         "refund_item",
                         "refund_request_conflict",
                         "pg_routing_block");
+    }
+
+    @Test
+    @DisplayName("V8은 기존 환불 금액에 판매자 ID를 채우고, 이전 버전이 판매자 ID 없이 저장하는 것도 허용한다")
+    void fillsSellerIdOfExistingRefundItems() {
+        String url = System.getenv("PAYMENT_TEST_POSTGRES_URL");
+        String user = System.getenv("PAYMENT_TEST_POSTGRES_USER");
+        String password = System.getenv("PAYMENT_TEST_POSTGRES_PASSWORD");
+        String upgrade = schema + "_v8";
+        var config =
+                Flyway.configure()
+                        .locations("classpath:db/payment-migration")
+                        .dataSource(new DriverManagerDataSource(url, user, password))
+                        .schemas(upgrade)
+                        .defaultSchema(upgrade)
+                        .cleanDisabled(false);
+        config.target("7").load().migrate();
+        JdbcTemplate db =
+                new JdbcTemplate(
+                        new DriverManagerDataSource(
+                                url + (url.contains("?") ? "&" : "?") + "currentSchema=" + upgrade,
+                                user,
+                                password));
+        try {
+            db.update(PAYMENT_INSERT, "OD-UPGRADE-1", 13000L, 0L, "APPROVED");
+            db.update(
+                    "INSERT INTO payment_seller_amount(payment_id, seller_order_number, seller_id,"
+                            + " amount, commission_rate) VALUES (1, 'S1', 'seller-1', 8000, 0.1),"
+                            + " (1, 'S2', 'seller-2', 5000, 0.1)");
+            db.update(
+                    "INSERT INTO refund(refund_request_id, execution_id, payment_id, purpose, amount,"
+                            + " request_payload, status, created_at, updated_at)"
+                            + " VALUES ('r1', gen_random_uuid(), 1, 'USER_REFUND', 3000, '{}',"
+                            + " 'PROCESSING', now(), now())");
+            String itemInsert =
+                    "INSERT INTO refund_item(refund_id, seller_order_number, amount) VALUES (1, ?, 1000)";
+            db.update(itemInsert, "S1");
+            db.update(itemInsert, "S2");
+
+            config.target("latest").load().migrate();
+
+            assertThat(
+                            db.queryForList(
+                                    "SELECT seller_id FROM refund_item ORDER BY seller_order_number",
+                                    String.class))
+                    .containsExactly("seller-1", "seller-2");
+            db.update(itemInsert, "S3");
+        } finally {
+            config.load().clean();
+        }
     }
 
     @Test

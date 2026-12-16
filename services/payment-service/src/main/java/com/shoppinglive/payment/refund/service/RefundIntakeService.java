@@ -100,12 +100,13 @@ public class RefundIntakeService {
         }
     }
 
-    /** 요청을 이 결제에 묶을 수 없으면 실패 코드. 요청의 paymentId는 파서가 항상 채워 둔다(#402). */
+    /** 요청을 이 결제에 묶을 수 없으면 실패 코드. paymentId는 이전 형식의 요청에만 있다. */
     private static String identityFailure(JsonNode request, Long paymentId) {
         if (paymentId == null) {
             return PAYMENT_NOT_FOUND;
         }
-        return request.get("paymentId").longValue() == paymentId ? null : PAYMENT_MISMATCH;
+        JsonNode requested = request.get("paymentId");
+        return requested == null || requested.longValue() == paymentId ? null : PAYMENT_MISMATCH;
     }
 
     /** 이미 받은 요청. 같은 본문이면 저장한 결과를 그대로 다시 보내고, 다른 본문이면 충돌만 기록한다(결과를 보내면 Core 파티션이 막힌다). */

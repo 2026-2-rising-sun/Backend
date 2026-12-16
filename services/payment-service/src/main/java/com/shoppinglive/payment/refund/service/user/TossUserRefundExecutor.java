@@ -1,7 +1,5 @@
 package com.shoppinglive.payment.refund.service.user;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.payment.client.PgCircuits;
 import com.shoppinglive.payment.client.PgClients;
@@ -23,10 +21,10 @@ import com.shoppinglive.payment.refund.entity.RefundStatus;
 import com.shoppinglive.payment.refund.repository.RefundRepository;
 import com.shoppinglive.payment.refund.service.RefundResultService;
 import com.shoppinglive.payment.refund.service.RefundSettlement;
+import com.shoppinglive.payment.refund.service.SellerRefundAmount;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -251,18 +249,20 @@ class TossUserRefundExecutor implements UserRefundExecutor {
         if (payment.getPgPaymentKey() == null || !refundable(payment.getStatus(), amount)) {
             return NOT_REFUNDABLE;
         }
-        Map<String, Long> requested = sellerAmounts(refund.getRequestPayload());
-        Map<String, Long> limits =
-                sellerAmounts.findByPaymentId(payment.getId()).stream()
+        List<PaymentSellerAmount> paidAmounts = sellerAmounts.findByPaymentId(payment.getId());
+        List<SellerRefundAmount> requested =
+                SellerRefundAmount.read(refund.getRequestPayload(), paidAmounts);
+        Map<String, Long> paidBySellerId =
+                paidAmounts.stream()
                         .collect(
                                 Collectors.toMap(
-                                        PaymentSellerAmount::getSellerOrderNumber,
+                                        PaymentSellerAmount::getSellerId,
                                         PaymentSellerAmount::getAmount));
-        if (!limits.keySet().containsAll(requested.keySet())) {
+        if (requested.stream().anyMatch(item -> !paidBySellerId.containsKey(item.sellerId()))) {
             return UNKNOWN_SELLER_ORDER;
         }
         // settle 뒤에 실패하면 돈만 돌아가고 반영이 막히므로 항목 합을 토스 호출 전에 맞춘다
-        if (requested.values().stream().mapToLong(Long::longValue).sum() != amount) {
+        if (requested.stream().mapToLong(SellerRefundAmount::amount).sum() != amount) {
             return NOT_REFUNDABLE;
         }
         if (amount == 0) {
@@ -272,20 +272,24 @@ class TossUserRefundExecutor implements UserRefundExecutor {
             return PARTIAL_NOT_ALLOWED;
         }
         long used = payment.getRefundedAmount();
-        Map<String, Long> sellerUsed = new HashMap<>();
+        Map<String, Long> usedBySellerId = new HashMap<>();
         for (Refund other : refunds.findHoldingLimit(payment.getId(), refund.getId())) {
             if (other.getStatus() != RefundStatus.SUCCEEDED) {
                 used += other.getAmount();
             }
-            sellerAmounts(other.getRequestPayload())
-                    .forEach((seller, value) -> sellerUsed.merge(seller, value, Long::sum));
+            for (SellerRefundAmount item :
+                    SellerRefundAmount.read(other.getRequestPayload(), paidAmounts)) {
+                usedBySellerId.merge(item.sellerId(), item.amount(), Long::sum);
+            }
         }
         if (amount > payment.getAmount() - used) {
             return OVER_REFUND;
         }
-        for (Map.Entry<String, Long> item : requested.entrySet()) {
-            long limit = limits.get(item.getKey()) - sellerUsed.getOrDefault(item.getKey(), 0L);
-            if (item.getValue() > limit) {
+        for (SellerRefundAmount item : requested) {
+            long limit =
+                    paidBySellerId.get(item.sellerId())
+                            - usedBySellerId.getOrDefault(item.sellerId(), 0L);
+            if (item.amount() > limit) {
                 return OVER_REFUND;
             }
         }
@@ -398,21 +402,5 @@ class TossUserRefundExecutor implements UserRefundExecutor {
 
     private static String reason(Refund refund) {
         return "고객 환불 " + refund.getRefundRequestId();
-    }
-
-    /** 판매자 주문별 금액. 0원 줄은 결제의 판매자 금액에 없을 수 있어 뺀다(REF-EXEC-05). */
-    private static Map<String, Long> sellerAmounts(String requestPayload) {
-        Map<String, Long> amounts = new LinkedHashMap<>();
-        try {
-            for (JsonNode item : JSON.readTree(requestPayload).path("items")) {
-                long value = item.path("amount").longValue();
-                if (value > 0) {
-                    amounts.merge(item.path("sellerOrderNumber").asText(), value, Long::sum);
-                }
-            }
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
-        return amounts;
     }
 }

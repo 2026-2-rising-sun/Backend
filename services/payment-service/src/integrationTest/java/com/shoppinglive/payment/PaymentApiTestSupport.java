@@ -35,6 +35,7 @@ abstract class PaymentApiTestSupport {
     static final String BUYER = "5c2e8f1a-0000-4000-8000-6d4c0b9e7a13";
     static final String OTHER_BUYER = "5c2e8f1a-0000-4000-8000-000000000002";
     static final String SELLER = "7a1c0000-0000-4000-8000-000000000001";
+    static final String OTHER_SELLER = "7a1c0000-0000-4000-8000-000000000002";
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
@@ -69,7 +70,7 @@ abstract class PaymentApiTestSupport {
                         orderRef,
                         SELLER,
                         orderRef,
-                        SELLER,
+                        OTHER_SELLER,
                         amount - 20000);
     }
 

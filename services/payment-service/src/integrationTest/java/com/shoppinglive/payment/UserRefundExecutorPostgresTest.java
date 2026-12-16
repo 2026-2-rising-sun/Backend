@@ -20,6 +20,7 @@ import com.shoppinglive.payment.client.toss.TossResult;
 import com.shoppinglive.payment.payment.dto.CreatePaymentRequest;
 import com.shoppinglive.payment.payment.dto.SellerAmountRequest;
 import com.shoppinglive.payment.refund.entity.Refund;
+import com.shoppinglive.payment.refund.event.RefundRequestParser;
 import com.shoppinglive.payment.refund.repository.RefundRepository;
 import com.shoppinglive.payment.refund.service.user.UserRefundExecutor;
 import java.math.BigDecimal;
@@ -603,6 +604,125 @@ class UserRefundExecutorPostgresTest extends RefundPostgresTestSupport {
                                 String.class,
                                 refund.getId()))
                 .containsExactly(orderRef + "-S1");
+    }
+
+    @Test
+    @DisplayName("[REF-EXEC-02] 판매자 ID로 온 환불은 주문번호로 결제를 찾아 반영하고 결과에 paymentId를 넣지 않는다")
+    void sellerIdRefund() throws Exception {
+        String orderRef = newOrderRef();
+        long paymentId = sellerIdPayment(orderRef);
+        Refund refund = receiveBySellerId(orderRef, SELLER, 8000);
+        when(toss.cancel(any(), any(), any(), any())).thenReturn(canceled(refund));
+
+        executor.execute(refund);
+
+        assertThat(refund(refund.getRefundRequestId()))
+                .containsEntry("payment_id", paymentId)
+                .containsEntry("status", "SUCCEEDED");
+        Map<String, Object> item =
+                jdbc.queryForMap("SELECT * FROM refund_item WHERE refund_id = ?", refund.getId());
+        assertThat(item).containsEntry("seller_id", SELLER).containsEntry("amount", 8000L);
+        assertThat(item.get("seller_order_number")).isNull();
+        assertThat(results(orderRef)).hasSize(1);
+        assertThat(results(orderRef).get(0).get("payload").has("paymentId")).isFalse();
+
+        // 전체 한도는 남았지만 이 판매자의 한도는 모두 썼다
+        Refund over = receiveBySellerId(orderRef, SELLER, 1);
+        executor.execute(over);
+        assertFailed(over, "OVER_REFUND");
+
+        Refund unknownSeller =
+                receiveBySellerId(orderRef, "99999999-9999-4999-8999-999999999999", 1);
+        executor.execute(unknownSeller);
+        assertFailed(unknownSeller, "UNKNOWN_SELLER_ORDER");
+    }
+
+    @Test
+    @DisplayName("[REF-ACCEPT-03] 판매자 주문 번호로 환불한 금액과 판매자 ID로 온 환불을 같은 판매자 한도로 계산한다")
+    void mixedFormatsShareSellerLimit() throws Exception {
+        String orderRef = newOrderRef();
+        long paymentId = approved(orderRef, true);
+        // 전체 한도에 먼저 걸리지 않도록 다른 판매자 금액을 둔다
+        jdbc.update(
+                "UPDATE payment_seller_amount SET seller_id = ?, amount = 8000 WHERE payment_id = ?",
+                SELLER,
+                paymentId);
+        Refund old = receive(orderRef, paymentId, orderRef + "-S1", 3000);
+        when(toss.cancel(any(), any(), any(), any())).thenReturn(canceled(old));
+        executor.execute(old);
+        assertThat(
+                        jdbc.queryForMap(
+                                "SELECT seller_id, seller_order_number FROM refund_item WHERE refund_id = ?",
+                                old.getId()))
+                .containsEntry("seller_id", SELLER)
+                .containsEntry("seller_order_number", orderRef + "-S1");
+
+        Refund over = receiveBySellerId(orderRef, SELLER, 6000);
+        executor.execute(over);
+        assertFailed(over, "OVER_REFUND");
+
+        Refund rest = receiveBySellerId(orderRef, SELLER, 5000);
+        when(toss.cancel(any(), any(), any(), any())).thenReturn(canceled(rest));
+        executor.execute(rest);
+        assertThat(refund(rest.getRefundRequestId())).containsEntry("status", "SUCCEEDED");
+    }
+
+    @Test
+    @DisplayName("[REF-EXEC-05] 결제 금액이 없는 0원 판매자만 판매자 ID로 환불해도 토스 호출 없이 성공한다")
+    void sellerIdZeroRefund() throws Exception {
+        String orderRef = newOrderRef();
+        sellerIdPayment(orderRef);
+        Refund refund = receiveBySellerId(orderRef, "99999999-9999-4999-8999-999999999999", 0);
+
+        executor.execute(refund);
+
+        assertThat(refund(refund.getRefundRequestId())).containsEntry("status", "SUCCEEDED");
+        verify(toss, never()).cancel(any(), any(), any(), any());
+    }
+
+    private static final String SELLER = "33333333-3333-4333-8333-333333333333";
+
+    /** 새 Core처럼 판매자 주문 번호와 수수료율 없이 판매자 2명의 결제(8000 + 5000)를 만들어 승인 상태로 둔다. */
+    private long sellerIdPayment(String orderRef) {
+        payments.create(
+                new CreatePaymentRequest(
+                        orderRef,
+                        UUID.fromString(BUYER),
+                        13000L,
+                        OffsetDateTime.now().plusMinutes(10),
+                        List.of(
+                                new SellerAmountRequest(null, UUID.fromString(SELLER), 8000L, null),
+                                new SellerAmountRequest(null, UUID.randomUUID(), 5000L, null))));
+        long id =
+                jdbc.queryForObject(
+                        "SELECT id FROM payment WHERE order_ref = ?", Long.class, orderRef);
+        approve(id, orderRef, true);
+        return id;
+    }
+
+    /** 새 Core가 보내는 모양의 요청이다. 실제 수신처럼 파서를 거친다. */
+    private Refund receiveBySellerId(String orderRef, String sellerId, long amount)
+            throws Exception {
+        String event =
+                """
+                {"eventId":"%s","eventType":"RefundRequested","schemaVersion":1,
+                 "source":"commercecore-service","aggregateId":"%s",
+                 "occurredAt":"2026-12-20T06:00:00Z",
+                 "payload":{"refundRequestId":"refund-%s-%d","orderRef":"%s",
+                  "purpose":"USER_REFUND","reason":"CUSTOMER_REQUEST","currency":"KRW",
+                  "amount":%d,"items":[{"sellerId":"%s","amount":%d}],
+                  "requestedAt":"2026-12-20T06:00:00Z"}}
+                """
+                        .formatted(
+                                UUID.randomUUID(),
+                                orderRef,
+                                orderRef,
+                                System.nanoTime(),
+                                orderRef,
+                                amount,
+                                sellerId,
+                                amount);
+        return intake.receive(RefundRequestParser.parse(orderRef, event)).orElseThrow();
     }
 
     @Test

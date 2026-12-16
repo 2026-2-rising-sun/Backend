@@ -45,8 +45,8 @@ Payment 결과 계약은 [payment-refund-results.yaml](../../../contracts/events
 | 출발 | 도착 | 조건·처리 |
 |---|---|---|
 | Core `RefundRequested` | Payment 환불 PROCESSING | `commerce.refund.requests.v1`, 키 orderRef. 고객 환불(USER_REFUND)과 시스템 보상(SYSTEM_COMPENSATION)이 같은 토픽이다. `refundRequestId`로 한 번만 접수하고 원문을 저장한다. |
-| Payment 환불 | `RefundResultRecorded` | `payment.refund.results.v1`, 키 orderRef. payload는 `refundRequestId`·`orderRef`·`paymentId`와 `executionId`(UUID, 요청당 고정)·`resultVersion`(1부터)·`status`·`refundedAmount`·`resolvedAt`·`nextActionAt`(null)·`failureCode`만 담는다. 요청 원문은 싣지 않고 Core가 보관한 요청으로 반영한다. |
-| 요청 필드 | 계약 | `paymentId`는 USER_REFUND·SYSTEM_COMPENSATION 모두 필수다. 사유는 USER_REFUND의 `CUSTOMER_REQUEST`, SYSTEM_COMPENSATION의 `APPROVAL_UNKNOWN`·`LATE_APPROVAL`만 쓴다. |
+| Payment 환불 | `RefundResultRecorded` | `payment.refund.results.v1`, 키 orderRef. payload는 `refundRequestId`·`orderRef`와 `executionId`(UUID, 요청당 고정)·`resultVersion`(1부터)·`status`·`refundedAmount`·`resolvedAt`·`nextActionAt`(null)·`failureCode`만 담는다. `paymentId`는 요청에 있을 때만 넣는다. 요청 원문은 싣지 않고 Core가 보관한 요청으로 반영한다. |
+| 요청 필드 | 계약 | 주문번호(`orderRef`)로 결제를 찾고 판매자별 금액은 `sellerId`로 보낸다. 이전 Core의 `paymentId`·`sellerOrderNumber`·`orderItems`도 전환하는 동안 받는다. 사유는 USER_REFUND의 `CUSTOMER_REQUEST`, SYSTEM_COMPENSATION의 `APPROVAL_UNKNOWN`·`LATE_APPROVAL`만 쓴다. |
 | 결제 없음·불일치 | FAILED 결과 | 돈을 움직이지 않는다. `failureCode` `PAYMENT_NOT_FOUND`·`PAYMENT_MISMATCH`. |
 | 같은 ID·같은 본문 | 저장 결과 재발행 | 같은 `resultVersion`·같은 payload, 새 eventId. 결과가 아직 없으면 보내지 않는다. |
 | 같은 ID·다른 본문 | 결과 없음 | Payment가 REQUEST_CONFLICT 수신으로 기록하고 ERROR 로그. 원래 요청과 결과는 건드리지 않는다. |
@@ -54,7 +54,7 @@ Payment 결과 계약은 [payment-refund-results.yaml](../../../contracts/events
 | 결과 불명 | 결과 없음 | Payment는 UNKNOWN을 보내지 않는다(`status`는 SUCCEEDED·FAILED·NO_CHARGE). 확정될 때 보낸다. `nextActionAt`은 항상 null이다. |
 | 미승인 종료 | NO_CHARGE | 시스템 보상만 쓴다. `failureCode: NO_CHARGE`, 환불 금액 0. |
 
-Payment의 요청 consumer와 결과 producer는 #385로 dev에 있다. Core는 paymentId 없는 보상 요청을 만들지 않는다. Payment 파서는 #402에서 계약만 받는다(paymentId 필수, 사유 3개). 계약 밖 요청은 결과를 만들지 않고 DLT로 보낸다. 이 문서의 계약 검사는 실제 토스 환불 완료를 증명하지 않는다.
+Payment의 요청 consumer와 결과 producer는 #385로 dev에 있다. Payment 파서는 계약에 맞는 요청만 받는다(사유 3개). 계약 밖 요청은 결과를 만들지 않고 DLT로 보낸다. 이 문서의 계약 검사는 실제 토스 환불 완료를 증명하지 않는다.
 
 ## 재시도와 사람 확인
 
@@ -63,6 +63,6 @@ Payment의 요청 consumer와 결과 producer는 #385로 dev에 있다. Core는 
 | 고객 환불(USER_REFUND) | 첫 시도부터 30분까지 3분, 그 뒤 10분 간격 | 24시간 뒤 UNKNOWN으로 멈추고 `[사람 확인 필요]` ERROR. 고객 전액 환불에 토스가 PARTIAL_CANCELED로 답해도 바로 보류하지 않고 이 상한까지 재시도한 뒤 사람 확인으로 넘긴다(REF-EXEC-04) | `refund_request_id` |
 | 시스템 보상(SYSTEM_COMPENSATION) | 30초부터 두 배씩, 상한 10분 | 첫 예약부터 24시간. 토스 PARTIAL_CANCELED·취소 불가는 바로 보류해 사람이 확인한다 | `cancel-{pg_order_id}`(승인 시도의 결제창 ID) |
 
-고객 환불은 승인 시각부터 7일(168시간) 안에만 접수하고, Payment는 판매자 주문별 환불 합이 그 판매자 금액을 넘으면 FAILED(`OVER_REFUND`)로 답한다. 시스템 보상의 FAILED는 나중에 더 높은 `resultVersion`의 SUCCEEDED·NO_CHARGE로 바뀔 수 있다.
+고객 환불은 승인 시각부터 7일(168시간) 안에만 접수하고, Payment는 판매자별 환불 합이 그 판매자 금액을 넘으면 FAILED(`OVER_REFUND`)로 답한다. 시스템 보상의 FAILED는 나중에 더 높은 `resultVersion`의 SUCCEEDED·NO_CHARGE로 바뀔 수 있다.
 
 [현재 Core 모듈](../services/commercecore/order/overview.md) · [Payment 소유 설계](../services/payment/overview.md) · [계약 원본](../../../contracts/events). Payment 설계 링크는 담당자의 목표 자료이며 이 문서가 구현 완료를 선언하지 않는다.
