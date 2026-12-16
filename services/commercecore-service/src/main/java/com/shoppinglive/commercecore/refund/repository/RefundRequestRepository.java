@@ -1,7 +1,9 @@
 package com.shoppinglive.commercecore.refund.repository;
 
 import com.shoppinglive.commercecore.refund.entity.RefundRequest;
+import com.shoppinglive.commercecore.refund.entity.RefundStatus;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.*;
@@ -27,4 +29,13 @@ public interface RefundRequestRepository extends JpaRepository<RefundRequest, Lo
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<RefundRequest> findLockedById(long id);
+
+    Optional<RefundRequest> findFirstByStatusAndCreatedAtBeforeOrderById(
+            RefundStatus status, Instant createdBefore);
+
+    long countByStatusAndCreatedAtBefore(RefundStatus status, Instant createdBefore);
+
+    /** 잠금을 기다린 뒤에도 현재 시각으로 환불 기간을 판단하도록 트랜잭션 시작 시각을 쓰지 않는다. */
+    @Query(value = "select clock_timestamp()", nativeQuery = true)
+    Instant databaseTime();
 }

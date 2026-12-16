@@ -69,6 +69,10 @@ public class Order {
     @Column(name = "processing_expires_at")
     private Instant processingExpiresAt;
 
+    /** 환불 가능 기간의 시작이다. 결제된 주문에만 있다. */
+    @Column(name = "paid_at")
+    private Instant paidAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -142,6 +146,7 @@ public class Order {
         if (status != Status.PROCESSING || !now.isBefore(processingExpiresAt)) {
             throw new IllegalStateException("승인 대기 중인 주문만 결제를 확정할 수 있습니다.");
         }
+        paidAt = now;
         changeStatus(Status.PAID, now);
         return true;
     }

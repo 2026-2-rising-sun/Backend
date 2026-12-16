@@ -1,35 +1,85 @@
-# Core 주문·환불 물리 매핑
+# 주문·환불 모듈 ERD
+
+상태: CommerceCore 2~3단계 구조 구현 · 공개 HTTP API 미연결 · Payment의 새 요청 형식 지원 전
 
 <!-- visual: relations -->
 
-[업무·상태](overview.md) · [API](api.md) · [Core ERD](../erd.md)
+[결정 이유](../../../../adr/0331-order-snapshot-lifecycle.md) · [쿠폰 ERD](../coupon/erd.md) · [장바구니 ERD](../cart/erd.md) · [이전 구조 설명](overview.md)
+
+주문 한 건이 여러 SKU를 품목으로 가진다. 환불은 주문을 바꾸지 않고 별도 요청으로 저장하며, 성공한 수량만 품목 상태에 반영한다. Payment와는 주문번호로만 연결하고 결제 ID나 결제키는 저장하지 않는다.
 
 ## 관계
 
-| 출발 | 도착 | 조건·참조 |
+| 출발 | 도착 | 관계 |
 |---|---|---|
-| 논리 Order | payment_group | 기존 PK·번호·정책·생성기한 유지. PAYMENT_CONFIRMING 기한 별도. 사용자 환불 진행은 refund_request가 가진다 |
-| payment_group | orders | 불변 SKU/상품/판매자/수량/가격/할인/Cart출처. 항목별 PAID·PARTIALLY_REFUNDED·REFUNDED (이전 정책 행만 CANCEL_PENDING 가능) |
-| payment_group | seller_order | 판매자별 생성 당시 실결제액·수수료율·외부 판매자주문번호 |
-| payment_group | order_payment_relay | 원결제ID·결제창(`pg_order_id`·`pg_provider` 짝, V120)·별도 승인 사실·approval_send_started_at. 송신 시작/보상을 같은 그룹 잠금으로 정렬하며 HTTP 동안 잠금 유지 없음. 주문 종료 뒤에도 승인 사실 보존 |
-| payment_group | payment_delivery_request | 기존 PREPARE/APPROVAL HTTP 원문. V119부터 승인 전달은 시도마다 1건(`uk_payment_relay_approval_key`). 신규 환불 HTTP 전달은 만들지 않음 |
-| payment_group | core_refund_intent | 고정UUID·요청 원문·purpose·상태·outcome·executionId·resultVersion·결과 원문. 시스템은 그룹당 단일행·영구 fence |
-| core_refund_intent | refund_request | USER_REFUND만 user_request_id로 연결. 회원+키·fingerprint·금액·PROCESSING/UNKNOWN/SUCCESS/FAILED |
-| refund_request | refund_target_order | 주문별 요청 quantity·refund_amount·previous_status·상품/판매자 스냅샷. 기존 PK(request,order) 보존 |
-| refund_target_order | orders | 성공 요청의 수량·금액 누계를 원수량/실결제액과 대조. 같은 결제 미완료 접수 직렬화 |
-| core_refund_intent | core_refund_result_event | eventId PK·요청 FK·수신 봉투 원문. 동일 ID 다른 본문 거절 |
-| 주문·환불 TX | event_outbox | 요청과 자원·주문 결과 알림을 원자 저장. 공통 환불은 relay, Catalog CDC와 별도 |
-| orders | SKU | sku_id 우선·과거 sales_info_id 호환. 예약 release와 판매완료 restock을 구분 |
-| orders Cart 출처 | Cart ID/version | 결제 뒤 Cart 삭제와 무관하게 선택·환불 근거 보존 |
-| payment_group | member_coupon | 전수량 사용자 환불에서 used_payment_group_id 대조·원 만료 유지 복원. 시스템은 예약 release |
-| payment_group | late_approval_refund/payment_relay_refund | 기존 이행 전 원문 보존. 신규 공통 보상으로 자동 재작성하지 않음 |
+| orders | order_item | 주문 1 : 품목 N. FK 없음 |
+| order_item | sku | 구매한 SKU. FK 없음 |
+| order_item | member_coupon | 품목에 적용한 쿠폰. 품목이 취소되거나 전량 환불되면 비운다. FK 없음 |
+| refund_request | refund_item | 환불 요청 1 : 환불 품목 N. FK 없음 |
+| refund_item | order_item | 환불할 품목과 수량. FK 없음 |
 
-## migration과 경계
+## orders
 
-V104의 정책·스냅샷·대상수량·쿠폰출처, V105의 별도 처리기한, V106의 판매자/승인 relay와 구 늦은환불 원문을 유지한다. V115만 신규 공통 intent/결과event·이전 상태·CANCEL_PENDING CHECK를 추가한다. V120은 expand 단계로 `order_payment_relay.pg_provider`를 추가해 `pg_order_id`가 있는 기존 행만 `TOSS`로 채우고 허용 값(`TOSS`, `MOCK_2`) CHECK 제약만 건다. 롤링 배포 중 구·신 Core 공존과 Core 롤백 호환을 위해 `pg_order_id`·`pg_provider` 동시 null/비-null 짝 CHECK는 모든 Core 파드가 #455 이상으로 전환된 뒤 후속 contract 마이그레이션으로 추가하며, 그전까지는 세 UPDATE(`bindPreparedPayment`, `updatePgOrderId`, `closeDeclinedCheckout`)와 읽기 방어로 정합성을 보장한다. 새 테이블은 Core 내부 FK이며 Payment DB와 공유하지 않는다.
+| 필드 | 의미 |
+|---|---|
+| order_number | Payment와 공유하는 주문번호. 결제 대기 주문을 수정하면 새로 발급한다 |
+| member_id, request_key | 같은 회원이 같은 키로 다시 요청하면 기존 주문을 반환한다 (유일 제약) |
+| is_cart_order | 결제가 확정되면 장바구니에서 구매한 SKU를 지울지 정한다 |
+| status | 아래 상태 표 |
+| total_amount, discount_amount | 상품 금액 합계와 쿠폰 할인 합계 |
+| expires_at | 승인을 요청할 수 있는 기한. 주문서(DRAFT)에는 없다 |
+| processing_expires_at | 승인 결과를 기다리는 기한 |
+| paid_at | Core가 결제를 확정한 시각. 환불 가능 기간 168시간의 시작이다 |
 
-`core_refund_intent`의 SYSTEM_COMPENSATION 행은 완료 상태여도 승인 fence다. 사용자 SUCCESS/FAILED는 정상 종료 요청이며 신규 사용자 요청을 허용하되 이전 원문을 바꾸지 않는다. 결과event 원장은 요청 삭제 시 함께 삭제되지만 자동 TTL·정리 작업은 도입하지 않았다. 운영 보관 기간·격리/DLQ와 장기 보상 실패 복구는 후속 운영 과제다.
+| 상태 | 의미 | 다음 상태 |
+|---|---|---|
+| DRAFT | 주문서. 재고와 쿠폰을 예약하지 않는다 | PENDING |
+| PENDING | 결제하기를 눌러 10분 동안 예약한 상태 | DRAFT(수정), PROCESSING(승인 요청), EXPIRED |
+| PROCESSING | 승인을 요청하고 최대 5분 동안 결과를 확인하는 상태 | PAID, PENDING(거절), EXPIRED |
+| PAID | 구매 확정 | 없음. 환불 진행은 품목 상태로 계산한다 |
+| EXPIRED | 예약을 풀고 종료. 승인 결과를 몰랐다면 환불 요청도 함께 저장한다 | 없음 |
 
-## 시스템 보상 상태 이행
+CANCELLED는 이전에 취소된 주문을 조회하기 위해 남겨 둔 상태다.
 
-V116은 orders/payment_group의 CHECK에 COMPENSATION_PENDING을 추가하고 활성 회원 유일성에도 포함했다(V117에서 보상 대기는 이 유일성에서 다시 뺐다). 당시에는 첫 처리 시작600초 무응답 또는 명시적UNKNOWN에서 보상 대기로 바꾸고 완료 결과에서 예약을 풀었다. 지금은 승인 시도의 처리 기한에 닿을 때만 그룹·항목 상태와 SYSTEM_COMPENSATION 원문/Outbox를 한 TX로 기록하고, 같은 TX에서 예약을 한 번 해제한다(V118 `compensation_released_at`). 보상 완료(SUCCEEDED·NO_CHARGE)에서 CANCELLED로 확정한다. V115 원문·ID를 보존하며 기적용 미완료 보상만 대기로 이행한다. 이미 종료한 과거 주문은 유지한다. 실패 보상은 대기 상태이며 같은 요청/실행·더 높은 resultVersion 완료를 허용한다.
+## order_item
+
+| 필드 | 의미 |
+|---|---|
+| order_id, sku_id | 주문과 SKU. 한 주문에 같은 SKU를 두 번 담을 수 없으며 DB 제약이 아니라 앱에서 확인한다 |
+| product_version | 주문 당시 상품 정보의 버전 |
+| quantity, unit_price, discount_amount | 주문 당시 수량, 단가, 품목 할인액 |
+| member_coupon_id | 적용한 쿠폰. 여러 주문서가 같은 쿠폰을 고를 수 있고, 결제하기를 먼저 누른 주문만 예약한다 |
+| status | PENDING, PAID, CANCELLED, PARTIALLY_REFUNDED, REFUNDED |
+
+## refund_request
+
+| 필드 | 의미 |
+|---|---|
+| member_id, idempotency_key | 같은 키로 다시 신청하면 기존 접수를 반환한다 (유일 제약) |
+| request_fingerprint | 같은 키로 다른 내용을 보냈는지 확인하는 값 |
+| status | PENDING → SUCCEEDED 또는 FAILED. 확정된 결과는 바뀌지 않는다 |
+
+PENDING과 SUCCEEDED인 수량은 다시 환불할 수 없다. 결과가 오지 않아도 실제로는 환불됐을 수 있으므로 자동으로 실패 처리하지 않고, 25시간이 지나면 로그로 알린다.
+
+## refund_item
+
+| 필드 | 의미 |
+|---|---|
+| refund_request_id, order_item_id | 기본 키. 품목별 합산을 위해 order_item_id 인덱스를 따로 둔다 |
+| quantity, refund_amount | 환불 수량과 쿠폰 할인을 나눈 환불 금액 |
+
+## 환불 이벤트
+
+| 방향 | 토픽 | 내용 |
+|---|---|---|
+| Core → Payment | commerce.refund.requests.v1 | 주문번호, 금액, 판매자별 금액. 환불 접수와 같은 트랜잭션에 저장한다 |
+| Payment → Core | payment.refund.results.v1 | 확정 결과. 성공이면 재고, 쿠폰, 품목 상태를 한 트랜잭션에서 되돌린다 |
+
+고객 환불의 요청 ID는 `refund-{주문번호}-{환불 요청 번호}`, 승인 결과를 모른 채 만료한 주문의 보상은 `comp-{주문번호}`다. 저장된 요청과 맞지 않는 결과는 재시도하지 않고 `payment.refund.results.v1.commercecore.dlt`로 보낸다.
+
+결과를 반영할 때는 환불 요청, 품목, SKU, 쿠폰 순서로 잠근다.
+
+## 근거
+
+- 엔티티: [Order](../../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/order/entity/Order.java) · [OrderItem](../../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/order/entity/OrderItem.java) · [RefundRequest](../../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/refund/entity/RefundRequest.java) · [RefundItem](../../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/refund/entity/RefundItem.java)
+- DDL: [주문](../../../../../services/commercecore-service/src/main/resources/db/migration/V2026121303__orders.sql) · [환불](../../../../../services/commercecore-service/src/main/resources/db/migration/V2026121305__customer_refunds.sql) · [결제하기 시점 예약](../../../../../services/commercecore-service/src/main/resources/db/migration/V2026121309__reserve_on_checkout.sql) · [환불의 Payment 연결](../../../../../services/commercecore-service/src/main/resources/db/migration/V2026121310__refund_payment_connection.sql)

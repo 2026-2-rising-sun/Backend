@@ -1,174 +1,250 @@
 package com.shoppinglive.commercecore.refund.service;
 
 import com.shoppinglive.commercecore.coupon.service.CouponRedemptionService;
+import com.shoppinglive.commercecore.order.dto.SellerAmount;
 import com.shoppinglive.commercecore.order.service.OrderRefundService;
-import com.shoppinglive.commercecore.refund.dto.*;
-import com.shoppinglive.commercecore.refund.entity.*;
+import com.shoppinglive.commercecore.refund.dto.RefundCommand;
+import com.shoppinglive.commercecore.refund.dto.RefundPaymentResult;
+import com.shoppinglive.commercecore.refund.dto.RefundReceipt;
+import com.shoppinglive.commercecore.refund.entity.RefundItem;
+import com.shoppinglive.commercecore.refund.entity.RefundItemId;
+import com.shoppinglive.commercecore.refund.entity.RefundRequest;
+import com.shoppinglive.commercecore.refund.entity.RefundStatus;
+import com.shoppinglive.commercecore.refund.event.RefundRequestOutbox;
 import com.shoppinglive.commercecore.refund.exception.RefundConflictException;
-import com.shoppinglive.commercecore.refund.repository.*;
+import com.shoppinglive.commercecore.refund.repository.RefundItemRepository;
+import com.shoppinglive.commercecore.refund.repository.RefundRequestRepository;
 import com.shoppinglive.commercecore.sku.service.SkuService;
 import java.nio.charset.StandardCharsets;
-import java.security.*;
-import java.time.*;
-import java.util.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
 public class RefundService {
-    private final RefundRequestRepository requests;
-    private final RefundItemRepository items;
-    private final OrderRefundService orders;
-    private final SkuService skus;
-    private final CouponRedemptionService coupons;
-    private final ObjectProvider<RefundPaymentAccess> paymentAccess;
+    private static final Duration REFUND_PERIOD = Duration.ofHours(168);
 
+    private final RefundRequestRepository refundRequestRepository;
+    private final RefundItemRepository refundItemRepository;
+    private final OrderRefundService orderRefundService;
+    private final SkuService skuService;
+    private final CouponRedemptionService couponRedemptionService;
+    private final RefundRequestOutbox refundRequestOutbox;
+
+    /** 같은 멱등 키로 다시 부르면 기존 접수를 반환한다. 실패한 환불을 다시 신청하려면 새 멱등 키가 필요하다. */
     @Transactional
     public RefundReceipt requestRefund(RefundCommand command) {
-        if (command == null
-                || !valid(command.orderRef(), 64)
-                || !valid(command.idempotencyKey(), 128)
-                || command.items() == null
-                || command.items().isEmpty()) {
-            throw new IllegalArgumentException("환불 요청의 회원·주문·키·품목을 확인하세요.");
-        }
+        SortedMap<Long, Integer> quantitiesByItemId = validatedQuantities(command);
         UUID memberId = command.memberId();
-        var quantities = new TreeMap<Long, Integer>();
-        for (var item : command.items()) {
-            if (item == null
-                    || item.orderItemId() <= 0
-                    || item.quantity() <= 0
-                    || quantities.putIfAbsent(item.orderItemId(), item.quantity()) != null) {
-                throw new IllegalArgumentException("환불 대상과 수량은 양수이고 품목은 중복될 수 없습니다.");
-            }
-        }
-        String fingerprint = fingerprint(command.orderRef(), quantities);
+        String orderNumber = command.orderRef();
+        String fingerprint = fingerprint(orderNumber, quantitiesByItemId);
         int inserted =
-                requests.insertIfAbsent(memberId.toString(), command.idempotencyKey(), fingerprint);
-        var request = requests.findByMemberIdAndIdempotencyKey(memberId, command.idempotencyKey());
+                refundRequestRepository.insertIfAbsent(
+                        memberId.toString(), command.idempotencyKey(), fingerprint);
+        RefundRequest request =
+                refundRequestRepository.findByMemberIdAndIdempotencyKey(
+                        memberId, command.idempotencyKey());
         if (inserted == 0) {
             if (!fingerprint.equals(request.getRequestFingerprint())) {
                 throw new RefundConflictException("같은 키의 환불 대상 또는 수량이 다릅니다.");
             }
             return new RefundReceipt(
-                    request.getId(), request.getStatus(), total(storedItems(request.getId())));
+                    request.getId(), request.getStatus(), total(findItems(request.getId())));
         }
-        var selected =
-                orders.lockItems(memberId, command.orderRef(), List.copyOf(quantities.keySet()));
-        if (selected.size() != quantities.size()) {
+
+        List<OrderRefundService.Item> orderItems =
+                orderRefundService.lockItems(
+                        memberId, orderNumber, List.copyOf(quantitiesByItemId.keySet()));
+        if (orderItems.size() != quantitiesByItemId.size()) {
             throw new RefundConflictException("같은 회원의 같은 원주문 품목만 신청할 수 있습니다.");
         }
-        var payments = paymentAccess.getIfAvailable();
-        if (payments == null) {
-            throw new IllegalStateException("고객 환불 Payment 연동이 구성되지 않았습니다.");
-        }
-        Instant approvedAt = payments.requireRefundableApproval(memberId, command.orderRef());
-        Instant now = Instant.now();
-        if (approvedAt == null
-                || approvedAt.isAfter(now)
-                || !now.isBefore(approvedAt.plus(Duration.ofHours(168)))) {
+        Instant now = refundRequestRepository.databaseTime();
+        Instant paidAt = orderRefundService.getPaidAt(memberId, orderNumber);
+        if (!now.isBefore(paidAt.plus(REFUND_PERIOD))) {
             throw new RefundConflictException("환불 접수 가능 기간이 아닙니다.");
         }
-        long amount = 0;
-        for (var item : selected) {
-            if (!item.refundable()) {
-                throw new RefundConflictException("결제한 품목만 환불할 수 있습니다.");
-            }
-            var occupied = items.heldOrSucceeded(item.id());
-            int quantity = quantities.get(item.id());
-            int remaining = Math.toIntExact(item.quantity() - occupied.getQuantity());
-            if (quantity > remaining) {
-                throw new RefundConflictException("잔여 환불 수량을 초과했습니다.");
-            }
-            long paidAmount =
-                    Math.multiplyExact(item.unitPrice(), item.quantity()) - item.discountAmount();
-            long allocated =
-                    RefundAmountAllocation.allocate(
-                            paidAmount - occupied.getAmount(), remaining, quantity);
-            items.save(
-                    new RefundItem(
-                            new RefundItemId(request.getId(), item.id()), quantity, allocated));
-            amount = Math.addExact(amount, allocated);
+
+        List<RefundItem> refundItems = new ArrayList<>();
+        for (OrderRefundService.Item orderItem : orderItems) {
+            refundItems.add(
+                    refundItemRepository.save(
+                            allocate(
+                                    request.getId(),
+                                    orderItem,
+                                    quantitiesByItemId.get(orderItem.id()))));
         }
-        payments.enqueue(command.orderRef(), request.getId(), amount);
+        long amount = total(refundItems);
+        refundRequestOutbox.record(
+                request.getId(), orderNumber, amount, sellerAmounts(orderItems, refundItems), now);
         return new RefundReceipt(request.getId(), request.getStatus(), amount);
     }
 
+    /**
+     * Payment의 확정 결과를 한 번만 반영한다. 같은 결과를 다시 받으면 아무것도 바꾸지 않는다.
+     *
+     * @throws RefundConflictException 저장된 요청과 맞지 않거나 이미 반대 결과로 확정됐을 때
+     */
     @Transactional
     public void applyPaymentResult(RefundPaymentResult result) {
-        if (result == null || !valid(result.orderRef(), 64) || result.requestId() <= 0) {
-            throw new IllegalArgumentException("환불 결과의 주문번호와 요청 ID를 확인하세요.");
-        }
-        var request =
-                requests.findLockedById(result.requestId())
+        RefundRequest request =
+                refundRequestRepository
+                        .findLockedById(result.requestId())
                         .orElseThrow(() -> new RefundConflictException("환불 요청을 찾을 수 없습니다."));
-        var lines = storedItems(request.getId());
-        if (lines.isEmpty() || total(lines) != result.requestedAmount()) {
-            throw new RefundConflictException("환불 결과의 요청 금액이 다릅니다.");
-        }
-        var ids = lines.stream().map(line -> line.getId().getOrderItemId()).toList();
-        var selected = orders.lockItems(request.getMemberId(), result.orderRef(), ids);
-        if (selected.size() != lines.size()) {
+        List<RefundItem> refundItems = findItems(request.getId());
+        List<Long> orderItemIds =
+                refundItems.stream().map(item -> item.getId().getOrderItemId()).toList();
+        List<OrderRefundService.Item> orderItems =
+                orderRefundService.lockItems(
+                        request.getMemberId(), result.orderRef(), orderItemIds);
+        if (orderItems.isEmpty() || orderItems.size() != refundItems.size()) {
             throw new RefundConflictException("환불 결과의 원주문이 다릅니다.");
         }
-        if (!request.applyResult(result.status(), Instant.now())
-                || result.status() != RefundStatus.SUCCEEDED) {
-            return;
+        boolean succeeded = result.status() == RefundStatus.SUCCEEDED;
+        if (result.refundedAmount() != (succeeded ? total(refundItems) : 0)) {
+            throw new RefundConflictException("환불 결과의 금액이 다릅니다.");
         }
+        if (request.applyResult(result.status(), refundRequestRepository.databaseTime())
+                && succeeded) {
+            restoreResources(request, orderItems, refundItems);
+        }
+    }
 
+    private void restoreResources(
+            RefundRequest request,
+            List<OrderRefundService.Item> orderItems,
+            List<RefundItem> refundItems) {
         // 성공 누계 조회에 이번 결과를 포함한다. 이후 실패하면 상태와 자원 변경이 함께 롤백된다.
-        requests.flush();
-        var refundedQuantityByItemId = new HashMap<Long, Integer>();
-        lines.forEach(
-                line ->
-                        refundedQuantityByItemId.put(
-                                line.getId().getOrderItemId(), line.getQuantity()));
-        var restockQuantityBySkuId = new TreeMap<Long, Integer>();
-        var successfulQuantityByItemId = new TreeMap<Long, Integer>();
-        var couponIds = new ArrayList<String>();
-        for (var item : selected) {
-            int succeeded = Math.toIntExact(items.succeededQuantity(item.id()));
-            successfulQuantityByItemId.put(item.id(), succeeded);
-            restockQuantityBySkuId.merge(
-                    item.skuId(), refundedQuantityByItemId.get(item.id()), Math::addExact);
-            if (succeeded == item.quantity() && item.memberCouponId() != null) {
-                couponIds.add(item.memberCouponId());
+        refundRequestRepository.flush();
+        Map<Long, Integer> refundedQuantitiesByItemId = new HashMap<>();
+        for (RefundItem refundItem : refundItems) {
+            refundedQuantitiesByItemId.put(
+                    refundItem.getId().getOrderItemId(), refundItem.getQuantity());
+        }
+        // SKU를 잠그기 전에 SKU 엔티티를 읽지 않는다. 먼저 읽으면 잠근 뒤에도 이전 재고로 계산해 다른 주문의 예약을 덮어쓴다.
+        SortedMap<Long, Integer> restockQuantitiesBySkuId = new TreeMap<>();
+        Map<Long, Integer> succeededQuantitiesByItemId = new TreeMap<>();
+        List<String> memberCouponIds = new ArrayList<>();
+        for (OrderRefundService.Item orderItem : orderItems) {
+            int succeededQuantity =
+                    Math.toIntExact(refundItemRepository.succeededQuantity(orderItem.id()));
+            succeededQuantitiesByItemId.put(orderItem.id(), succeededQuantity);
+            restockQuantitiesBySkuId.merge(
+                    orderItem.skuId(),
+                    refundedQuantitiesByItemId.get(orderItem.id()),
+                    Math::addExact);
+            if (succeededQuantity == orderItem.quantity() && orderItem.memberCouponId() != null) {
+                memberCouponIds.add(orderItem.memberCouponId());
             }
         }
-        restockQuantityBySkuId.forEach(skus::restock);
-        if (!couponIds.isEmpty()) {
-            coupons.restore(request.getMemberId(), couponIds);
+        restockQuantitiesBySkuId.forEach(skuService::restock);
+        if (!memberCouponIds.isEmpty()) {
+            couponRedemptionService.restore(request.getMemberId(), memberCouponIds);
         }
-        successfulQuantityByItemId.forEach(orders::recordRefund);
+        succeededQuantitiesByItemId.forEach(orderRefundService::recordRefund);
     }
 
-    private List<RefundItem> storedItems(long id) {
-        return items.findByIdRefundRequestIdOrderByIdOrderItemIdAsc(id);
+    private static SortedMap<Long, Integer> validatedQuantities(RefundCommand command) {
+        if (command == null
+                || !hasText(command.orderRef(), 64)
+                || !hasText(command.idempotencyKey(), 128)
+                || command.items() == null
+                || command.items().isEmpty()) {
+            throw new IllegalArgumentException("환불 요청의 회원·주문·키·품목을 확인하세요.");
+        }
+        SortedMap<Long, Integer> quantitiesByItemId = new TreeMap<>();
+        for (RefundCommand.Item item : command.items()) {
+            if (item == null
+                    || item.orderItemId() <= 0
+                    || item.quantity() <= 0
+                    || quantitiesByItemId.putIfAbsent(item.orderItemId(), item.quantity())
+                            != null) {
+                throw new IllegalArgumentException("환불 대상과 수량은 양수이고 품목은 중복될 수 없습니다.");
+            }
+        }
+        return quantitiesByItemId;
     }
 
-    private static long total(List<RefundItem> items) {
-        return items.stream().mapToLong(RefundItem::getRefundAmount).reduce(0L, Math::addExact);
+    private RefundItem allocate(long requestId, OrderRefundService.Item orderItem, int quantity) {
+        if (!orderItem.refundable()) {
+            throw new RefundConflictException("결제한 품목만 환불할 수 있습니다.");
+        }
+        RefundItemRepository.Totals occupied = refundItemRepository.heldOrSucceeded(orderItem.id());
+        int remainingQuantity = Math.toIntExact(orderItem.quantity() - occupied.getQuantity());
+        if (quantity > remainingQuantity) {
+            throw new RefundConflictException("잔여 환불 수량을 초과했습니다.");
+        }
+        long paidAmount =
+                Math.multiplyExact(orderItem.unitPrice(), orderItem.quantity())
+                        - orderItem.discountAmount();
+        long refundAmount =
+                RefundAmountAllocation.allocate(
+                        paidAmount - occupied.getAmount(), remainingQuantity, quantity);
+        return new RefundItem(new RefundItemId(requestId, orderItem.id()), quantity, refundAmount);
     }
 
-    private static boolean valid(String value, int max) {
-        return value != null && !value.isBlank() && value.length() <= max;
+    /** 0원인 품목만 환불해도 Payment의 결과를 받을 수 있도록 0원 판매자도 포함한다. */
+    private List<SellerAmount> sellerAmounts(
+            List<OrderRefundService.Item> orderItems, List<RefundItem> refundItems) {
+        Map<Long, Long> amountsByItemId = new HashMap<>();
+        for (RefundItem refundItem : refundItems) {
+            amountsByItemId.put(refundItem.getId().getOrderItemId(), refundItem.getRefundAmount());
+        }
+        Map<Long, UUID> sellerIdsBySkuId =
+                skuService.getSellerIds(
+                        orderItems.stream().map(OrderRefundService.Item::skuId).toList());
+        Map<UUID, Long> amountsBySellerId = new TreeMap<>();
+        for (OrderRefundService.Item orderItem : orderItems) {
+            amountsBySellerId.merge(
+                    sellerIdsBySkuId.get(orderItem.skuId()),
+                    amountsByItemId.get(orderItem.id()),
+                    Math::addExact);
+        }
+        return amountsBySellerId.entrySet().stream()
+                .map(entry -> new SellerAmount(entry.getKey(), entry.getValue()))
+                .toList();
     }
 
-    private static String fingerprint(String orderRef, SortedMap<Long, Integer> quantities) {
+    private List<RefundItem> findItems(long requestId) {
+        return refundItemRepository.findByIdRefundRequestIdOrderByIdOrderItemIdAsc(requestId);
+    }
+
+    private static long total(List<RefundItem> refundItems) {
+        return refundItems.stream()
+                .mapToLong(RefundItem::getRefundAmount)
+                .reduce(0L, Math::addExact);
+    }
+
+    private static boolean hasText(String value, int maxLength) {
+        return value != null && !value.isBlank() && value.length() <= maxLength;
+    }
+
+    private static String fingerprint(
+            String orderNumber, SortedMap<Long, Integer> quantitiesByItemId) {
         StringBuilder canonical =
-                new StringBuilder().append(orderRef.length()).append(':').append(orderRef);
-        quantities.forEach(
-                (id, quantity) -> canonical.append('|').append(id).append(':').append(quantity));
+                new StringBuilder().append(orderNumber.length()).append(':').append(orderNumber);
+        quantitiesByItemId.forEach(
+                (itemId, quantity) ->
+                        canonical.append('|').append(itemId).append(':').append(quantity));
         try {
             return HexFormat.of()
                     .formatHex(
                             MessageDigest.getInstance("SHA-256")
                                     .digest(canonical.toString().getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
+        } catch (NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException(unavailable);
         }
     }
 }

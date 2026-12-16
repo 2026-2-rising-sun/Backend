@@ -27,21 +27,18 @@ public class RefundRequest {
     private Instant createdAt;
     private Instant updatedAt;
 
-    /** 이미 반영한 결과와 확정 뒤 늦게 도착한 미확정 결과는 자원을 변경하지 않는다. */
-    public boolean applyResult(RefundStatus next, Instant now) {
-        if (next == null || next == RefundStatus.PENDING) {
-            throw new IllegalArgumentException("환불 결과 상태가 올바르지 않습니다.");
+    /** 이미 같은 결과로 확정됐으면 false를 반환한다. 확정된 결과는 바꿀 수 없다. */
+    public boolean applyResult(RefundStatus result, Instant now) {
+        if (result == RefundStatus.PENDING) {
+            throw new IllegalArgumentException("확정된 환불 결과가 필요합니다.");
         }
-        if (status == next) {
+        if (status == result) {
             return false;
         }
-        if (status == RefundStatus.SUCCEEDED || status == RefundStatus.FAILED) {
-            if (next == RefundStatus.UNKNOWN) {
-                return false;
-            }
+        if (status != RefundStatus.PENDING) {
             throw new RefundConflictException("확정된 환불 결과와 다릅니다.");
         }
-        status = next;
+        status = result;
         updatedAt = now;
         return true;
     }

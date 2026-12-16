@@ -3,6 +3,11 @@ package com.shoppinglive.commercecore.refund.service;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.commercecore.coupon.entity.MemberCoupon;
 import com.shoppinglive.commercecore.coupon.repository.MemberCouponRepository;
 import com.shoppinglive.commercecore.coupon.service.CouponRedemptionService;
@@ -11,21 +16,27 @@ import com.shoppinglive.commercecore.order.repository.OrderItemRepository;
 import com.shoppinglive.commercecore.order.service.OrderRefundService;
 import com.shoppinglive.commercecore.refund.dto.*;
 import com.shoppinglive.commercecore.refund.entity.*;
+import com.shoppinglive.commercecore.refund.event.RefundRequestOutbox;
 import com.shoppinglive.commercecore.refund.exception.RefundConflictException;
 import com.shoppinglive.commercecore.refund.repository.*;
 import com.shoppinglive.commercecore.sku.entity.Sku;
 import com.shoppinglive.commercecore.sku.event.SkuSnapshotOutbox;
 import com.shoppinglive.commercecore.sku.repository.SkuRepository;
 import com.shoppinglive.commercecore.sku.service.SkuService;
+import com.shoppinglive.common.outbox.EventOutbox;
+import com.shoppinglive.common.outbox.OutboxMessage;
+import com.shoppinglive.common.outbox.OutboxMessageRepository;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration;
+import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.autoconfigure.jdbc.*;
 import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
 import org.springframework.boot.autoconfigure.transaction.TransactionAutoConfiguration;
@@ -35,6 +46,8 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("postgres")
 @SpringBootTest(
@@ -51,24 +64,29 @@ class RefundPostgresTest {
         JdbcTemplateAutoConfiguration.class,
         FlywayAutoConfiguration.class,
         HibernateJpaAutoConfiguration.class,
-        TransactionAutoConfiguration.class
+        TransactionAutoConfiguration.class,
+        JacksonAutoConfiguration.class
     })
     @EntityScan(
             basePackageClasses = {
                 RefundRequest.class,
                 OrderItem.class,
                 Sku.class,
-                MemberCoupon.class
+                MemberCoupon.class,
+                OutboxMessage.class
             })
     @EnableJpaRepositories(
             basePackageClasses = {
                 RefundRequestRepository.class,
                 OrderItemRepository.class,
                 SkuRepository.class,
-                MemberCouponRepository.class
+                MemberCouponRepository.class,
+                OutboxMessageRepository.class
             })
     @Import({
         RefundService.class,
+        RefundRequestOutbox.class,
+        EventOutbox.class,
         OrderRefundService.class,
         SkuService.class,
         CouponRedemptionService.class
@@ -102,18 +120,23 @@ class RefundPostgresTest {
 
     @Autowired RefundService refunds;
     @Autowired JdbcTemplate jdbc;
-    @MockitoBean RefundPaymentAccess payments;
+    @Autowired SkuRepository skuRepository;
+    @Autowired SkuService skus;
+    @Autowired TransactionTemplate transactions;
+    @Autowired ObjectMapper objectMapper;
+    @Autowired RefundRequestRepository refundRequests;
+    @MockitoSpyBean RefundRequestOutbox outbox;
     @MockitoBean SkuSnapshotOutbox snapshots;
 
     @BeforeEach
     void setUp() {
         jdbc.execute(
-                "TRUNCATE orders, order_item, refund_request, refund_item, sku, member_coupon");
+                "TRUNCATE orders, order_item, refund_request, refund_item, sku, member_coupon, event_outbox");
         jdbc.update(
                 """
                 INSERT INTO orders(id, member_id, order_number, request_key, is_cart_order, status, total_amount,
-                    discount_amount, expires_at, created_at, updated_at)
-                VALUES (1,?,'ord','key',false,'PAID',13000,4000,now(),now(),now())
+                    discount_amount, expires_at, paid_at, created_at, updated_at)
+                VALUES (1,?,'ord','key',false,'PAID',13000,4000,now(),now(),now(),now())
                 """,
                 memberId.toString());
         jdbc.update(
@@ -135,8 +158,6 @@ class RefundPostgresTest {
                 """,
                 memberId.toString(),
                 memberId.toString());
-        when(payments.requireRefundableApproval(memberId, "ord"))
-                .thenReturn(Instant.now().minusSeconds(30));
     }
 
     private RefundCommand command(String key, RefundCommand.Item... items) {
@@ -174,18 +195,17 @@ class RefundPostgresTest {
     }
 
     @Test
-    @DisplayName("같은 키는 입력 순서와 승인 기한에 관계없이 재조회하고 다른 내용은 거절한다")
+    @DisplayName("같은 키는 입력 순서와 환불 기간에 관계없이 재조회하고 다른 내용은 거절한다")
     void replaysEquivalentSelection() {
         var first = refunds.requestRefund(command("same", item(10, 1), item(20, 1)));
-        when(payments.requireRefundableApproval(memberId, "ord"))
-                .thenReturn(Instant.now().minus(Duration.ofHours(168)));
+        paidAgo("168 hours");
         assertThat(refunds.requestRefund(command("same", item(20, 1), item(10, 1))))
                 .isEqualTo(first);
         assertThatThrownBy(() -> refunds.requestRefund(command("same", item(10, 2))))
                 .isInstanceOf(RefundConflictException.class);
         assertThatThrownBy(() -> refunds.requestRefund(command("late", item(10, 1))))
                 .isInstanceOf(RefundConflictException.class);
-        verify(payments).enqueue("ord", first.requestId(), 3667);
+        assertThat(refundRequests()).hasSize(1);
     }
 
     @Test
@@ -200,7 +220,21 @@ class RefundPostgresTest {
 
     private void apply(RefundReceipt receipt, RefundStatus status) {
         refunds.applyPaymentResult(
-                new RefundPaymentResult("ord", receipt.requestId(), receipt.amount(), status));
+                new RefundPaymentResult(
+                        receipt.requestId(),
+                        "ord",
+                        status,
+                        status == RefundStatus.SUCCEEDED ? receipt.amount() : 0));
+    }
+
+    private void paidAgo(String interval) {
+        jdbc.update("UPDATE orders SET paid_at = clock_timestamp() - interval '" + interval + "'");
+    }
+
+    private List<String> refundRequests() {
+        return jdbc.queryForList(
+                "SELECT payload FROM event_outbox WHERE topic='commerce.refund.requests.v1' AND message_key='ord'",
+                String.class);
     }
 
     private String coupon(String id) {
@@ -230,8 +264,8 @@ class RefundPostgresTest {
         // 다른 원주문에서 A를 다시 사용한 뒤 과거 결과를 전달한다.
         jdbc.update(
                 """
-                INSERT INTO orders(id,member_id,order_number,request_key,is_cart_order,status,total_amount,discount_amount,expires_at,created_at,updated_at)
-                SELECT 2,member_id,'new-order','new-key',false,'PAID',total_amount,discount_amount,expires_at,now(),now() FROM orders WHERE id=1
+                INSERT INTO orders(id,member_id,order_number,request_key,is_cart_order,status,total_amount,discount_amount,expires_at,paid_at,created_at,updated_at)
+                SELECT 2,member_id,'new-order','new-key',false,'PAID',total_amount,discount_amount,expires_at,now(),now(),now() FROM orders WHERE id=1
                 """);
         jdbc.update(
                 """
@@ -240,7 +274,7 @@ class RefundPostgresTest {
                 """);
         jdbc.update("UPDATE member_coupon SET status='USED' WHERE id='A'");
         apply(last, RefundStatus.SUCCEEDED);
-        apply(two, RefundStatus.UNKNOWN);
+        apply(two, RefundStatus.SUCCEEDED);
         assertThat(available(100)).isEqualTo(3);
         assertThat(coupon("A")).isEqualTo("USED");
         assertThat(
@@ -253,10 +287,9 @@ class RefundPostgresTest {
     }
 
     @Test
-    @DisplayName("미확정은 점유를 유지하고 확정 실패 뒤에는 실패한 수량과 금액만 풀린다")
+    @DisplayName("결과를 기다리는 동안 점유를 유지하고 확정 실패 뒤에는 실패한 수량과 금액만 풀린다")
     void holdsUntilFinalFailure() {
         var two = refunds.requestRefund(command("two", item(10, 2)));
-        apply(two, RefundStatus.UNKNOWN);
         assertThatThrownBy(() -> refunds.requestRefund(command("extra", item(10, 2))))
                 .isInstanceOf(RefundConflictException.class);
         var last = refunds.requestRefund(command("last", item(10, 1)));
@@ -311,51 +344,195 @@ class RefundPostgresTest {
                         () -> refunds.requestRefund(command("same", item(10, 1), item(20, 1))),
                         () -> refunds.requestRefund(command("same", item(20, 1), item(10, 1))));
         assertThat(receipts.getFirst()).isEqualTo(receipts.getLast());
-        verify(payments).enqueue("ord", receipts.getFirst().requestId(), 3667);
+        assertThat(refundRequests()).hasSize(1);
     }
 
     @Test
-    @DisplayName("주문번호·요청금액이 다르거나 성공 뒤 확정 실패가 도착하면 변경 없이 거절한다")
+    @DisplayName("주문번호나 금액이 다르거나 이미 확정된 결과와 반대면 아무것도 바꾸지 않고 거절한다")
     void rejectsConflictingResult() {
-        var receipt = refunds.requestRefund(command("one", item(10, 1)));
-        assertThatThrownBy(
-                        () ->
-                                refunds.applyPaymentResult(
-                                        new RefundPaymentResult(
-                                                "other",
-                                                receipt.requestId(),
-                                                receipt.amount(),
-                                                RefundStatus.SUCCEEDED)))
-                .isInstanceOf(RefundConflictException.class);
-        assertThatThrownBy(
-                        () ->
-                                refunds.applyPaymentResult(
-                                        new RefundPaymentResult(
-                                                "ord",
-                                                receipt.requestId(),
-                                                receipt.amount() + 1,
-                                                RefundStatus.SUCCEEDED)))
-                .isInstanceOf(RefundConflictException.class);
+        RefundReceipt receipt = refunds.requestRefund(command("one", item(10, 1)));
+        long requestId = receipt.requestId();
+        long amount = receipt.amount();
+        for (RefundPaymentResult mismatched :
+                List.of(
+                        new RefundPaymentResult(requestId, "other", RefundStatus.SUCCEEDED, amount),
+                        new RefundPaymentResult(requestId, "ord", RefundStatus.SUCCEEDED, 1),
+                        new RefundPaymentResult(requestId, "ord", RefundStatus.FAILED, amount),
+                        new RefundPaymentResult(
+                                requestId + 1, "ord", RefundStatus.SUCCEEDED, amount))) {
+            assertThatThrownBy(() -> refunds.applyPaymentResult(mismatched))
+                    .isInstanceOf(RefundConflictException.class);
+        }
         assertThat(available(100)).isZero();
         apply(receipt, RefundStatus.SUCCEEDED);
         assertThatThrownBy(() -> apply(receipt, RefundStatus.FAILED))
                 .isInstanceOf(RefundConflictException.class);
         assertThat(available(100)).isEqualTo(1);
+
+        RefundReceipt failed = refunds.requestRefund(command("two", item(10, 1)));
+        apply(failed, RefundStatus.FAILED);
+        apply(failed, RefundStatus.FAILED);
+        assertThatThrownBy(() -> apply(failed, RefundStatus.SUCCEEDED))
+                .isInstanceOf(RefundConflictException.class);
+        assertThat(available(100)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("결제 확정 뒤 168시간 직전까지 접수하고 168시간이 되면 거절한다")
+    void acceptsRefundWithinPeriod() {
+        paidAgo("167 hours 59 minutes 50 seconds");
+        assertThat(refunds.requestRefund(command("in-time", item(10, 1))).amount()).isEqualTo(2667);
+        paidAgo("168 hours");
+        assertThatThrownBy(() -> refunds.requestRefund(command("late", item(10, 1))))
+                .isInstanceOf(RefundConflictException.class)
+                .hasMessage("환불 접수 가능 기간이 아닙니다.");
+    }
+
+    @Test
+    @DisplayName("환불 요청에는 주문번호와 판매자별 금액만 싣고 0원 판매자도 포함한다")
+    void sendsSellerAmountsIncludingZero() throws Exception {
+        jdbc.update("UPDATE order_item SET discount_amount=1000 WHERE id=20");
+        RefundReceipt receipt = refunds.requestRefund(command("both", item(10, 1), item(20, 1)));
+        JsonNode event = objectMapper.readTree(refundRequests().getFirst());
+        JsonNode request = event.path("payload");
+        assertThat(event.path("eventType").asText()).isEqualTo("RefundRequested");
+        assertThat(event.path("aggregateId").asText()).isEqualTo("ord");
+        assertThat(request.path("refundRequestId").asText())
+                .isEqualTo("refund-ord-" + receipt.requestId());
+        assertThat(request.path("orderRef").asText()).isEqualTo("ord");
+        assertThat(request.path("purpose").asText()).isEqualTo("USER_REFUND");
+        assertThat(request.path("reason").asText()).isEqualTo("CUSTOMER_REQUEST");
+        assertThat(request.path("currency").asText()).isEqualTo("KRW");
+        assertThat(request.path("amount").asLong()).isEqualTo(2667);
+        assertThat(request.path("items").toString())
+                .isEqualTo(
+                        "[{\"sellerId\":\"3f2a1c00-0000-4000-8000-000000000001\",\"amount\":2667},"
+                                + "{\"sellerId\":\"3f2a1c00-0000-4000-8000-000000000002\",\"amount\":0}]");
+        assertThat(Instant.parse(request.path("requestedAt").asText())).isNotNull();
+        assertThat(request).hasSize(8);
+    }
+
+    @Test
+    @DisplayName("0원 품목만 환불해도 요청을 보내고 성공하면 재고와 쿠폰을 돌려놓는다")
+    void refundsOnlyZeroAmountItem() {
+        jdbc.update("UPDATE order_item SET discount_amount=1000 WHERE id=20");
+        RefundReceipt receipt = refunds.requestRefund(command("free", item(20, 1)));
+        assertThat(receipt.amount()).isZero();
+        assertThat(refundRequests()).hasSize(1);
+        apply(receipt, RefundStatus.SUCCEEDED);
+        assertThat(available(200)).isEqualTo(1);
+        assertThat(coupon("B")).isEqualTo("AVAILABLE");
+    }
+
+    @Test
+    @DisplayName("다른 주문이 같은 SKU를 예약하는 동안 환불 결과가 도착해도 예약과 재입고를 모두 반영한다")
+    void keepsConcurrentReservationWhenRestocking() throws Exception {
+        jdbc.update("UPDATE sku SET available=10 WHERE sku_id=100");
+        RefundReceipt receipt = refunds.requestRefund(command("one", item(10, 1)));
+        CountDownLatch reserved = new CountDownLatch(1);
+        CountDownLatch commit = new CountDownLatch(1);
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<?> reservation =
+                    pool.submit(
+                            () ->
+                                    transactions.executeWithoutResult(
+                                            tx -> {
+                                                skus.reserveForOrder(100, 1);
+                                                skuRepository.flush();
+                                                reserved.countDown();
+                                                await(commit);
+                                            }));
+            await(reserved);
+            Future<?> result = pool.submit(() -> apply(receipt, RefundStatus.SUCCEEDED));
+            try {
+                awaitBlockedSession();
+            } finally {
+                commit.countDown();
+            }
+            reservation.get(10, TimeUnit.SECONDS);
+            result.get(10, TimeUnit.SECONDS);
+        }
+        assertThat(available(100)).isEqualTo(10);
+        assertThat(jdbc.queryForObject("SELECT reserved FROM sku WHERE sku_id=100", Integer.class))
+                .isEqualTo(1);
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("상대 작업이 끝나지 않았습니다.");
+            }
+        } catch (InterruptedException interrupted) {
+            throw new IllegalStateException(interrupted);
+        }
+    }
+
+    /** 환불 결과 반영이 예약 트랜잭션의 SKU 잠금을 기다릴 때까지 기다린다. */
+    private void awaitBlockedSession() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (jdbc.queryForObject(
+                        "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%sku%'",
+                        Integer.class)
+                == 0) {
+            if (System.nanoTime() > deadline) {
+                throw new IllegalStateException("SKU 잠금을 기다리는 작업이 없습니다.");
+            }
+            Thread.sleep(20);
+        }
+    }
+
+    @Test
+    @DisplayName("25시간 넘게 결과가 없는 환불만 건수와 가장 오래된 요청을 로그로 남긴다")
+    void warnsOnlyOverduePendingRefunds() {
+        RefundReceipt overdue = refunds.requestRefund(command("overdue", item(10, 1)));
+        RefundReceipt recent = refunds.requestRefund(command("recent", item(10, 1)));
+        RefundReceipt failed = refunds.requestRefund(command("failed", item(10, 1)));
+        apply(failed, RefundStatus.FAILED);
+        createdAgo(overdue, "25 hours");
+        createdAgo(failed, "30 hours");
+        createdAgo(recent, "24 hours 59 minutes");
+        assertThat(overdueWarnings())
+                .containsExactly("환불 결과가 25시간 넘게 오지 않음. 건수=1, 가장 오래된 환불 요청=" + overdue.requestId());
+        apply(overdue, RefundStatus.SUCCEEDED);
+        assertThat(overdueWarnings()).isEmpty();
+    }
+
+    private void createdAgo(RefundReceipt receipt, String interval) {
+        jdbc.update(
+                "UPDATE refund_request SET created_at = clock_timestamp() - interval '"
+                        + interval
+                        + "' WHERE id=?",
+                receipt.requestId());
+    }
+
+    private List<String> overdueWarnings() {
+        Logger logger = (Logger) LoggerFactory.getLogger(PendingRefundScheduler.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            new PendingRefundScheduler(refundRequests).warnOverdueRefunds();
+            return appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+        } finally {
+            logger.detachAppender(appender);
+        }
     }
 
     @Test
     @DisplayName("전송 대상 기록에 실패하면 접수 전체가 롤백되고 같은 키로 다시 접수할 수 있다")
     void rollsBackEnqueueFailure() {
         doThrow(new IllegalStateException("전송 대상 기록 실패"))
-                .doNothing()
-                .when(payments)
-                .enqueue(eq("ord"), anyLong(), eq(5334L));
+                .doCallRealMethod()
+                .when(outbox)
+                .record(anyLong(), eq("ord"), eq(5334L), anyList(), any());
         var cmd = command("retry", item(10, 2));
         assertThatThrownBy(() -> refunds.requestRefund(cmd))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM refund_request", Integer.class))
                 .isZero();
+        assertThat(refundRequests()).isEmpty();
         assertThat(refunds.requestRefund(cmd).amount()).isEqualTo(5334L);
+        assertThat(refundRequests()).hasSize(1);
     }
 
     @Test
