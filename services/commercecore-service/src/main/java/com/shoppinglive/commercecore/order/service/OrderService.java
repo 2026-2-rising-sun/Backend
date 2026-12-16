@@ -2,7 +2,10 @@ package com.shoppinglive.commercecore.order.service;
 
 import com.shoppinglive.commercecore.cart.exception.CartItemNotFoundException;
 import com.shoppinglive.commercecore.cart.service.CartService;
-import com.shoppinglive.commercecore.order.client.catalog.CatalogProductVersionClient;
+import com.shoppinglive.commercecore.order.client.catalog.CatalogClient;
+import com.shoppinglive.commercecore.order.client.catalog.CatalogRequestFailedException;
+import com.shoppinglive.commercecore.order.client.catalog.ProductDisplay;
+import com.shoppinglive.commercecore.order.client.catalog.ProductVersion;
 import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
 import com.shoppinglive.commercecore.order.dto.OrderView;
 import com.shoppinglive.commercecore.order.entity.Order;
@@ -24,9 +27,10 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @RequiredArgsConstructor
@@ -39,37 +43,68 @@ public class OrderService {
     private final SkuService skuService;
     private final CartService cartService;
     private final OrderReservationService orderReservationService;
-    private final ObjectProvider<CatalogProductVersionClient> catalogProductVersionClientProvider;
+    private final CatalogClient catalogClient;
+    // Catalog 응답을 받은 뒤에 트랜잭션을 시작해야 하는 메서드에서 사용한다.
+    private final TransactionTemplate transactionTemplate;
 
-    /** 재고와 쿠폰을 예약하지 않고 주문서만 저장한다. 같은 요청 키로 다시 부르면 기존 주문을 반환한다. */
-    @Transactional
+    /**
+     * 재고와 쿠폰을 예약하지 않고 주문서만 저장한다. 같은 요청 키로 다시 부르면 기존 주문을 반환한다.
+     *
+     * @throws CatalogRequestFailedException 상품 버전을 확인하지 못했을 때. 주문은 만들지 않는다.
+     */
+    @Transactional(propagation = Propagation.NEVER)
     public OrderView createOrder(CreateOrderCommand command) {
-        UUID memberId = command.memberId();
-        String requestKey = command.requestKey();
-        orderRepository.lockRequestKey(memberId.toString(), requestKey);
-        Optional<Order> existingOrder =
-                orderRepository.findByMemberIdAndRequestKey(memberId, requestKey);
+        // 이미 만든 주문은 Catalog 장애와 관계없이 반환한다.
+        Optional<OrderView> existingOrder =
+                transactionTemplate.execute(status -> findExistingOrder(command));
         if (existingOrder.isPresent()) {
-            Order order = existingOrder.get();
-            return OrderView.from(order, findItems(order));
+            return existingOrder.get();
         }
-
         validateItems(command.items());
+        validateProductVersions(command.items());
+        return transactionTemplate.execute(status -> saveNewOrder(command));
+    }
+
+    private OrderView saveNewOrder(CreateOrderCommand command) {
+        UUID memberId = command.memberId();
+        orderRepository.lockRequestKey(memberId.toString(), command.requestKey());
+        // Catalog를 확인하는 동안 같은 요청이 먼저 주문을 만들었을 수 있다.
+        Optional<OrderView> existingOrder = findExistingOrder(command);
+        if (existingOrder.isPresent()) {
+            return existingOrder.get();
+        }
         if (command.cartOrder()) {
             validateCart(memberId, command.items());
         }
         Instant now = orderRepository.databaseTime();
         Order order =
-                orderRepository.save(Order.create(memberId, requestKey, command.cartOrder(), now));
+                orderRepository.save(
+                        Order.create(memberId, command.requestKey(), command.cartOrder(), now));
         return saveItems(order, command.items(), now);
     }
 
-    /** 주문서의 품목 전체를 바꾼다. 결제 대기 주문은 예약을 풀고 새 주문번호를 발급하므로, 호출자는 반환된 주문번호를 사용해야 한다. */
-    @Transactional
+    private Optional<OrderView> findExistingOrder(CreateOrderCommand command) {
+        return orderRepository
+                .findByMemberIdAndRequestKey(command.memberId(), command.requestKey())
+                .map(order -> OrderView.from(order, findItems(order)));
+    }
+
+    /**
+     * 주문서의 품목 전체를 바꾼다. 결제 대기 주문은 예약을 풀고 새 주문번호를 발급하므로, 호출자는 반환된 주문번호를 사용해야 한다.
+     *
+     * @throws CatalogRequestFailedException 상품 버전을 확인하지 못했을 때. 주문은 바꾸지 않는다.
+     */
+    @Transactional(propagation = Propagation.NEVER)
     public OrderView changeItems(
             UUID memberId, String orderNumber, List<CreateOrderCommand.Item> requestedItems) {
-        // Catalog 응답을 기다리는 동안 주문을 잠그지 않도록 먼저 검증한다.
         validateItems(requestedItems);
+        validateProductVersions(requestedItems);
+        return transactionTemplate.execute(
+                status -> replaceItems(memberId, orderNumber, requestedItems));
+    }
+
+    private OrderView replaceItems(
+            UUID memberId, String orderNumber, List<CreateOrderCommand.Item> requestedItems) {
         Order order = findOrderForUpdate(memberId, orderNumber);
         Instant now = orderRepository.databaseTime();
         List<OrderItem> previousItems = findItems(order);
@@ -143,19 +178,25 @@ public class OrderService {
                 throw new IllegalArgumentException("구매 품목의 SKU·버전·수량을 확인해 주세요.");
             }
         }
-        validateProductVersions(requestedItems);
     }
 
     private void validateProductVersions(List<CreateOrderCommand.Item> requestedItems) {
-        CatalogProductVersionClient catalogProductVersionClient =
-                catalogProductVersionClientProvider.getIfAvailable();
-        if (catalogProductVersionClient == null) {
-            throw new IllegalStateException("Catalog 상품 버전 조회가 구성되지 않았습니다.");
-        }
-        for (CreateOrderCommand.Item item : requestedItems) {
-            long productId = skuService.getOrderProductId(item.skuId());
-            if (!catalogProductVersionClient.exists(productId, item.productVersion())) {
-                throw new ProductVersionNotFoundException(productId, item.productVersion());
+        List<Long> skuIds = requestedItems.stream().map(CreateOrderCommand.Item::skuId).toList();
+        Map<Long, Long> productIdsBySkuId = skuService.getProductIds(skuIds);
+        List<ProductVersion> productVersions =
+                requestedItems.stream()
+                        .map(
+                                item ->
+                                        new ProductVersion(
+                                                item.skuId(),
+                                                productIdsBySkuId.get(item.skuId()),
+                                                item.productVersion()))
+                        .toList();
+        Map<Long, ProductDisplay> productsBySkuId = catalogClient.findProducts(productVersions);
+        for (ProductVersion productVersion : productVersions) {
+            if (!productsBySkuId.containsKey(productVersion.skuId())) {
+                throw new ProductVersionNotFoundException(
+                        productVersion.productId(), productVersion.version());
             }
         }
     }

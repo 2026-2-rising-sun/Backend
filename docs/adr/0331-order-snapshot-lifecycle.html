@@ -150,8 +150,12 @@
 <td>환불 결과가 오지 않으면 대기를 유지하고 자동으로 실패 처리하지 않는다</td>
 <td>이미 환불된 금액을 다시 환불하는 일을 막는다</td>
 </tr>
+<tr>
+<td>상품명과 사진은 Core가 주문에 저장한 상품 버전으로 Catalog에서 조회한다. Catalog를 조회하지 못하면 주문 조회는 금액과 상태만 반환하고 새 주문은 만들지 않는다</td>
+<td>상품 정보의 원본을 Catalog에만 둔다</td>
+</tr>
 </tbody>
 </table></div>
-<p>Payment는 아직 이전 요청 형식만 받으므로 Payment를 먼저 배포해야 한다. Payment에서 멈춘 환불을 사람이 확정하는 방법과 이전 Core DB의 전환 방법은 정해지지 않았다.</p><p class="muted fingerprint">MD SHA-256: <code>ea18f96b725772be0821a13c03521f278fefb29589e5cd82a2715ddc7f95ab7f</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>Payment는 아직 이전 요청 형식만 받으므로 Payment를 먼저 배포해야 한다. Catalog에는 버전별 상품 정보를 조회하는 API가 아직 없어, 추가되기 전에는 주문을 만들 수 없다. Payment에서 멈춘 환불을 사람이 확정하는 방법과 이전 Core DB의 전환 방법은 정해지지 않았다.</p><p class="muted fingerprint">MD SHA-256: <code>01b254a13295512a21cbcce7db792deb27a1db4a0055ee9f184410dc1802f14e</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

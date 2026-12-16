@@ -84,11 +84,18 @@ public class SkuService {
         findSellerSkuForUpdate(skuId, sellerId).endSale();
     }
 
+    /** SKU ID별 상품 ID를 반환한다. 없는 SKU가 하나라도 있으면 거절한다. */
     @Transactional(readOnly = true)
-    public long getOrderProductId(final long skuId) {
-        return skuRepository
-                .findProductId(skuId)
-                .orElseThrow(() -> new SkuNotFoundException(skuId));
+    public Map<Long, Long> getProductIds(final List<Long> skuIds) {
+        final Map<Long, Long> productIdsBySkuId =
+                skuRepository.findAllById(skuIds).stream()
+                        .collect(Collectors.toMap(Sku::getSkuId, Sku::getProductId));
+        for (final long skuId : skuIds) {
+            if (!productIdsBySkuId.containsKey(skuId)) {
+                throw new SkuNotFoundException(skuId);
+            }
+        }
+        return productIdsBySkuId;
     }
 
     /** 예약하지 않고 현재 판매가를 조회한다. 판매가 종료됐으면 주문할 수 없으므로 거절한다. */

@@ -10,7 +10,9 @@ import com.shoppinglive.commercecore.coupon.dto.*;
 import com.shoppinglive.commercecore.coupon.entity.CouponDefinition;
 import com.shoppinglive.commercecore.coupon.exception.InvalidCouponException;
 import com.shoppinglive.commercecore.coupon.repository.CouponDefinitionRepository;
-import com.shoppinglive.commercecore.order.client.catalog.CatalogProductVersionClient;
+import com.shoppinglive.commercecore.order.client.catalog.CatalogClient;
+import com.shoppinglive.commercecore.order.client.catalog.ProductDisplay;
+import com.shoppinglive.commercecore.order.client.catalog.ProductVersion;
 import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
 import com.shoppinglive.commercecore.order.dto.OrderView;
 import com.shoppinglive.commercecore.order.dto.SellerAmount;
@@ -41,6 +43,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -113,7 +116,7 @@ class CouponPostgresTest {
     @Autowired CartService cart;
     @Autowired OrderQueryService orderQueries;
     final UUID buyerId = UUID.randomUUID();
-    @MockitoBean CatalogProductVersionClient catalog;
+    @MockitoBean CatalogClient catalog;
     @Autowired OrderService orders;
     private static final String SCHEMA =
             "coupon_test_" + UUID.randomUUID().toString().replace("-", "");
@@ -163,7 +166,21 @@ class CouponPostgresTest {
         skus.registerSku(1, 100, SELLER_ID, 4000, 100);
         skus.registerSku(2, 200, SELLER_ID, 1200, 100);
         skus.registerSku(3, 300, OTHER_SELLER_ID, 1000, 100);
-        when(catalog.exists(anyLong(), eq(1))).thenReturn(true);
+        when(catalog.findProducts(anyList()))
+                .thenAnswer(
+                        invocation -> {
+                            List<ProductVersion> requested = invocation.getArgument(0);
+                            return requested.stream()
+                                    .collect(
+                                            Collectors.toMap(
+                                                    ProductVersion::skuId,
+                                                    product ->
+                                                            new ProductDisplay(
+                                                                    product.skuId(),
+                                                                    "상품",
+                                                                    "image",
+                                                                    List.of())));
+                        });
     }
 
     @Test
