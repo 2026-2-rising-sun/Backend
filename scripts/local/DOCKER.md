@@ -118,7 +118,7 @@ node scripts/local/compose-apps.cjs rm -f commercecore
 node scripts/local/compose-apps.cjs down
 ```
 
-Core 이미지는 외부 named volume에 남는다. 기존 호스트 이미지 파일을 자동 이전하지 않는다.
+Core 이미지는 외부 named volume에, Catalog 이미지는 이 프로젝트의 `catalog-images` 볼륨에 남는다. 기존 호스트 이미지 파일을 자동 이전하지 않는다.
 
 ## 포트·환경변수
 
@@ -126,7 +126,7 @@ Core 이미지는 외부 named volume에 남는다. 기존 호스트 이미지 �
 |---|---:|---|---|
 | member | 8081 | member | JWT 서명·세션 확인 |
 | catalog | 8082 | catalog | Member·Core, 기존 Elasticsearch |
-| commercecore | 8083 | commercecore | Member·Payment |
+| commercecore | 8083 | commercecore | Member·Payment·Catalog |
 | live | 8084 | live | Member·Core·Redis |
 | notification | 8085 | notification | Member |
 | payment | 8086 | payment | Kafka·Infra 가짜 토스 |
@@ -143,10 +143,12 @@ Core 이미지는 외부 named volume에 남는다. 기존 호스트 이미지 �
 | `<호출자 대문자>_DOCKER_MEMBER_BASE_URL` | `http://member:8080` |
 | `CATALOG_DOCKER_COMMERCECORE_BASE_URL`, `LIVE_DOCKER_COMMERCECORE_BASE_URL` | `http://commercecore:8080` |
 | `COMMERCECORE_DOCKER_PAYMENT_BASE_URL` | `http://payment:8080` |
+| `COMMERCECORE_DOCKER_CATALOG_BASE_URL` | `http://catalog:8080` |
 | `PAYMENT_DOCKER_TOSS_BASE_URL` | `http://toss-mock:8080`. 가짜 토스용이며 실제 PG 검증을 포함하지 않는다. |
 | `CATALOG_ELASTICSEARCH_URIS` | `http://host.docker.internal:9200`. 기존 ES를 연결하며 새 서버는 생성하지 않는다. |
 | `COMMERCECORE_DOCKER_IMAGE_VOLUME` | 기존 Core 볼륨 `shoppinglive-commercecore_images` |
 | `COMMERCECORE_IMAGE_PUBLIC_BASE_URL` | `http://localhost:<Core 공개 포트>`. 프록시 사용 시 변경한다. |
+| `CATALOG_IMAGE_PUBLIC_BASE_URL` | `http://localhost:<Catalog 공개 포트>/v1/product-images`. 프록시 사용 시 변경한다. |
 | `COMMERCE_COMMISSION_RATE` | 기존 Core 기본값 `0.1` |
 
 일부 앱을 호스트에서 실행할 때는 해당 앱 간 주소를 `http://host.docker.internal:<호스트 포트>`로 지정한다. Linux 호스트 서비스는 컨테이너에서 접근 가능한 주소로 수신해야 한다. Payment는 `local` 프로필의 고정 토스 주소를 실행 인자로 덮어쓰므로 `PAYMENT_TOSS_BASE_URL` 대신 위 Docker 전용 설정을 사용한다. 실제 토스용 `toss-real` 프로필과 비밀키는 이 구성에 포함하지 않는다.
