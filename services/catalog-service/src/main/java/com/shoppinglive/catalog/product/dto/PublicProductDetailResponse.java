@@ -1,6 +1,7 @@
 package com.shoppinglive.catalog.product.dto;
 
 import com.shoppinglive.catalog.client.commercecore.SalesDisplayStatus;
+import com.shoppinglive.catalog.product.entity.DeliveryType;
 import com.shoppinglive.catalog.product.entity.ProductCategory;
 
 /**
@@ -11,6 +12,9 @@ import com.shoppinglive.catalog.product.entity.ProductCategory;
  * @param purchasable 상품 전체 판매 허용(saleEnabled)과 공개 판매 상태(ON_SALE/SOLD_OUT)에 따른 진입 가능 표시. 최종 수량은
  *     Core가 판단한다
  * @param maxQuantity purchasable=true이면 입력 형식 상한 999999999, 아니면 0. 실제 재고 상한이 아니다
+ * @param originalPrice 할인 전 원래 가격 (원). 모르면 null 이고 화면은 세일 문구를 숨긴다
+ * @param freeShipping 무료배송 여부. 모르면 null 이고 화면은 무료배송 문구를 숨긴다
+ * @param deliveryType 배송 유형 (DAWN, TODAY). 모르면 null 이고 화면은 배송 유형 문구를 숨긴다
  */
 public record PublicProductDetailResponse(
         Long productId,
@@ -22,7 +26,10 @@ public record PublicProductDetailResponse(
         int available,
         boolean purchasable,
         int maxQuantity,
-        ProductCategory category) {
+        ProductCategory category,
+        Long originalPrice,
+        Boolean freeShipping,
+        DeliveryType deliveryType) {
 
     public static PublicProductDetailResponse from(PublicProductDetail detail) {
         return new PublicProductDetailResponse(
@@ -35,6 +42,9 @@ public record PublicProductDetailResponse(
                 detail.salesInfo().available(),
                 detail.purchasable(),
                 detail.maxQuantity(),
-                detail.product().getCategory());
+                detail.product().getCategory(),
+                detail.product().getOriginalPrice(),
+                detail.product().getFreeShipping(),
+                detail.product().getDeliveryType());
     }
 }

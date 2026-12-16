@@ -12,7 +12,7 @@
 
 | 테이블 | 핵심 키·열 | DDL 근거 |
 |---|---|---|
-| product | PK id; name; main_image_id/url; seller_id; category; version; sale_enabled; deleted_at; initial_sku_count | [V1](../../../../services/catalog-service/src/main/resources/db/migration/V1__catalog_baseline.sql) · [V2](../../../../services/catalog-service/src/main/resources/db/migration/V2__product_sale_control.sql) |
+| product | PK id; name; main_image_id/url; seller_id; category; version; sale_enabled; deleted_at; initial_sku_count; original_price; free_shipping; delivery_type | [V1](../../../../services/catalog-service/src/main/resources/db/migration/V1__catalog_baseline.sql) · [V2](../../../../services/catalog-service/src/main/resources/db/migration/V2__product_sale_control.sql) |
 | product_sales | PK sales_id; product_id 비유일; price; status; available; version | [V3](../../../../services/catalog-service/src/main/resources/db/migration/V3__sku_sales_replica.sql) |
 | catalog_snapshot_state | PK aggregate_id; metadata_version/inventory_version(-1=미수신); 각 payload TEXT; deleted fence | [V5](../../../../services/catalog-service/src/main/resources/db/migration/V5__catalog_snapshot_state.sql) |
 | catalog_snapshot_receipt | PK event_id; 원문 봉투 TEXT. 조회 모델과 동일 TX | [V5](../../../../services/catalog-service/src/main/resources/db/migration/V5__catalog_snapshot_state.sql) |
@@ -22,12 +22,16 @@
 | shedlock | PK name; lock_until; locked_at; locked_by. 검색 색인 잠금, 랭킹 계산 잠금 | [V6](../../../../services/catalog-service/src/main/resources/db/migration/V6__search_index_task.sql) |
 | product_view_hourly | PK(product_id, hour_start); views. 상세 조회수 시간 칸 | [V7](../../../../services/catalog-service/src/main/resources/db/migration/V7__product_view_ranking.sql) |
 | product_view_score | PK product_id; score > 0. 최근 7일 조회수 합 | [V7](../../../../services/catalog-service/src/main/resources/db/migration/V7__product_view_ranking.sql) |
+| event_outbox | PK id(증가); event_id UNIQUE; topic; message_key; payload TEXT 봉투. 행동 기록 전용, CDC가 보낸다 | [V9](../../../../services/catalog-service/src/main/resources/db/migration/V9__event_outbox.sql) |
+| banner | PK banner_id(문자열, 행동 로그 키); eyebrow; headline/tags/art(줄바꿈 구분); image_url; link_url; cta_label; tone | [V10](../../../../services/catalog-service/src/main/resources/db/migration/V10__home_banners.sql) |
+| banner_schedule | PK id(증가); banner_id; slot; display_order; [starts_at, ends_at) | [V10](../../../../services/catalog-service/src/main/resources/db/migration/V10__home_banners.sql) |
 
 ## 관계
 
 | 출발 | 도착 | 구분·조건 |
 |---|---|---|
 | coupon_display_product.coupon_id | coupon_display.coupon_id | 물리 FK · ON DELETE CASCADE |
+| banner_schedule.banner_id | banner.banner_id | 물리 FK |
 | product_sales.product_id | product.id | 논리 참조 · 이벤트 도착 순서 차이, FK 없음 |
 | coupon_display_product.product_id | product.id | 논리 참조 · FK 없음 |
 | product.id | Core.product.id | 서비스 간 원본 ID · FK 없음 |
@@ -60,6 +64,27 @@ JPA로 매핑하지 않는 테이블은 JDBC 저장 코드와 DDL을 함께 본�
 ## 통합 등록 SKU 수 (#372)
 
 V4는 product.initial_sku_count nullable INTEGER(1~100)를 추가한다. Core가 발행한 통합 등록 초기 SKU 수이며 단일 SKU로 잘못 노출되는 것을 막는 정보다. 기존 상품과 구형 이벤트는 null이다. 최신 snapshot을 반영해도 이미 아는 초기 수를 null로 덮지 않는다.
+
+## 상품 혜택 값 (#481)
+
+V8은 product에 original_price(nullable BIGINT, 0 이상), free_shipping(nullable BOOLEAN), delivery_type(nullable VARCHAR, DAWN 또는 TODAY)을 추가한다. 상품 카드의 세일, 무료배송, 배송 유형 문구 근거이며 공개 상세와 목록 응답에 그대로 싣는다. 모르는 값은 null이고 화면은 해당 문구를 숨긴다. 기존 상품은 null이다.
+
+상품 이벤트에 값이 있으면 최신 snapshot 값으로 덮고, 없으면 null로 비운다. 현재 Core 이벤트 계약(commerce.product-info.v1, commerce.catalog.snapshots.v1)에는 이 세 값이 없어 실제로는 null만 저장된다. 계약 확장은 Core와 함께 정한다.
+
+[V8](../../../../services/catalog-service/src/main/resources/db/migration/V8__product_benefits.sql)
+
+## 홈 배너 (#480)
+
+V10은 홈 배너 내용 `banner`와 게시 일정 `banner_schedule`을 만든다. 공개 API `GET /v1/banners`는 `starts_at <= 지금 < ends_at`인 일정만 자리(slot), 순서(display_order)대로 준다. 지금 시각은 주입한 `Clock`으로 읽는다. 기간이 지난 일정은 지우지 않고 조회에서만 빠지며 `ends_at` 인덱스로 거른다.
+
+- `banner_id`는 영문 소문자, 숫자, 하이픈 문자열이다. 배너 노출, 클릭 행동 로그에 그대로 실리므로 바꾸지 않는다. 브랜드 광고는 Frontend 키와 대시보드 데모 `ad_banner.key`의 `sugyeol`, `cozyhome`을 쓴다.
+- `slot`은 `HOME_HERO`(메인 배너), `HOME_BRAND_TOP`(추천 상품 아래), `HOME_BRAND_BOTTOM`(Today's Brand 아래)이다. 대시보드 데모의 브랜드 광고 위치 TOP, BOTTOM에 대응한다.
+- 브랜드 광고의 주간 자리 바꿈은 규칙으로 계산하지 않고 주마다 다른 slot의 일정 행으로 적는다.
+- 한 배너를 여러 자리, 여러 기간에 걸 수 있어 일정은 배너와 나눈다. 같은 자리의 기간 겹침은 막지 않는다.
+
+V10은 지금 Frontend 홈의 고정 배너(메인 배너 3장, 브랜드 띠 배너 2개)를 2026-12-07(월) 0시(서울)부터 52주 일정으로 넣는다. 브랜드 광고는 매주 월요일 0시(서울)에 상단, 하단을 맞바꾸며 첫 주는 수분결이 상단이다. 기간이 끝나면 배너가 없으므로 그 전에 다음 일정을 마이그레이션으로 더한다. 등록, 수정 API는 없다.
+
+[V10](../../../../services/catalog-service/src/main/resources/db/migration/V10__home_banners.sql)
 
 ## 독립 revision 저장
 
@@ -114,3 +139,13 @@ curl -s -X POST "$ES/_aliases" -H 'Content-Type: application/json' -d '{
 `catalog.ranking.cron`(기본 매시 5분, Asia/Seoul)마다 최근 `window`(기본 7일) 칸의 합으로 `product_view_score`를 다시 계산한다. 점수가 바뀌거나 0이 된 상품만 고치고 같은 TX에서 `index_task`를 남겨, 부분 색인이 ES 문서의 `viewScore`를 고친다. 집계 기간보다 오래된 칸은 지운다. `shedlock`의 `catalog-view-ranking` 잠금으로 Pod가 여러 개여도 한 번만 돈다. 색인 잠금과 이름이 달라 색인과 동시에 돌 수 있지만 `index_task`만 남기므로 다음 부분 색인이 반영한다. 검색 색인을 꺼도 조회수와 점수는 계속 쌓인다.
 
 목록의 `sort=RANKING`은 `viewScore` 내림차순이고 같으면 상품 ID 내림차순(최신 상품 먼저)이다. `viewScore`를 추가하면서 매핑 버전을 3으로 올려, 배포 직후 전체 색인을 다시 한다.
+
+## 행동 기록 저장 (#479)
+
+`POST /v1/behavior-events`가 검사를 통과한 행동 기록을 `event_outbox`에 공통 봉투로 한 건씩 남긴다. 모양은 공통 모듈 `OutboxMessage`와 같고, 토픽은 `catalog.behavior.v1`, `message_key`는 visitorId다. 별도 행동 로그 테이블은 없다. 원본 보관과 조회는 ClickHouse가 맡는다.
+
+같은 eventId는 `INSERT ... ON CONFLICT DO NOTHING`으로 한 번만 저장한다. 이미 저장된 기록이 섞여도 같이 온 새 기록은 저장된다. 이 표의 유일 제약은 `event_id`뿐이라 충돌 열을 적지 않아도 뜻이 같다(통합 테스트의 H2가 충돌 열 지정을 받지 않는다).
+
+Kafka 전달은 Debezium(CDC) EventRouter가 맡는다(Infra L5). Catalog는 공통 relay를 쓰지 않으며 `shoppinglive.outbox.relay.excluded-topics`에 이 토픽을 넣어 두었다. CDC는 `published_at`을 채우지 않으므로 relay용 미발행 부분 인덱스는 만들지 않았다. 행을 지우면 중복 제거 기간도 줄어들므로 삭제 주기는 L5에서 커넥터 위치 확인과 함께 정한다. 계약은 [catalog-behavior.yaml](../../../../contracts/events/catalog-behavior.yaml), 흐름은 행동 로그 흐름 문서(Backend#478)를 따른다.
+
+[H2 저장 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventCollectorTest.java) · [PostgreSQL 동일 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventCollectorPostgresTest.java) · [HTTP 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventHttpTest.java).

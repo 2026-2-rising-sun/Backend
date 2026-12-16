@@ -992,7 +992,7 @@ UPDATE payment SET refunded_amount = refunded_amount + :x
 - **제약 3** **환불·보상·결과 불명 조회는 원래 PG로만 보냅니다.** 그 PG의 서킷이 열려 있으면 그 주기를 건너뛰고 시도 횟수와 일정을 바꾸지 않습니다. 회복 뒤 원래 PG로 나갑니다.
 - **수동 전환** 운영자는 PG별 "새 결제 차단" 플래그를 내부 API로 켜고 끕니다. 플래그는 DB에 있어 모든 파드에 적용됩니다. 점검 공지나 결제창만 죽은 장애처럼 서킷이 잡지 못하는 경우에 씁니다. 이미 그 PG로 정해진 결제의 호출은 막지 않습니다.
 - **배포 주의** Payment(#452)를 먼저, CommerceCore(#455)를 나중에 배포합니다. #455 이후 Core는 `pgProvider`가 없는 Payment 응답을 계약 위반으로 거부하므로 역순이면 결제가 멈춥니다. Core 기존 행은 결제창(`pg_order_id`)이 있으면 `TOSS`로 채우고, 없으면 NULL로 둡니다. 자세한 내용은 [ADR 0337-6](../../../adr/0337-6-pg-circuit-breaker-routing.md#배포-순서와-기존-데이터)에 있습니다.
-- **한계** Frontend가 `pgProvider`로 결제창을 나누기 전까지 2차 PG로 정해진 결제는 실제 화면에서 결제창을 열 수 없습니다. 장애가 조회 마감(30분)보다 길면 결과 불명 결제는 회복 뒤 마지막 조회를 1번 받고, 그래도 모르면 사람이 확인합니다.
+- **한계** Frontend가 `pgProvider`로 결제창을 나누기 전까지 2차 PG로 정해진 결제는 실제 화면에서 결제창을 열 수 없습니다([Frontend#111](https://github.com/2026-2-rising-sun/Frontend/issues/111)에서 진행). 장애가 조회 마감(30분)보다 길면 결과 불명 결제는 회복 뒤 마지막 조회를 1번 받고, 그래도 모르면 사람이 확인합니다.
 - **구현** 2차 PG는 토스와 같은 API의 Mock(`MOCK_2`)입니다. Mock PG 두 개에 장애 주입(지연, 5xx, 응답 없음)을 넣어 확인합니다. 진행: 요구사항·계약·ADR을 먼저 정했고 코드는 #452–#455에서 만듭니다.
 
 
@@ -1419,7 +1419,7 @@ ledger\_journal.ref\_type·ref\_id는 결제·환불·
 | --- | --- | --- | --- |
 | `refund.refund_request_id` | VARCHAR | UNIQUE | Commerce의 환불 요청 ID. Commerce가 만든 UUID다. 같은 요청이 두 번 와도 환불은 하나다. **고객 환불은 토스 취소 요청의 Idempotency\-Key로 그대로 보낸다**(별도 키 컬럼 없음). 시스템 보상은 `cancel-{pg_order_id}`(마지막 승인 시도의 결제창 ID)를 쓴다 |
 | `refund.purpose` | VARCHAR | enum | USER\_REFUND(고객 환불), SYSTEM\_COMPENSATION(늦은 승인·승인 결과 불명 · Commerce가 요청 · 흐름 6\). 결제당 진행 중 SYSTEM\_COMPENSATION은 1건(부분 UNIQUE) |
-| `refund.request_payload` | TEXT |  | 받은 요청 payload 원문. 결과에 그대로 실어야 Core가 받는다 |
+| `refund.request_payload` | TEXT |  | 받은 요청 payload 원문. 같은 요청 재수신과 다른 본문 충돌을 가리고, 판매자별 금액을 읽는다. 결과에는 싣지 않는다 |
 | `refund.execution_id` | UUID | UNIQUE | 결과의 executionId. 요청당 하나이고 바뀌지 않는다 |
 | `refund.status` | VARCHAR | enum | PROCESSING, UNKNOWN, SUCCEEDED, FAILED, NO\_CHARGE. UNKNOWN 결과는 보내지 않는다 |
 | `refund.result_payload` | TEXT | nullable | 마지막으로 보낸 결과. 같은 요청을 다시 받으면 이 값을 그대로 다시 보낸다 |
@@ -2555,7 +2555,7 @@ Question 승인 설명은 "인증 후 10분", 상태 설명은 "`EXPIRED`는 30�
 | 이벤트 (eventType) | 토픽 · 키 | 방향 | payload | 받는 쪽의 한 번만 반영 |
 | --- | --- | --- | --- | --- |
 | 결제 승인됨 `PaymentApproved` | `payment.execution.results.v1` · orderRef | Payment → Commerce | paymentId, orderRef, amount, approvedAt | 보조 경로. 주 경로는 Commerce 1초 폴링의 HTTP 조회이고 둘은 같은 함수다. 회원 guard → 주문 묶음 잠금 아래 결제 확인 중이면 PAID, 이미 PAID(같은 결제)는 무시, 보상 없이 닫힌 주문이면 "환불 요청됨"(LATE_APPROVAL) 발행, 보상 중이면 기존 보상으로 수렴. 기한 뒤 보상이 결제를 CANCELED로 선점하면 이 이벤트는 나가지 않는다. Payment는 판단 없이 항상 보낸다 |
-| 환불 결과 기록됨 `RefundResultRecorded` | `payment.refund.results.v1` · orderRef | Payment → Commerce | 받은 요청 payload 그대로 \+ executionId(UUID, 요청당 고정), resultVersion(1부터), status(SUCCEEDED·FAILED·NO\_CHARGE), refundedAmount, resolvedAt, nextActionAt(null), failureCode | 요청 원문·executionId·resultVersion으로 검증해 한 번만 반영. 같은 버전은 같은 payload. Payment는 UNKNOWN을 보내지 않고, 같은 요청 ID에 다른 본문이 오면 결과를 보내지 않는다(Core가 거부하면 파티션이 막힘) |
+| 환불 결과 기록됨 `RefundResultRecorded` | `payment.refund.results.v1` · orderRef | Payment → Commerce | refundRequestId, orderRef, paymentId \+ executionId(UUID, 요청당 고정), resultVersion(1부터), status(SUCCEEDED·FAILED·NO\_CHARGE), refundedAmount, resolvedAt, nextActionAt(null), failureCode | refundRequestId로 보관한 요청을 찾아 executionId·resultVersion으로 한 번만 반영. 같은 버전은 같은 payload. Payment는 UNKNOWN을 보내지 않고, 같은 요청 ID에 다른 본문이 오면 결과를 보내지 않는다 |
 | 환불 요청됨 `RefundRequested` | `commerce.refund.requests.v1` · orderRef | Commerce → Payment | refundRequestId, orderRef, paymentId, purpose(USER\_REFUND·SYSTEM\_COMPENSATION), reason, currency, amount, items, requestedAt | `refund_request_id`로 `INSERT … ON CONFLICT DO NOTHING` → 0행이면 같은 본문은 저장 결과 재발행, 다른 본문은 충돌 기록만. 결제가 없거나 paymentId가 없거나 다르면 FAILED. 해석할 수 없으면 `commerce.refund.requests.v1.payment.dlt` |
 | 구매확정됨 `PurchaseConfirmed` | `commerce.purchase-confirmations.v1` · sellerOrderNumber | Commerce → Payment | sellerOrderNumber, sellerId, confirmedAt | `INSERT INTO settlement_item … ON CONFLICT DO NOTHING`(UNIQUE `(kind, source_id)`) → 0행이면 끝. 판매 금액 \= `payment_seller_amount.amount` − 그 판매자 주문의 **성공한** 환불 합. 수수료율은 `payment_seller_amount`의 복사값 |
 | 지급 완료됨 `PayoutCompleted` | `payment.payout-results.v1` · sellerId | Payment → Notification | payoutId, sellerId, amount, payoutDate | 알림만. `eventId` 중복은 알림 쪽 규칙 |

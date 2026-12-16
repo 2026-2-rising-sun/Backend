@@ -2,6 +2,7 @@ package com.shoppinglive.catalog.product.repository;
 
 import static org.assertj.core.api.Assertions.*;
 
+import com.shoppinglive.catalog.product.entity.DeliveryType;
 import com.shoppinglive.catalog.product.entity.ProductCategory;
 import com.shoppinglive.catalog.product.event.ProductInfoEventMessage;
 import java.time.Instant;
@@ -99,6 +100,52 @@ class ProductReplicaRepositoryTest {
                 .isEqualTo(23);
         assertThat(jdbc.queryForObject("SELECT name FROM product WHERE id=7", String.class))
                 .isEqualTo("상품 23");
+    }
+
+    @Test
+    @DisplayName("혜택 값은 최신 snapshot 값으로 저장하고, 최신 snapshot에 값이 없으면 null로 비운다")
+    void storesBenefitsFromLatestSnapshot() {
+        var base = snapshot(0, "처음", null);
+        assertThat(products.apply(withBenefits(base, 0, 49000L, true, DeliveryType.TODAY)))
+                .isTrue();
+        assertThat(
+                        jdbc.queryForMap(
+                                "SELECT original_price,free_shipping,delivery_type FROM product WHERE id=7"))
+                .containsEntry("original_price", 49000L)
+                .containsEntry("free_shipping", true)
+                .containsEntry("delivery_type", "TODAY");
+        assertThat(products.apply(withBenefits(base, 1, null, null, null))).isTrue();
+        assertThat(
+                        jdbc.queryForMap(
+                                "SELECT original_price,free_shipping,delivery_type FROM product WHERE id=7"))
+                .containsEntry("original_price", null)
+                .containsEntry("free_shipping", null)
+                .containsEntry("delivery_type", null);
+    }
+
+    private ProductInfoEventMessage withBenefits(
+            ProductInfoEventMessage p,
+            long version,
+            Long originalPrice,
+            Boolean freeShipping,
+            DeliveryType deliveryType) {
+        return new ProductInfoEventMessage(
+                p.productId(),
+                p.name(),
+                p.description(),
+                p.category(),
+                p.mainImageId(),
+                p.mainImageUrl(),
+                p.sellerId(),
+                version,
+                p.createdAt(),
+                p.updatedAt(),
+                p.saleEnabled(),
+                p.deletedAt(),
+                p.initialSkuCount(),
+                originalPrice,
+                freeShipping,
+                deliveryType);
     }
 
     private ProductInfoEventMessage snapshot(long version, String name, ProductCategory category) {
