@@ -2,6 +2,8 @@ package com.shoppinglive.catalog.config;
 
 import com.shoppinglive.common.security.JsonSecurityErrorHandler;
 import com.shoppinglive.common.security.MemberJwtAuthenticationConverter;
+import com.shoppinglive.common.security.ServiceCallerTokenValidator;
+import com.shoppinglive.common.security.ServiceTokenAuthenticationFilter;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,9 +15,29 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
 @Configuration(proxyBeanMethods = false)
 public class CatalogSecurityConfiguration {
+    @Bean
+    @Order(1)
+    SecurityFilterChain internalRequests(
+            HttpSecurity http, ServiceCallerTokenValidator callers, JsonSecurityErrorHandler errors)
+            throws Exception {
+        return stateless(http.securityMatcher("/v1/internal/**"), errors)
+                .authorizeHttpRequests(
+                        auth ->
+                                auth.requestMatchers(
+                                                HttpMethod.POST, "/v1/internal/product-displays")
+                                        .hasAuthority("SERVICE_commercecore")
+                                        .anyRequest()
+                                        .denyAll())
+                .addFilterBefore(
+                        new ServiceTokenAuthenticationFilter(callers, errors),
+                        AnonymousAuthenticationFilter.class)
+                .build();
+    }
+
     @Bean
     @Order(2)
     SecurityFilterChain products(

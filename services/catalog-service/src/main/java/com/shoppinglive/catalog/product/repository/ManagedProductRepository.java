@@ -1,5 +1,6 @@
 package com.shoppinglive.catalog.product.repository;
 
+import com.shoppinglive.catalog.product.dto.ProductDisplays;
 import com.shoppinglive.catalog.product.dto.RegisterProductRequest.InitialSku;
 import com.shoppinglive.catalog.product.dto.SellerProductResponse;
 import com.shoppinglive.catalog.product.dto.SkuOption;
@@ -252,6 +253,56 @@ public class ManagedProductRepository {
                 .toList();
     }
 
+    /** 요청한 버전의 이름·사진과 상품의 현재 주문 가능 여부, SKU의 현재 옵션. 없는 버전과 상품에 속하지 않는 SKU는 결과에 없다. */
+    public List<DisplayRow> findDisplays(Collection<ProductDisplays.Item> items) {
+        if (items.isEmpty()) return List.of();
+        List<DisplayRow> rows =
+                jdbc.query(
+                        """
+                        SELECT s.sku_id, h.product_version, h.name, h.image_key, p.publication_status,
+                               p.deleted_at IS NOT NULL AS deleted
+                        FROM display_sku s
+                        JOIN product_display_history h ON h.product_id = s.product_id
+                        JOIN product p ON p.id = s.product_id
+                        WHERE (s.sku_id, h.product_id, h.product_version) IN (:items)
+                        """,
+                        Map.of(
+                                "items",
+                                items.stream()
+                                        .map(
+                                                item ->
+                                                        new Object[] {
+                                                            item.skuId(),
+                                                            item.productId(),
+                                                            item.version()
+                                                        })
+                                        .toList()),
+                        (rs, n) ->
+                                new DisplayRow(
+                                        rs.getLong("sku_id"),
+                                        rs.getInt("product_version"),
+                                        rs.getString("name"),
+                                        rs.getString("image_key"),
+                                        !rs.getBoolean("deleted")
+                                                && PublicationStatus.valueOf(
+                                                                rs.getString("publication_status"))
+                                                        .orderable(),
+                                        List.of()));
+        Map<Long, List<SkuOption>> options =
+                findOptions(rows.stream().map(DisplayRow::skuId).distinct().toList());
+        return rows.stream()
+                .map(
+                        row ->
+                                new DisplayRow(
+                                        row.skuId(),
+                                        row.version(),
+                                        row.name(),
+                                        row.imageKey(),
+                                        row.orderable(),
+                                        options.getOrDefault(row.skuId(), List.of())))
+                .toList();
+    }
+
     private Map<Long, List<SkuOption>> findOptions(Collection<Long> skuIds) {
         Map<Long, List<SkuOption>> options = new HashMap<>();
         if (skuIds.isEmpty()) return options;
@@ -329,6 +380,14 @@ public class ManagedProductRepository {
                     Map.of("status", status.name(), "id", product.productId()));
         }
     }
+
+    public record DisplayRow(
+            long skuId,
+            int version,
+            String name,
+            String imageKey,
+            boolean orderable,
+            List<SkuOption> options) {}
 
     public record PendingSku(
             long skuId,

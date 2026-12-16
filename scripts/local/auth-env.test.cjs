@@ -65,7 +65,7 @@ test('로컬 키가 일치하고 TTL 누락·오류와 인증정보 덮어쓰기
     const tokens = Object.entries(env)
       .filter(([key]) => key.endsWith('_SERVICE_TOKEN'))
       .map(([, value]) => value);
-    assert.equal(new Set(tokens).size, 5);
+    assert.equal(new Set(tokens).size, 6);
     assert.equal(env.MEMBER_SESSION_BASE_URL, 'http://localhost:8081');
     assert.equal(run(args).status, 1);
     assert.equal(fs.readFileSync(envPath, 'utf8'), saved);
@@ -82,7 +82,7 @@ test('로컬 키가 일치하고 TTL 누락·오류와 인증정보 덮어쓰기
         `
       const a=require('node:assert/strict');
       for (const key of ['MEMBER_JWT_PRIVATE_KEY_LOCATION','MEMBER_JWT_KEY_ID','MEMBER_ACCESS_TOKEN_TTL','MEMBER_REFRESH_TOKEN_TTL','UNUSED_CATALOG_SERVICE_TOKEN','CATALOG_MEMBER_SERVICE_TOKEN','LIVE_MEMBER_SERVICE_TOKEN']) a.equal(process.env[key],undefined);
-      for (const key of ['MEMBER_JWT_PUBLIC_KEY_SET_LOCATION','MEMBER_SESSION_BASE_URL','COMMERCECORE_MEMBER_SERVICE_TOKEN','COMMERCECORE_PAYMENT_SERVICE_TOKEN','CATALOG_COMMERCECORE_SERVICE_TOKEN']) a.ok(process.env[key]);
+      for (const key of ['MEMBER_JWT_PUBLIC_KEY_SET_LOCATION','MEMBER_SESSION_BASE_URL','COMMERCECORE_MEMBER_SERVICE_TOKEN','COMMERCECORE_PAYMENT_SERVICE_TOKEN','CATALOG_COMMERCECORE_SERVICE_TOKEN','COMMERCECORE_CATALOG_SERVICE_TOKEN']) a.ok(process.env[key]);
     `,
       ],
       {
@@ -104,7 +104,7 @@ test('로컬 키가 일치하고 TTL 누락·오류와 인증정보 덮어쓰기
         '-e',
         `
       const a=require('node:assert/strict');
-      for (const key of ['MEMBER_SESSION_BASE_URL','CATALOG_COMMERCECORE_SERVICE_TOKEN','COMMERCECORE_PAYMENT_SERVICE_TOKEN','UNUSED_CATALOG_SERVICE_TOKEN','LIVE_COMMERCECORE_SERVICE_TOKEN']) a.equal(process.env[key],undefined);
+      for (const key of ['MEMBER_SESSION_BASE_URL','CATALOG_COMMERCECORE_SERVICE_TOKEN','COMMERCECORE_CATALOG_SERVICE_TOKEN','COMMERCECORE_PAYMENT_SERVICE_TOKEN','UNUSED_CATALOG_SERVICE_TOKEN','LIVE_COMMERCECORE_SERVICE_TOKEN']) a.equal(process.env[key],undefined);
       for (const key of ['MEMBER_JWT_PRIVATE_KEY_LOCATION','CATALOG_MEMBER_SERVICE_TOKEN','COMMERCECORE_MEMBER_SERVICE_TOKEN']) a.ok(process.env[key]);
     `,
       ],
@@ -115,6 +115,12 @@ test('로컬 키가 일치하고 TTL 누락·오류와 인증정보 덮어쓰기
       },
     );
     assert.equal(member.status, 0, member.stderr);
+    const catalog = run(['exec','catalog','--env',envPath,'--',process.execPath,'-e', `
+      const a=require('node:assert/strict');
+      for (const key of ['CATALOG_COMMERCECORE_SERVICE_TOKEN','COMMERCECORE_CATALOG_SERVICE_TOKEN']) a.ok(process.env[key]);
+      a.equal(process.env.COMMERCECORE_PAYMENT_SERVICE_TOKEN,undefined);
+    `]);
+    assert.equal(catalog.status, 0, catalog.stderr);
     const notification = run(['exec','notification','--env',envPath,'--',process.execPath,'-e', `
       const a=require('node:assert/strict');
       a.ok(process.env.NOTIFICATION_MEMBER_SERVICE_TOKEN);

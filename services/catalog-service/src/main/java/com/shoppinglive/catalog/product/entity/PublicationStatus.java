@@ -20,6 +20,11 @@ public enum PublicationStatus {
         return displayStatus;
     }
 
+    /** 새 주문을 받을 수 있는 상태인지. 재고는 Core가 주문할 때 판단하므로 품절 상품도 true다. */
+    public boolean orderable() {
+        return this == PUBLIC || this == SOLD_OUT;
+    }
+
     /** SKU의 등록·재고 상태에 맞춰 다시 정한다. 판매자가 숨긴 상품은 그대로 둔다. */
     public PublicationStatus recalculate(boolean allSkusRegistered, boolean anySkuAvailable) {
         if (this == PRIVATE) return PRIVATE;
