@@ -5541,7 +5541,6 @@ responses:
 | data.status | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;AVAILABLE&quot;, &quot;RESERVED&quot;, &quot;USED&quot;, &quot;EXPIRED&quot;&#93;} |
 | data.claimedAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
 | data.expiresAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
-| data.skuIds | array | 필수 | 이 쿠폰을 적용할 수 있는 SKU | — |
 | error | null | 필수 |  | — |
 
 #### 200 · application/json
@@ -5557,7 +5556,6 @@ responses:
 | data.status | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;AVAILABLE&quot;, &quot;RESERVED&quot;, &quot;USED&quot;, &quot;EXPIRED&quot;&#93;} |
 | data.claimedAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
 | data.expiresAt | string | 필수 |  | {&quot;format&quot;: &quot;date-time&quot;} |
-| data.skuIds | array | 필수 | 이 쿠폰을 적용할 수 있는 SKU | — |
 | error | null | 필수 |  | — |
 
 #### 400 · application/json
@@ -5816,57 +5814,6 @@ responses:
 ## 전체 스키마 원본
 
 공통·순환 참조는 계약의 components 정의를 따릅니다.
-
-### commercecore-service.yaml
-
-```yaml
-components:
-  schemas:
-    MemberCoupon:
-      type: object
-      required:
-      - id
-      - couponId
-      - name
-      - fixedDiscount
-      - status
-      - claimedAt
-      - expiresAt
-      - skuIds
-      properties:
-        id:
-          type: string
-          format: uuid
-        couponId:
-          type: string
-          format: uuid
-        name:
-          type: string
-        fixedDiscount:
-          type: integer
-          format: int64
-          minimum: 1
-        status:
-          type: string
-          enum:
-          - AVAILABLE
-          - RESERVED
-          - USED
-          - EXPIRED
-        claimedAt:
-          type: string
-          format: date-time
-        expiresAt:
-          type: string
-          format: date-time
-        skuIds:
-          type: array
-          items:
-            type: integer
-            format: int64
-            minimum: 1
-          description: 이 쿠폰을 적용할 수 있는 SKU
-```
 
 ### common.yaml
 
@@ -6806,7 +6753,41 @@ components:
         success:
           const: true
         data:
-          $ref: ./commercecore-service.yaml#/components/schemas/MemberCoupon
+          type: object
+          required:
+          - id
+          - couponId
+          - name
+          - fixedDiscount
+          - status
+          - claimedAt
+          - expiresAt
+          properties:
+            id:
+              type: string
+              format: uuid
+            couponId:
+              type: string
+              format: uuid
+            name:
+              type: string
+            fixedDiscount:
+              type: integer
+              format: int64
+              minimum: 1
+            status:
+              type: string
+              enum:
+              - AVAILABLE
+              - RESERVED
+              - USED
+              - EXPIRED
+            claimedAt:
+              type: string
+              format: date-time
+            expiresAt:
+              type: string
+              format: date-time
         error:
           type: 'null'
     PublicPromotionListEnvelope:
@@ -6972,4 +6953,4 @@ components:
       $ref: ./common.yaml#/components/securitySchemes/BearerAuth
 ```
 
-입력 SHA-256: `8ff17d048ee4dbd9d5320435f227fcf855cce7b4cac27d3cf0f9469a70b65597`
+입력 SHA-256: `129a7dd6bfbc7e1d1657e4a8a33ffa9978e4315d34ccf218f1edaf777c15ac54`
