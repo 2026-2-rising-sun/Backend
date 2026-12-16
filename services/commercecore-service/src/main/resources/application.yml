@@ -27,6 +27,9 @@ shoppinglive:
       audience: shoppinglive-api
       public-key-set-location: ${MEMBER_JWT_PUBLIC_KEY_SET_LOCATION}
 
+server:
+  port: 8083
+
 commercecore:
   catalog-client:
     base-url: ${COMMERCECORE_CATALOG_BASE_URL:http://localhost:8082}
@@ -53,3 +56,21 @@ management:
 logging:
   pattern:
     level: "%5p [${spring.application.name},%X{requestId:-}]"
+
+---
+# Infra 로컬 미들웨어를 사용한다. 이전 Core가 쓰던 DB는 테이블 구조가 달라 새 DB를 지정해야 한다.
+spring:
+  config:
+    activate:
+      on-profile: local
+  kafka:
+    bootstrap-servers: localhost:${KAFKA_PORT:29092}
+  datasource:
+    url: ${COMMERCECORE_DATABASE_URL:jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/commercecore}
+    username: ${POSTGRES_USER:shoppinglive}
+    password: ${POSTGRES_PASSWORD:changeme}
+
+shoppinglive:
+  security:
+    session:
+      base-url: ${MEMBER_SESSION_BASE_URL:http://localhost:8081}
