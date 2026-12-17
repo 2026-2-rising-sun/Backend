@@ -1,9 +1,5 @@
 # Member DB ERD
 
-<!-- visual: relations -->
-
-기준: `e5a1b66bf3b06a971b1242dd02bd623e717c2902`의 코드·계약 조사. #330의 미커밋 문서 변경을 포함하며 업무 코드 변경은 없다. 실제 DB·HTTP·Kafka·PG 실행 검증은 별도다.
-
 전체 CREATE/ALTER 순서를 대조한 테이블·핵심 키·관계 요약이다. 전체 열 타입·인덱스·CHECK와 데이터 이관 SQL은 아래 원본을 따른다. 운영 DB에 적용된 실제 스키마를 조회한 결과는 아니다.
 
 ## 테이블
@@ -34,4 +30,4 @@ V3의 withdrawn_at·security_revoked_at과 V4의 ADMIN→SELLER 전환을 포함
 
 JPA 매핑: [Member.java](../../../../services/member-service/src/main/java/com/shoppinglive/member/members/entity/Member.java).
 
-JPA로 매핑하지 않는 테이블은 JDBC 저장 코드와 DDL을 함께 본다. 상태·제약을 변경할 때 이 문서와 HTML을 재생성하고 실제 DB 검증 여부를 별도로 기록한다.
+JPA로 매핑하지 않는 테이블은 JDBC 저장 코드와 DDL을 함께 본다. 상태·제약을 변경할 때 이 문서를 함께 고친다.

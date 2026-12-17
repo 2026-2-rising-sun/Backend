@@ -2,8 +2,6 @@
 
 상태: 회원·판매자 API와 쿠폰 이벤트 구현
 
-<!-- visual: relations -->
-
 [주문·환불 ERD](../order/erd.md) · [API 계약](../../../../../contracts/api/commercecore-service.yaml)
 
 쿠폰 정의는 판매자가 만든 발급 조건이고, 회원 쿠폰은 회원이 받은 한 장이다. 한 장은 주문 품목 하나에 쓴다.

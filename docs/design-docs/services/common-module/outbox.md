@@ -1,7 +1,5 @@
 # 공통 Outbox 발행 흐름
 
-<!-- visual: relations -->
-
 기준: dev `d42c3b787f12b716789d35c8df37dd63a2b42ddc`에 병합된 #379의 CDC/relay 배타적 전달 변경을 반영한다. 이전 Outbox 동작을 보존하고 Core만 Catalog 토픽을 제외한다.
 
 ## 책임과 조건
