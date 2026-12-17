@@ -148,6 +148,7 @@ parameters:
   schema:
     type: integer
     minimum: 0
+    maximum: 1000000
     default: 0
 - name: size
   in: query
@@ -560,7 +561,7 @@ responses:
 
 회원이 수령할 수 있는 쿠폰 조회
 
-현재 이벤트 중이고 수량이 남은 쿠폰. 같은 종류를 이미 수령한 회원에게는 노출하지 않는다. 이벤트 종료와 쿠폰 사용 만료는 별도다. 발급 종료가 빠른 순서로 조회한다.
+현재 이벤트 중이고 수량이 남은 쿠폰. 같은 종류를 이미 수령한 회원에게는 노출하지 않는다. 이벤트 종료와 쿠폰 사용 만료는 별도다. 발급 종료가 빠른 순서로 조회한다. 쿠폰을 받으면 목록에서 빠져 순서가 당겨지므로 page=0부터 다시 조회한다.
 
 **인증:** `[{"BearerAuth": []}]`
 **태그:** Coupons
@@ -651,13 +652,14 @@ x-required-roles:
 - USER
 - SELLER
 description: 현재 이벤트 중이고 수량이 남은 쿠폰. 같은 종류를 이미 수령한 회원에게는 노출하지 않는다. 이벤트 종료와 쿠폰 사용 만료는
-  별도다. 발급 종료가 빠른 순서로 조회한다.
+  별도다. 발급 종료가 빠른 순서로 조회한다. 쿠폰을 받으면 목록에서 빠져 순서가 당겨지므로 page=0부터 다시 조회한다.
 parameters:
 - name: page
   in: query
   schema:
     type: integer
     minimum: 0
+    maximum: 1000000
     default: 0
 - name: size
   in: query
@@ -993,6 +995,7 @@ parameters:
   schema:
     type: integer
     minimum: 0
+    maximum: 1000000
     default: 0
 - name: size
   in: query
@@ -1715,4 +1718,4 @@ components:
         세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 ```
 
-입력 SHA-256: `f0dd40a165d5f1bb77f7f437baf5fb778dba83409af72282da8043dbfeec3296`
+입력 SHA-256: `cd60927985c9fbc3db02a11354b893ec9a5e093a40ea0d076c7032576673a750`
