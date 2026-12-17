@@ -7,7 +7,7 @@ channels:
   skuChanges:
     address: commerce.catalog.sku-changes.v1
     description: >-
-      키와 aggregateId는 sku:{skuId}다. 가격과 가용 재고는 각각 독립적인 버전으로 갱신한다.
+      키와 aggregateId는 sku:{skuId}다. priceVersion과 inventoryVersion은 Core가 각각 올린다. Catalog는 버전을 비교하지 않고 같은 키로 받은 순서대로 덮어쓴다.
       Core는 가격 변경을 즉시 기록하고 가용 재고는 배치에서 최신 수량을 기록한다.
       Debezium이 Core Outbox에서 이 토픽으로 전달한다. 로컬 프로필에서는 Debezium 없이 일반 relay가 같은 내용으로 보낸다.
     messages:
