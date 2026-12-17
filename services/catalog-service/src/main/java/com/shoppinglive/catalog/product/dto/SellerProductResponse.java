@@ -31,6 +31,6 @@ public record SellerProductResponse(
                 skus);
     }
 
-    /** price와 available은 등록할 때 입력한 값이다. */
+    /** price는 등록하거나 마지막으로 바꾼 가격이다. available은 등록할 때 입력한 값이며 이후의 재고 변화는 반영하지 않는다. */
     public record Sku(long skuId, List<SkuOption> options, long price, int available) {}
 }
