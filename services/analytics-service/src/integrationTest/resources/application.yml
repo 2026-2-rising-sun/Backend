@@ -1,0 +1,10 @@
+# 테스트 classpath 에서 main 의 application.yml 을 통째로 가린다(병합되지 않음).
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true

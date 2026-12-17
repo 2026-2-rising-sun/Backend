@@ -41,6 +41,7 @@ services:
       CATALOG_MEMBER_SERVICE_TOKEN: ${CATALOG_MEMBER_SERVICE_TOKEN:-}
       COMMERCECORE_MEMBER_SERVICE_TOKEN: ${COMMERCECORE_MEMBER_SERVICE_TOKEN:-}
       NOTIFICATION_MEMBER_SERVICE_TOKEN: ${NOTIFICATION_MEMBER_SERVICE_TOKEN:-}
+      ANALYTICS_MEMBER_SERVICE_TOKEN: ${ANALYTICS_MEMBER_SERVICE_TOKEN:-}
     volumes:
       - *public-key
       - type: bind
@@ -106,6 +107,20 @@ services:
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       MEMBER_SESSION_BASE_URL: ${NOTIFICATION_DOCKER_MEMBER_BASE_URL:-http://member:8080}
       NOTIFICATION_MEMBER_SERVICE_TOKEN: ${NOTIFICATION_MEMBER_SERVICE_TOKEN:-}
+    volumes: [*public-key]
+
+  analytics:
+    <<: *app
+    image: ${ANALYTICS_DOCKER_IMAGE:-shoppinglive-analytics:local}
+    build:
+      context: ../..
+      dockerfile: services/analytics-service/Dockerfile
+    ports: ["127.0.0.1:${ANALYTICS_DOCKER_PORT:-8087}:8080"]
+    environment:
+      <<: *jwt-environment
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MEMBER_SESSION_BASE_URL: ${ANALYTICS_DOCKER_MEMBER_BASE_URL:-http://member:8080}
+      ANALYTICS_MEMBER_SERVICE_TOKEN: ${ANALYTICS_MEMBER_SERVICE_TOKEN:-}
     volumes: [*public-key]
 
   payment:

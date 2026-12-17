@@ -61,6 +61,7 @@ jobs:
           - payment-service
           - live-service
           - notification-service
+          - analytics-service
         platform: [amd64, arm64]
         include:
           - platform: amd64
@@ -129,6 +130,7 @@ jobs:
           - payment-service
           - live-service
           - notification-service
+          - analytics-service
     steps:
       - name: Download digests
         uses: actions/download-artifact@v4

@@ -12,12 +12,13 @@ import sys
 ROOT = Path(__file__).resolve().parents[3]
 
 SERVICES = ("member-service", "catalog-service", "commercecore-service", "payment-service", "live-service",
-            "notification-service")
+            "notification-service", "analytics-service")
 SPEC = importlib.util.spec_from_file_location(
     "api_structure", Path(__file__).resolve().parents[1] / "api/check_structure.py")
 API = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(API)
-MIGRATION_SERVICES = SERVICES
+# Analytics 는 DB 가 없어 마이그레이션 테스트도 없다.
+MIGRATION_SERVICES = tuple(service for service in SERVICES if service != "analytics-service")
 POSTGRES_SERVICES = {"catalog-service", "commercecore-service", "payment-service", "live-service"}
 # Nori 분석기가 있는 ES 로 검색 색인과 검색을 확인한다.
 ELASTICSEARCH_SERVICES = {"catalog-service"}

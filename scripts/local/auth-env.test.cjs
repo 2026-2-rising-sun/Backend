@@ -64,7 +64,7 @@ test('로컬 키가 일치하고 TTL 누락·오류와 인증정보 덮어쓰기
     const tokens = Object.entries(env)
       .filter(([key]) => key.endsWith('_SERVICE_TOKEN'))
       .map(([, value]) => value);
-    assert.equal(new Set(tokens).size, 6);
+    assert.equal(new Set(tokens).size, 7);
     assert.equal(env.MEMBER_SESSION_BASE_URL, 'http://localhost:8081');
     assert.equal(run(args).status, 1);
     assert.equal(fs.readFileSync(envPath, 'utf8'), saved);
@@ -128,6 +128,12 @@ test('로컬 키가 일치하고 TTL 누락·오류와 인증정보 덮어쓰기
       for (const key of ['MEMBER_JWT_PRIVATE_KEY_LOCATION','CATALOG_MEMBER_SERVICE_TOKEN','COMMERCECORE_MEMBER_SERVICE_TOKEN']) a.equal(process.env[key],undefined);
     `]);
     assert.equal(notification.status, 0, notification.stderr);
+    const analytics = run(['exec','analytics','--env',envPath,'--',process.execPath,'-e', `
+      const a=require('node:assert/strict');
+      for (const key of ['ANALYTICS_MEMBER_SERVICE_TOKEN','MEMBER_SESSION_BASE_URL','MEMBER_JWT_PUBLIC_KEY_SET_LOCATION']) a.ok(process.env[key]);
+      for (const key of ['MEMBER_JWT_PRIVATE_KEY_LOCATION','NOTIFICATION_MEMBER_SERVICE_TOKEN']) a.equal(process.env[key],undefined);
+    `]);
+    assert.equal(analytics.status, 0, analytics.stderr);
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }

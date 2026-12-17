@@ -14,6 +14,7 @@
 | Catalog | 상품 이름·사진·설명과 버전별 이력, 공개 목록·검색, 표시용 가격·재고·쿠폰 | 가격·재고·쿠폰의 원본은 Core다. |
 | Live | 방송·상품 연결·프로모션·채팅·좋아요·시청 연결 | Redis Pub/Sub은 Live 인스턴스 간 SSE 전달에 사용한다. |
 | Notification | 알림·구독·이벤트 중복 방지·방송/판매 조회 상태 | 소비한 이벤트로 본인 알림함을 구성한다. |
+| Analytics | 구매자 행동 기록 수집, 판매자 지표 조회 | DB가 없다. 저장과 지표 정의는 ClickHouse가 맡는다. |
 | common-module | 응답·인증·추적·감사·공통 Outbox 구현 | 독립 서비스/DB가 아니다. 업무 정책을 편의상 공통화하지 않는다. |
 
 모듈 등록의 원본은 [settings.gradle.kts](settings.gradle.kts), 계약은 [OpenAPI](contracts/api)와 [이벤트](contracts/events)다. 서비스 사이 DB JOIN·FK와 Java 구현 참조를 만들지 않는다. 공통 모듈에서 서비스 구현으로 역의존하지 않는다.
