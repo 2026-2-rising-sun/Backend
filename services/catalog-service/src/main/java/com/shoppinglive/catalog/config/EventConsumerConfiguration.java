@@ -1,6 +1,7 @@
 package com.shoppinglive.catalog.config;
 
 import com.shoppinglive.catalog.coupon.event.CouponInfoEventMessage;
+import com.shoppinglive.catalog.product.event.SkuChangeEventMessage;
 import com.shoppinglive.catalog.sales.event.SalesInfoEventMessage;
 import java.sql.SQLTransientConnectionException;
 import java.time.Duration;
@@ -23,8 +24,8 @@ import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
 import org.springframework.util.backoff.FixedBackOff;
 
 /**
- * Catalog가 받는 Commerce 이벤트(판매정보, 쿠폰)의 실패 처리. error handler bean 하나가 기본 listener factory 에 붙어 두
- * listener 에 같이 적용된다.
+ * Catalog가 받는 Commerce 이벤트(판매정보, 쿠폰, SKU 가격·재고)의 실패 처리. error handler bean 하나가 기본 listener factory
+ * 에 붙어 모든 listener 에 같이 적용된다.
  *
  * <p>실패를 셋으로 나눈다.
  *
@@ -34,6 +35,8 @@ import org.springframework.util.backoff.FixedBackOff;
  *   <li><b>형식 오류</b> ({@code InvalidMessageException}): 다시 읽어도 같다. 재시도 없이 바로 DLT 로 보낸다.
  *   <li><b>그 밖의 예외</b> (코드 버그 등): 몇 번 재시도한 뒤 DLT 로 보낸다. 이 메시지 하나 때문에 partition 전체가 멈추지 않게 한다.
  * </ul>
+ *
+ * <p>SKU 가격·재고도 주기 대조가 없다. DLT 로 간 값은 같은 SKU 의 값이 다시 바뀔 때 맞춰진다.
  *
  * <p>DLT 로 보낸 상품·쿠폰은 다음 이벤트가 오면 version 비교로 최신 상태가 된다. 쿠폰은 주기 동기화도 맞춘다. 판매정보는 주기 대조가 없어서, 그 판매정보가
  * 다시 바뀌지 않으면 DLT 로 간 직전 상태가 반영되지 않은 채 남는다. DLT 메시지 수가 0 이 아니면 사람이 확인해야 한다.
@@ -98,7 +101,8 @@ class EventConsumerConfiguration {
                 SalesInfoEventMessage.InvalidMessageException.class,
                 com.shoppinglive.catalog.product.event.ProductInfoEventMessage
                         .InvalidMessageException.class,
-                CouponInfoEventMessage.InvalidMessageException.class);
+                CouponInfoEventMessage.InvalidMessageException.class,
+                SkuChangeEventMessage.InvalidMessageException.class);
         return handler;
     }
 

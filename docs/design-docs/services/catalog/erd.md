@@ -12,7 +12,7 @@
 
 | 테이블 | 핵심 키·열 | DDL 근거 |
 |---|---|---|
-| product | PK id; name; main_image_id/url; seller_id; category; version; sale_enabled; deleted_at; initial_sku_count; original_price; free_shipping; delivery_type | [V1](../../../../services/catalog-service/src/main/resources/db/migration/V1__catalog_baseline.sql) · [V2](../../../../services/catalog-service/src/main/resources/db/migration/V2__product_sale_control.sql) |
+| product | PK id; name; main_image_id/url; seller_id; category; version; sale_enabled; deleted_at; initial_sku_count; original_price; free_shipping; delivery_type; registration_key; image_key; publication_status | [V1](../../../../services/catalog-service/src/main/resources/db/migration/V1__catalog_baseline.sql) · [V2](../../../../services/catalog-service/src/main/resources/db/migration/V2__product_sale_control.sql) · [V11](../../../../services/catalog-service/src/main/resources/db/migration/V11__managed_product.sql) |
 | product_sales | PK sales_id; product_id 비유일; price; status; available; version | [V3](../../../../services/catalog-service/src/main/resources/db/migration/V3__sku_sales_replica.sql) |
 | catalog_snapshot_state | PK aggregate_id; metadata_version/inventory_version(-1=미수신); 각 payload TEXT; deleted fence | [V5](../../../../services/catalog-service/src/main/resources/db/migration/V5__catalog_snapshot_state.sql) |
 | catalog_snapshot_receipt | PK event_id; 원문 봉투 TEXT. 조회 모델과 동일 TX | [V5](../../../../services/catalog-service/src/main/resources/db/migration/V5__catalog_snapshot_state.sql) |
@@ -25,6 +25,11 @@
 | event_outbox | PK id(증가); event_id UNIQUE; topic; message_key; payload TEXT 봉투. 행동 기록 전용, CDC가 보낸다 | [V9](../../../../services/catalog-service/src/main/resources/db/migration/V9__event_outbox.sql) |
 | banner | PK banner_id(문자열, 행동 로그 키); eyebrow; headline/tags/art(줄바꿈 구분); image_url; link_url; cta_label; tone | [V10](../../../../services/catalog-service/src/main/resources/db/migration/V10__home_banners.sql) |
 | banner_schedule | PK id(증가); banner_id; slot; display_order; [starts_at, ends_at) | [V10](../../../../services/catalog-service/src/main/resources/db/migration/V10__home_banners.sql) |
+| product_display_history | PK (product_id, product_version); name; description; image_key. 지우지 않는다 | [V11](../../../../services/catalog-service/src/main/resources/db/migration/V11__managed_product.sql) |
+| display_sku | PK sku_id(100000부터 증가); product_id; sku_code; unit_price; available; core_synced | [V11](../../../../services/catalog-service/src/main/resources/db/migration/V11__managed_product.sql) |
+| product_option | PK product_option_id; UNIQUE(product_id, option_type) | [V11](../../../../services/catalog-service/src/main/resources/db/migration/V11__managed_product.sql) |
+| product_option_value | PK option_value_id; UNIQUE(product_option_id, display_label); position | [V11](../../../../services/catalog-service/src/main/resources/db/migration/V11__managed_product.sql) |
+| sku_option_value | PK (sku_id, option_value_id) | [V11](../../../../services/catalog-service/src/main/resources/db/migration/V11__managed_product.sql) |
 
 ## 관계
 
@@ -34,7 +39,14 @@
 | banner_schedule.banner_id | banner.banner_id | 물리 FK |
 | product_sales.product_id | product.id | 논리 참조 · 이벤트 도착 순서 차이, FK 없음 |
 | coupon_display_product.product_id | product.id | 논리 참조 · FK 없음 |
-| product.id | Core.product.id | 서비스 간 원본 ID · FK 없음 |
+| product.id | Core.product.id | 서비스 간 원본 ID · FK 없음. registration_key가 있는 상품은 Catalog가 ID를 발급한다 |
+| product_display_history.product_id | product.id | 논리 참조 · FK 없음 |
+| display_sku.product_id | product.id | 논리 참조 · FK 없음 |
+| product_option.product_id | product.id | 논리 참조 · FK 없음 |
+| product_option_value.product_option_id | product_option.product_option_id | 논리 참조 · FK 없음 |
+| sku_option_value.sku_id | display_sku.sku_id | 논리 참조 · FK 없음 |
+| sku_option_value.option_value_id | product_option_value.option_value_id | 논리 참조 · FK 없음 |
+| display_sku.sku_id | Core SKU ID | 서비스 간 같은 ID · FK 없음 |
 
 ## 제약과 이관
 
@@ -42,10 +54,21 @@
 
 V2는 기존 사본의 전체 허용을 true로 보존한다. 새 Product 이벤트는 saleEnabled/deletedAt을 명시하며 구형 생략은 true/null이다. 더 큰 version만 반영하되 삭제 사실은 보존한다. 현재 코드는 전체 중지 중에도 기존 공개 노출을 유지하고 구매 가능 조건만 false로 만든다. 이 노출 선택은 직접 사용자 답변을 기다리는 기존 기술 동작이며 사용자 확정 정책이 아니다. 삭제는 공개 조회에서 제외한다. [Product 원본·사본 상세](../commercecore/product/erd.md)를 따른다.
 
+## Catalog가 등록하는 상품
+
+product 테이블에는 두 종류의 행이 있다. registration_key가 있으면 판매자가 Catalog에 등록한 상품이고, 없으면 이전 Core가 이벤트로 보낸 사본이다. 사본 갱신은 registration_key가 있는 행을 바꾸지 않는다. Catalog가 발급하는 상품·SKU ID는 100000부터 시작해 이전 Core의 ID와 구분한다.
+
+- 같은 판매자가 같은 registration_key로 다시 등록해도 상품은 하나다. UNIQUE(seller_id, registration_key)가 동시 요청도 막는다.
+- product.version은 등록할 때 1이고 이름·설명·사진이 바뀔 때만 1 오른다. 상품 수정과 product_display_history 추가는 한 트랜잭션이며, 상품 행을 잠가 동시 수정을 차례로 처리한다.
+- 상품을 삭제해도 이력과 사진 파일은 남긴다. Core 주문이 (product_id, product_version)으로 당시 이름과 사진을 조회하기 때문이다. 이전 Core 사본에는 이력을 만들지 않는다.
+- display_sku의 가격과 재고는 화면에 보여줄 값이며 원본은 Core다. 등록할 때 입력한 값으로 시작하고, Core가 보내는 가격·재고 이벤트를 받아 덮어쓴다([설명](overview.md#core의-가격재고-변경-반영)).
+- sku_code는 판매자가 쓰는 SKU 코드를 둘 자리이며 아직 값을 넣지 않는다.
+
 ## 원본과 매핑
 
 - [V1__catalog_baseline.sql](../../../../services/catalog-service/src/main/resources/db/migration/V1__catalog_baseline.sql)
 - [V2__product_sale_control.sql](../../../../services/catalog-service/src/main/resources/db/migration/V2__product_sale_control.sql)
+- [V11__managed_product.sql](../../../../services/catalog-service/src/main/resources/db/migration/V11__managed_product.sql)
 
 JPA 매핑: [Product.java](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/entity/Product.java).
 
@@ -53,11 +76,13 @@ JPA로 매핑하지 않는 테이블은 JDBC 저장 코드와 DDL을 함께 본�
 
 ## 단일 SKU 공개 호환
 
+이 절은 이전 Core 사본에 적용한다. Catalog에 등록한 상품은 SKU가 여러 개여도 상세에서 조회한다([설명](overview.md#상품-등록과-core-sku-연결)).
+
 상세와 구매 사전확인은 SKU를 대표가나 합산 재고로 축약하지 않는다. 상세는 상품의 전체 SKU가 둘 이상이면 503이다.
 
-공개 목록(#421)은 SKU가 여러 개인 상품을 한 줄로 반환한다. 판매 중 SKU가 하나라도 있으면 ON_SALE이고 가격은 판매 중 SKU 최저가, 재고는 판매 중 SKU 재고의 합이다. 모두 품절이면 SOLD_OUT이고 품절 SKU의 최저가와 재고 합이다. 비공개 SKU는 계산에서 뺀다. 가격 정렬과 가격 기준은 검색 문서의 같은 대표 가격이다. 통합 등록에서 SKU가 일부만 도착한 상품도 도착한 SKU로 계산한다.
+공개 목록(#421)은 Catalog에 등록한 상품만 보여 주며 product와 display_sku를 읽는다. SKU가 여러 개인 상품은 한 줄로 반환한다. 판매 상태는 product.publication_status를 따르고, 가격은 재고가 있는 SKU의 최저가(모두 품절이면 전체 최저가), 재고는 모든 SKU의 합이다. 상세의 대표 가격과 같은 규칙이며 가격 정렬과 가격 기준도 이 값을 쓴다.
 
-목록은 ES 검색 인덱스에서 조건에 맞는 상품 id를 정렬된 순서로 찾고, 가격, 재고, 판매 상태는 응답 때 위 규칙으로 DB에서 다시 계산한다. 색인이 늦어 응답 시점에 삭제됐거나 공개 SKU가 없는 상품은 뺀다. ES에 연결할 수 없거나 alias가 아직 없으면 DB로 대신 검색하지 않고 503 SERVICE_UNAVAILABLE이다. 다음 페이지 커서는 ES 정렬 값(search_after)이며 이전 형식 커서는 400이다.
+목록은 ES 검색 인덱스에서 조건에 맞는 상품 id를 정렬된 순서로 찾고, 가격, 재고, 판매 상태는 응답 때 위 규칙으로 DB에서 다시 계산한다. 색인이 늦어 응답 시점에 삭제됐거나 공개 상태가 아닌 상품은 뺀다. ES에 연결할 수 없거나 alias가 아직 없으면 DB로 대신 검색하지 않고 503 SERVICE_UNAVAILABLE이다. 다음 페이지 커서는 ES 정렬 값(search_after)이며 이전 형식 커서는 400이다.
 
 [V3 이행](../../../../services/catalog-service/src/main/resources/db/migration/V3__sku_sales_replica.sql) · [목록 HTTP 회귀(ES)](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/CatalogQueryHttpTest.java) · [PostgreSQL 동일 회귀(ES)](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/CatalogQueryPostgresTest.java).
 
@@ -98,9 +123,9 @@ Catalog V5의 상태 테이블은 상품/SKU별 row lock 단위다. payload는 �
 
 ## 검색 색인 작업 (#419)
 
-스냅샷 반영 TX가 검색 문서 값이 바뀐 상품을 `index_task`에 한 줄씩 추가한다. 상품 스냅샷, SKU의 가격·판매 상태 변경, 삭제, 품절↔재입고가 대상이며 재고 수량만 바뀐 경우와 무시한 옛·중복 이벤트는 기록하지 않는다. 같은 상품의 동시 기록이 키 충돌로 사본 반영을 실패시키지 않도록 product_id를 PK로 두지 않는다.
+Catalog에 등록한 상품의 공개 상태·표시 정보·카테고리·가격이 바뀌거나 삭제되면 같은 TX에서 `index_task`에 한 줄을 추가한다. 상품 행을 잠근 상태로 추가하므로 같은 상품의 작업은 커밋된 순서대로 쌓인다. 랭킹 계산은 상품 행을 잠그지 않고 추가하므로 같은 순간에 겹치면 한쪽 변경이 색인에서 빠질 수 있고, 다음 변경이나 매일 전체 색인 때 맞춰진다. 이전 Core의 스냅샷 반영 TX도 검색 문서 값이 바뀐 상품을 추가하지만, 이전 Core 상품은 검색 대상이 아니라 문서를 만들지 않는다. 상품 스냅샷, SKU의 가격·판매 상태 변경, 삭제, 품절↔재입고가 대상이며 재고 수량만 바뀐 경우와 무시한 옛·중복 이벤트는 기록하지 않는다. 같은 상품의 동시 기록이 키 충돌로 사본 반영을 실패시키지 않도록 product_id를 PK로 두지 않는다.
 
-부분 색인(`catalog.search.enabled=true`일 때만)은 상품별로 모아 Catalog DB에서 문서를 다시 만들고 ES alias `products`에 bulk로 반영한다. 삭제·공개 SKU 없음은 문서 삭제다. 대표 가격은 판매 중 SKU 최저가, 모두 품절이면 품절 SKU 최저가다. 재고 수량과 쿠폰은 문서에 넣지 않는다. 처리 후 읽은 시점의 마지막 task id까지만 지워, 색인 중 새로 쌓인 작업과 ES가 실패한 상품은 다음 주기에 다시 처리한다. `shedlock`의 `catalog-search-index` 잠금을 DB 시각으로 잡아 Pod가 여러 개여도 한 번만 돈다. 전체 색인(#420)도 같은 잠금 이름을 쓴다.
+부분 색인(`catalog.search.enabled=true`일 때만)은 상품별로 모아 Catalog DB에서 문서를 다시 만들고 ES alias `products`에 bulk로 반영한다. 삭제했거나 공개 상태가 아닌 상품은 문서를 지운다. 대표 가격은 공개 목록과 같다. 재고 수량과 쿠폰은 문서에 넣지 않는다. 처리 후 읽은 시점의 마지막 task id까지만 지워, 색인 중 새로 쌓인 작업과 ES가 실패한 상품은 다음 주기에 다시 처리한다. `shedlock`의 `catalog-search-index` 잠금을 DB 시각으로 잡아 Pod가 여러 개여도 한 번만 돈다. 전체 색인(#420)도 같은 잠금 이름을 쓴다.
 
 alias가 없으면 부분 색인은 ES에 쓰지 않고 작업을 남긴다. alias 없이 쓰면 ES가 `products`라는 일반 인덱스를 자동으로 만들어 이후 alias 교체를 막기 때문이다. 첫 인덱스는 전체 색인이 만든다.
 
@@ -109,7 +134,7 @@ alias가 없으면 부분 색인은 ES에 쓰지 않고 작업을 남긴다. ali
 전체 색인은 `catalog.search.full.check-interval`(기본 1분)마다 할 일이 있는지 본다. alias가 없거나(첫 배포), 지금 인덱스를 만든 뒤 `catalog.search.full.cron`(기본 매일 04:00, `Asia/Seoul`)이 지났으면 다시 만든다. 정해진 시각에 한 번만 실행하지 않는 이유는, 그 순간 부분 색인이 잠금을 쥐고 있어도 다음 확인 때 실행되게 하려는 것이다. 잠금을 잡은 뒤 한 번 더 확인하므로 Pod가 여러 개여도 한 번만 만든다.
 
 1. `products_<UTC 시각, 밀리초까지>` 이름의 빈 인덱스를 alias 없이 만든다. 매핑은 부분 색인과 같은 `elasticsearch/products.json`이다.
-2. 삭제되지 않은 상품을 id 순서로 `batch-size`(기본 500)개씩 읽어 부분 색인과 같은 기준으로 문서를 만들고 새 인덱스에 넣는다. 공개 SKU가 없는 상품은 넣지 않는다.
+2. 삭제되지 않은 상품을 id 순서로 `batch-size`(기본 500)개씩 읽어 부분 색인과 같은 기준으로 문서를 만들고 새 인덱스에 넣는다. 공개 상태가 아닌 상품은 넣지 않는다.
 3. 새 인덱스를 refresh하고 문서 수가 넣은 수와 같으면 alias `products`를 한 번의 요청으로 새 인덱스로 옮긴다.
 4. 직전 인덱스 하나는 되돌리기용으로 남기고 그보다 오래된 `products_*` 인덱스는 지운다.
 
@@ -138,7 +163,7 @@ curl -s -X POST "$ES/_aliases" -H 'Content-Type: application/json' -d '{
 
 `catalog.ranking.cron`(기본 매시 5분, Asia/Seoul)마다 최근 `window`(기본 7일) 칸의 합으로 `product_view_score`를 다시 계산한다. 점수가 바뀌거나 0이 된 상품만 고치고 같은 TX에서 `index_task`를 남겨, 부분 색인이 ES 문서의 `viewScore`를 고친다. 집계 기간보다 오래된 칸은 지운다. `shedlock`의 `catalog-view-ranking` 잠금으로 Pod가 여러 개여도 한 번만 돈다. 색인 잠금과 이름이 달라 색인과 동시에 돌 수 있지만 `index_task`만 남기므로 다음 부분 색인이 반영한다. 검색 색인을 꺼도 조회수와 점수는 계속 쌓인다.
 
-목록의 `sort=RANKING`은 `viewScore` 내림차순이고 같으면 상품 ID 내림차순(최신 상품 먼저)이다. `viewScore`를 추가하면서 매핑 버전을 3으로 올려, 배포 직후 전체 색인을 다시 한다.
+목록의 `sort=RANKING`은 `viewScore` 내림차순이고 같으면 상품 ID 내림차순(최신 상품 먼저)이다. `viewScore`를 추가하면서 매핑 버전을 3으로 올려, 배포 직후 전체 색인을 다시 한다. 검색 대상을 Catalog에 등록한 상품으로 바꿀 때도 같은 이유로 4로 올렸다.
 
 ## 행동 기록 저장 (#479)
 

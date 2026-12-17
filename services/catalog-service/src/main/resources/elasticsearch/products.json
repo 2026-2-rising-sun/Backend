@@ -231,7 +231,7 @@
     }
   },
   "mappings": {
-    "_meta": { "version": 3 },
+    "_meta": { "version": 4 },
     "dynamic": "strict",
     "properties": {
       "productId": { "type": "long" },

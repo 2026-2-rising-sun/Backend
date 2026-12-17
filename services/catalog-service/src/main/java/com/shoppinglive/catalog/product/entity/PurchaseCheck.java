@@ -25,13 +25,13 @@ public record PurchaseCheck(
     }
 
     public static PurchaseCheck of(PublicProductDetail detail, int quantity) {
-        Reason reason = !detail.product().isSaleEnabled() ? Reason.SALE_SUSPENDED : null;
+        Reason reason = !detail.saleEnabled() ? Reason.SALE_SUSPENDED : null;
         return new PurchaseCheck(
-                detail.product().getId(),
+                detail.productId(),
                 quantity,
                 reason == null,
                 reason,
                 reason == null ? 999999999 : 0,
-                detail.salesInfo().price());
+                detail.price());
     }
 }

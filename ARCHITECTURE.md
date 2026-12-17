@@ -11,7 +11,7 @@
 | Member | 회원·자격증명·접근/갱신 세션 | 다른 서비스는 Member의 세션 확인 계약을 사용한다. |
 | CommerceCore | 상품·이미지·판매·재고·쿠폰·장바구니·주문·결제/환불 접수와 결과 반영 | 거래 정책과 재고·쿠폰 보상은 Core 책임이다. |
 | Payment | 결제 생성·토스 승인·UNKNOWN 복구·만료·원장 분개·결과 Outbox·환불과 시스템 보상 실행 | Core의 영속 전달 ID를 사용하되 독립 DB를 소유한다. |
-| Catalog | 공개 상품·판매·쿠폰 조회 사본 | 원본 변경 주체는 Core다. 이벤트 사본과 HTTP 대조/대체 경로를 구분한다. |
+| Catalog | 공개 상품·판매·쿠폰 조회 사본, Catalog에 등록한 상품의 표시 정보·버전별 이력 | 판매·쿠폰·이전 상품의 원본 변경 주체는 Core다. 이벤트 사본과 HTTP 대조/대체 경로를 구분한다. |
 | Live | 방송·상품 연결·프로모션·채팅·좋아요·시청 연결 | Redis Pub/Sub은 Live 인스턴스 간 SSE 전달에 사용한다. |
 | Notification | 알림·구독·이벤트 중복 방지·방송/판매 조회 상태 | 소비한 이벤트로 본인 알림함을 구성한다. |
 | common-module | 응답·인증·추적·감사·공통 Outbox 구현 | 독립 서비스/DB가 아니다. 업무 정책을 편의상 공통화하지 않는다. |
@@ -26,6 +26,7 @@
 - Core → Catalog: 상품·SKU 메타데이터는 업무 변경과 같은 트랜잭션의 Outbox에 기록하고, 변경된 재고는 기본 60초 fixedDelay 배치로 합친다. Connect가 Catalog 토픽의 삽입·초기 snapshot만 선별해 Kafka로 보낸다. Core relay는 이 토픽을 제외하고 기존 판매·쿠폰·주문 알림 경로는 유지한다.
 - Catalog는 상품·SKU 메타데이터와 재고의 버전을 독립 적용한다. 사본 재고는 지연된 표시 정보이며 주문 시 실제 가격·재고는 Core가 최종 검증한다. 기존 HTTP 판매/쿠폰 조회 설정과 새 CDC 초기 적재를 구분한다.
 - Live → Core/Member: 상품·판매·회원 표시 정보 확인. 방송·프로모션 이벤트는 관련 소비자에 전달한다.
+- Catalog → Core: 판매자가 Catalog에 등록한 상품의 SKU를 Core에 등록하고, 상품을 삭제하면 판매를 끝낸다. 실패하면 1분마다 다시 보낸다. 판매자의 가격·재고 변경도 Core에 전달한다. Core → Catalog: 주문 품목의 상품 버전별 이름·사진을 일괄 조회하고, 바뀐 가격과 재고를 `commerce.catalog.sku-changes.v1`로 보낸다.
 - Catalog/Core/Live/Notification → Member: 접근 세션 활성 상태 확인.
 - Core/Live → Notification: 주문·쿠폰·판매·방송 이벤트. 중복·순서 처리는 소비 코드와 계약을 함께 읽는다.
 
