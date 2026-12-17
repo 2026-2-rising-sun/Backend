@@ -80,6 +80,7 @@ shoppinglive:
   security:
     service-tokens:
       commercecore: ${COMMERCECORE_CATALOG_SERVICE_TOKEN}
+      analytics: ${ANALYTICS_CATALOG_SERVICE_TOKEN}
     session:
       base-url: ${MEMBER_SESSION_BASE_URL:}
       service-token: ${CATALOG_MEMBER_SERVICE_TOKEN:}

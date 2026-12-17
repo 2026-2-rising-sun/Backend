@@ -35,7 +35,7 @@ node scripts/local/auth-env.cjs create --access-ttl PT4H --refresh-ttl P1D --out
 ./gradlew :services:member-service:bootJar :services:catalog-service:bootJar :services:commercecore-service:bootJar :services:payment-service:bootJar :services:notification-service:bootJar :services:analytics-service:bootJar
 ```
 
-Java 21을 사용한다. 생성된 `build/local/msa-auth/env.json`은 로컬 키·호출자별 토큰을 포함하며 Git에서 제외된다. `auth-env.cjs exec`는 실행할 서비스에 필요한 인증정보만 전달한다. 호출자 토큰이 하나라도 빠지면 앱이 기동하지 않는다. `ANALYTICS_MEMBER_SERVICE_TOKEN`이 생기기 전에 만든 묶음은 `create`로 새 폴더에 다시 만든다. 아래 명령은 서비스를 띄울 터미널마다 적용하고, 서비스 이름과 jar 경로를 각각 바꿔 실행한다. 포트·계정·비밀번호는 Infra `local/.env` 값으로 맞춘다. Payment `.env`를 사용 중이면 `PAYMENT_DB_*`·`PAYMENT_KAFKA_SERVERS`도 확인한다.
+Java 21을 사용한다. 생성된 `build/local/msa-auth/env.json`은 로컬 키·호출자별 토큰을 포함하며 Git에서 제외된다. `auth-env.cjs exec`는 실행할 서비스에 필요한 인증정보만 전달한다. 호출자 토큰이 하나라도 빠지면 앱이 기동하지 않는다. `ANALYTICS_*` 토큰이 생기기 전에 만든 묶음은 `create`로 새 폴더에 다시 만든다. 아래 명령은 서비스를 띄울 터미널마다 적용하고, 서비스 이름과 jar 경로를 각각 바꿔 실행한다. 포트·계정·비밀번호는 Infra `local/.env` 값으로 맞춘다. Payment `.env`를 사용 중이면 `PAYMENT_DB_*`·`PAYMENT_KAFKA_SERVERS`도 확인한다.
 
 ```sh
 export POSTGRES_PORT=5432 POSTGRES_USER=shoppinglive
@@ -58,6 +58,7 @@ Member local 프로필은 `user@local.test / user`, `seller@local.test / seller`
 | `COMMERCECORE_CATALOG_BASE_URL` / `COMMERCECORE_CATALOG_SERVICE_TOKEN` | Core 주문의 상품 버전별 이름·사진 조회 → Catalog `http://localhost:8082` |
 | `CATALOG_ELASTICSEARCH_URIS` | Catalog 공개 목록·검색 → Elasticsearch `http://localhost:9200` |
 | `CATALOG_IMAGE_DIR` / `CATALOG_IMAGE_PUBLIC_BASE_URL` | Catalog 상품 사진 저장 폴더(기본 `~/.shoppinglive/catalog-images`) / 사진 주소 앞부분(기본 `/api/catalog/v1/product-images`) |
+| `ANALYTICS_CATALOG_SERVICE_TOKEN` | ClickHouse의 상품 분류 조회 → Catalog. Infra `apply.py`에도 같은 값을 준다 |
 | `CATALOG_MEMBER_SERVICE_TOKEN`, `COMMERCECORE_MEMBER_SERVICE_TOKEN`, `NOTIFICATION_MEMBER_SERVICE_TOKEN`, `ANALYTICS_MEMBER_SERVICE_TOKEN` | 각 서비스 → Member 세션 확인 |
 
 Payment 내부 API는 결제 생성·결제창·조회·승인만 연다(#348·#338). Core 주문서 결제 중계는 이 API를 쓴다. Payment local 프로필은 결제 승인을 Infra의 가짜 토스 `toss-mock`(localhost:59080)으로 보낸다. 실제 토스는 `--spring.profiles.active=local,toss-real`로 켠다. 로컬 토스 확인은 [Payment 로컬 도구](../../services/payment-service/local/README.md)를 따른다. 일반 이벤트는 Infra Kafka `localhost:29092`를 사용한다. SKU 가격·재고 이벤트(`commerce.catalog.sku-changes.v1`)는 로컬 프로필에서 Core의 일반 relay가 보내므로 CDC Connect가 필요 없다. 브라우저의 결제·환불 요청은 Core를 거친다.

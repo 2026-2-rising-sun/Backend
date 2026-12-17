@@ -36,6 +36,7 @@ public abstract class CatalogSecuritySupport {
     public static final String LIVE_KEY = "test-live-shopping-credential-000000000001";
     protected static final String OTHER_KEY = "test-member-shopping-credential-0000000001";
     protected static final String COMMERCECORE_KEY = "test-commercecore-catalog-credential-00001";
+    private static final String ANALYTICS_KEY = "test-analytics-catalog-credential-00000001";
     private static final String KEY_FILE = publicKeys();
 
     @DynamicPropertySource
@@ -45,6 +46,7 @@ public abstract class CatalogSecuritySupport {
         properties.add("shoppinglive.security.jwt.public-key-set-location", () -> KEY_FILE);
         properties.add("shoppinglive.security.service-tokens.commerce", () -> COMMERCE_KEY);
         properties.add("shoppinglive.security.service-tokens.commercecore", () -> COMMERCECORE_KEY);
+        properties.add("shoppinglive.security.service-tokens.analytics", () -> ANALYTICS_KEY);
         properties.add("shoppinglive.security.service-tokens.live", () -> LIVE_KEY);
         properties.add("shoppinglive.security.service-tokens.member", () -> OTHER_KEY);
     }

@@ -64,7 +64,7 @@ test('로컬 키가 일치하고 TTL 누락·오류와 인증정보 덮어쓰기
     const tokens = Object.entries(env)
       .filter(([key]) => key.endsWith('_SERVICE_TOKEN'))
       .map(([, value]) => value);
-    assert.equal(new Set(tokens).size, 7);
+    assert.equal(new Set(tokens).size, 8);
     assert.equal(env.MEMBER_SESSION_BASE_URL, 'http://localhost:8081');
     assert.equal(run(args).status, 1);
     assert.equal(fs.readFileSync(envPath, 'utf8'), saved);

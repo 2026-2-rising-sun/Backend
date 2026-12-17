@@ -32,6 +32,9 @@ public class CatalogSecurityConfiguration {
                                                 "/v1/internal/product-displays",
                                                 "/v1/internal/product-displays/current")
                                         .hasAuthority("SERVICE_commercecore")
+                                        .requestMatchers(
+                                                HttpMethod.GET, "/v1/internal/product-categories")
+                                        .hasAuthority("SERVICE_analytics")
                                         .anyRequest()
                                         .denyAll())
                 .addFilterBefore(

@@ -330,6 +330,13 @@ public class ManagedProductRepository {
                         ManagedProductRepository::displayRow));
     }
 
+    /** 분류가 있는 모든 상품을 찾는다. 지난 판매도 분류별로 집계하므로 숨기거나 삭제한 상품을 포함한다. */
+    public List<CategoryRow> findCategories() {
+        return jdbc.query(
+                "SELECT id, category FROM product WHERE category IS NOT NULL ORDER BY id",
+                (rs, row) -> new CategoryRow(rs.getLong("id"), rs.getString("category")));
+    }
+
     private static DisplayRow displayRow(ResultSet rs, int row) throws SQLException {
         return new DisplayRow(
                 rs.getLong("sku_id"),
@@ -498,6 +505,8 @@ public class ManagedProductRepository {
             String imageKey,
             boolean orderable,
             List<SkuOption> options) {}
+
+    public record CategoryRow(long productId, String category) {}
 
     public record PendingSku(
             long skuId,
