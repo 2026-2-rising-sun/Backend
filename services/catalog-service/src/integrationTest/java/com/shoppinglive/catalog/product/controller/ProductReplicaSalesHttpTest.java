@@ -145,14 +145,10 @@ class ProductReplicaSalesHttpTest extends CatalogSecuritySupport {
 
         when(search.find(any(), any(), any(), any(), any(), any(), any(), anyInt()))
                 .thenReturn(new ProductSearch.Page(List.of(known, unknown), List.of(), false));
+        // 공개 목록은 Catalog에 등록한 상품만 보여 준다.
         mvc.perform(get("/v1/products"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.items[0].originalPrice").value(2_000L))
-                .andExpect(jsonPath("$.data.items[0].freeShipping").value(true))
-                .andExpect(jsonPath("$.data.items[0].deliveryType").value("DAWN"))
-                .andExpect(jsonPath("$.data.items[1].originalPrice").value(nullValue()))
-                .andExpect(jsonPath("$.data.items[1].freeShipping").value(nullValue()))
-                .andExpect(jsonPath("$.data.items[1].deliveryType").value(nullValue()));
+                .andExpect(jsonPath("$.data.items").isEmpty());
     }
 
     private long product(String name) {

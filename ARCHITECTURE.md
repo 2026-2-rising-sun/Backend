@@ -26,7 +26,7 @@
 - Core → Catalog: 상품·SKU 메타데이터는 업무 변경과 같은 트랜잭션의 Outbox에 기록하고, 변경된 재고는 기본 60초 fixedDelay 배치로 합친다. Connect가 Catalog 토픽의 삽입·초기 snapshot만 선별해 Kafka로 보낸다. Core relay는 이 토픽을 제외하고 기존 판매·쿠폰·주문 알림 경로는 유지한다.
 - Catalog는 상품·SKU 메타데이터와 재고의 버전을 독립 적용한다. 사본 재고는 지연된 표시 정보이며 주문 시 실제 가격·재고는 Core가 최종 검증한다. 기존 HTTP 판매/쿠폰 조회 설정과 새 CDC 초기 적재를 구분한다.
 - Live → Core/Member: 상품·판매·회원 표시 정보 확인. 방송·프로모션 이벤트는 관련 소비자에 전달한다.
-- Catalog → Core: 판매자가 Catalog에 등록한 상품의 SKU를 Core에 등록하고, 상품을 삭제하면 판매를 끝낸다. 실패하면 1분마다 다시 보낸다. Core → Catalog: 주문 품목의 상품 버전별 이름·사진을 일괄 조회한다.
+- Catalog → Core: 판매자가 Catalog에 등록한 상품의 SKU를 Core에 등록하고, 상품을 삭제하면 판매를 끝낸다. 실패하면 1분마다 다시 보낸다. 판매자의 가격·재고 변경도 Core에 전달한다. Core → Catalog: 주문 품목의 상품 버전별 이름·사진을 일괄 조회하고, 바뀐 가격과 재고를 `commerce.catalog.sku-changes.v1`로 보낸다.
 - Catalog/Core/Live/Notification → Member: 접근 세션 활성 상태 확인.
 - Core/Live → Notification: 주문·쿠폰·판매·방송 이벤트. 중복·순서 처리는 소비 코드와 계약을 함께 읽는다.
 
