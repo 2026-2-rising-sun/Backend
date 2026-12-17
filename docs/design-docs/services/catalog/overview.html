@@ -7,6 +7,10 @@
 <ul>
 <li><a href="#문서">문서</a></li>
 <li><a href="#원본갱신">원본·갱신</a></li>
+<li><a href="#상품-등록과-core-sku-연결">상품 등록과 Core SKU 연결</a><ul>
+<li><a href="#core의-가격재고-변경-반영">Core의 가격·재고 변경 반영</a></li>
+</ul>
+</li>
 <li><a href="#catalog-판매-사본표시-상태">Catalog 판매 사본·표시 상태</a><ul>
 <li><a href="#범위와-불변조건">범위와 불변조건</a></li>
 <li><a href="#전이">전이</a></li>
@@ -17,8 +21,8 @@
 <li><a href="#catalog-통합-스냅샷-수신">Catalog 통합 스냅샷 수신</a></li>
 </ul>
 </div>
-</div></aside><main id="content"><h1>Catalog</h1><section class="graph"><h2>전체 관계도 1</h2><p class="muted">화살표 번호는 아래 관계·처리 조건표의 행 순서입니다. 배치는 실행 순서가 아닙니다.</p><div class="controls"><button type="button" data-zoom="in">확대</button><button type="button" data-zoom="out">축소</button><button type="button" data-zoom="fit">전체 보기</button></div><div class="diagram" tabindex="0" aria-label="관계도 가로 이동"><svg viewBox="0 0 1140 730" role="img" aria-label="전체 관계도 1"><defs><marker id="arrow-1" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z"/></marker></defs><g class="edge-row" data-source="행 없음" data-target="독립 revision 사본"><title>행 없음 → 독립 revision 사본: 새 초기 적재는 Core Outbox의 상품·SKU·재고 전체 봉투를 사용한다. SKU·재고 선도착은 영속 대기한다.</title><path class="connector" d="M350,77 L405,77" marker-end="url(#arrow-1)"/><text class="edge-number" x="377.5" y="72.0">1</text></g><g class="edge-row" data-source="행 없음" data-target="독립 revision 사본"><title>행 없음 → 독립 revision 사본: commerce.catalog.snapshots.v1의 eventType별 handler가 상품/SKU metadataVersion과 inventoryVersion을 따로 비교한다.</title><path class="connector" d="M350,77 L405,77" marker-end="url(#arrow-1)"/><text class="edge-number" x="377.5" y="72.0">2</text></g><g class="edge-row" data-source="사본 revision N" data-target="사본 revision M"><title>사본 revision N → 사본 revision M: M&gt;N만 반영한다. 같은 revision·같은 원문은 무변경, 다른 원문은 충돌이다. eventId 원문도 대조한다.</title><path class="connector" d="M940,120 L190,205" marker-end="url(#arrow-1)"/><text class="edge-number" x="565.0" y="157.5">3</text></g><g class="edge-row" data-source="조회 성공" data-target="원본 상태 표시"><title>조회 성공 → 원본 상태 표시: READY·ON_SALE·SOLD_OUT·PRIVATE를 그대로 매핑한다. 미삭제 상품의 단일 SKU 공개 노출은 ON_SALE/SOLD_OUT이다. purchasable은 saleEnabled=true인 공개 판매 상품의 Core 확인 진입 표시다. 지연 재고로 구매를 승인하거나 수량을 거절하지 않는다. 전체 중지는 purchase-check의 SALE_SUSPENDED로 구분한다.</title><path class="connector" d="M725,247 L780,247" marker-end="url(#arrow-1)"/><text class="edge-number" x="752.5" y="242.0">4</text></g><g class="edge-row" data-source="조회 결과 없음" data-target="NOT_REGISTERED"><title>조회 결과 없음 → NOT_REGISTERED: 정상 조회에서 판매정보가 없는 경우.</title><path class="connector" d="M350,417 L405,417" marker-end="url(#arrow-1)"/><text class="edge-number" x="377.5" y="412.0">5</text></g><g class="edge-row" data-source="조회 실패" data-target="UNKNOWN"><title>조회 실패 → UNKNOWN: 외부 조회 실패를 품절이나 미등록으로 치환하지 않는다.</title><path class="connector" d="M940,460 L190,545" marker-end="url(#arrow-1)"/><text class="edge-number" x="565.0" y="497.5">6</text></g><g><title>행 없음</title><rect x="30" y="35" width="320" height="85" rx="5"/><text x="190" y="63" text-anchor="middle"><tspan x="190" dy="0">행 없음</tspan></text></g><g><title>독립 revision 사본</title><rect x="405" y="35" width="320" height="85" rx="5"/><text x="565" y="63" text-anchor="middle"><tspan x="565" dy="0">독립 revision 사본</tspan></text></g><g><title>사본 revision N</title><rect x="780" y="35" width="320" height="85" rx="5"/><text x="940" y="63" text-anchor="middle"><tspan x="940" dy="0">사본 revision N</tspan></text></g><g><title>사본 revision M</title><rect x="30" y="205" width="320" height="85" rx="5"/><text x="190" y="233" text-anchor="middle"><tspan x="190" dy="0">사본 revision M</tspan></text></g><g><title>조회 성공</title><rect x="405" y="205" width="320" height="85" rx="5"/><text x="565" y="233" text-anchor="middle"><tspan x="565" dy="0">조회 성공</tspan></text></g><g><title>원본 상태 표시</title><rect x="780" y="205" width="320" height="85" rx="5"/><text x="940" y="233" text-anchor="middle"><tspan x="940" dy="0">원본 상태 표시</tspan></text></g><g><title>조회 결과 없음</title><rect x="30" y="375" width="320" height="85" rx="5"/><text x="190" y="403" text-anchor="middle"><tspan x="190" dy="0">조회 결과 없음</tspan></text></g><g><title>NOT_REGISTERED</title><rect x="405" y="375" width="320" height="85" rx="5"/><text x="565" y="403" text-anchor="middle"><tspan x="565" dy="0">NOT_REGISTERED</tspan></text></g><g><title>조회 실패</title><rect x="780" y="375" width="320" height="85" rx="5"/><text x="940" y="403" text-anchor="middle"><tspan x="940" dy="0">조회 실패</tspan></text></g><g><title>UNKNOWN</title><rect x="30" y="545" width="320" height="85" rx="5"/><text x="190" y="573" text-anchor="middle"><tspan x="190" dy="0">UNKNOWN</tspan></text></g></svg></div></section><p>책임: 상품·판매·쿠폰 공개 조회 사본.</p>
-<p>상품·판매·쿠폰 원본의 변경 주체는 CommerceCore다. 사본의 버전과 원본의 확정을 구분한다.</p>
+</div></aside><main id="content"><h1>Catalog</h1><section class="graph"><h2>전체 관계도 1</h2><p class="muted">화살표 번호는 아래 관계·처리 조건표의 행 순서입니다. 배치는 실행 순서가 아닙니다.</p><div class="controls"><button type="button" data-zoom="in">확대</button><button type="button" data-zoom="out">축소</button><button type="button" data-zoom="fit">전체 보기</button></div><div class="diagram" tabindex="0" aria-label="관계도 가로 이동"><svg viewBox="0 0 1140 730" role="img" aria-label="전체 관계도 1"><defs><marker id="arrow-1" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z"/></marker></defs><g class="edge-row" data-source="행 없음" data-target="독립 revision 사본"><title>행 없음 → 독립 revision 사본: 새 초기 적재는 Core Outbox의 상품·SKU·재고 전체 봉투를 사용한다. SKU·재고 선도착은 영속 대기한다.</title><path class="connector" d="M350,77 L405,77" marker-end="url(#arrow-1)"/><text class="edge-number" x="377.5" y="72.0">1</text></g><g class="edge-row" data-source="행 없음" data-target="독립 revision 사본"><title>행 없음 → 독립 revision 사본: commerce.catalog.snapshots.v1의 eventType별 handler가 상품/SKU metadataVersion과 inventoryVersion을 따로 비교한다.</title><path class="connector" d="M350,77 L405,77" marker-end="url(#arrow-1)"/><text class="edge-number" x="377.5" y="72.0">2</text></g><g class="edge-row" data-source="사본 revision N" data-target="사본 revision M"><title>사본 revision N → 사본 revision M: M&gt;N만 반영한다. 같은 revision·같은 원문은 무변경, 다른 원문은 충돌이다. eventId 원문도 대조한다.</title><path class="connector" d="M940,120 L190,205" marker-end="url(#arrow-1)"/><text class="edge-number" x="565.0" y="157.5">3</text></g><g class="edge-row" data-source="조회 성공" data-target="원본 상태 표시"><title>조회 성공 → 원본 상태 표시: READY·ON_SALE·SOLD_OUT·PRIVATE를 그대로 매핑한다. 미삭제 상품의 단일 SKU 공개 노출은 ON_SALE/SOLD_OUT이다. purchasable은 saleEnabled=true인 공개 판매 상품의 Core 확인 진입 표시다. 지연 재고로 구매를 승인하거나 수량을 거절하지 않는다. 전체 중지는 purchase-check의 SALE_SUSPENDED로 구분한다.</title><path class="connector" d="M725,247 L780,247" marker-end="url(#arrow-1)"/><text class="edge-number" x="752.5" y="242.0">4</text></g><g class="edge-row" data-source="조회 결과 없음" data-target="NOT_REGISTERED"><title>조회 결과 없음 → NOT_REGISTERED: 정상 조회에서 판매정보가 없는 경우.</title><path class="connector" d="M350,417 L405,417" marker-end="url(#arrow-1)"/><text class="edge-number" x="377.5" y="412.0">5</text></g><g class="edge-row" data-source="조회 실패" data-target="UNKNOWN"><title>조회 실패 → UNKNOWN: 외부 조회 실패를 품절이나 미등록으로 치환하지 않는다.</title><path class="connector" d="M940,460 L190,545" marker-end="url(#arrow-1)"/><text class="edge-number" x="565.0" y="497.5">6</text></g><g><title>행 없음</title><rect x="30" y="35" width="320" height="85" rx="5"/><text x="190" y="63" text-anchor="middle"><tspan x="190" dy="0">행 없음</tspan></text></g><g><title>독립 revision 사본</title><rect x="405" y="35" width="320" height="85" rx="5"/><text x="565" y="63" text-anchor="middle"><tspan x="565" dy="0">독립 revision 사본</tspan></text></g><g><title>사본 revision N</title><rect x="780" y="35" width="320" height="85" rx="5"/><text x="940" y="63" text-anchor="middle"><tspan x="940" dy="0">사본 revision N</tspan></text></g><g><title>사본 revision M</title><rect x="30" y="205" width="320" height="85" rx="5"/><text x="190" y="233" text-anchor="middle"><tspan x="190" dy="0">사본 revision M</tspan></text></g><g><title>조회 성공</title><rect x="405" y="205" width="320" height="85" rx="5"/><text x="565" y="233" text-anchor="middle"><tspan x="565" dy="0">조회 성공</tspan></text></g><g><title>원본 상태 표시</title><rect x="780" y="205" width="320" height="85" rx="5"/><text x="940" y="233" text-anchor="middle"><tspan x="940" dy="0">원본 상태 표시</tspan></text></g><g><title>조회 결과 없음</title><rect x="30" y="375" width="320" height="85" rx="5"/><text x="190" y="403" text-anchor="middle"><tspan x="190" dy="0">조회 결과 없음</tspan></text></g><g><title>NOT_REGISTERED</title><rect x="405" y="375" width="320" height="85" rx="5"/><text x="565" y="403" text-anchor="middle"><tspan x="565" dy="0">NOT_REGISTERED</tspan></text></g><g><title>조회 실패</title><rect x="780" y="375" width="320" height="85" rx="5"/><text x="940" y="403" text-anchor="middle"><tspan x="940" dy="0">조회 실패</tspan></text></g><g><title>UNKNOWN</title><rect x="30" y="545" width="320" height="85" rx="5"/><text x="190" y="573" text-anchor="middle"><tspan x="190" dy="0">UNKNOWN</tspan></text></g></svg></div></section><p>책임: 상품·판매·쿠폰 공개 조회 사본, 판매자가 Catalog에 등록한 상품의 표시 정보와 버전별 이력.</p>
+<p>판매·쿠폰과 이전 Core 상품의 원본은 CommerceCore다. Catalog에 등록한 상품은 이름·설명·사진·옵션의 원본이 Catalog이고 가격·재고의 원본은 Core다. 사본의 버전과 원본의 확정을 구분한다.</p>
 <p>기준: 2026-11-20 dev <code>d42c3b787f12b716789d35c8df37dd63a2b42ddc</code>의 #379 병합 상태. Catalog V5의 독립 버전 사본과 단일 SKU 공개 호환 모델을 설명한다. <a href="../../flows/catalog-sync.html">상위 CDC 흐름</a>과 <a href="../../../worklog/2026-11-20-cdc-refund-status.html">최종 로컬 검증·미실행 범위</a>를 함께 본다.</p>
 <h2 id="문서">문서</h2>
 <ul>
@@ -30,6 +34,134 @@
 <p><a href="../../../../services/catalog-service/src/main/java">구현</a> · <a href="../../../../services/catalog-service/src/main/resources/db">마이그레이션</a> · <a href="../../../../ARCHITECTURE.md">서비스 경계</a></p>
 <p>API 계약 변경 후 HTML을 재생성한다. DB·상태 변경은 MD의 근거·조건·실패 경로를 확인하고 HTML도 재생성한다. MD에 없는 전이를 시각 자료에만 추가하지 않는다.</p>
 <p>현재 CDC·독립 버전·조회 변경과 환경별 검사는 <a href="../../../worklog/2026-11-19-catalog-cdc-sync.html">B 실행 기록</a>을 따른다. 이전 SKU 검증은 <a href="../../../worklog/2026-11-15-sku.html">2026-11-15 기록</a>에 보존한다.</p>
+<h2 id="상품-등록과-core-sku-연결">상품 등록과 Core SKU 연결</h2>
+<p>판매자가 Catalog에 상품을 등록하면 상품·옵션·SKU와 버전 1의 이력을 한 트랜잭션으로 저장하고, 커밋한 뒤 Core에 SKU를 등록한다. Core를 호출하는 동안에는 DB 트랜잭션을 열지 않는다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>상황</th>
+<th>처리</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Core 등록 성공</td>
+<td>display_sku.core_synced=true. 모든 SKU를 등록하면 PREPARING에서 PUBLIC(재고가 모두 0이면 SOLD_OUT)으로 바꾼다.</td>
+</tr>
+<tr>
+<td>연결 실패·시간 초과·401·403</td>
+<td>등록은 유지하고 남은 SKU도 멈춘다. 1분마다 이어서 처리한다.</td>
+</tr>
+<tr>
+<td>Core 5xx</td>
+<td>그 SKU만 건너뛰고 다음 회차에 다시 보낸다.</td>
+</tr>
+<tr>
+<td>Core가 거절(그 밖의 4xx)</td>
+<td>ERROR 로그를 남긴다. 다시 보내도 같은 결과일 수 있어 원인을 확인해야 한다.</td>
+</tr>
+<tr>
+<td>같은 등록 재전송</td>
+<td>이미 저장한 상품을 반환하고 등록하지 못한 SKU만 다시 보낸다.</td>
+</tr>
+<tr>
+<td>상품 삭제</td>
+<td>상태를 PRIVATE로 바꾸고 모든 SKU를 다시 처리한다. Core에 등록을 먼저 보낸 다음 판매를 끝낸다. 늦게 도착한 등록이 삭제한 상품을 다시 팔게 만드는 일을 막기 위해서다.</td>
+</tr>
+</tbody>
+</table></div>
+<p>여러 서버가 떠 있어도 1분 주기 작업은 하나만 실행한다(shedlock). Core의 두 요청은 다시 보내도 결과가 같다.</p>
+<p>Core는 <code>POST /v1/internal/product-displays</code>로 주문 품목의 상품 버전을 확인하고 당시 이름과 사진을 받는다. 최대 100개를 쿼리 두 번(이력, 옵션)으로 조회한다. 같은 SKU의 여러 버전도 한 번에 조회하며 응답은 SKU와 버전으로 구분한다. 없는 버전은 응답에서 빼고, DB 장애는 5xx로 구분한다.</p>
+<p>장바구니는 SKU ID와 수량만 저장하므로 <code>POST /v1/internal/product-displays/current</code>로 현재 버전과 이름·사진을 찾는다. 응답 형식은 같고, 버전·이름·사진은 상품 한 행에서 함께 읽는다. 숨기거나 삭제한 상품도 <code>orderable=false</code>로 반환하고 없는 SKU만 뺀다. 고객은 여기서 받은 버전으로 주문한다.</p>
+<p>숨긴 상품의 새 주문은 Core가 같은 응답의 <code>orderable</code>로 막는다(#507). 숨김 상태는 Catalog만 저장한다. 값은 요청한 버전이 아니라 상품의 현재 상태로 정하며 어느 버전을 조회해도 같다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>상품의 현재 상태</th>
+<th>orderable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PUBLIC, SOLD_OUT</td>
+<td>true. 재고는 Core가 판단하므로 품절이어도 true다.</td>
+</tr>
+<tr>
+<td>PRIVATE, PREPARING, 삭제</td>
+<td>false. 지난 주문에 보여줄 이름과 사진은 그대로 반환한다.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Core는 주문서를 만들거나 품목을 바꿀 때만 이 값을 확인한다. 이미 만든 주문서의 결제와 지난 주문의 조회·환불에는 쓰지 않는다.</p>
+<p>사진은 파일 내용의 SHA-256으로 만든 키로 <code>catalog.image.dir</code>에 저장한다. 사진을 바꾸면 주소도 바뀌고 이전 파일은 남는다. DB 저장에 실패하면 쓰이지 않는 파일이 남을 수 있다.</p>
+<p>공개 상세와 구매 사전확인은 Catalog에 등록한 상품이면 product와 display_sku를 읽고, 그 밖의 상품이면 product_sales 사본을 읽는다. 상세는 주문에 필요한 현재 버전과 SKU별 옵션·가격을 함께 반환한다. 이름·사진·버전은 상품 한 행을 한 번에 읽어 서로 다른 버전이 섞이지 않는다. 이전 Core 사본의 version은 이전 Core가 매긴 변경 번호라 이력의 버전과 뜻이 다르므로 상세에는 null로, SKU는 빈 목록으로 반환한다. 가격과 재고는 Core의 변경 이벤트를 받아 갱신한 값이며 재고는 주문보다 1분 남짓 늦을 수 있다.</p>
+<p>판매자는 <code>GET /v1/seller/products</code>로 본인이 Catalog에 등록한 상품을 최근 등록한 순서로 조회한다. 상품 관리 목록과 쿠폰 대상 SKU 선택에 쓴다. 삭제한 상품은 빼고 품절·등록 중인 상품은 포함한다. 상품 수와 관계없이 쿼리 네 번(상품, SKU, 옵션, 전체 개수)으로 조회한다.</p>
+<p>가격과 재고의 원본은 Core이므로 판매자의 변경 요청은 소유자를 확인한 뒤 Core에 전달한다. Core 등록을 마치지 않은 SKU는 409로 거절한다. Core를 호출하는 동안에는 DB 트랜잭션을 열지 않는다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>변경</th>
+<th>성공</th>
+<th>결과를 알 수 없음(시간 초과, 연결 실패, Core 5xx·인증 실패)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>가격</td>
+<td>Core를 바꾼 뒤 display_sku.unit_price를 저장하고 검색에 반영한다. 버전과 이력은 바꾸지 않는다.</td>
+<td>503. 같은 가격으로 다시 보내면 된다. Core만 바뀌고 Catalog 저장이 실패했을 때도 같은 방법으로 맞춘다.</td>
+</tr>
+<tr>
+<td>재고</td>
+<td>Core만 바꾼다. 화면의 재고와 품절 상태는 Core의 재고 이벤트를 받은 뒤 바뀐다.</td>
+<td>503. 다시 보내면 두 번 적용될 수 있어 자동으로 재시도하지 않고 현재 재고를 확인하도록 안내한다.</td>
+</tr>
+</tbody>
+</table></div>
+<p>같은 SKU의 가격을 동시에 다르게 바꾸면 마지막 가격 이벤트로 맞춰진다. 먼저 보낸 요청의 저장이 마지막 이벤트보다도 늦으면 Catalog에 이전 가격이 남을 수 있다. 주문 금액은 Core가 계산하며, 가격을 다시 저장하면 맞춰진다.</p>
+<p>공개 목록과 검색은 Catalog에 등록한 상품 중 상태가 PUBLIC·SOLD_OUT인 것만 보여 준다. 공개 상태·이름·설명·사진·카테고리·가격·품절 여부가 바뀌거나 삭제할 때 같은 트랜잭션에서 index_task를 남기고, 부분 색인(5초 주기)이 검색에 반영한다. 목록의 이름·사진·가격은 응답할 때 DB에서 읽는다. 이전 Core 상품은 목록에 나오지 않으며 product_sales는 상세와 이벤트 수신에만 쓴다. 숨기기·다시 공개 API는 아직 없다.</p>
+<h3 id="core의-가격재고-변경-반영">Core의 가격·재고 변경 반영</h3>
+<p><code>commerce.catalog.sku-changes.v1</code> 토픽 하나로 가격 변경(SkuPriceChanged)과 주문 가능 재고(SkuInventorySnapshotChanged)를 받는다. Core는 가격은 바뀔 때마다, 재고는 60초마다 바뀐 SKU의 최신 수량만 보낸다. 계약 원본은 Core가 관리하는 <code>contracts/events/commerce-catalog-sku-changes.yaml</code>이다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>받은 이벤트</th>
+<th>처리</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>가격</td>
+<td>display_sku.unit_price를 덮어쓴다. 값이 달라졌으면 검색에 반영한다.</td>
+</tr>
+<tr>
+<td>재고</td>
+<td>display_sku.available을 덮어쓴다. 재고가 0이 되거나 0에서 벗어나면 상품의 PUBLIC·SOLD_OUT을 다시 정하고 검색에 반영한다. 수량만 바뀌면 다시 색인하지 않는다.</td>
+</tr>
+<tr>
+<td>등록 중인 상품(PREPARING)</td>
+<td>값은 저장하고 모든 SKU의 등록을 마칠 때까지 공개하지 않는다.</td>
+</tr>
+<tr>
+<td>숨긴 상품(PRIVATE)</td>
+<td>값은 저장하고 숨긴 상태를 유지한다.</td>
+</tr>
+<tr>
+<td>삭제한 상품, 모르는 SKU</td>
+<td>바꾸지 않고 넘어간다. 모르는 SKU는 WARN 로그를 남긴다.</td>
+</tr>
+<tr>
+<td>계약과 다른 메시지</td>
+<td>재시도하지 않고 <code>commerce.catalog.sku-changes.v1.catalog.dlt</code>로 보낸 뒤 다음 메시지를 처리한다.</td>
+</tr>
+<tr>
+<td>DB 장애</td>
+<td>복구될 때까지 같은 메시지를 다시 처리한다.</td>
+</tr>
+</tbody>
+</table></div>
+<p>같은 SKU의 메시지는 키(<code>sku:{skuId}</code>)가 같아 순서대로 오고 변화량이 아닌 현재 값을 담는다. 그래서 버전을 저장하지 않고 받은 순서대로 덮어쓰며, 다시 받아도 마지막 값이 남는다. 가격과 재고는 서로 다른 컬럼이라 둘 사이의 순서는 상관없다. 상품 행을 잠근 뒤 바꾸므로 한 상품의 여러 SKU가 동시에 바뀌어도 상태가 어긋나지 않는다.</p>
+<p>구현: <a href="../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/ProductRegistrationService.java">등록</a> · <a href="../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/ProductEditService.java">수정·삭제</a> · <a href="../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/SellerProductQueryService.java">판매자 목록</a> · <a href="../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/SellerSkuService.java">가격·재고</a> · <a href="../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/event/SkuChangeEventListener.java">가격·재고 이벤트 수신</a> · <a href="../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/SkuChangeService.java">반영</a> · <a href="../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/CoreSkuSync.java">Core 연결</a> · <a href="../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/repository/ManagedProductRepository.java">저장</a>. 테스트: <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/ManagedProductHttpTest.java">HTTP 회귀</a> · <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/ManagedProductPostgresTest.java">PostgreSQL 동일 회귀</a> · <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/event/SkuChangeEventKafkaTest.java">이벤트 수신(Kafka)</a>.</p>
 <h2 id="catalog-판매-사본표시-상태">Catalog 판매 사본·표시 상태</h2>
 <p>현재 사본 적용은 아래 독립 revision 경로를 따른다. 이전 Product V2·SKU V3 단일 사본 감사는 <a href="../../../worklog/2026-11-15-sku.html">과거 기록</a>에 보존한다.</p>
 <p><a href="overview.html">시각 자료</a></p>
@@ -84,9 +216,9 @@
 <li><a href="../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/client/commercecore/SalesDisplayStatus.java">SalesDisplayStatus.java</a></li>
 </ul>
 <p>관련 기존 테스트: <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/sales/repository/ProductSalesRepositoryTest.java">ProductSalesRepositoryTest.java</a> · <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/sales/service/ProductSalesBackfillTest.java">ProductSalesBackfillTest.java</a>.</p>
-<p>현재 전체 중지 중 공개 유지와 재고0 판매 시작 성공은 직접 사용자 답변 대기 중인 기술 동작이다. 이번 수정에서 바꾸거나 사용자 승인으로 재분류하지 않았다. 다중 SKU는 상세에서 503이고, 공개 목록에서는 판매 중 최저가와 재고 합으로 한 줄이 된다. 규칙은 <a href="erd.html#단일-sku-공개-호환">ERD의 단일값 경계</a>를 따른다. 실제 실행 여부와 Frontend 후속은 <a href="../../../worklog/2026-11-20-cdc-refund-status.html">최신 검증 기록</a>에서 확인한다.</p>
+<p>현재 전체 중지 중 공개 유지와 재고0 판매 시작 성공은 직접 사용자 답변 대기 중인 기술 동작이다. 이번 수정에서 바꾸거나 사용자 승인으로 재분류하지 않았다. 이전 Core 상품의 다중 SKU는 상세에서 503이다. 규칙은 <a href="erd.html#단일-sku-공개-호환">ERD의 단일값 경계</a>를 따른다. 실제 실행 여부와 Frontend 후속은 <a href="../../../worklog/2026-11-20-cdc-refund-status.html">최신 검증 기록</a>에서 확인한다.</p>
 <h2 id="통합-등록의-부분-수신-보호-372">통합 등록의 부분 수신 보호 (#372)</h2>
-<p>Product snapshot의 선택적 initialSkuCount는 통합 등록 당시 SKU 수다. 기존 이벤트의 null/생략은 유지하고 새 이벤트는 1~100 정수만 허용한다. 상품 replica가 이를 보존하므로 최초 상품 이벤트보다 높은 버전이 먼저 도착해도 같다. 상세는 initialSkuCount&gt;1인 상품을 SKU 사본이 1개만 도착해도 503으로 거절한다. 공개 목록은 도착한 SKU로 대표값을 계산한다. 상품 이벤트가 없으면 상품을 공개하지 않으며, 단일 SKU 등록은 상품과 판매 사본이 모두 있을 때 기존 구매 조건을 적용한다. 새 경로는 SKU 메타데이터와 재고를 독립 revision으로 비교한다.</p>
+<p>Product snapshot의 선택적 initialSkuCount는 통합 등록 당시 SKU 수다. 기존 이벤트의 null/생략은 유지하고 새 이벤트는 1~100 정수만 허용한다. 상품 replica가 이를 보존하므로 최초 상품 이벤트보다 높은 버전이 먼저 도착해도 같다. 상세는 initialSkuCount&gt;1인 상품을 SKU 사본이 1개만 도착해도 503으로 거절한다. 상품 이벤트가 없으면 상품을 공개하지 않으며, 단일 SKU 등록은 상품과 판매 사본이 모두 있을 때 기존 구매 조건을 적용한다. 새 경로는 SKU 메타데이터와 재고를 독립 revision으로 비교한다.</p>
 <p>이 보호는 옵션 구매 지원이 아니다. 상세는 기존 단일 판매 계약의 실패 동작을 유지한다. 공개 목록의 대표 가격과 합산 재고는 표시용이며 주문 가격과 수량은 Core가 확정한다.</p>
 <h2 id="catalog-통합-스냅샷-수신">Catalog 통합 스냅샷 수신</h2>
 <p><code>CatalogSnapshotListener</code>는 <code>commerce.catalog.snapshots.v1</code>만 공통 수신한다. 봉투의 source/schemaVersion/eventType/UUID/키와 payload ID·타입·필수 필드를 검사한다. <code>catalog_snapshot_state</code>의 aggregate 행을 잠가 세 종류를 직렬 적용하고 <code>catalog_snapshot_receipt</code>와 조회 모델을 같은 트랜잭션에 저장한다. DB 장애는 기존 무제한 재시도 경로로 넘기고, 잘못된 원문은 정상 성공으로 표시하지 않는다.</p>
@@ -95,8 +227,8 @@
 <li>SkuSnapshotChanged: SKU metadataVersion으로 가격·옵션·판매의도를 반영한다. 수량은 변경하지 않는다.</li>
 <li>InventorySnapshotChanged: inventoryVersion으로 수량만 바꾼다. 가격·판매의도는 보존한다. ON_SALE+available=0이면 SOLD_OUT으로 표시한다.</li>
 </ul>
-<p>SKU/재고는 상품보다 먼저 도착해도 보관한다. 두 SKU 영역이 모두 있어야 product_sales를 만들며 상품이 없으면 공개 JOIN에서 숨는다. Product/SKU 삭제는 영속 fence로 유지하고 같은 ID의 높은 생존 버전으로 복원하지 않는다. initialSkuCount&gt;1의 단일값 API503 보호를 유지한다. 쿠폰 소비·기존 동기화는 범위를 늘리지 않는다.</p>
+<p>SKU/재고는 상품보다 먼저 도착해도 보관한다. 두 SKU 영역이 모두 있어야 product_sales를 만들며 상품이 없으면 상세에서 404다. Product/SKU 삭제는 영속 fence로 유지하고 같은 ID의 높은 생존 버전으로 복원하지 않는다. initialSkuCount&gt;1의 단일값 API503 보호를 유지한다. 쿠폰 소비·기존 동기화는 범위를 늘리지 않는다.</p>
 <p>main 설정은 구 상품·판매 리스너의 <code>catalog.legacy-events.enabled=false</code>로 단일 생산·소비 경로를 선택한다. 구 코드는 과거 적체 대조용으로 남기며 신규 CDC와 동시에 켜서 원문을 혼합하지 않는다. 새 초기 적재는 Core의 명시적 <code>commercecore.catalog.backfill.enabled=true</code> 기동으로 수행한다. 무버전 HTTP backfill을 새 이벤트보다 우선하지 않는다.</p>
-<p>PurchaseCheck는 공개 상품의 사본 재고0/수량 초과를 SOLD_OUT/EXCEEDS_STOCK으로 확정하지 않는다. maxQuantity는 입력 형식 상한999999999이며 실제 재고는 Core 주문 생성에서 검증한다. available과 salesStatus는 지연된 표시 정보로 보존한다. Frontend 읽기 점검에서는 <code>ProductDetailPage.tsx</code>가 status와 stock&gt;0으로 직접 버튼을 막는 것을 확인했으며, Frontend 수정은 이번 소유 범위 밖이다. 서버 변경이 그 화면까지 해결했다는 의미가 아니다.</p><p class="muted fingerprint">MD SHA-256: <code>9532e98b1d2c12b85ab1b4ffcd7a889759e55341b96f914dcb40ea550482942c</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>PurchaseCheck는 공개 상품의 사본 재고0/수량 초과를 SOLD_OUT/EXCEEDS_STOCK으로 확정하지 않는다. maxQuantity는 입력 형식 상한999999999이며 실제 재고는 Core 주문 생성에서 검증한다. available과 salesStatus는 지연된 표시 정보로 보존한다. Frontend 읽기 점검에서는 <code>ProductDetailPage.tsx</code>가 status와 stock&gt;0으로 직접 버튼을 막는 것을 확인했으며, Frontend 수정은 이번 소유 범위 밖이다. 서버 변경이 그 화면까지 해결했다는 의미가 아니다.</p><p class="muted fingerprint">MD SHA-256: <code>04bbe9b59d9007ea2adf684e006591bc956eace4ad5121cacbe16afff2014f8c</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

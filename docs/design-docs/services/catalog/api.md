@@ -2,18 +2,25 @@
 
 <!-- generated: OpenAPI -->
 
-[계약 YAML](../../../../contracts/api/catalog-service.yaml) · OpenAPI 3.1.0 · 계약 2.1.0
+[계약 YAML](../../../../contracts/api/catalog-service.yaml) · OpenAPI 3.1.0 · 계약 2.2.0
 
 계약에 선언된 API입니다. 실제 응답·인증·외부 서비스 실행 결과는 워크로그에서 확인합니다.
 
-Catalog는 Core 상품 원본 snapshot과 기존 판매·쿠폰 사본으로 공개 상품 목록·상세·구매 사전확인·쿠폰 조회를 제공한다. 상품 쓰기·판매자 관리·이미지 파일과 내부 상품 조회는 CommerceCore가 소유한다. 사본 반영은 비동기이며 가격·재고의 최종 검증은 Core 주문 생성 시 수행한다. 기존 /v1 응답 DTO와 사본 조회 기본값을 유지한다. 홈 배너와 게시 일정은 Catalog가 직접 소유한다.
+Catalog는 공개 상품 목록·검색·상세·구매 사전확인·쿠폰 조회를 제공한다. 판매자가 Catalog에 등록한 상품은 이름·설명·사진·옵션과 버전별 이력을 Catalog가 소유하고, 가격·재고의 원본은 CommerceCore다. 공개 목록과 검색에는 Catalog에 등록한 상품만 나온다. 이전 Core 상품은 사본으로 상세만 조회한다. 가격·재고의 최종 검증은 Core 주문 생성 시 수행한다. 홈 배너와 게시 일정은 Catalog가 직접 소유한다.
 
 ## 공통 인증과 서버
 
 ```yaml
 security:
 - BearerAuth: []
-securitySchemes: {}
+securitySchemes:
+  BearerAuth:
+    $ref: ./common.yaml#/components/securitySchemes/BearerAuth
+  ServiceToken:
+    type: apiKey
+    in: header
+    name: X-Service-Token
+    description: 호출 서비스를 구분하는 토큰. 사용자 JWT와 분리한다.
 servers:
 - url: http://localhost:8082
   description: Shopping 서비스 로컬 실행 주소 (port 8082)
@@ -25,12 +32,12 @@ servers:
 
 공개 상품 목록
 
-검색 인덱스(Elasticsearch)에서 조건에 맞는 상품을 정렬된 순서로 찾고, 가격, 재고, 판매 상태는 응답 때 product_sales 이벤트 사본에서 붙인다. Commerce가 응답하지 않아도 200을 반환한다. 검색 인덱스는 사본 변경 뒤 몇 초 늦게 반영되며, 그 사이 삭제되거나 공개 대상이 아니게 된 상품은 응답에서 뺀다. 상세·주문 가격 확정은 기존 경로를 유지한다.
+검색 인덱스(Elasticsearch)에서 조건에 맞는 상품을 정렬된 순서로 찾고, 이름, 사진, 가격, 재고, 판매 상태는 응답 때 Catalog DB에서 붙인다. 판매자가 Catalog에 등록해 Core 등록까지 마친 상품만 나온다. Core가 응답하지 않아도 200을 반환한다. 검색 인덱스는 상품 변경 뒤 몇 초 늦게 반영되며, 그 사이 삭제되거나 공개 대상이 아니게 된 상품은 응답에서 뺀다. 상세·주문 가격 확정은 기존 경로를 유지한다.
 q는 상품명을 한국어 형태소 단위로 검색한다. 조사나 띄어쓰기가 달라도 찾으며(무선이어폰, 무선 이어폰) 검색어의 단어가 모두 들어간 상품을 반환한다. 자주 쓰는 동의어와 영어 표기도 찾는다(셔츠, shirts). 대소문자를 구분하지 않고 특수문자는 무시한다. 가격 동률은 ID로 정렬한다. cursor는 같은 q/status/category/minPrice/maxPrice/sort 조건에서만 재사용하며 조건 변경 시 생략한다. 조회 도중 가격·상태 변경 시 실시간 목록 특성상 페이지 간 위치가 바뀔 수 있다.
 category는 해당 분류 상품만 반환하며 생략하면 미분류(null)를 포함한 전체다. 미분류만 고르는 값은 없다.
 minPrice, maxPrice는 대표 가격이 양 끝 값을 포함해 범위 안인 상품만 반환한다. 하나만 보내면 그쪽 경계만 적용한다.
 sort=RANKING은 최근 7일 상품 상세 조회수가 많은 순이며 같으면 최신 상품이 먼저다. 순위는 1시간마다 다시 계산한다.
-q/status/category/sort를 모두 생략하면 sort=LATEST와 같은 결과를 반환한다. 이전 형식의 cursor는 400 INVALID_REQUEST다. SKU가 여러 개인 상품은 한 줄로 반환한다. 판매 중 SKU가 하나라도 있으면 ON_SALE이고 price는 판매 중 SKU 최저가, available은 판매 중 SKU 재고의 합이다. 모두 품절이면 SOLD_OUT이고 품절 SKU의 최저가와 재고 합이다. 가격 정렬과 가격 기준도 이 대표 가격이다. 비공개 SKU는 계산에서 뺀다. 검색 인덱스에 연결할 수 없으면 사본으로 대신 검색하지 않고 503 SERVICE_UNAVAILABLE이다.
+q/status/category/sort를 모두 생략하면 sort=LATEST와 같은 결과를 반환한다. 이전 형식의 cursor는 400 INVALID_REQUEST다. SKU가 여러 개인 상품은 한 줄로 반환한다. price는 재고가 있는 SKU의 최저가이고 모두 품절이면 전체 SKU의 최저가다. available은 모든 SKU의 합이다. 가격 정렬과 가격 기준도 이 대표 가격이다. available과 SOLD_OUT은 Core가 주기적으로 알려 주는 재고 기준이라 주문과 재고 변경이 1분 남짓 늦게 보일 수 있다. 검색 인덱스에 연결할 수 없으면 사본으로 대신 검색하지 않고 503 SERVICE_UNAVAILABLE이다.
 
 **인증:** `[]`
 **태그:** Public Product
@@ -120,9 +127,10 @@ tags:
 - Public Product
 summary: 공개 상품 목록
 operationId: listPublicProducts
-description: '검색 인덱스(Elasticsearch)에서 조건에 맞는 상품을 정렬된 순서로 찾고, 가격, 재고, 판매 상태는 응답 때 product_sales
-  이벤트 사본에서 붙인다. Commerce가 응답하지 않아도 200을 반환한다. 검색 인덱스는 사본 변경 뒤 몇 초 늦게 반영되며, 그 사이 삭제되거나
-  공개 대상이 아니게 된 상품은 응답에서 뺀다. 상세·주문 가격 확정은 기존 경로를 유지한다.
+description: '검색 인덱스(Elasticsearch)에서 조건에 맞는 상품을 정렬된 순서로 찾고, 이름, 사진, 가격, 재고, 판매 상태는
+  응답 때 Catalog DB에서 붙인다. 판매자가 Catalog에 등록해 Core 등록까지 마친 상품만 나온다. Core가 응답하지 않아도 200을
+  반환한다. 검색 인덱스는 상품 변경 뒤 몇 초 늦게 반영되며, 그 사이 삭제되거나 공개 대상이 아니게 된 상품은 응답에서 뺀다. 상세·주문 가격
+  확정은 기존 경로를 유지한다.
 
   q는 상품명을 한국어 형태소 단위로 검색한다. 조사나 띄어쓰기가 달라도 찾으며(무선이어폰, 무선 이어폰) 검색어의 단어가 모두 들어간 상품을 반환한다.
   자주 쓰는 동의어와 영어 표기도 찾는다(셔츠, shirts). 대소문자를 구분하지 않고 특수문자는 무시한다. 가격 동률은 ID로 정렬한다. cursor는
@@ -136,9 +144,9 @@ description: '검색 인덱스(Elasticsearch)에서 조건에 맞는 상품을 �
   sort=RANKING은 최근 7일 상품 상세 조회수가 많은 순이며 같으면 최신 상품이 먼저다. 순위는 1시간마다 다시 계산한다.
 
   q/status/category/sort를 모두 생략하면 sort=LATEST와 같은 결과를 반환한다. 이전 형식의 cursor는 400 INVALID_REQUEST다.
-  SKU가 여러 개인 상품은 한 줄로 반환한다. 판매 중 SKU가 하나라도 있으면 ON_SALE이고 price는 판매 중 SKU 최저가, available은
-  판매 중 SKU 재고의 합이다. 모두 품절이면 SOLD_OUT이고 품절 SKU의 최저가와 재고 합이다. 가격 정렬과 가격 기준도 이 대표 가격이다.
-  비공개 SKU는 계산에서 뺀다. 검색 인덱스에 연결할 수 없으면 사본으로 대신 검색하지 않고 503 SERVICE_UNAVAILABLE이다.'
+  SKU가 여러 개인 상품은 한 줄로 반환한다. price는 재고가 있는 SKU의 최저가이고 모두 품절이면 전체 SKU의 최저가다. available은
+  모든 SKU의 합이다. 가격 정렬과 가격 기준도 이 대표 가격이다. available과 SOLD_OUT은 Core가 주기적으로 알려 주는 재고
+  기준이라 주문과 재고 변경이 1분 남짓 늦게 보일 수 있다. 검색 인덱스에 연결할 수 없으면 사본으로 대신 검색하지 않고 503 SERVICE_UNAVAILABLE이다.'
 parameters:
 - name: q
   in: query
@@ -274,7 +282,7 @@ responses:
 
 공개 상품 상세
 
-
+Catalog에 등록한 상품은 version과 skus를 함께 반환한다. 주문할 때는 고른 옵션의 skuId와 이 version을 보낸다. 이름·사진·version은 같은 시점의 값이다. 이전 Core 상품은 version이 null이고 skus가 빈 목록이며 새 주문을 만들 수 없다.
 
 **인증:** `[]`
 **태그:** Public Product
@@ -313,10 +321,11 @@ responses:
 | success | boolean | 필수 |  | — |
 | data | object | 필수 |  | — |
 | data.productId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.version | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 | 현재 상품 버전. 주문 요청의 productVersion으로 보낸다. 이전 Core 상품은 null이다. | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1} |
 | data.name | string | 필수 |  | — |
 | data.description | string | 필수 |  | — |
 | data.mainImageUrl | string | 필수 |  | {&quot;format&quot;: &quot;uri-reference&quot;} |
-| data.price | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| data.price | integer | 필수 | 대표 가격. 재고가 있는 SKU의 최저가이며 모두 품절이면 전체 SKU의 최저가다. 고른 옵션의 가격은 skus에 있다. | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
 | data.salesStatus | string | 필수 |  | {&quot;enum&quot;: &#91;&quot;ON_SALE&quot;, &quot;SOLD_OUT&quot;&#93;} |
 | data.available | integer | 필수 |  | {&quot;minimum&quot;: 0} |
 | data.purchasable | boolean | 필수 | 공개 판매 상태와 상품 전체 판매 허용에 따른 Core 확인 진입 가능 표시. 재고 사본을 사용한 구매 확정이 아니다. | — |
@@ -325,6 +334,10 @@ responses:
 | data.originalPrice | &#91;&#x27;integer&#x27;, &#x27;null&#x27;&#93; | 필수 | 할인 전 원래 가격(원). 모르면 null이며 화면은 세일 문구를 숨긴다. price보다 크지 않으면 화면이 세일로 보지 않는다. | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
 | data.freeShipping | &#91;&#x27;boolean&#x27;, &#x27;null&#x27;&#93; | 필수 | 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다. | — |
 | data.deliveryType | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 | 배송 유형. DAWN은 새벽도착, TODAY는 오늘출발이다. 모르면 null이며 화면은 배송 유형 문구를 숨긴다. | {&quot;enum&quot;: &#91;&quot;DAWN&quot;, &quot;TODAY&quot;, null&#93;} |
+| data.skus | array | 필수 | 고른 옵션으로 SKU ID를 찾는 목록. 옵션이 없는 상품도 options가 빈 SKU 하나가 있다. 이전 Core 상품은 빈 목록이다. | — |
+| data.skus&#91;&#93;.skuId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.skus&#91;&#93;.options | array | 필수 |  | — |
+| data.skus&#91;&#93;.price | integer | 필수 | 표시용 가격. 주문 금액은 Core가 계산한다. | {&quot;format&quot;: &quot;int64&quot;} |
 | error | null | 필수 |  | — |
 
 #### 400 · application/json
@@ -368,6 +381,9 @@ tags:
 - Public Product
 summary: 공개 상품 상세
 operationId: getPublicProduct
+description: Catalog에 등록한 상품은 version과 skus를 함께 반환한다. 주문할 때는 고른 옵션의 skuId와 이 version을
+  보낸다. 이름·사진·version은 같은 시점의 값이다. 이전 Core 상품은 version이 null이고 skus가 빈 목록이며 새 주문을 만들
+  수 없다.
 responses:
   '401':
     $ref: '#/components/responses/Unauthorized'
@@ -379,11 +395,43 @@ responses:
         schema:
           $ref: '#/components/schemas/PublicProductDetailEnvelope'
         examples:
+          registered:
+            summary: Catalog에 등록한 상품
+            value:
+              success: true
+              data:
+                productId: 100000
+                version: 2
+                name: 반팔 티셔츠
+                description: 면 100%
+                mainImageUrl: /api/catalog/v1/product-images/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.png
+                price: 19000
+                salesStatus: ON_SALE
+                available: 5
+                purchasable: true
+                maxQuantity: 999999999
+                category: FASHION
+                originalPrice: null
+                freeShipping: null
+                deliveryType: null
+                skus:
+                - skuId: 100000
+                  options:
+                  - type: COLOR
+                    value: 흰색
+                  price: 19000
+                - skuId: 100001
+                  options:
+                  - type: COLOR
+                    value: 검정
+                  price: 21000
+              error: null
           normal:
             value:
               success: true
               data:
                 productId: 1
+                version: null
                 name: 가을 니트
                 description: 울 혼방 니트
                 mainImageUrl: /api/commercecore/v1/product-images/10
@@ -396,12 +444,14 @@ responses:
                 originalPrice: 49000
                 freeShipping: true
                 deliveryType: DAWN
+                skus: []
               error: null
           soldOut:
             value:
               success: true
               data:
                 productId: 1
+                version: null
                 name: 가을 니트
                 description: 울 혼방 니트
                 mainImageUrl: /api/commercecore/v1/product-images/10
@@ -414,6 +464,7 @@ responses:
                 originalPrice: null
                 freeShipping: null
                 deliveryType: null
+                skus: []
               error: null
   '400':
     $ref: '#/components/responses/BadRequest'
@@ -1175,6 +1226,1334 @@ responses:
   description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
 ```
 
+## GET /v1/seller/products
+
+본인 상품 목록
+
+로그인한 판매자가 Catalog에 등록한 상품만 최근 등록한 순서로 조회한다. 품절 상품과 Core에 등록 중인 상품(READY)은 포함하고 삭제한 상품과 이전 Core 상품은 뺀다. items 한 건은 등록·수정 응답과 같은 형식이다.
+
+**인증:** `[{"BearerAuth": []}]`
+**태그:** Seller Product
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| page | query | 선택 | integer |  |
+| size | query | 선택 | integer |  |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | 본인 상품 페이지. 마지막 페이지를 넘으면 items가 빈 목록이다. |
+| 400 | 요청 형식 또는 값이 올바르지 않음 |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+| 403 | 역할이나 호출 서비스가 다르거나 본인 상품이 아님 |
+
+#### 200 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | schema | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.items | array | 필수 |  | — |
+| data.items&#91;&#93;.productId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.items&#91;&#93;.version | integer | 필수 | 이름·설명·사진이 바뀔 때마다 1 오른다. | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1} |
+| data.items&#91;&#93;.name | string | 필수 |  | — |
+| data.items&#91;&#93;.description | string | 필수 |  | — |
+| data.items&#91;&#93;.category | schema | 필수 |  | — |
+| data.items&#91;&#93;.mainImageUrl | string | 필수 |  | — |
+| data.items&#91;&#93;.status | string | 필수 | READY면 Core에 SKU를 등록하는 중이라 아직 주문할 수 없다. | {&quot;enum&quot;: &#91;&quot;READY&quot;, &quot;ON_SALE&quot;, &quot;SOLD_OUT&quot;, &quot;PRIVATE&quot;&#93;} |
+| data.items&#91;&#93;.skus | array | 필수 |  | — |
+| data.page | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 0} |
+| data.size | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1, &quot;maximum&quot;: 100} |
+| data.totalElements | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 0} |
+| error | null | 필수 |  | — |
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 403 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+x-required-roles:
+- SELLER
+tags:
+- Seller Product
+summary: 본인 상품 목록
+operationId: listSellerProducts
+description: 로그인한 판매자가 Catalog에 등록한 상품만 최근 등록한 순서로 조회한다. 품절 상품과 Core에 등록 중인 상품(READY)은
+  포함하고 삭제한 상품과 이전 Core 상품은 뺀다. items 한 건은 등록·수정 응답과 같은 형식이다.
+parameters:
+- name: page
+  in: query
+  schema:
+    type: integer
+    format: int32
+    minimum: 0
+    default: 0
+- name: size
+  in: query
+  schema:
+    type: integer
+    format: int32
+    minimum: 1
+    maximum: 100
+    default: 20
+responses:
+  '200':
+    description: 본인 상품 페이지. 마지막 페이지를 넘으면 items가 빈 목록이다.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SellerProductPageEnvelope'
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
+## POST /v1/seller/products/registrations
+
+상품·사진·옵션·SKU 등록
+
+상품과 SKU를 저장하고 버전 1의 표시 이력을 남긴 뒤 Core에 SKU를 등록한다. Core가 응답하지 않아도 201이며 status가 READY다. 이때는 1분마다 다시 등록하고, 모든 SKU를 등록하면 ON_SALE 또는 SOLD_OUT이 된다. 같은 판매자가 같은 키로 다시 보내면 내용을 비교하지 않고 이미 등록한 상품의 현재 값을 반환한다. SKU가 둘 이상이면 모든 SKU가 같은 종류의 옵션을 가져야 하고 조합이 서로 달라야 한다.
+
+**인증:** `[{"BearerAuth": []}]`
+**태그:** Seller Product
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| X-Idempotency-Key | header | 필수 | string | 등록 화면이 만든 키. 재시도할 때 같은 값을 보낸다. |
+
+### 요청 본문
+
+본문: 필수
+
+**multipart/form-data**
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| request | object | 필수 | 이름·설명·옵션 값은 앞뒤 공백을 뺀 값을 저장하고 길이도 그 값으로 검사한다. | — |
+| request.name | string | 필수 |  | {&quot;minLength&quot;: 1, &quot;maxLength&quot;: 100} |
+| request.description | string | 필수 |  | {&quot;minLength&quot;: 1, &quot;maxLength&quot;: 2000} |
+| request.category | schema | 선택 | 생략하거나 null이면 미분류다. | — |
+| request.skus | array | 필수 |  | {&quot;minItems&quot;: 1, &quot;maxItems&quot;: 100} |
+| request.skus&#91;&#93;.options | array | 선택 | 옵션 종류마다 값 하나. SKU가 하나면 생략할 수 있다. | — |
+| request.skus&#91;&#93;.price | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| request.skus&#91;&#93;.initialStock | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 0} |
+| file | string | 필수 | 대표 사진. 5MB 이하 JPEG 또는 PNG. | {&quot;format&quot;: &quot;binary&quot;} |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 201 | 등록한 상품. 같은 키로 다시 보낸 요청도 201이다. |
+| 400 | 요청 형식 또는 값이 올바르지 않음 |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+| 403 | 역할이나 호출 서비스가 다르거나 본인 상품이 아님 |
+
+#### 201 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | schema | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.productId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.version | integer | 필수 | 이름·설명·사진이 바뀔 때마다 1 오른다. | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1} |
+| data.name | string | 필수 |  | — |
+| data.description | string | 필수 |  | — |
+| data.category | schema | 필수 |  | — |
+| data.mainImageUrl | string | 필수 |  | — |
+| data.status | string | 필수 | READY면 Core에 SKU를 등록하는 중이라 아직 주문할 수 없다. | {&quot;enum&quot;: &#91;&quot;READY&quot;, &quot;ON_SALE&quot;, &quot;SOLD_OUT&quot;, &quot;PRIVATE&quot;&#93;} |
+| data.skus | array | 필수 |  | — |
+| data.skus&#91;&#93;.skuId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.skus&#91;&#93;.options | array | 필수 |  | — |
+| data.skus&#91;&#93;.price | integer | 필수 | 등록하거나 마지막으로 바꾼 가격 | {&quot;format&quot;: &quot;int64&quot;} |
+| data.skus&#91;&#93;.available | integer | 필수 | Core가 마지막으로 알려 준 재고. 주문과 재고 변경이 1분 남짓 늦게 보일 수 있다. | {&quot;format&quot;: &quot;int32&quot;} |
+| error | null | 필수 |  | — |
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 403 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+x-required-roles:
+- SELLER
+tags:
+- Seller Product
+summary: 상품·사진·옵션·SKU 등록
+operationId: registerProduct
+description: 상품과 SKU를 저장하고 버전 1의 표시 이력을 남긴 뒤 Core에 SKU를 등록한다. Core가 응답하지 않아도 201이며
+  status가 READY다. 이때는 1분마다 다시 등록하고, 모든 SKU를 등록하면 ON_SALE 또는 SOLD_OUT이 된다. 같은 판매자가
+  같은 키로 다시 보내면 내용을 비교하지 않고 이미 등록한 상품의 현재 값을 반환한다. SKU가 둘 이상이면 모든 SKU가 같은 종류의 옵션을 가져야
+  하고 조합이 서로 달라야 한다.
+parameters:
+- name: X-Idempotency-Key
+  in: header
+  required: true
+  description: 등록 화면이 만든 키. 재시도할 때 같은 값을 보낸다.
+  schema:
+    type: string
+    minLength: 1
+    maxLength: 64
+requestBody:
+  required: true
+  content:
+    multipart/form-data:
+      schema:
+        type: object
+        required:
+        - request
+        - file
+        properties:
+          request:
+            $ref: '#/components/schemas/RegisterProductRequest'
+          file:
+            type: string
+            format: binary
+            description: 대표 사진. 5MB 이하 JPEG 또는 PNG.
+      encoding:
+        request:
+          contentType: application/json
+responses:
+  '201':
+    description: 등록한 상품. 같은 키로 다시 보낸 요청도 201이다.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SellerProductEnvelope'
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
+## PATCH /v1/seller/products/{productId}
+
+상품 이름·설명·사진·카테고리 수정
+
+보낸 항목만 바꾼다. 이름·설명·사진 중 실제로 바뀐 것이 있으면 버전이 1 오르고 같은 트랜잭션에서 이력을 남긴다. 카테고리만 바꾸거나 같은 내용을 보내면 버전은 그대로다. 옵션·가격·재고는 바꾸지 않는다.
+
+**인증:** `[{"BearerAuth": []}]`
+**태그:** Seller Product
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| productId | path | 필수 | integer |  |
+
+### 요청 본문
+
+본문: 필수
+
+**multipart/form-data**
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| request | object | 필수 | 보내지 않은 항목은 그대로 둔다. | — |
+| request.version | integer | 필수 | 화면이 마지막으로 읽은 상품 버전. 현재 버전과 다르면 409다. | {&quot;format&quot;: &quot;int32&quot;} |
+| request.name | string | 선택 |  | {&quot;minLength&quot;: 1, &quot;maxLength&quot;: 100} |
+| request.description | string | 선택 |  | {&quot;minLength&quot;: 1, &quot;maxLength&quot;: 2000} |
+| request.category | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 선택 | 1단계 상품 분류. null은 미분류(기존 상품 포함)다. 요청에서 목록에 없는 값은 400 INVALID_REQUEST. | {&quot;enum&quot;: &#91;&quot;FASHION&quot;, &quot;BEAUTY&quot;, &quot;FOOD&quot;, &quot;LIVING&quot;, &quot;DIGITAL&quot;, &quot;KIDS&quot;, &quot;ETC&quot;, null&#93;} |
+| file | string | 선택 | 새 대표 사진. 바꾸지 않으면 보내지 않는다. | {&quot;format&quot;: &quot;binary&quot;} |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | 수정한 상품 |
+| 400 | 요청 형식 또는 값이 올바르지 않음 |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+| 403 | 역할이나 호출 서비스가 다르거나 본인 상품이 아님 |
+| 404 | 대상이 없거나 공개 대상이 아님 |
+| 409 | 다른 수정이 먼저 반영됨. 최신 상품을 확인한 뒤 다시 시도한다. |
+
+#### 200 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | schema | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.productId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.version | integer | 필수 | 이름·설명·사진이 바뀔 때마다 1 오른다. | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1} |
+| data.name | string | 필수 |  | — |
+| data.description | string | 필수 |  | — |
+| data.category | schema | 필수 |  | — |
+| data.mainImageUrl | string | 필수 |  | — |
+| data.status | string | 필수 | READY면 Core에 SKU를 등록하는 중이라 아직 주문할 수 없다. | {&quot;enum&quot;: &#91;&quot;READY&quot;, &quot;ON_SALE&quot;, &quot;SOLD_OUT&quot;, &quot;PRIVATE&quot;&#93;} |
+| data.skus | array | 필수 |  | — |
+| data.skus&#91;&#93;.skuId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.skus&#91;&#93;.options | array | 필수 |  | — |
+| data.skus&#91;&#93;.price | integer | 필수 | 등록하거나 마지막으로 바꾼 가격 | {&quot;format&quot;: &quot;int64&quot;} |
+| data.skus&#91;&#93;.available | integer | 필수 | Core가 마지막으로 알려 준 재고. 주문과 재고 변경이 1분 남짓 늦게 보일 수 있다. | {&quot;format&quot;: &quot;int32&quot;} |
+| error | null | 필수 |  | — |
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 403 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 404 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 409 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+x-required-roles:
+- SELLER
+tags:
+- Seller Product
+summary: 상품 이름·설명·사진·카테고리 수정
+operationId: updateProduct
+description: 보낸 항목만 바꾼다. 이름·설명·사진 중 실제로 바뀐 것이 있으면 버전이 1 오르고 같은 트랜잭션에서 이력을 남긴다. 카테고리만
+  바꾸거나 같은 내용을 보내면 버전은 그대로다. 옵션·가격·재고는 바꾸지 않는다.
+requestBody:
+  required: true
+  content:
+    multipart/form-data:
+      schema:
+        type: object
+        required:
+        - request
+        properties:
+          request:
+            $ref: '#/components/schemas/UpdateProductRequest'
+          file:
+            type: string
+            format: binary
+            description: 새 대표 사진. 바꾸지 않으면 보내지 않는다.
+      encoding:
+        request:
+          contentType: application/json
+responses:
+  '200':
+    description: 수정한 상품
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/SellerProductEnvelope'
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    $ref: '#/components/responses/VersionConflict'
+경로 공통 선언:
+  parameters:
+  - $ref: '#/components/parameters/ProductId'
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
+## DELETE /v1/seller/products/{productId}
+
+상품 삭제
+
+상품을 삭제하고 Core에서 모든 SKU의 판매를 끝낸다. Core가 응답하지 않으면 1분마다 다시 시도한다. 이전 주문이 참조하는 버전별 이력과 사진은 남긴다. 이미 삭제한 상품도 204다.
+
+**인증:** `[{"BearerAuth": []}]`
+**태그:** Seller Product
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| productId | path | 필수 | integer |  |
+| version | query | 필수 | integer | 화면이 마지막으로 읽은 상품 버전 |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 204 | 삭제함 |
+| 400 | 요청 형식 또는 값이 올바르지 않음 |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+| 403 | 역할이나 호출 서비스가 다르거나 본인 상품이 아님 |
+| 404 | 대상이 없거나 공개 대상이 아님 |
+| 409 | 다른 수정이 먼저 반영됨. 최신 상품을 확인한 뒤 다시 시도한다. |
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 403 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 404 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 409 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+x-required-roles:
+- SELLER
+tags:
+- Seller Product
+summary: 상품 삭제
+operationId: deleteProduct
+description: 상품을 삭제하고 Core에서 모든 SKU의 판매를 끝낸다. Core가 응답하지 않으면 1분마다 다시 시도한다. 이전 주문이
+  참조하는 버전별 이력과 사진은 남긴다. 이미 삭제한 상품도 204다.
+parameters:
+- name: version
+  in: query
+  required: true
+  description: 화면이 마지막으로 읽은 상품 버전
+  schema:
+    type: integer
+    format: int32
+    minimum: 1
+responses:
+  '204':
+    description: 삭제함
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    $ref: '#/components/responses/VersionConflict'
+경로 공통 선언:
+  parameters:
+  - $ref: '#/components/parameters/ProductId'
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
+## PUT /v1/seller/products/{productId}/skus/{skuId}/price
+
+SKU 판매 가격 변경
+
+Core의 가격을 바꾼 뒤 상품 상세와 목록에 보이는 가격도 바꾼다. 상품 버전은 그대로다. 같은 가격으로 다시 보내도 결과가 같으므로 5xx를 받으면 같은 요청을 다시 보낸다.
+
+**인증:** `[{"BearerAuth": []}]`
+**태그:** Seller Product
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| productId | path | 필수 | integer |  |
+| skuId | path | 필수 | integer |  |
+
+### 요청 본문
+
+본문: 필수
+
+**application/json**
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| price | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 204 | 변경함 |
+| 400 | 요청 형식 또는 값이 올바르지 않음 |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+| 403 | 역할이나 호출 서비스가 다르거나 본인 상품이 아님 |
+| 404 | 대상이 없거나 공개 대상이 아님 |
+| 409 | 상품을 Core에 등록하는 중이거나 Core의 판매자와 다름. 아무것도 바꾸지 않았다. |
+| 503 | Core의 처리 결과를 확인하지 못함. 같은 가격으로 다시 보낸다. |
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 403 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 404 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 409 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 503 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+x-required-roles:
+- SELLER
+tags:
+- Seller Product
+summary: SKU 판매 가격 변경
+operationId: changeSkuPrice
+description: Core의 가격을 바꾼 뒤 상품 상세와 목록에 보이는 가격도 바꾼다. 상품 버전은 그대로다. 같은 가격으로 다시 보내도 결과가
+  같으므로 5xx를 받으면 같은 요청을 다시 보낸다.
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        type: object
+        required:
+        - price
+        properties:
+          price:
+            type: integer
+            format: int64
+            minimum: 1
+            example: 12000
+responses:
+  '204':
+    description: 변경함
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    $ref: '#/components/responses/SkuConflict'
+  '503':
+    $ref: '#/components/responses/PriceChangeUnknown'
+경로 공통 선언:
+  parameters:
+  - $ref: '#/components/parameters/ProductId'
+  - $ref: '#/components/parameters/SkuId'
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
+## POST /v1/seller/products/{productId}/skus/{skuId}/stock-adjustments
+
+SKU 재고 증감
+
+Core의 주문 가능 재고에 수량을 더하거나 뺀다. 재고가 0보다 작아지는 요청은 400이다. 같은 요청을 다시 보내면 두 번 적용되므로 5xx를 받아도 자동으로 다시 보내지 않는다. 상세·목록에 보이는 재고와 품절 상태는 Core가 바뀐 재고를 알려 준 뒤(1분 남짓) 바뀐다.
+
+**인증:** `[{"BearerAuth": []}]`
+**태그:** Seller Product
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| productId | path | 필수 | integer |  |
+| skuId | path | 필수 | integer |  |
+
+### 요청 본문
+
+본문: 필수
+
+**application/json**
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| quantityDelta | integer | 필수 | 더할 수량. 음수면 줄인다. | {&quot;format&quot;: &quot;int32&quot;} |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 204 | 적용함 |
+| 400 | 요청 형식 또는 값이 올바르지 않음 |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+| 403 | 역할이나 호출 서비스가 다르거나 본인 상품이 아님 |
+| 404 | 대상이 없거나 공개 대상이 아님 |
+| 409 | 상품을 Core에 등록하는 중이거나 Core의 판매자와 다름. 아무것도 바꾸지 않았다. |
+| 503 | Core의 처리 결과를 확인하지 못함. 이미 적용됐을 수 있으므로 자동으로 다시 보내지 않는다. |
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 403 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 404 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 409 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 503 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+x-required-roles:
+- SELLER
+tags:
+- Seller Product
+summary: SKU 재고 증감
+operationId: adjustSkuStock
+description: Core의 주문 가능 재고에 수량을 더하거나 뺀다. 재고가 0보다 작아지는 요청은 400이다. 같은 요청을 다시 보내면 두
+  번 적용되므로 5xx를 받아도 자동으로 다시 보내지 않는다. 상세·목록에 보이는 재고와 품절 상태는 Core가 바뀐 재고를 알려 준 뒤(1분 남짓)
+  바뀐다.
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        type: object
+        required:
+        - quantityDelta
+        properties:
+          quantityDelta:
+            type: integer
+            format: int32
+            description: 더할 수량. 음수면 줄인다.
+            example: 5
+responses:
+  '204':
+    description: 적용함
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    $ref: '#/components/responses/SkuConflict'
+  '503':
+    $ref: '#/components/responses/StockAdjustmentUnknown'
+경로 공통 선언:
+  parameters:
+  - $ref: '#/components/parameters/ProductId'
+  - $ref: '#/components/parameters/SkuId'
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
+## GET /v1/product-images/{imageKey}
+
+상품 사진 파일 조회
+
+파일 내용으로 만든 키라 같은 주소의 내용은 바뀌지 않는다. 상품을 수정하거나 삭제해도 이전 사진을 계속 조회할 수 있다.
+
+**인증:** `[]`
+**태그:** Product Image
+
+### 요청 파라미터
+
+| 이름 | 위치 | 필수 | 타입 | 설명 |
+|---|---|---|---|---|
+| imageKey | path | 필수 | string |  |
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | 저장된 원본 파일. 1년 immutable cache와 nosniff 헤더를 포함한다. |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+| 404 | 대상이 없거나 공개 대상이 아님 |
+
+#### 200 · image/png
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+
+#### 200 · image/jpeg
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 404 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+security: []
+tags:
+- Product Image
+summary: 상품 사진 파일 조회
+operationId: getProductImage
+description: 파일 내용으로 만든 키라 같은 주소의 내용은 바뀌지 않는다. 상품을 수정하거나 삭제해도 이전 사진을 계속 조회할 수 있다.
+parameters:
+- name: imageKey
+  in: path
+  required: true
+  schema:
+    type: string
+    pattern: ^[0-9a-f]{64}\.(jpg|png)$
+responses:
+  '200':
+    description: 저장된 원본 파일. 1년 immutable cache와 nosniff 헤더를 포함한다.
+    content:
+      image/png:
+        schema:
+          type: string
+          format: binary
+      image/jpeg:
+        schema:
+          type: string
+          format: binary
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '404':
+    $ref: '#/components/responses/NotFound'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
+## POST /v1/internal/product-displays
+
+상품 버전별 이름·사진·옵션 일괄 조회
+
+이름과 사진은 요청한 버전의 값이고 옵션은 현재 표기다. 없는 버전과 상품에 속하지 않는 SKU는 items에서 빼고 200으로 응답한다. 숨기거나 삭제한 상품도 이력이 있으면 orderable=false로 포함한다. 새 주문을 받을 때만 orderable을 확인하고 지난 주문을 보여줄 때는 쓰지 않는다. 같은 SKU의 여러 버전을 함께 조회할 수 있으며 응답은 skuId와 version으로 구분한다. items의 순서는 요청 순서와 다를 수 있다. 5xx와 시간 초과는 조회 실패이며 없는 버전으로 처리하면 안 된다.
+
+**인증:** `[{"ServiceToken": []}]`
+**태그:** Internal Product
+
+### 요청 본문
+
+본문: 필수
+
+**application/json**
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| items | array | 필수 | 같은 SKU의 서로 다른 버전은 함께 보낼 수 있다. skuId와 version이 모두 같은 항목을 두 번 보내면 400이다. | {&quot;maxItems&quot;: 100} |
+| items&#91;&#93;.skuId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| items&#91;&#93;.productId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
+| items&#91;&#93;.version | integer | 필수 |  | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1} |
+
+```json
+{
+  "items": [
+    {
+      "skuId": 101,
+      "productId": 10,
+      "version": 1
+    }
+  ]
+}
+```
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | 찾은 상품 표시 정보 |
+| 400 | 요청 형식 또는 값이 올바르지 않음 |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+| 403 | 역할이나 호출 서비스가 다르거나 본인 상품이 아님 |
+
+#### 200 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | schema | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.items | array | 필수 |  | — |
+| data.items&#91;&#93;.skuId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.items&#91;&#93;.version | integer | 필수 | name과 imageUrl이 속한 상품 버전 | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1} |
+| data.items&#91;&#93;.name | string | 필수 |  | — |
+| data.items&#91;&#93;.imageUrl | string | 필수 |  | — |
+| data.items&#91;&#93;.orderable | boolean | 필수 | 상품이 지금 새 주문을 받을 수 있는지. 요청한 버전이 아니라 상품의 현재 상태로 정한다. 공개·품절이면 true, 숨김·삭제했거나 Core에 SKU를 등록하는 중이면 false다. 재고는 Core가 판단한다. | — |
+| data.items&#91;&#93;.options | array | 필수 |  | — |
+| error | null | 필수 |  | — |
+
+```json
+{
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "skuId": 101,
+        "version": 1,
+        "name": "반팔 티셔츠",
+        "imageUrl": "/api/catalog/v1/product-images/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.png",
+        "orderable": true,
+        "options": [
+          {
+            "type": "COLOR",
+            "value": "흰색"
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}
+```
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 403 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+security:
+- ServiceToken: []
+x-allowed-callers:
+- commercecore
+tags:
+- Internal Product
+summary: 상품 버전별 이름·사진·옵션 일괄 조회
+operationId: findProductDisplays
+description: 이름과 사진은 요청한 버전의 값이고 옵션은 현재 표기다. 없는 버전과 상품에 속하지 않는 SKU는 items에서 빼고 200으로
+  응답한다. 숨기거나 삭제한 상품도 이력이 있으면 orderable=false로 포함한다. 새 주문을 받을 때만 orderable을 확인하고 지난
+  주문을 보여줄 때는 쓰지 않는다. 같은 SKU의 여러 버전을 함께 조회할 수 있으며 응답은 skuId와 version으로 구분한다. items의
+  순서는 요청 순서와 다를 수 있다. 5xx와 시간 초과는 조회 실패이며 없는 버전으로 처리하면 안 된다.
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/ProductDisplayRequest'
+      example:
+        items:
+        - skuId: 101
+          productId: 10
+          version: 1
+responses:
+  '200':
+    description: 찾은 상품 표시 정보
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ProductDisplayEnvelope'
+        example:
+          success: true
+          data:
+            items:
+            - skuId: 101
+              version: 1
+              name: 반팔 티셔츠
+              imageUrl: /api/catalog/v1/product-images/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.png
+              orderable: true
+              options:
+              - type: COLOR
+                value: 흰색
+          error: null
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
+## POST /v1/internal/product-displays/current
+
+SKU별 현재 상품 이름·사진·옵션 일괄 조회
+
+장바구니처럼 SKU ID만 아는 곳에서 사용한다. version·name·imageUrl은 같은 시점의 현재 값이며 주문할 때 이 version을 보낸다. 숨기거나 삭제한 상품도 orderable=false로 포함한다. 없는 SKU는 items에서 빼고 200으로 응답한다. items의 순서는 요청 순서와 다를 수 있다. 5xx와 시간 초과는 조회 실패이며 없는 SKU로 처리하면 안 된다.
+
+**인증:** `[{"ServiceToken": []}]`
+**태그:** Internal Product
+
+### 요청 본문
+
+본문: 필수
+
+**application/json**
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| skuIds | array | 필수 | 같은 skuId를 두 번 보내면 400이다. | {&quot;minItems&quot;: 1, &quot;maxItems&quot;: 100} |
+
+```json
+{
+  "skuIds": [
+    101,
+    102
+  ]
+}
+```
+
+### 응답
+
+| 상태 코드 | 설명 |
+|---|---|
+| 200 | 찾은 상품 표시 정보 |
+| 400 | 요청 형식 또는 값이 올바르지 않음 |
+| 401 | 인증 누락 또는 위조·만료 토큰. 공개 경로라도 잘못된 Bearer를 보내면 401. |
+| 403 | 역할이나 호출 서비스가 다르거나 본인 상품이 아님 |
+
+#### 200 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | schema | 필수 |  | — |
+| data | object | 필수 |  | — |
+| data.items | array | 필수 |  | — |
+| data.items&#91;&#93;.skuId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
+| data.items&#91;&#93;.version | integer | 필수 | name과 imageUrl이 속한 상품 버전 | {&quot;format&quot;: &quot;int32&quot;, &quot;minimum&quot;: 1} |
+| data.items&#91;&#93;.name | string | 필수 |  | — |
+| data.items&#91;&#93;.imageUrl | string | 필수 |  | — |
+| data.items&#91;&#93;.orderable | boolean | 필수 | 상품이 지금 새 주문을 받을 수 있는지. 요청한 버전이 아니라 상품의 현재 상태로 정한다. 공개·품절이면 true, 숨김·삭제했거나 Core에 SKU를 등록하는 중이면 false다. 재고는 Core가 판단한다. | — |
+| data.items&#91;&#93;.options | array | 필수 |  | — |
+| error | null | 필수 |  | — |
+
+```json
+{
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "skuId": 101,
+        "version": 2,
+        "name": "반팔 티셔츠",
+        "imageUrl": "/api/catalog/v1/product-images/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.png",
+        "orderable": true,
+        "options": [
+          {
+            "type": "COLOR",
+            "value": "흰색"
+          }
+        ]
+      }
+    ]
+  },
+  "error": null
+}
+```
+
+#### 400 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 401 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+#### 403 · application/json
+
+| 필드 | 타입 | 필수 | 설명 | 제약 |
+|---|---|---|---|---|
+| success | boolean | 필수 |  | — |
+| data | null | 필수 |  | — |
+| error | object | 필수 |  | — |
+| error.code | string | 필수 |  | — |
+| error.message | string | 필수 |  | — |
+| error.requestId | &#91;&#x27;string&#x27;, &#x27;null&#x27;&#93; | 필수 |  | — |
+
+### 계약 원문
+
+```yaml
+security:
+- ServiceToken: []
+x-allowed-callers:
+- commercecore
+tags:
+- Internal Product
+summary: SKU별 현재 상품 이름·사진·옵션 일괄 조회
+operationId: findCurrentProductDisplays
+description: 장바구니처럼 SKU ID만 아는 곳에서 사용한다. version·name·imageUrl은 같은 시점의 현재 값이며 주문할
+  때 이 version을 보낸다. 숨기거나 삭제한 상품도 orderable=false로 포함한다. 없는 SKU는 items에서 빼고 200으로 응답한다.
+  items의 순서는 요청 순서와 다를 수 있다. 5xx와 시간 초과는 조회 실패이며 없는 SKU로 처리하면 안 된다.
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/CurrentProductDisplayRequest'
+      example:
+        skuIds:
+        - 101
+        - 102
+responses:
+  '200':
+    description: 찾은 상품 표시 정보
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ProductDisplayEnvelope'
+        example:
+          success: true
+          data:
+            items:
+            - skuId: 101
+              version: 2
+              name: 반팔 티셔츠
+              imageUrl: /api/catalog/v1/product-images/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.png
+              orderable: true
+              options:
+              - type: COLOR
+                value: 흰색
+          error: null
+  '400':
+    $ref: '#/components/responses/BadRequest'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+경로 공통 선언: {}
+적용 서버:
+- url: http://localhost:8082
+  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+- url: http://dev-catalog-service:8080
+  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+```
+
 ## 전체 스키마 원본
 
 공통·순환 참조는 계약의 components 정의를 따릅니다.
@@ -1258,6 +2637,82 @@ components:
                 error:
                   code: SALES_INFO_UNAVAILABLE
                   message: 판매정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.
+                  requestId: request-001
+    Forbidden:
+      description: 역할이나 호출 서비스가 다르거나 본인 상품이 아님
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            forbidden:
+              value:
+                success: false
+                data: null
+                error:
+                  code: FORBIDDEN
+                  message: 접근 권한이 없습니다.
+                  requestId: request-001
+    VersionConflict:
+      description: 다른 수정이 먼저 반영됨. 최신 상품을 확인한 뒤 다시 시도한다.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            versionConflict:
+              value:
+                success: false
+                data: null
+                error:
+                  code: CONFLICT
+                  message: 다른 수정이 먼저 반영되었습니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.
+                  requestId: request-001
+    SkuConflict:
+      description: 상품을 Core에 등록하는 중이거나 Core의 판매자와 다름. 아무것도 바꾸지 않았다.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            registering:
+              value:
+                success: false
+                data: null
+                error:
+                  code: CONFLICT
+                  message: 상품을 등록하는 중이라 아직 바꿀 수 없습니다. 잠시 후 다시 시도해 주세요.
+                  requestId: request-001
+    PriceChangeUnknown:
+      description: Core의 처리 결과를 확인하지 못함. 같은 가격으로 다시 보낸다.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            priceChangeUnknown:
+              value:
+                success: false
+                data: null
+                error:
+                  code: SERVICE_UNAVAILABLE
+                  message: 가격 변경 결과를 확인하지 못했습니다. 같은 가격으로 다시 시도해 주세요.
+                  requestId: request-001
+    StockAdjustmentUnknown:
+      description: Core의 처리 결과를 확인하지 못함. 이미 적용됐을 수 있으므로 자동으로 다시 보내지 않는다.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            stockAdjustmentUnknown:
+              value:
+                success: false
+                data: null
+                error:
+                  code: SERVICE_UNAVAILABLE
+                  message: 재고가 변경됐는지 확인하지 못했습니다. 다시 요청하면 두 번 적용될 수 있으니 현재 재고를 먼저 확인해
+                    주세요.
                   requestId: request-001
   schemas:
     ErrorEnvelope:
@@ -1408,6 +2863,7 @@ components:
       type: object
       required:
       - productId
+      - version
       - name
       - description
       - mainImageUrl
@@ -1420,10 +2876,18 @@ components:
       - originalPrice
       - freeShipping
       - deliveryType
+      - skus
       properties:
         productId:
           type: integer
           format: int64
+        version:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          minimum: 1
+          description: 현재 상품 버전. 주문 요청의 productVersion으로 보낸다. 이전 Core 상품은 null이다.
         name:
           type: string
         description:
@@ -1435,6 +2899,8 @@ components:
           type: integer
           format: int64
           minimum: 0
+          description: 대표 가격. 재고가 있는 SKU의 최저가이며 모두 품절이면 전체 SKU의 최저가다. 고른 옵션의 가격은 skus에
+            있다.
         salesStatus:
           type: string
           enum:
@@ -1469,6 +2935,45 @@ components:
           description: 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다.
         deliveryType:
           $ref: '#/components/schemas/DeliveryType'
+        skus:
+          type: array
+          description: 고른 옵션으로 SKU ID를 찾는 목록. 옵션이 없는 상품도 options가 빈 SKU 하나가 있다. 이전
+            Core 상품은 빈 목록이다.
+          items:
+            type: object
+            required:
+            - skuId
+            - options
+            - price
+            properties:
+              skuId:
+                type: integer
+                format: int64
+              options:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SkuOption'
+              price:
+                type: integer
+                format: int64
+                description: 표시용 가격. 주문 금액은 Core가 계산한다.
+    SkuOption:
+      type: object
+      required:
+      - type
+      - value
+      properties:
+        type:
+          type: string
+          enum:
+          - COLOR
+          - SIZE
+          - OTHER
+        value:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: 흰색
     PurchaseCheckEnvelope:
       type: object
       required:
@@ -1860,6 +3365,275 @@ components:
           maxLength: 32
           description: 화면이 정한 바탕색 이름. 지금 값은 메인 배너 berry, raspberry, plum, 브랜드 배너 sand,
             fog다. 화면이 모르는 값이면 기본색을 쓴다.
+    SellerProductPageEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          required:
+          - items
+          - page
+          - size
+          - totalElements
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SellerProduct'
+            page:
+              type: integer
+              format: int32
+              minimum: 0
+            size:
+              type: integer
+              format: int32
+              minimum: 1
+              maximum: 100
+            totalElements:
+              type: integer
+              format: int64
+              minimum: 0
+        error:
+          type: 'null'
+    SellerProduct:
+      type: object
+      required:
+      - productId
+      - version
+      - name
+      - description
+      - category
+      - mainImageUrl
+      - status
+      - skus
+      properties:
+        productId:
+          type: integer
+          format: int64
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+          description: 이름·설명·사진이 바뀔 때마다 1 오른다.
+        name:
+          type: string
+        description:
+          type: string
+        category:
+          anyOf:
+          - $ref: '#/components/schemas/ProductCategory'
+          - type: 'null'
+        mainImageUrl:
+          type: string
+        status:
+          type: string
+          enum:
+          - READY
+          - ON_SALE
+          - SOLD_OUT
+          - PRIVATE
+          description: READY면 Core에 SKU를 등록하는 중이라 아직 주문할 수 없다.
+        skus:
+          type: array
+          items:
+            type: object
+            required:
+            - skuId
+            - options
+            - price
+            - available
+            properties:
+              skuId:
+                type: integer
+                format: int64
+              options:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SkuOption'
+              price:
+                type: integer
+                format: int64
+                description: 등록하거나 마지막으로 바꾼 가격
+              available:
+                type: integer
+                format: int32
+                description: Core가 마지막으로 알려 준 재고. 주문과 재고 변경이 1분 남짓 늦게 보일 수 있다.
+    RegisterProductRequest:
+      type: object
+      required:
+      - name
+      - description
+      - skus
+      description: 이름·설명·옵션 값은 앞뒤 공백을 뺀 값을 저장하고 길이도 그 값으로 검사한다.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        category:
+          description: 생략하거나 null이면 미분류다.
+          anyOf:
+          - $ref: '#/components/schemas/ProductCategory'
+          - type: 'null'
+        skus:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required:
+            - price
+            - initialStock
+            properties:
+              options:
+                type: array
+                description: 옵션 종류마다 값 하나. SKU가 하나면 생략할 수 있다.
+                items:
+                  $ref: '#/components/schemas/SkuOption'
+              price:
+                type: integer
+                format: int64
+                minimum: 1
+              initialStock:
+                type: integer
+                format: int32
+                minimum: 0
+    SellerProductEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          const: true
+        data:
+          $ref: '#/components/schemas/SellerProduct'
+        error:
+          type: 'null'
+    UpdateProductRequest:
+      type: object
+      required:
+      - version
+      description: 보내지 않은 항목은 그대로 둔다.
+      properties:
+        version:
+          type: integer
+          format: int32
+          description: 화면이 마지막으로 읽은 상품 버전. 현재 버전과 다르면 409다.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        category:
+          $ref: '#/components/schemas/ProductCategory'
+    ProductDisplayRequest:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          description: 같은 SKU의 서로 다른 버전은 함께 보낼 수 있다. skuId와 version이 모두 같은 항목을 두 번
+            보내면 400이다.
+          items:
+            type: object
+            required:
+            - skuId
+            - productId
+            - version
+            properties:
+              skuId:
+                type: integer
+                format: int64
+                minimum: 1
+              productId:
+                type: integer
+                format: int64
+                minimum: 1
+              version:
+                type: integer
+                format: int32
+                minimum: 1
+    ProductDisplayEnvelope:
+      type: object
+      required:
+      - success
+      - data
+      - error
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          required:
+          - items
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                required:
+                - skuId
+                - version
+                - name
+                - imageUrl
+                - orderable
+                - options
+                properties:
+                  skuId:
+                    type: integer
+                    format: int64
+                  version:
+                    type: integer
+                    format: int32
+                    minimum: 1
+                    description: name과 imageUrl이 속한 상품 버전
+                  name:
+                    type: string
+                  imageUrl:
+                    type: string
+                  orderable:
+                    type: boolean
+                    description: 상품이 지금 새 주문을 받을 수 있는지. 요청한 버전이 아니라 상품의 현재 상태로 정한다.
+                      공개·품절이면 true, 숨김·삭제했거나 Core에 SKU를 등록하는 중이면 false다. 재고는 Core가
+                      판단한다.
+                  options:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SkuOption'
+        error:
+          type: 'null'
+    CurrentProductDisplayRequest:
+      type: object
+      required:
+      - skuIds
+      properties:
+        skuIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          description: 같은 skuId를 두 번 보내면 400이다.
+          items:
+            type: integer
+            format: int64
+            minimum: 1
   parameters:
     ProductId:
       name: productId
@@ -1869,6 +3643,22 @@ components:
         type: integer
         format: int64
         minimum: 1
+    SkuId:
+      name: skuId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+  securitySchemes:
+    BearerAuth:
+      $ref: ./common.yaml#/components/securitySchemes/BearerAuth
+    ServiceToken:
+      type: apiKey
+      in: header
+      name: X-Service-Token
+      description: 호출 서비스를 구분하는 토큰. 사용자 JWT와 분리한다.
 ```
 
 ### common.yaml
@@ -1891,6 +3681,14 @@ components:
           type:
           - string
           - 'null'
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Member RS256 JWT. sub와 sid는 canonical UUID, iss=shoppinglive-member,
+        aud=shoppinglive-api, exp/iat/jti 필수; USER/SELLER. 로컬 서명 검증 후 Member 권위 저장소의
+        세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 ```
 
-입력 SHA-256: `ff13c183cd569f5cda9859fa4c9b175cc39132a874d5707bcdd5cc591a4cea32`
+입력 SHA-256: `9eea947b1d30cc867ab4c7e5cc0f50247411e0830b9f2b56da44c0b2da0229a3`
