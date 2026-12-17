@@ -1,6 +1,7 @@
 package com.shoppinglive.commercecore.refund.service;
 
 import com.shoppinglive.commercecore.coupon.service.CouponRedemptionService;
+import com.shoppinglive.commercecore.order.dto.OrderRefund;
 import com.shoppinglive.commercecore.order.dto.SellerAmount;
 import com.shoppinglive.commercecore.order.service.OrderRefundService;
 import com.shoppinglive.commercecore.refund.dto.RefundCommand;
@@ -126,41 +127,57 @@ public class RefundService {
         }
         if (request.applyResult(result.status(), refundRequestRepository.databaseTime())
                 && succeeded) {
-            restoreResources(request, orderItems, refundItems);
+            restoreResources(request, result.orderRef(), orderItems, refundItems);
         }
     }
 
     private void restoreResources(
             RefundRequest request,
+            String orderNumber,
             List<OrderRefundService.Item> orderItems,
             List<RefundItem> refundItems) {
         // 성공 누계 조회에 이번 결과를 포함한다. 이후 실패하면 상태와 자원 변경이 함께 롤백된다.
         refundRequestRepository.flush();
-        Map<Long, Integer> refundedQuantitiesByItemId = new HashMap<>();
+        Map<Long, RefundItem> refundItemsByOrderItemId = new HashMap<>();
         for (RefundItem refundItem : refundItems) {
-            refundedQuantitiesByItemId.put(
-                    refundItem.getId().getOrderItemId(), refundItem.getQuantity());
+            refundItemsByOrderItemId.put(refundItem.getId().getOrderItemId(), refundItem);
         }
         // SKU를 잠그기 전에 SKU 엔티티를 읽지 않는다. 먼저 읽으면 잠근 뒤에도 이전 재고로 계산해 다른 주문의 예약을 덮어쓴다.
         SortedMap<Long, Integer> restockQuantitiesBySkuId = new TreeMap<>();
         Map<Long, Integer> succeededQuantitiesByItemId = new TreeMap<>();
         List<String> memberCouponIds = new ArrayList<>();
+        List<OrderRefund.Item> refundedItems = new ArrayList<>();
         for (OrderRefundService.Item orderItem : orderItems) {
+            RefundItem refundItem = refundItemsByOrderItemId.get(orderItem.id());
             int succeededQuantity =
                     Math.toIntExact(refundItemRepository.succeededQuantity(orderItem.id()));
             succeededQuantitiesByItemId.put(orderItem.id(), succeededQuantity);
             restockQuantitiesBySkuId.merge(
-                    orderItem.skuId(),
-                    refundedQuantitiesByItemId.get(orderItem.id()),
-                    Math::addExact);
-            if (succeededQuantity == orderItem.quantity() && orderItem.memberCouponId() != null) {
+                    orderItem.skuId(), refundItem.getQuantity(), Math::addExact);
+            boolean couponRestored =
+                    succeededQuantity == orderItem.quantity() && orderItem.memberCouponId() != null;
+            if (couponRestored) {
                 memberCouponIds.add(orderItem.memberCouponId());
             }
+            refundedItems.add(
+                    new OrderRefund.Item(
+                            orderItem.id(),
+                            refundItem.getQuantity(),
+                            refundItem.getRefundAmount(),
+                            couponRestored));
         }
         restockQuantitiesBySkuId.forEach(skuService::restock);
         if (!memberCouponIds.isEmpty()) {
             couponRedemptionService.restore(request.getMemberId(), memberCouponIds);
         }
+        orderRefundService.recordRefundEvent(
+                request.getMemberId(),
+                orderNumber,
+                new OrderRefund(
+                        request.getId(),
+                        total(refundItems),
+                        request.getUpdatedAt(),
+                        refundedItems));
         succeededQuantitiesByItemId.forEach(orderRefundService::recordRefund);
     }
 

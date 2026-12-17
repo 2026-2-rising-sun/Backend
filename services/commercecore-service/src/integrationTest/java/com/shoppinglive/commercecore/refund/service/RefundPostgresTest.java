@@ -12,6 +12,7 @@ import com.shoppinglive.commercecore.coupon.entity.MemberCoupon;
 import com.shoppinglive.commercecore.coupon.repository.MemberCouponRepository;
 import com.shoppinglive.commercecore.coupon.service.CouponRedemptionService;
 import com.shoppinglive.commercecore.order.entity.OrderItem;
+import com.shoppinglive.commercecore.order.event.OrderEventOutbox;
 import com.shoppinglive.commercecore.order.repository.OrderItemRepository;
 import com.shoppinglive.commercecore.order.service.OrderRefundService;
 import com.shoppinglive.commercecore.refund.dto.*;
@@ -88,6 +89,7 @@ class RefundPostgresTest {
         RefundRequestOutbox.class,
         EventOutbox.class,
         OrderRefundService.class,
+        OrderEventOutbox.class,
         SkuService.class,
         CouponRedemptionService.class
     })

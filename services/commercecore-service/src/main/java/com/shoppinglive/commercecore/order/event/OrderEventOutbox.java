@@ -2,6 +2,7 @@ package com.shoppinglive.commercecore.order.event;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.shoppinglive.commercecore.coupon.service.CouponRedemptionService;
+import com.shoppinglive.commercecore.order.dto.OrderRefund;
 import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.entity.OrderItem;
 import com.shoppinglive.commercecore.sku.dto.SkuOwner;
@@ -60,6 +61,15 @@ public class OrderEventOutbox {
         record("OrderExpired", order, now, snapshot(order, orderItems));
     }
 
+    /** 고객 환불이 성공했을 때만 저장한다. 주문 만료 뒤의 결제 보상은 구매자가 요청한 환불이 아니다. */
+    public void recordRefunded(Order order, List<OrderItem> orderItems, OrderRefund refund) {
+        record(
+                "OrderRefunded",
+                order,
+                refund.completedAt(),
+                new RefundedOrder(snapshot(order, orderItems), refund));
+    }
+
     private void record(String eventType, Order order, Instant now, Object payload) {
         eventOutbox.storeEvent(
                 TOPIC,
@@ -108,6 +118,8 @@ public class OrderEventOutbox {
             String reason,
             boolean retryable,
             Instant expiresAt) {}
+
+    private record RefundedOrder(@JsonUnwrapped OrderSnapshot order, OrderRefund refund) {}
 
     private record OrderSnapshot(
             long orderId,
