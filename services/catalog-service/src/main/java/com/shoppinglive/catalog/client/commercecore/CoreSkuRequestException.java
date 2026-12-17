@@ -3,10 +3,17 @@ package com.shoppinglive.catalog.client.commercecore;
 /** Core의 SKU 요청이 실패했다. 이유에 따라 나머지 SKU를 계속 처리할지 정한다. */
 public final class CoreSkuRequestException extends RuntimeException {
     private final Reason reason;
+    private final int status;
 
-    CoreSkuRequestException(Reason reason, Throwable cause) {
+    CoreSkuRequestException(Reason reason, int status, Throwable cause) {
         super("Core SKU 요청 실패: " + reason, cause);
         this.reason = reason;
+        this.status = status;
+    }
+
+    /** Core가 응답한 HTTP 상태 코드. 응답을 받지 못했으면 0이다. */
+    public int status() {
+        return status;
     }
 
     public Reason reason() {

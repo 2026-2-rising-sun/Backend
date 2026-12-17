@@ -211,7 +211,7 @@
 <li>같은 판매자가 같은 registration_key로 다시 등록해도 상품은 하나다. UNIQUE(seller_id, registration_key)가 동시 요청도 막는다.</li>
 <li>product.version은 등록할 때 1이고 이름·설명·사진이 바뀔 때만 1 오른다. 상품 수정과 product_display_history 추가는 한 트랜잭션이며, 상품 행을 잠가 동시 수정을 차례로 처리한다.</li>
 <li>상품을 삭제해도 이력과 사진 파일은 남긴다. Core 주문이 (product_id, product_version)으로 당시 이름과 사진을 조회하기 때문이다. 이전 Core 사본에는 이력을 만들지 않는다.</li>
-<li>display_sku의 가격과 재고는 등록할 때 입력한 값이다. 원본은 Core이며 이후 Core의 변경은 아직 반영하지 않는다.</li>
+<li>display_sku의 가격과 재고는 화면에 보여줄 값이며 원본은 Core다. 가격은 판매자가 바꾸면 함께 바뀌고, 재고는 등록할 때 입력한 값에서 아직 바뀌지 않는다.</li>
 <li>sku_code는 판매자가 쓰는 SKU 코드를 둘 자리이며 아직 값을 넣지 않는다.</li>
 </ul>
 <h2 id="원본과-매핑">원본과 매핑</h2>
@@ -282,6 +282,6 @@ curl -s -X POST &quot;$ES/_aliases&quot; -H 'Content-Type: application/json' -d 
 <p><code>POST /v1/behavior-events</code>가 검사를 통과한 행동 기록을 <code>event_outbox</code>에 공통 봉투로 한 건씩 남긴다. 모양은 공통 모듈 <code>OutboxMessage</code>와 같고, 토픽은 <code>catalog.behavior.v1</code>, <code>message_key</code>는 visitorId다. 별도 행동 로그 테이블은 없다. 원본 보관과 조회는 ClickHouse가 맡는다.</p>
 <p>같은 eventId는 <code>INSERT ... ON CONFLICT DO NOTHING</code>으로 한 번만 저장한다. 이미 저장된 기록이 섞여도 같이 온 새 기록은 저장된다. 이 표의 유일 제약은 <code>event_id</code>뿐이라 충돌 열을 적지 않아도 뜻이 같다(통합 테스트의 H2가 충돌 열 지정을 받지 않는다).</p>
 <p>Kafka 전달은 Debezium(CDC) EventRouter가 맡는다(Infra L5). Catalog는 공통 relay를 쓰지 않으며 <code>shoppinglive.outbox.relay.excluded-topics</code>에 이 토픽을 넣어 두었다. CDC는 <code>published_at</code>을 채우지 않으므로 relay용 미발행 부분 인덱스는 만들지 않았다. 행을 지우면 중복 제거 기간도 줄어들므로 삭제 주기는 L5에서 커넥터 위치 확인과 함께 정한다. 계약은 <a href="../../../../contracts/events/catalog-behavior.yaml">catalog-behavior.yaml</a>, 흐름은 행동 로그 흐름 문서(Backend#478)를 따른다.</p>
-<p><a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventCollectorTest.java">H2 저장 회귀</a> · <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventCollectorPostgresTest.java">PostgreSQL 동일 회귀</a> · <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventHttpTest.java">HTTP 회귀</a>.</p><p class="muted fingerprint">MD SHA-256: <code>64aed95be135a931c155c6a015e4a7cfd10703ad5a9a001b6a3fc7d0472dd499</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p><a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventCollectorTest.java">H2 저장 회귀</a> · <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventCollectorPostgresTest.java">PostgreSQL 동일 회귀</a> · <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventHttpTest.java">HTTP 회귀</a>.</p><p class="muted fingerprint">MD SHA-256: <code>373f31c6a5b022be46640b4858b83ca22374651f58516dc156ce5e5bfde3f355</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

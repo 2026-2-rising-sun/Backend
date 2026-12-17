@@ -1,12 +1,13 @@
 package com.shoppinglive.catalog.product.dto;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 
-/** Core가 주문 품목의 상품 버전을 확인하고 당시 이름과 사진을 보여줄 때 쓰는 요청과 응답. */
+/** Core가 주문과 장바구니에 상품 이름과 사진을 보여줄 때 쓰는 요청과 응답. */
 public final class ProductDisplays {
     private ProductDisplays() {}
 
@@ -21,6 +22,14 @@ public final class ProductDisplays {
                     Long productId,
             @NotNull(message = "version은 필수입니다.") @Positive(message = "version은 1 이상이어야 합니다.")
                     Integer version) {}
+
+    public record CurrentRequest(
+            @NotEmpty(message = "skuIds는 하나 이상 필요합니다.")
+                    @Size(max = 100, message = "한 번에 최대 100개까지 조회할 수 있습니다.")
+                    List<
+                                    @NotNull(message = "skuId는 필수입니다.")
+                                    @Positive(message = "skuId는 양수여야 합니다.") Long>
+                            skuIds) {}
 
     /** 없는 버전과 상품에 속하지 않는 SKU는 items에 넣지 않는다. */
     public record Response(List<Display> items) {}

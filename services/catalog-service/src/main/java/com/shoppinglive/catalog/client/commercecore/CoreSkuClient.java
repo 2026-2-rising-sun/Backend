@@ -1,6 +1,7 @@
 package com.shoppinglive.catalog.client.commercecore;
 
 import com.shoppinglive.common.web.ServiceRestClientFactory;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -8,7 +9,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
-/** Core의 SKU 등록과 판매 종료. 두 요청 모두 다시 보내도 결과가 같다. */
+/** Core의 SKU 등록·가격 변경·재고 조정·판매 종료. 재고 조정만 다시 보내면 한 번 더 적용된다. */
 @Component
 public class CoreSkuClient {
     private final RestClient restClient;
@@ -25,29 +26,48 @@ public class CoreSkuClient {
 
     /** 이미 등록한 SKU면 Core는 현재 가격과 재고를 바꾸지 않는다. */
     public void register(long skuId, long productId, String sellerId, long price, int available) {
-        put(
+        send(
+                HttpMethod.PUT,
                 "/v1/internal/skus/{skuId}",
                 skuId,
                 new Registration(productId, sellerId, price, available));
     }
 
     public void endSale(long skuId, String sellerId) {
-        put("/v1/internal/skus/{skuId}/sale-end", skuId, new SaleEnd(sellerId));
+        send(HttpMethod.PUT, "/v1/internal/skus/{skuId}/sale-end", skuId, new SaleEnd(sellerId));
     }
 
-    private void put(String path, long skuId, Object body) {
+    public void changePrice(long skuId, String sellerId, long price) {
+        send(
+                HttpMethod.PUT,
+                "/v1/internal/skus/{skuId}/price",
+                skuId,
+                new PriceChange(sellerId, price));
+    }
+
+    public void adjustStock(long skuId, String sellerId, int quantityDelta) {
+        send(
+                HttpMethod.POST,
+                "/v1/internal/skus/{skuId}/stock-adjustments",
+                skuId,
+                new StockAdjustment(sellerId, quantityDelta));
+    }
+
+    private void send(HttpMethod method, String path, long skuId, Object body) {
         try {
             restClient
-                    .put()
+                    .method(method)
                     .uri(path, skuId)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
                     .retrieve()
                     .toBodilessEntity();
         } catch (RestClientResponseException failure) {
-            throw new CoreSkuRequestException(reasonOf(failure.getStatusCode()), failure);
+            HttpStatusCode status = failure.getStatusCode();
+            throw new CoreSkuRequestException(reasonOf(status), status.value(), failure);
         } catch (RestClientException failure) {
-            throw new CoreSkuRequestException(CoreSkuRequestException.Reason.UNAVAILABLE, failure);
+            throw new CoreSkuRequestException(
+                    CoreSkuRequestException.Reason.UNAVAILABLE, 0, failure);
         }
     }
 
@@ -63,4 +83,8 @@ public class CoreSkuClient {
     private record Registration(long productId, String sellerId, long price, int available) {}
 
     private record SaleEnd(String sellerId) {}
+
+    private record PriceChange(String sellerId, long price) {}
+
+    private record StockAdjustment(String sellerId, int quantityDelta) {}
 }
