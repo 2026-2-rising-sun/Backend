@@ -211,7 +211,7 @@
 <li>같은 판매자가 같은 registration_key로 다시 등록해도 상품은 하나다. UNIQUE(seller_id, registration_key)가 동시 요청도 막는다.</li>
 <li>product.version은 등록할 때 1이고 이름·설명·사진이 바뀔 때만 1 오른다. 상품 수정과 product_display_history 추가는 한 트랜잭션이며, 상품 행을 잠가 동시 수정을 차례로 처리한다.</li>
 <li>상품을 삭제해도 이력과 사진 파일은 남긴다. Core 주문이 (product_id, product_version)으로 당시 이름과 사진을 조회하기 때문이다. 이전 Core 사본에는 이력을 만들지 않는다.</li>
-<li>display_sku의 가격과 재고는 화면에 보여줄 값이며 원본은 Core다. 가격은 판매자가 바꾸면 함께 바뀌고, 재고는 등록할 때 입력한 값에서 아직 바뀌지 않는다.</li>
+<li>display_sku의 가격과 재고는 화면에 보여줄 값이며 원본은 Core다. 등록할 때 입력한 값으로 시작하고, Core가 보내는 가격·재고 이벤트를 받아 덮어쓴다(<a href="overview.html#core의-가격재고-변경-반영">설명</a>).</li>
 <li>sku_code는 판매자가 쓰는 SKU 코드를 둘 자리이며 아직 값을 넣지 않는다.</li>
 </ul>
 <h2 id="원본과-매핑">원본과 매핑</h2>
@@ -225,8 +225,8 @@
 <h2 id="단일-sku-공개-호환">단일 SKU 공개 호환</h2>
 <p>이 절은 이전 Core 사본에 적용한다. Catalog에 등록한 상품은 SKU가 여러 개여도 상세에서 조회한다(<a href="overview.html#상품-등록과-core-sku-연결">설명</a>).</p>
 <p>상세와 구매 사전확인은 SKU를 대표가나 합산 재고로 축약하지 않는다. 상세는 상품의 전체 SKU가 둘 이상이면 503이다.</p>
-<p>공개 목록(#421)은 SKU가 여러 개인 상품을 한 줄로 반환한다. 판매 중 SKU가 하나라도 있으면 ON_SALE이고 가격은 판매 중 SKU 최저가, 재고는 판매 중 SKU 재고의 합이다. 모두 품절이면 SOLD_OUT이고 품절 SKU의 최저가와 재고 합이다. 비공개 SKU는 계산에서 뺀다. 가격 정렬과 가격 기준은 검색 문서의 같은 대표 가격이다. 통합 등록에서 SKU가 일부만 도착한 상품도 도착한 SKU로 계산한다.</p>
-<p>목록은 ES 검색 인덱스에서 조건에 맞는 상품 id를 정렬된 순서로 찾고, 가격, 재고, 판매 상태는 응답 때 위 규칙으로 DB에서 다시 계산한다. 색인이 늦어 응답 시점에 삭제됐거나 공개 SKU가 없는 상품은 뺀다. ES에 연결할 수 없거나 alias가 아직 없으면 DB로 대신 검색하지 않고 503 SERVICE_UNAVAILABLE이다. 다음 페이지 커서는 ES 정렬 값(search_after)이며 이전 형식 커서는 400이다.</p>
+<p>공개 목록(#421)은 Catalog에 등록한 상품만 보여 주며 product와 display_sku를 읽는다. SKU가 여러 개인 상품은 한 줄로 반환한다. 판매 상태는 product.publication_status를 따르고, 가격은 재고가 있는 SKU의 최저가(모두 품절이면 전체 최저가), 재고는 모든 SKU의 합이다. 상세의 대표 가격과 같은 규칙이며 가격 정렬과 가격 기준도 이 값을 쓴다.</p>
+<p>목록은 ES 검색 인덱스에서 조건에 맞는 상품 id를 정렬된 순서로 찾고, 가격, 재고, 판매 상태는 응답 때 위 규칙으로 DB에서 다시 계산한다. 색인이 늦어 응답 시점에 삭제됐거나 공개 상태가 아닌 상품은 뺀다. ES에 연결할 수 없거나 alias가 아직 없으면 DB로 대신 검색하지 않고 503 SERVICE_UNAVAILABLE이다. 다음 페이지 커서는 ES 정렬 값(search_after)이며 이전 형식 커서는 400이다.</p>
 <p><a href="../../../../services/catalog-service/src/main/resources/db/migration/V3__sku_sales_replica.sql">V3 이행</a> · <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/CatalogQueryHttpTest.java">목록 HTTP 회귀(ES)</a> · <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/CatalogQueryPostgresTest.java">PostgreSQL 동일 회귀(ES)</a>.</p>
 <h2 id="통합-등록-sku-수-372">통합 등록 SKU 수 (#372)</h2>
 <p>V4는 product.initial_sku_count nullable INTEGER(1~100)를 추가한다. Core가 발행한 통합 등록 초기 SKU 수이며 단일 SKU로 잘못 노출되는 것을 막는 정보다. 기존 상품과 구형 이벤트는 null이다. 최신 snapshot을 반영해도 이미 아는 초기 수를 null로 덮지 않는다.</p>
@@ -250,14 +250,14 @@
 <p><code>catalog_snapshot_state</code>는 조회 사본에 적용한 독립 revision·payload·삭제 fence를, <code>catalog_snapshot_receipt</code>는 eventId별 수신 봉투 원문을 보관한다. 두 테이블은 사본 반영과 재처리를 위한 Catalog 내부 상태이며 Core 상품 원본의 변경 권한이나 상품 등록 멱등키를 소유하지 않는다. 이미지도 Core의 ID/URL 참조만 보관하며 이미지 파일·파일 저장 메타데이터 테이블을 만들지 않는다.</p>
 <p><code>CatalogSchemaPostgresTest</code>는 위 두 테이블을 포함한 업무 테이블6개와 Flyway 이력 테이블1개의 <strong>정확한 목록</strong>을 검사한다. <code>product.idempotency_key</code> 부재, Core에서 받은 상품 ID 사용, 최초 버전0 허용·음수 거절 검사도 유지한다. V5 추가 테이블을 누락한 기대 목록을 고쳤으며, 조건을 부분 포함 검사로 완화하지 않는다. 실제 실패와 수정 후 검증은 <a href="../../../worklog/2026-11-20-catalog-migration-expectations.html">Catalog migration 후속 기록</a>을 따른다.</p>
 <h2 id="검색-색인-작업-419">검색 색인 작업 (#419)</h2>
-<p>스냅샷 반영 TX가 검색 문서 값이 바뀐 상품을 <code>index_task</code>에 한 줄씩 추가한다. 상품 스냅샷, SKU의 가격·판매 상태 변경, 삭제, 품절↔재입고가 대상이며 재고 수량만 바뀐 경우와 무시한 옛·중복 이벤트는 기록하지 않는다. 같은 상품의 동시 기록이 키 충돌로 사본 반영을 실패시키지 않도록 product_id를 PK로 두지 않는다.</p>
-<p>부분 색인(<code>catalog.search.enabled=true</code>일 때만)은 상품별로 모아 Catalog DB에서 문서를 다시 만들고 ES alias <code>products</code>에 bulk로 반영한다. 삭제·공개 SKU 없음은 문서 삭제다. 대표 가격은 판매 중 SKU 최저가, 모두 품절이면 품절 SKU 최저가다. 재고 수량과 쿠폰은 문서에 넣지 않는다. 처리 후 읽은 시점의 마지막 task id까지만 지워, 색인 중 새로 쌓인 작업과 ES가 실패한 상품은 다음 주기에 다시 처리한다. <code>shedlock</code>의 <code>catalog-search-index</code> 잠금을 DB 시각으로 잡아 Pod가 여러 개여도 한 번만 돈다. 전체 색인(#420)도 같은 잠금 이름을 쓴다.</p>
+<p>Catalog에 등록한 상품의 공개 상태·표시 정보·카테고리·가격이 바뀌거나 삭제되면 같은 TX에서 <code>index_task</code>에 한 줄을 추가한다. 상품 행을 잠근 상태로 추가하므로 같은 상품의 작업은 커밋된 순서대로 쌓인다. 랭킹 계산은 상품 행을 잠그지 않고 추가하므로 같은 순간에 겹치면 한쪽 변경이 색인에서 빠질 수 있고, 다음 변경이나 매일 전체 색인 때 맞춰진다. 이전 Core의 스냅샷 반영 TX도 검색 문서 값이 바뀐 상품을 추가하지만, 이전 Core 상품은 검색 대상이 아니라 문서를 만들지 않는다. 상품 스냅샷, SKU의 가격·판매 상태 변경, 삭제, 품절↔재입고가 대상이며 재고 수량만 바뀐 경우와 무시한 옛·중복 이벤트는 기록하지 않는다. 같은 상품의 동시 기록이 키 충돌로 사본 반영을 실패시키지 않도록 product_id를 PK로 두지 않는다.</p>
+<p>부분 색인(<code>catalog.search.enabled=true</code>일 때만)은 상품별로 모아 Catalog DB에서 문서를 다시 만들고 ES alias <code>products</code>에 bulk로 반영한다. 삭제했거나 공개 상태가 아닌 상품은 문서를 지운다. 대표 가격은 공개 목록과 같다. 재고 수량과 쿠폰은 문서에 넣지 않는다. 처리 후 읽은 시점의 마지막 task id까지만 지워, 색인 중 새로 쌓인 작업과 ES가 실패한 상품은 다음 주기에 다시 처리한다. <code>shedlock</code>의 <code>catalog-search-index</code> 잠금을 DB 시각으로 잡아 Pod가 여러 개여도 한 번만 돈다. 전체 색인(#420)도 같은 잠금 이름을 쓴다.</p>
 <p>alias가 없으면 부분 색인은 ES에 쓰지 않고 작업을 남긴다. alias 없이 쓰면 ES가 <code>products</code>라는 일반 인덱스를 자동으로 만들어 이후 alias 교체를 막기 때문이다. 첫 인덱스는 전체 색인이 만든다.</p>
 <h2 id="전체-색인-420">전체 색인 (#420)</h2>
 <p>전체 색인은 <code>catalog.search.full.check-interval</code>(기본 1분)마다 할 일이 있는지 본다. alias가 없거나(첫 배포), 지금 인덱스를 만든 뒤 <code>catalog.search.full.cron</code>(기본 매일 04:00, <code>Asia/Seoul</code>)이 지났으면 다시 만든다. 정해진 시각에 한 번만 실행하지 않는 이유는, 그 순간 부분 색인이 잠금을 쥐고 있어도 다음 확인 때 실행되게 하려는 것이다. 잠금을 잡은 뒤 한 번 더 확인하므로 Pod가 여러 개여도 한 번만 만든다.</p>
 <ol>
 <li><code>products_&lt;UTC 시각, 밀리초까지&gt;</code> 이름의 빈 인덱스를 alias 없이 만든다. 매핑은 부분 색인과 같은 <code>elasticsearch/products.json</code>이다.</li>
-<li>삭제되지 않은 상품을 id 순서로 <code>batch-size</code>(기본 500)개씩 읽어 부분 색인과 같은 기준으로 문서를 만들고 새 인덱스에 넣는다. 공개 SKU가 없는 상품은 넣지 않는다.</li>
+<li>삭제되지 않은 상품을 id 순서로 <code>batch-size</code>(기본 500)개씩 읽어 부분 색인과 같은 기준으로 문서를 만들고 새 인덱스에 넣는다. 공개 상태가 아닌 상품은 넣지 않는다.</li>
 <li>새 인덱스를 refresh하고 문서 수가 넣은 수와 같으면 alias <code>products</code>를 한 번의 요청으로 새 인덱스로 옮긴다.</li>
 <li>직전 인덱스 하나는 되돌리기용으로 남기고 그보다 오래된 <code>products_*</code> 인덱스는 지운다.</li>
 </ol>
@@ -277,11 +277,11 @@ curl -s -X POST &quot;$ES/_aliases&quot; -H 'Content-Type: application/json' -d 
 <h2 id="조회수-랭킹-434">조회수 랭킹 (#434)</h2>
 <p>공개 상품 상세(<code>GET /v1/products/{id}</code>)가 정상 응답하면 조회수를 센다. 조회마다 DB에 쓰지 않고 앱 메모리에 모았다가 <code>catalog.ranking.flush-interval</code>(기본 1분)마다 지금 시각이 속한 <code>product_view_hourly</code> 칸에 더한다. 앱이 여러 대면 같은 칸에 함께 더하고, 처음 칸을 동시에 만들어 키가 충돌하면 더하기로 바꾼다. 앱이 갑자기 종료되면 아직 쓰지 않은 최대 1분 치를 잃는다. 정상 종료 때는 남은 조회수를 쓰고 끝낸다.</p>
 <p><code>catalog.ranking.cron</code>(기본 매시 5분, Asia/Seoul)마다 최근 <code>window</code>(기본 7일) 칸의 합으로 <code>product_view_score</code>를 다시 계산한다. 점수가 바뀌거나 0이 된 상품만 고치고 같은 TX에서 <code>index_task</code>를 남겨, 부분 색인이 ES 문서의 <code>viewScore</code>를 고친다. 집계 기간보다 오래된 칸은 지운다. <code>shedlock</code>의 <code>catalog-view-ranking</code> 잠금으로 Pod가 여러 개여도 한 번만 돈다. 색인 잠금과 이름이 달라 색인과 동시에 돌 수 있지만 <code>index_task</code>만 남기므로 다음 부분 색인이 반영한다. 검색 색인을 꺼도 조회수와 점수는 계속 쌓인다.</p>
-<p>목록의 <code>sort=RANKING</code>은 <code>viewScore</code> 내림차순이고 같으면 상품 ID 내림차순(최신 상품 먼저)이다. <code>viewScore</code>를 추가하면서 매핑 버전을 3으로 올려, 배포 직후 전체 색인을 다시 한다.</p>
+<p>목록의 <code>sort=RANKING</code>은 <code>viewScore</code> 내림차순이고 같으면 상품 ID 내림차순(최신 상품 먼저)이다. <code>viewScore</code>를 추가하면서 매핑 버전을 3으로 올려, 배포 직후 전체 색인을 다시 한다. 검색 대상을 Catalog에 등록한 상품으로 바꿀 때도 같은 이유로 4로 올렸다.</p>
 <h2 id="행동-기록-저장-479">행동 기록 저장 (#479)</h2>
 <p><code>POST /v1/behavior-events</code>가 검사를 통과한 행동 기록을 <code>event_outbox</code>에 공통 봉투로 한 건씩 남긴다. 모양은 공통 모듈 <code>OutboxMessage</code>와 같고, 토픽은 <code>catalog.behavior.v1</code>, <code>message_key</code>는 visitorId다. 별도 행동 로그 테이블은 없다. 원본 보관과 조회는 ClickHouse가 맡는다.</p>
 <p>같은 eventId는 <code>INSERT ... ON CONFLICT DO NOTHING</code>으로 한 번만 저장한다. 이미 저장된 기록이 섞여도 같이 온 새 기록은 저장된다. 이 표의 유일 제약은 <code>event_id</code>뿐이라 충돌 열을 적지 않아도 뜻이 같다(통합 테스트의 H2가 충돌 열 지정을 받지 않는다).</p>
 <p>Kafka 전달은 Debezium(CDC) EventRouter가 맡는다(Infra L5). Catalog는 공통 relay를 쓰지 않으며 <code>shoppinglive.outbox.relay.excluded-topics</code>에 이 토픽을 넣어 두었다. CDC는 <code>published_at</code>을 채우지 않으므로 relay용 미발행 부분 인덱스는 만들지 않았다. 행을 지우면 중복 제거 기간도 줄어들므로 삭제 주기는 L5에서 커넥터 위치 확인과 함께 정한다. 계약은 <a href="../../../../contracts/events/catalog-behavior.yaml">catalog-behavior.yaml</a>, 흐름은 행동 로그 흐름 문서(Backend#478)를 따른다.</p>
-<p><a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventCollectorTest.java">H2 저장 회귀</a> · <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventCollectorPostgresTest.java">PostgreSQL 동일 회귀</a> · <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventHttpTest.java">HTTP 회귀</a>.</p><p class="muted fingerprint">MD SHA-256: <code>373f31c6a5b022be46640b4858b83ca22374651f58516dc156ce5e5bfde3f355</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p><a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventCollectorTest.java">H2 저장 회귀</a> · <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventCollectorPostgresTest.java">PostgreSQL 동일 회귀</a> · <a href="../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/behavior/BehaviorEventHttpTest.java">HTTP 회귀</a>.</p><p class="muted fingerprint">MD SHA-256: <code>32033a750faf6f2e921e72e6595c71d1e9cf3c172ea7e32d5391b2b974d386d6</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>
