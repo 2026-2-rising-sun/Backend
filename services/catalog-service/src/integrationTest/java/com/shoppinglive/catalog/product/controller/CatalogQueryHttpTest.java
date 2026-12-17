@@ -2,28 +2,43 @@ package com.shoppinglive.catalog.product.controller;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shoppinglive.catalog.client.commercecore.CoreSkuClient;
 import com.shoppinglive.catalog.client.commercecore.HttpSalesInfoClient;
 import com.shoppinglive.catalog.client.commercecore.SalesInfo;
 import com.shoppinglive.catalog.client.commercecore.SalesStatus;
 import com.shoppinglive.catalog.product.entity.ProductCategory;
 import com.shoppinglive.catalog.product.repository.ProductRepository;
+import com.shoppinglive.catalog.product.service.CoreSkuSync;
+import com.shoppinglive.catalog.product.service.SkuChangeService;
 import com.shoppinglive.catalog.ranking.ProductViewCounter;
 import com.shoppinglive.catalog.ranking.ViewRanking;
 import com.shoppinglive.catalog.sales.repository.ProductSalesRepository;
 import com.shoppinglive.catalog.search.FullIndexer;
+import com.shoppinglive.catalog.search.PartialIndexer;
 import com.shoppinglive.catalog.security.CatalogSecuritySupport;
 import com.shoppinglive.common.security.test.JwtTestTokens;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,7 +47,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -49,7 +67,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
             "spring.datasource.url=jdbc:h2:mem:catalog_query;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE",
             "catalog.search.enabled=true",
             "catalog.search.partial.initial-delay=1h",
-            "catalog.search.full.initial-delay=1h"
+            "catalog.search.full.initial-delay=1h",
+            "catalog.core-sku-sync.initial-delay=1h"
         })
 @AutoConfigureMockMvc
 class CatalogQueryHttpTest extends CatalogSecuritySupport {
@@ -59,11 +78,14 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
     @Autowired ProductSalesRepository sales;
     @Autowired JdbcTemplate jdbc;
     @Autowired FullIndexer fullIndexer;
+    @Autowired PartialIndexer partialIndexer;
+    @Autowired CoreSkuSync coreSkuSync;
+    @Autowired SkuChangeService skuChanges;
     @Autowired ElasticsearchClient client;
     @Autowired ProductViewCounter views;
     @Autowired ViewRanking ranking;
     @MockitoBean HttpSalesInfoClient commerce;
-    private long imageId;
+    @MockitoBean CoreSkuClient core;
 
     @DynamicPropertySource
     static void elasticsearch(DynamicPropertyRegistry registry) {
@@ -72,14 +94,22 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
 
     @BeforeEach
     void prepare() throws IOException {
-        imageId = 100L;
         deleteProductIndices();
     }
 
     @AfterEach
     void clean() throws IOException {
         verifyNoInteractions(commerce);
-        jdbc.update("DELETE FROM product_sales");
+        for (String table :
+                List.of(
+                        "product_sales",
+                        "sku_option_value",
+                        "product_option_value",
+                        "product_option",
+                        "display_sku",
+                        "product_display_history")) {
+            jdbc.update("DELETE FROM " + table);
+        }
         jdbc.update("DELETE FROM product_view_hourly");
         jdbc.update("DELETE FROM product_view_score");
         jdbc.update("DELETE FROM index_task");
@@ -103,16 +133,27 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
         fullIndexer.rebuild();
     }
 
+    /** 쌓인 색인 작업을 처리하고 ES 에서 바로 찾을 수 있게 한다. 처리한 상품 수를 반환한다. */
+    private int partiallyIndexed() throws IOException {
+        int done = partialIndexer.indexOnce();
+        client.indices().refresh(r -> r.index("products"));
+        return done;
+    }
+
     @Test
     @DisplayName("전체 상품 검색·상태 필터와 가격 동률 페이지는 누락·중복 없이 이어진다")
     void filtersAndPricePagesCoverAllMatches() throws Exception {
         List<Long> expected = new ArrayList<>();
         for (int i = 0; i < 9; i++)
             expected.add(
-                    product("검색 니트 " + i, i / 3 * 100L, SalesStatus.ON_SALE, JwtTestTokens.SELLER));
-        product("검색 비공개", 0, SalesStatus.PRIVATE, JwtTestTokens.SELLER);
-        product("검색 품절", 0, SalesStatus.SOLD_OUT, JwtTestTokens.SELLER);
-        product("다른 상품", 0, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+                    product(
+                            "검색 니트 " + i,
+                            (i / 3 + 1) * 100L,
+                            SalesStatus.ON_SALE,
+                            JwtTestTokens.SELLER));
+        product("검색 비공개", 100, SalesStatus.PRIVATE, JwtTestTokens.SELLER);
+        product("검색 품절", 100, SalesStatus.SOLD_OUT, JwtTestTokens.SELLER);
+        product("다른 상품", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
         indexed();
         for (String sort : List.of("PRICE_ASC", "PRICE_DESC", "LATEST")) {
             List<Long> actual = new ArrayList<>();
@@ -255,7 +296,7 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
     void filteredZeroStockPreservesStatusAndPreventsPurchase() throws Exception {
         for (SalesStatus state : List.of(SalesStatus.ON_SALE, SalesStatus.SOLD_OUT)) {
             long id = product("재고 확인 " + state, 100, state, JwtTestTokens.SELLER);
-            sales.apply(new SalesInfo(id, id * 10, 100, state, 0), 2);
+            jdbc.update("UPDATE display_sku SET available = 0 WHERE product_id = ?", id);
             indexed();
             for (String sort : List.of("LATEST", "PRICE_ASC", "PRICE_DESC")) {
                 JsonNode items = listing("재고 확인", state.name(), sort, "").path("items");
@@ -386,13 +427,13 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
             expected.add(
                     product(
                             "니트 " + i,
-                            i / 2 * 100L,
+                            (i / 2 + 1) * 100L,
                             SalesStatus.ON_SALE,
                             JwtTestTokens.SELLER,
                             ProductCategory.FASHION));
-        product("니트 뷰티", 0, SalesStatus.ON_SALE, JwtTestTokens.SELLER, ProductCategory.BEAUTY);
-        product("코트", 0, SalesStatus.ON_SALE, JwtTestTokens.SELLER, ProductCategory.FASHION);
-        long unclassified = product("니트 미분류", 0, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        product("니트 뷰티", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER, ProductCategory.BEAUTY);
+        product("코트", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER, ProductCategory.FASHION);
+        long unclassified = product("니트 미분류", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
         indexed();
         List<Long> actual = new ArrayList<>();
         String cursor = "";
@@ -423,12 +464,11 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
     }
 
     @Test
-    @DisplayName("복수 SKU 상품은 판매 중 SKU 최저가와 재고 합으로 한 줄이 되고, 모두 품절이면 품절 SKU 기준이다")
+    @DisplayName("복수 SKU 상품은 재고가 있는 SKU의 최저가와 재고 합으로 한 줄이 되고, 모두 품절이면 전체 최저가다")
     void multipleSkusAreShownByRepresentativeValues() throws Exception {
         long bundle = product("니트 묶음", 300, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
-        sales.apply(new SalesInfo(bundle, bundle * 10 + 1, 100, SalesStatus.ON_SALE, 2), 1);
-        sales.apply(new SalesInfo(bundle, bundle * 10 + 2, 50, SalesStatus.SOLD_OUT, 0), 1);
-        sales.apply(new SalesInfo(bundle, bundle * 10 + 3, 10, SalesStatus.PRIVATE, 9), 1);
+        sku(bundle, 100, 2);
+        sku(bundle, 50, 0);
         List<Long> singles = new ArrayList<>();
         for (int i = 0; i < 2; i++)
             singles.add(product("니트 단일 " + i, 200, SalesStatus.ON_SALE, JwtTestTokens.SELLER));
@@ -439,9 +479,10 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
         assertThat(items.get(0).path("price").asLong()).isEqualTo(100);
         assertThat(items.get(0).path("available").asInt()).isEqualTo(3);
         assertThat(items.get(0).path("salesStatus").asText()).isEqualTo("ON_SALE");
+        assertSameAsDetail(items.get(0));
 
-        sales.apply(new SalesInfo(bundle, bundle * 10, 300, SalesStatus.SOLD_OUT, 0), 2);
-        sales.apply(new SalesInfo(bundle, bundle * 10 + 1, 100, SalesStatus.SOLD_OUT, 1), 2);
+        jdbc.update("UPDATE display_sku SET available = 0 WHERE product_id = ?", bundle);
+        jdbc.update("UPDATE product SET publication_status = 'SOLD_OUT' WHERE id = ?", bundle);
         indexed();
 
         assertThat(ids(listing("니트", "ON_SALE", "PRICE_ASC", "").path("items")))
@@ -449,16 +490,130 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
         JsonNode soldOut = listing("니트", "SOLD_OUT", "PRICE_ASC", "").path("items");
         assertThat(ids(soldOut)).containsExactly(bundle);
         assertThat(soldOut.get(0).path("price").asLong()).isEqualTo(50);
-        assertThat(soldOut.get(0).path("available").asInt()).isEqualTo(1);
-        // 상세는 여전히 단일 판매정보만 응답한다.
-        mvc.perform(get("/v1/products/" + bundle)).andExpect(status().isServiceUnavailable());
+        assertThat(soldOut.get(0).path("available").asInt()).isZero();
+        assertSameAsDetail(soldOut.get(0));
+    }
+
+    private void assertSameAsDetail(JsonNode item) throws Exception {
+        JsonNode detail =
+                mapper.readTree(page(get("/v1/products/" + item.path("productId").asLong())))
+                        .path("data");
+        for (String field : List.of("price", "available", "salesStatus", "mainImageUrl")) {
+            assertThat(item.path(field)).isEqualTo(detail.path(field));
+        }
     }
 
     @Test
-    @DisplayName("비공개, 미등록, 삭제 상품은 목록에서 빠지고 판매 중지 상품은 구매만 막는다")
+    @DisplayName("등록한 상품은 Core 등록을 마치면 목록에 나오고 이름·사진·가격 변경과 삭제가 목록과 검색에 반영된다")
+    void followsRegisteredProductInListAndSearch() throws Exception {
+        indexed();
+        doThrow(new IllegalStateException("Core 중단"))
+                .when(core)
+                .register(anyLong(), anyLong(), any(), anyLong(), anyInt());
+        JsonNode created =
+                mapper.readTree(
+                                mvc.perform(
+                                                multipart("/v1/seller/products/registrations")
+                                                        .file(
+                                                                json(
+                                                                        "{\"name\":\"겨울 니트\",\"description\":\"면\",\"skus\":[{\"price\":19000,\"initialStock\":5}]}"))
+                                                        .file(photo(0xFFFFFF))
+                                                        .header("X-Idempotency-Key", "key-1")
+                                                        .header("Authorization", sellerBearer()))
+                                        .andExpect(status().isCreated())
+                                        .andReturn()
+                                        .getResponse()
+                                        .getContentAsString(UTF_8))
+                        .path("data");
+        long id = created.path("productId").asLong();
+        partiallyIndexed();
+        assertThat(listing("", null, "LATEST", "").path("items")).isEmpty();
+
+        doNothing().when(core).register(anyLong(), anyLong(), any(), anyLong(), anyInt());
+        coreSkuSync.syncAll();
+        assertThat(partiallyIndexed()).isEqualTo(1);
+        JsonNode item = listing("니트", "ON_SALE", "LATEST", "").at("/items/0");
+        assertThat(item.path("productId").asLong()).isEqualTo(id);
+        assertThat(item.path("mainImageUrl")).isEqualTo(created.path("mainImageUrl"));
+        assertSameAsDetail(item);
+
+        mvc.perform(
+                        multipart(HttpMethod.PATCH, "/v1/seller/products/" + id)
+                                .file(json("{\"version\":1,\"name\":\"여름 셔츠\"}"))
+                                .file(photo(0x000000))
+                                .header("Authorization", sellerBearer()))
+                .andExpect(status().isOk());
+        mvc.perform(
+                        put(
+                                        "/v1/seller/products/{id}/skus/{skuId}/price",
+                                        id,
+                                        created.at("/skus/0/skuId").asLong())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"price\":12000}")
+                                .header("Authorization", sellerBearer()))
+                .andExpect(status().isNoContent());
+        assertThat(partiallyIndexed()).isEqualTo(1);
+        assertThat(listing("니트", null, "LATEST", "").path("items")).isEmpty();
+        JsonNode changed = priced("셔츠", "12000", "12000", "PRICE_ASC", null).at("/items/0");
+        assertThat(changed.path("name").asText()).isEqualTo("여름 셔츠");
+        assertThat(changed.path("price").asLong()).isEqualTo(12000);
+        assertThat(changed.path("mainImageUrl")).isNotEqualTo(created.path("mainImageUrl"));
+        assertSameAsDetail(changed);
+
+        mvc.perform(
+                        delete("/v1/seller/products/" + id + "?version=2")
+                                .header("Authorization", sellerBearer()))
+                .andExpect(status().isNoContent());
+        partiallyIndexed();
+        assertThat(listing("", null, "LATEST", "").path("items")).isEmpty();
+        assertThat(client.count(c -> c.index("products")).count()).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM index_task", Long.class)).isZero();
+    }
+
+    @Test
+    @DisplayName("Core에서 바뀐 가격과 품절 여부로 목록을 찾는다")
+    void findsProductsByChangedPriceAndStock() throws Exception {
+        long id = product("니트", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        long skuId =
+                jdbc.queryForObject(
+                        "SELECT sku_id FROM display_sku WHERE product_id = ?", Long.class, id);
+        indexed();
+
+        skuChanges.applyPrice(skuId, 300);
+        assertThat(partiallyIndexed()).isEqualTo(1);
+        assertThat(priced("니트", "100", "100", "PRICE_ASC", null).path("items")).isEmpty();
+        assertSameAsDetail(priced("니트", "300", "300", "PRICE_ASC", null).at("/items/0"));
+
+        skuChanges.applyStock(skuId, 0);
+        assertThat(partiallyIndexed()).isEqualTo(1);
+        assertThat(listing("니트", "ON_SALE", "LATEST", "").path("items")).isEmpty();
+        assertSameAsDetail(listing("니트", "SOLD_OUT", "LATEST", "").at("/items/0"));
+
+        skuChanges.applyStock(skuId, 8);
+        assertThat(partiallyIndexed()).isEqualTo(1);
+        JsonNode restocked = listing("니트", "ON_SALE", "LATEST", "").at("/items/0");
+        assertThat(restocked.path("available").asInt()).isEqualTo(8);
+        assertSameAsDetail(restocked);
+    }
+
+    private static MockMultipartFile json(String body) {
+        return new MockMultipartFile("request", "", "application/json", body.getBytes(UTF_8));
+    }
+
+    private static MockMultipartFile photo(int color) throws IOException {
+        var image = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
+        image.setRGB(0, 0, color);
+        var output = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", output);
+        return new MockMultipartFile("file", "p.png", "image/png", output.toByteArray());
+    }
+
+    @Test
+    @DisplayName("비공개, 등록 중, 삭제 상품과 이전 Core 상품은 목록에서 빠지고 판매 중지 상품은 구매만 막는다")
     void hiddenProductsAreExcludedAndPausedProductCannotBePurchased() throws Exception {
         product("숨김 상품", 100, SalesStatus.PRIVATE, JwtTestTokens.SELLER);
-        product("미등록 상품", 100, null, JwtTestTokens.SELLER);
+        product("등록 중 상품", 100, null, JwtTestTokens.SELLER);
+        replica("이전 Core 상품");
         long paused = product("중지 상품", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
         jdbc.update("UPDATE product SET sale_enabled=FALSE WHERE id=?", paused);
         indexed();
@@ -537,7 +692,7 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
     @Test
     @DisplayName("통합 다중 SKU는 첫 SKU만 도착해도 상세에서 단일 상품으로 노출되지 않고 이벤트 역순에도 유지된다")
     void rejectsPartialBundleReplica() throws Exception {
-        long id = product("통합 상품", 100, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        long id = replica("통합 상품");
         var snapshots =
                 new com.shoppinglive.catalog.product.repository.ProductReplicaRepository(
                         new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(
@@ -594,12 +749,44 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
             SalesStatus status,
             String sellerId,
             ProductCategory category) {
+        long id = jdbc.queryForObject("SELECT nextval('product_id_seq')", Long.class);
+        String publicationStatus =
+                status == null
+                        ? "PREPARING"
+                        : status == SalesStatus.ON_SALE ? "PUBLIC" : status.name();
+        jdbc.update(
+                """
+                INSERT INTO product (id, seller_id, registration_key, name, description, image_key, category,
+                                     publication_status, version, created_at, updated_at)
+                VALUES (?, ?, ?, ?, '설명', ?, ?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """,
+                id,
+                sellerId,
+                "key-" + id,
+                name,
+                "image-" + id + ".png",
+                category == null ? null : category.name(),
+                publicationStatus);
+        sku(id, price, status == SalesStatus.SOLD_OUT ? 0 : 1);
+        return id;
+    }
+
+    private void sku(long productId, long price, int available) {
+        jdbc.update(
+                "INSERT INTO display_sku (product_id, unit_price, available, core_synced) VALUES (?, ?, ?, TRUE)",
+                productId,
+                price,
+                available);
+    }
+
+    /** 이전 Core 가 이벤트로 보낸 상품과 판매정보 사본. */
+    private long replica(String name) {
         long id =
                 products.saveAndFlush(
                                 com.shoppinglive.catalog.product.support.ProductReplicaFixtures
-                                        .product(name, name, imageId, sellerId, category))
+                                        .product(name, name, 100L, JwtTestTokens.SELLER))
                         .getId();
-        if (status != null) sales.apply(new SalesInfo(id, id * 10, price, status, 1), 1);
+        sales.apply(new SalesInfo(id, id * 10, 100, SalesStatus.ON_SALE, 1), 1);
         return id;
     }
 }

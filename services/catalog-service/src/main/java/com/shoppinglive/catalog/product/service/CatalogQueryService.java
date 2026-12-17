@@ -2,10 +2,12 @@ package com.shoppinglive.catalog.product.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.catalog.client.commercecore.SalesDisplayStatus;
+import com.shoppinglive.catalog.image.ProductImageStorage;
 import com.shoppinglive.catalog.product.dto.PublicProductItemResponse;
 import com.shoppinglive.catalog.product.dto.PublicProductListResponse;
 import com.shoppinglive.catalog.product.entity.DeliveryType;
 import com.shoppinglive.catalog.product.entity.ProductCategory;
+import com.shoppinglive.catalog.product.entity.PublicationStatus;
 import com.shoppinglive.catalog.search.ProductSearch;
 import com.shoppinglive.common.core.BusinessException;
 import com.shoppinglive.common.core.ErrorCode;
@@ -21,24 +23,28 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 공개 목록. ES 가 조건에 맞는 상품 id 를 정렬된 순서로 찾고, 가격, 재고, 판매 상태는 Catalog DB 에서 지금 값을 붙인다. 상세, 주문 확정 경로는 바꾸지
- * 않는다.
+ * 공개 목록. 판매자가 Catalog 에 등록한 상품만 보여 준다. ES 가 조건에 맞는 상품 id 를 정렬된 순서로 찾고, 이름, 사진, 가격, 재고, 판매 상태는
+ * Catalog DB 에서 지금 값을 붙인다.
  *
- * <p>SKU 가 여러 개인 상품은 한 줄로 보여 준다. 판매 중 SKU 가 하나라도 있으면 판매 중이고 가격은 판매 중 SKU 최저가, 재고는 판매 중 SKU 재고의 합이다.
- * 모두 품절이면 품절 SKU 의 최저가와 재고 합이다. 가격 범위는 ES 에 색인한 같은 대표 가격으로 거른다. ES 가 아직 반영하지 못해 지금은 공개 대상이 아닌 상품은
- * 응답에서 뺀다.
+ * <p>SKU 가 여러 개인 상품은 한 줄로 보여 준다. 가격은 재고가 있는 SKU 의 최저가이고 모두 품절이면 전체 SKU 의 최저가다. 재고는 모든 SKU 의 합이다. 가격
+ * 범위는 ES 에 색인한 같은 대표 가격으로 거른다. ES 가 아직 반영하지 못해 지금은 공개 대상이 아닌 상품은 응답에서 뺀다.
  */
 @Service
 public class CatalogQueryService {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final ProductSearch search;
+    private final ProductImageStorage images;
 
     public CatalogQueryService(
-            NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, ProductSearch search) {
+            NamedParameterJdbcTemplate jdbc,
+            ObjectMapper mapper,
+            ProductSearch search,
+            ProductImageStorage images) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.search = search;
+        this.images = images;
     }
 
     @Transactional(readOnly = true)
@@ -96,24 +102,18 @@ public class CatalogQueryService {
         if (ids.isEmpty()) return rows;
         jdbc.query(
                 """
-                SELECT p.id, p.name, p.main_image_url, p.category, p.sale_enabled,
+                SELECT p.id, p.name, p.image_key, p.publication_status, p.category, p.sale_enabled,
                        p.original_price, p.free_shipping, p.delivery_type,
-                       MIN(CASE WHEN s.status = 'ON_SALE' THEN s.price END) AS on_sale_price,
-                       SUM(CASE WHEN s.status = 'ON_SALE' THEN s.available END) AS on_sale_available,
-                       MIN(CASE WHEN s.status = 'SOLD_OUT' THEN s.price END) AS sold_out_price,
-                       SUM(CASE WHEN s.status = 'SOLD_OUT' THEN s.available END) AS sold_out_available
-                FROM product p JOIN product_sales s ON s.product_id = p.id
+                       COALESCE(MIN(CASE WHEN s.available > 0 THEN s.unit_price END), MIN(s.unit_price)) AS price,
+                       SUM(s.available) AS available
+                FROM product p JOIN display_sku s ON s.product_id = p.id
                 WHERE p.id IN (:ids) AND p.deleted_at IS NULL
-                GROUP BY p.id, p.name, p.main_image_url, p.category, p.sale_enabled,
+                  AND p.publication_status IN ('PUBLIC', 'SOLD_OUT')
+                GROUP BY p.id, p.name, p.image_key, p.publication_status, p.category, p.sale_enabled,
                          p.original_price, p.free_shipping, p.delivery_type
-                HAVING MIN(CASE WHEN s.status IN ('ON_SALE', 'SOLD_OUT') THEN s.price END) IS NOT NULL
                 """,
                 Map.of("ids", ids),
                 rs -> {
-                    long onSalePrice = rs.getLong("on_sale_price");
-                    boolean onSale = !rs.wasNull();
-                    SalesDisplayStatus state =
-                            onSale ? SalesDisplayStatus.ON_SALE : SalesDisplayStatus.SOLD_OUT;
                     String category = rs.getString("category");
                     String delivery = rs.getString("delivery_type");
                     long id = rs.getLong("id");
@@ -122,10 +122,11 @@ public class CatalogQueryService {
                             new PublicProductItemResponse(
                                     id,
                                     rs.getString("name"),
-                                    rs.getString("main_image_url"),
-                                    onSale ? onSalePrice : rs.getLong("sold_out_price"),
-                                    rs.getInt(onSale ? "on_sale_available" : "sold_out_available"),
-                                    state,
+                                    images.urlOf(rs.getString("image_key")),
+                                    rs.getLong("price"),
+                                    (int) Math.min(rs.getLong("available"), Integer.MAX_VALUE),
+                                    PublicationStatus.valueOf(rs.getString("publication_status"))
+                                            .displayStatus(),
                                     rs.getBoolean("sale_enabled"),
                                     category == null ? null : ProductCategory.valueOf(category),
                                     rs.getObject("original_price", Long.class),

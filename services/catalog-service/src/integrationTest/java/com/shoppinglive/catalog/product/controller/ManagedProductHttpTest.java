@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.node.BooleanNode;
 import com.shoppinglive.catalog.product.event.ProductInfoEventMessage;
 import com.shoppinglive.catalog.product.repository.ProductReplicaRepository;
 import com.shoppinglive.catalog.product.service.CoreSkuSync;
+import com.shoppinglive.catalog.product.service.SkuChangeService;
 import com.shoppinglive.catalog.security.CatalogSecuritySupport;
 import com.shoppinglive.common.security.test.JwtTestTokens;
 import com.sun.net.httpserver.HttpServer;
@@ -78,6 +79,7 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired CoreSkuSync coreSkuSync;
+    @Autowired SkuChangeService skuChanges;
     @Autowired ProductReplicaRepository replicas;
 
     @DynamicPropertySource
@@ -94,6 +96,7 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
     void clean() {
         for (String table :
                 List.of(
+                        "index_task",
                         "sku_option_value",
                         "product_option_value",
                         "product_option",
@@ -812,6 +815,141 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
     }
 
     @Test
+    @DisplayName("Core에서 바뀐 가격과 재고가 상세와 본인 상품 목록에 보이고 품절과 재입고를 오간다")
+    void reflectsCoreChanges() throws Exception {
+        JsonNode created =
+                registered(
+                        "key-1",
+                        """
+                        {"name":"티셔츠","description":"면","skus":[
+                         {"price":15000,"initialStock":4,"options":[{"type":"COLOR","value":"흰색"}]},
+                         {"price":21000,"initialStock":2,"options":[{"type":"COLOR","value":"검정"}]}]}
+                        """,
+                        WHITE);
+        long productId = created.path("productId").asLong();
+        long white = created.at("/skus/0/skuId").asLong();
+        long black = created.at("/skus/1/skuId").asLong();
+
+        skuChanges.applyPrice(black, 20000);
+        skuChanges.applyStock(white, 0);
+        JsonNode detail = detail(productId);
+        assertThat(detail.path("price").asLong()).isEqualTo(20000);
+        assertThat(detail.path("available").asInt()).isEqualTo(2);
+        assertThat(detail.path("salesStatus").asText()).isEqualTo("ON_SALE");
+
+        skuChanges.applyStock(black, 0);
+        assertThat(detail(productId).path("salesStatus").asText()).isEqualTo("SOLD_OUT");
+        skuChanges.applyStock(white, 7);
+        detail = detail(productId);
+        assertThat(detail.path("salesStatus").asText()).isEqualTo("ON_SALE");
+        assertThat(detail.path("price").asLong()).isEqualTo(15000);
+        assertThat(detail.path("version").asInt()).isEqualTo(1);
+        JsonNode mine = sellerProducts("", sellerBearer()).at("/items/0");
+        assertThat(mine.path("status").asText()).isEqualTo("ON_SALE");
+        assertThat(mine.at("/skus/0/available").asInt()).isEqualTo(7);
+        assertThat(mine.at("/skus/1/price").asLong()).isEqualTo(20000);
+    }
+
+    @Test
+    @DisplayName("가격이나 품절 여부가 그대로면 검색을 다시 색인하지 않는다")
+    void requestsIndexingOnlyWhenSearchChanges() throws Exception {
+        long skuId = registered("key-1", shirt("티셔츠"), WHITE).at("/skus/0/skuId").asLong();
+        jdbc.update("DELETE FROM index_task");
+
+        skuChanges.applyPrice(skuId, 19000);
+        skuChanges.applyStock(skuId, 5);
+        skuChanges.applyStock(skuId, 3);
+        assertThat(count("index_task")).isZero();
+
+        skuChanges.applyPrice(skuId, 18000);
+        assertThat(count("index_task")).isEqualTo(1);
+        skuChanges.applyStock(skuId, 0);
+        assertThat(count("index_task")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("등록 중에 이벤트가 먼저 와도 공개하지 않고 등록을 마치면 먼저 받은 값으로 공개한다")
+    void keepsPreparingUntilAllSkusAreRegistered() throws Exception {
+        CORE.status = 500;
+        JsonNode created = registered("key-1", plain("바지"), WHITE);
+        long productId = created.path("productId").asLong();
+        long skuId = created.at("/skus/0/skuId").asLong();
+
+        skuChanges.applyPrice(skuId, 2000);
+        skuChanges.applyStock(skuId, 3);
+        mvc.perform(get("/v1/products/" + productId)).andExpect(status().isNotFound());
+        assertThat(sellerProducts("", sellerBearer()).at("/items/0/status").asText())
+                .isEqualTo("READY");
+
+        CORE.status = 204;
+        coreSkuSync.syncAll();
+        JsonNode detail = detail(productId);
+        assertThat(detail.path("salesStatus").asText()).isEqualTo("ON_SALE");
+        assertThat(detail.path("price").asLong()).isEqualTo(2000);
+        assertThat(detail.path("available").asInt()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("모르는 SKU와 삭제한 상품의 이벤트는 아무것도 바꾸지 않고 숨긴 상품은 숨긴 채로 둔다")
+    void ignoresUnknownAndDeletedSku() throws Exception {
+        JsonNode created = registered("key-1", shirt("삭제"), WHITE);
+        long deletedSku = created.at("/skus/0/skuId").asLong();
+        remove(created.path("productId").asLong(), 1, sellerBearer())
+                .andExpect(status().isNoContent());
+        JsonNode hidden = registered("key-2", shirt("숨김"), WHITE);
+        long hiddenId = hidden.path("productId").asLong();
+        jdbc.update("UPDATE product SET publication_status = 'PRIVATE' WHERE id = ?", hiddenId);
+        jdbc.update("DELETE FROM index_task");
+
+        for (long skuId : List.of(deletedSku, Long.MAX_VALUE)) {
+            skuChanges.applyPrice(skuId, 100);
+            skuChanges.applyStock(skuId, 0);
+        }
+        assertThat(count("index_task")).isZero();
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT unit_price FROM display_sku WHERE sku_id = ?",
+                                Long.class,
+                                deletedSku))
+                .isEqualTo(19000);
+
+        long hiddenSku = hidden.at("/skus/0/skuId").asLong();
+        skuChanges.applyStock(hiddenSku, 0);
+        skuChanges.applyStock(hiddenSku, 4);
+        mvc.perform(get("/v1/products/" + hiddenId)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("한 상품의 여러 SKU가 동시에 품절되어도 상품은 품절로 남는다")
+    void recalculatesStatusUnderConcurrentStockChanges() throws Exception {
+        JsonNode created =
+                registered(
+                        "key-1",
+                        """
+                        {"name":"티셔츠","description":"면","skus":[
+                         {"price":1000,"initialStock":1,"options":[{"type":"COLOR","value":"흰색"}]},
+                         {"price":1000,"initialStock":1,"options":[{"type":"COLOR","value":"검정"}]},
+                         {"price":1000,"initialStock":1,"options":[{"type":"COLOR","value":"빨강"}]}]}
+                        """,
+                        WHITE);
+        long productId = created.path("productId").asLong();
+        long firstSku = created.at("/skus/0/skuId").asLong();
+
+        for (int round = 0; round < 10; round++) {
+            for (int available : List.of(0, 1)) {
+                concurrently(
+                        3,
+                        n -> {
+                            skuChanges.applyStock(firstSku + n, available);
+                            return n;
+                        });
+                assertThat(detail(productId).path("salesStatus").asText())
+                        .isEqualTo(available == 0 ? "SOLD_OUT" : "ON_SALE");
+            }
+        }
+    }
+
+    @Test
     @DisplayName("판매자만 본인 상품을 바꿀 수 있다")
     void requiresOwningSeller() throws Exception {
         long productId = registered("key-1", shirt("티셔츠"), WHITE).path("productId").asLong();
@@ -851,6 +989,18 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
                         sellerBearer())
                 .andExpect(status().isBadRequest());
         assertThat(count("product")).isZero();
+    }
+
+    @Test
+    @DisplayName("PostgreSQL이 저장하지 못하는 NUL 문자는 등록과 수정 모두 400으로 거절한다")
+    void rejectsNulCharacter() throws Exception {
+        long productId = registered("key-1", shirt("티셔츠"), WHITE).path("productId").asLong();
+
+        register("key-2", shirt("티\\u0000셔츠"), WHITE, sellerBearer())
+                .andExpect(status().isBadRequest());
+        update(productId, "{\"version\":1,\"description\":\"면\\u0000\"}", null)
+                .andExpect(status().isBadRequest());
+        assertThat(count("product")).isEqualTo(1);
     }
 
     @Test
