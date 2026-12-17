@@ -1,12 +1,14 @@
 openapi: 3.1.0
 info:
   title: Catalog 공개 상품 조회 API
-  version: 2.1.0
+  version: 2.2.0
   license:
     name: UNLICENSED
-  description: Catalog는 Core 상품 원본 snapshot과 기존 판매·쿠폰 사본으로 공개 상품 목록·상세·구매 사전확인·쿠폰 조회를 제공한다. 상품 쓰기·판매자
-    관리·이미지 파일과 내부 상품 조회는 CommerceCore가 소유한다. 사본 반영은 비동기이며 가격·재고의 최종 검증은 Core 주문 생성 시 수행한다. 기존 /v1 응답 DTO와
-    사본 조회 기본값을 유지한다. 홈 배너와 게시 일정은 Catalog가 직접 소유한다.
+  description: >-
+    Catalog는 이전 Core 상품 사본과 판매·쿠폰 사본으로 공개 상품 목록·상세·구매 사전확인·쿠폰 조회를 제공한다.
+    판매자가 Catalog에 등록한 상품은 이름·설명·사진·옵션과 버전별 이력을 Catalog가 소유하고, 가격·재고의 원본은 CommerceCore다.
+    Catalog에 등록한 상품은 공개 상세에서 조회할 수 있지만 목록과 검색에는 아직 나타나지 않는다. 사본 반영은 비동기이며 가격·재고의 최종 검증은 Core 주문 생성 시 수행한다.
+    홈 배너와 게시 일정은 Catalog가 직접 소유한다.
 security:
 - BearerAuth: []
 servers:
@@ -16,13 +18,13 @@ servers:
   description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
 tags:
 - name: Seller Product
-  description: 판매자 상품 등록, 수정, 조회
+  description: 판매자 상품 등록, 수정, 삭제
 - name: Public Product
   description: 공개 상품 목록, 상세, 구매 진입 확인
 - name: Product Image
-  description: 상품 이미지 업로드와 공개 파일 조회
+  description: 상품 이미지 공개 파일 조회
 - name: Internal Product
-  description: Live와 Commerce가 호출하는 기본정보 스냅샷
+  description: CommerceCore가 주문 품목의 상품 버전을 확인하는 서비스 전용 조회
 - name: Copy Experiment
   description: 상품 카드 문구 A/B 배정
 - name: Behavior Event
@@ -187,6 +189,9 @@ paths:
       - Public Product
       summary: 공개 상품 상세
       operationId: getPublicProduct
+      description: >-
+        Catalog에 등록한 상품은 version과 skus를 함께 반환한다. 주문할 때는 고른 옵션의 skuId와 이 version을 보낸다.
+        이름·사진·version은 같은 시점의 값이다. 이전 Core 상품은 version이 null이고 skus가 빈 목록이며 새 주문을 만들 수 없다.
       responses:
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -198,11 +203,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/PublicProductDetailEnvelope'
               examples:
+                registered:
+                  summary: Catalog에 등록한 상품
+                  value:
+                    success: true
+                    data:
+                      productId: 100000
+                      version: 2
+                      name: 반팔 티셔츠
+                      description: 면 100%
+                      mainImageUrl: /api/catalog/v1/product-images/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.png
+                      price: 19000
+                      salesStatus: ON_SALE
+                      available: 5
+                      purchasable: true
+                      maxQuantity: 999999999
+                      category: FASHION
+                      originalPrice: null
+                      freeShipping: null
+                      deliveryType: null
+                      skus:
+                      - skuId: 100000
+                        options:
+                        - {type: COLOR, value: 흰색}
+                        price: 19000
+                      - skuId: 100001
+                        options:
+                        - {type: COLOR, value: 검정}
+                        price: 21000
+                    error: null
                 normal:
                   value:
                     success: true
                     data:
                       productId: 1
+                      version: null
                       name: 가을 니트
                       description: 울 혼방 니트
                       mainImageUrl: /api/commercecore/v1/product-images/10
@@ -215,12 +250,14 @@ paths:
                       originalPrice: 49000
                       freeShipping: true
                       deliveryType: DAWN
+                      skus: []
                     error: null
                 soldOut:
                   value:
                     success: true
                     data:
                       productId: 1
+                      version: null
                       name: 가을 니트
                       description: 울 혼방 니트
                       mainImageUrl: /api/commercecore/v1/product-images/10
@@ -233,6 +270,7 @@ paths:
                       originalPrice: null
                       freeShipping: null
                       deliveryType: null
+                      skus: []
                     error: null
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -564,7 +602,205 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '503':
           $ref: '#/components/responses/SalesUnavailable'
+  /v1/seller/products/registrations:
+    post:
+      x-required-roles: [SELLER]
+      tags: [Seller Product]
+      summary: 상품·사진·옵션·SKU 등록
+      operationId: registerProduct
+      description: >-
+        상품과 SKU를 저장하고 버전 1의 표시 이력을 남긴 뒤 Core에 SKU를 등록한다. Core가 응답하지 않아도 201이며 status가 READY다.
+        이때는 1분마다 다시 등록하고, 모든 SKU를 등록하면 ON_SALE 또는 SOLD_OUT이 된다.
+        같은 판매자가 같은 키로 다시 보내면 내용을 비교하지 않고 이미 등록한 상품의 현재 값을 반환한다.
+        SKU가 둘 이상이면 모든 SKU가 같은 종류의 옵션을 가져야 하고 조합이 서로 달라야 한다.
+      parameters:
+      - name: X-Idempotency-Key
+        in: header
+        required: true
+        description: 등록 화면이 만든 키. 재시도할 때 같은 값을 보낸다.
+        schema: {type: string, minLength: 1, maxLength: 64}
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [request, file]
+              properties:
+                request:
+                  $ref: '#/components/schemas/RegisterProductRequest'
+                file:
+                  type: string
+                  format: binary
+                  description: 대표 사진. 5MB 이하 JPEG 또는 PNG.
+            encoding:
+              request:
+                contentType: application/json
+      responses:
+        '201':
+          description: 등록한 상품. 같은 키로 다시 보낸 요청도 201이다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerProductEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/seller/products/{productId}:
+    parameters:
+    - $ref: '#/components/parameters/ProductId'
+    patch:
+      x-required-roles: [SELLER]
+      tags: [Seller Product]
+      summary: 상품 이름·설명·사진·카테고리 수정
+      operationId: updateProduct
+      description: >-
+        보낸 항목만 바꾼다. 이름·설명·사진 중 실제로 바뀐 것이 있으면 버전이 1 오르고 같은 트랜잭션에서 이력을 남긴다.
+        카테고리만 바꾸거나 같은 내용을 보내면 버전은 그대로다. 옵션·가격·재고는 바꾸지 않는다.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [request]
+              properties:
+                request:
+                  $ref: '#/components/schemas/UpdateProductRequest'
+                file:
+                  type: string
+                  format: binary
+                  description: 새 대표 사진. 바꾸지 않으면 보내지 않는다.
+            encoding:
+              request:
+                contentType: application/json
+      responses:
+        '200':
+          description: 수정한 상품
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SellerProductEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+    delete:
+      x-required-roles: [SELLER]
+      tags: [Seller Product]
+      summary: 상품 삭제
+      operationId: deleteProduct
+      description: >-
+        상품을 삭제하고 Core에서 모든 SKU의 판매를 끝낸다. Core가 응답하지 않으면 1분마다 다시 시도한다.
+        이전 주문이 참조하는 버전별 이력과 사진은 남긴다. 이미 삭제한 상품도 204다.
+      parameters:
+      - name: version
+        in: query
+        required: true
+        description: 화면이 마지막으로 읽은 상품 버전
+        schema: {type: integer, format: int32, minimum: 1}
+      responses:
+        '204':
+          description: 삭제함
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+  /v1/product-images/{imageKey}:
+    get:
+      security: []
+      tags: [Product Image]
+      summary: 상품 사진 파일 조회
+      operationId: getProductImage
+      description: 파일 내용으로 만든 키라 같은 주소의 내용은 바뀌지 않는다. 상품을 수정하거나 삭제해도 이전 사진을 계속 조회할 수 있다.
+      parameters:
+      - name: imageKey
+        in: path
+        required: true
+        schema: {type: string, pattern: '^[0-9a-f]{64}\.(jpg|png)$'}
+      responses:
+        '200':
+          description: 저장된 원본 파일. 1년 immutable cache와 nosniff 헤더를 포함한다.
+          content:
+            image/png:
+              schema: {type: string, format: binary}
+            image/jpeg:
+              schema: {type: string, format: binary}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/internal/product-displays:
+    post:
+      security:
+      - ServiceToken: []
+      x-allowed-callers: [commercecore]
+      tags: [Internal Product]
+      summary: 상품 버전별 이름·사진·옵션 일괄 조회
+      operationId: findProductDisplays
+      description: >-
+        이름과 사진은 요청한 버전의 값이고 옵션은 현재 표기다. 없는 버전과 상품에 속하지 않는 SKU는 items에서 빼고 200으로 응답한다.
+        숨기거나 삭제한 상품도 이력이 있으면 orderable=false로 포함한다. 새 주문을 받을 때만 orderable을 확인하고 지난 주문을 보여줄 때는 쓰지 않는다. 같은 SKU의 여러 버전을 함께 조회할 수 있으며 응답은 skuId와 version으로 구분한다.
+        items의 순서는 요청 순서와 다를 수 있다.
+        5xx와 시간 초과는 조회 실패이며 없는 버전으로 처리하면 안 된다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductDisplayRequest'
+            example:
+              items:
+              - {skuId: 101, productId: 10, version: 1}
+      responses:
+        '200':
+          description: 찾은 상품 표시 정보
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductDisplayEnvelope'
+              example:
+                success: true
+                data:
+                  items:
+                  - skuId: 101
+                    version: 1
+                    name: 반팔 티셔츠
+                    imageUrl: /api/catalog/v1/product-images/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.png
+                    orderable: true
+                    options:
+                    - {type: COLOR, value: 흰색}
+                error: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
+  securitySchemes:
+    BearerAuth:
+      $ref: './common.yaml#/components/securitySchemes/BearerAuth'
+    ServiceToken:
+      type: apiKey
+      in: header
+      name: X-Service-Token
+      description: 호출 서비스를 구분하는 토큰. 사용자 JWT와 분리한다.
   parameters:
     ProductId:
       name: productId
@@ -620,6 +856,36 @@ components:
                   code: NOT_FOUND
                   message: 대상을 찾을 수 없습니다.
                   requestId: request-001
+    Forbidden:
+      description: 역할이나 호출 서비스가 다르거나 본인 상품이 아님
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            forbidden:
+              value:
+                success: false
+                data: null
+                error:
+                  code: FORBIDDEN
+                  message: 접근 권한이 없습니다.
+                  requestId: request-001
+    VersionConflict:
+      description: 다른 수정이 먼저 반영됨. 최신 상품을 확인한 뒤 다시 시도한다.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            versionConflict:
+              value:
+                success: false
+                data: null
+                error:
+                  code: CONFLICT
+                  message: 다른 수정이 먼저 반영되었습니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.
+                  requestId: request-001
     SalesUnavailable:
       description: 판매정보를 조회할 수 없음
       content:
@@ -651,6 +917,154 @@ components:
                   message: 상품 검색을 잠시 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.
                   requestId: request-001
   schemas:
+    SkuOption:
+      type: object
+      required: [type, value]
+      properties:
+        type:
+          type: string
+          enum: [COLOR, SIZE, OTHER]
+        value:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: 흰색
+    RegisterProductRequest:
+      type: object
+      required: [name, description, skus]
+      description: 이름·설명·옵션 값은 앞뒤 공백을 뺀 값을 저장하고 길이도 그 값으로 검사한다.
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        description: {type: string, minLength: 1, maxLength: 2000}
+        category:
+          description: 생략하거나 null이면 미분류다.
+          anyOf:
+          - $ref: '#/components/schemas/ProductCategory'
+          - type: 'null'
+        skus:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required: [price, initialStock]
+            properties:
+              options:
+                type: array
+                description: 옵션 종류마다 값 하나. SKU가 하나면 생략할 수 있다.
+                items:
+                  $ref: '#/components/schemas/SkuOption'
+              price: {type: integer, format: int64, minimum: 1}
+              initialStock: {type: integer, format: int32, minimum: 0}
+    UpdateProductRequest:
+      type: object
+      required: [version]
+      description: 보내지 않은 항목은 그대로 둔다.
+      properties:
+        version:
+          type: integer
+          format: int32
+          description: 화면이 마지막으로 읽은 상품 버전. 현재 버전과 다르면 409다.
+        name: {type: string, minLength: 1, maxLength: 100}
+        description: {type: string, minLength: 1, maxLength: 2000}
+        category:
+          $ref: '#/components/schemas/ProductCategory'
+    SellerProduct:
+      type: object
+      required: [productId, version, name, description, category, mainImageUrl, status, skus]
+      properties:
+        productId: {type: integer, format: int64}
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+          description: 이름·설명·사진이 바뀔 때마다 1 오른다.
+        name: {type: string}
+        description: {type: string}
+        category:
+          anyOf:
+          - $ref: '#/components/schemas/ProductCategory'
+          - type: 'null'
+        mainImageUrl: {type: string}
+        status:
+          type: string
+          enum: [READY, ON_SALE, SOLD_OUT, PRIVATE]
+          description: READY면 Core에 SKU를 등록하는 중이라 아직 주문할 수 없다.
+        skus:
+          type: array
+          items:
+            type: object
+            required: [skuId, options, price, available]
+            properties:
+              skuId: {type: integer, format: int64}
+              options:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SkuOption'
+              price:
+                type: integer
+                format: int64
+                description: 등록할 때 입력한 가격
+              available:
+                type: integer
+                format: int32
+                description: 등록할 때 입력한 재고
+    SellerProductEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: {const: true}
+        data:
+          $ref: '#/components/schemas/SellerProduct'
+        error: {type: 'null'}
+    ProductDisplayRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          description: 같은 SKU의 서로 다른 버전은 함께 보낼 수 있다. skuId와 version이 모두 같은 항목을 두 번 보내면 400이다.
+          items:
+            type: object
+            required: [skuId, productId, version]
+            properties:
+              skuId: {type: integer, format: int64, minimum: 1}
+              productId: {type: integer, format: int64, minimum: 1}
+              version: {type: integer, format: int32, minimum: 1}
+    ProductDisplayEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: {const: true}
+        data:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                required: [skuId, version, name, imageUrl, orderable, options]
+                properties:
+                  skuId: {type: integer, format: int64}
+                  version:
+                    type: integer
+                    format: int32
+                    minimum: 1
+                    description: name과 imageUrl이 속한 상품 버전
+                  name: {type: string}
+                  imageUrl: {type: string}
+                  orderable:
+                    type: boolean
+                    description: >-
+                      상품이 지금 새 주문을 받을 수 있는지. 요청한 버전이 아니라 상품의 현재 상태로 정한다. 공개·품절이면 true,
+                      숨김·삭제했거나 Core에 SKU를 등록하는 중이면 false다. 재고는 Core가 판단한다.
+                  options:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SkuOption'
+        error: {type: 'null'}
     BehaviorEventBatch:
       type: object
       required:
@@ -885,6 +1299,7 @@ components:
       type: object
       required:
       - productId
+      - version
       - name
       - description
       - mainImageUrl
@@ -897,10 +1312,16 @@ components:
       - originalPrice
       - freeShipping
       - deliveryType
+      - skus
       properties:
         productId:
           type: integer
           format: int64
+        version:
+          type: [integer, 'null']
+          format: int32
+          minimum: 1
+          description: 현재 상품 버전. 주문 요청의 productVersion으로 보낸다. 이전 Core 상품은 null이다.
         name:
           type: string
         description:
@@ -912,6 +1333,7 @@ components:
           type: integer
           format: int64
           minimum: 0
+          description: 대표 가격. 재고가 있는 SKU의 최저가이며 모두 품절이면 전체 SKU의 최저가다. 고른 옵션의 가격은 skus에 있다.
         salesStatus:
           type: string
           enum:
@@ -943,6 +1365,22 @@ components:
           description: 무료배송 여부. 모르면 null이며 화면은 무료배송 문구를 숨긴다.
         deliveryType:
           $ref: '#/components/schemas/DeliveryType'
+        skus:
+          type: array
+          description: 고른 옵션으로 SKU ID를 찾는 목록. 옵션이 없는 상품도 options가 빈 SKU 하나가 있다. 이전 Core 상품은 빈 목록이다.
+          items:
+            type: object
+            required: [skuId, options, price]
+            properties:
+              skuId: {type: integer, format: int64}
+              options:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SkuOption'
+              price:
+                type: integer
+                format: int64
+                description: 표시용 가격. 주문 금액은 Core가 계산한다.
     ProductCoupon:
       type: object
       required:

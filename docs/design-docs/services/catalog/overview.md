@@ -1,8 +1,8 @@
 # Catalog
 
-책임: 상품·판매·쿠폰 공개 조회 사본.
+책임: 상품·판매·쿠폰 공개 조회 사본, 판매자가 Catalog에 등록한 상품의 표시 정보와 버전별 이력.
 
-상품·판매·쿠폰 원본의 변경 주체는 CommerceCore다. 사본의 버전과 원본의 확정을 구분한다.
+판매·쿠폰과 이전 Core 상품의 원본은 CommerceCore다. Catalog에 등록한 상품은 이름·설명·사진·옵션의 원본이 Catalog이고 가격·재고의 원본은 Core다. 사본의 버전과 원본의 확정을 구분한다.
 
 기준: 2026-11-20 dev `d42c3b787f12b716789d35c8df37dd63a2b42ddc`의 #379 병합 상태. Catalog V5의 독립 버전 사본과 단일 SKU 공개 호환 모델을 설명한다. [상위 CDC 흐름](../../flows/catalog-sync.md)과 [최종 로컬 검증·미실행 범위](../../../worklog/2026-11-20-cdc-refund-status.md)를 함께 본다.
 
@@ -19,6 +19,40 @@
 API 계약 변경 후 HTML을 재생성한다. DB·상태 변경은 MD의 근거·조건·실패 경로를 확인하고 HTML도 재생성한다. MD에 없는 전이를 시각 자료에만 추가하지 않는다.
 
 현재 CDC·독립 버전·조회 변경과 환경별 검사는 [B 실행 기록](../../../worklog/2026-11-19-catalog-cdc-sync.md)을 따른다. 이전 SKU 검증은 [2026-11-15 기록](../../../worklog/2026-11-15-sku.md)에 보존한다.
+
+## 상품 등록과 Core SKU 연결
+
+판매자가 Catalog에 상품을 등록하면 상품·옵션·SKU와 버전 1의 이력을 한 트랜잭션으로 저장하고, 커밋한 뒤 Core에 SKU를 등록한다. Core를 호출하는 동안에는 DB 트랜잭션을 열지 않는다.
+
+| 상황 | 처리 |
+|---|---|
+| Core 등록 성공 | display_sku.core_synced=true. 모든 SKU를 등록하면 PREPARING에서 PUBLIC(재고가 모두 0이면 SOLD_OUT)으로 바꾼다. |
+| 연결 실패·시간 초과·401·403 | 등록은 유지하고 남은 SKU도 멈춘다. 1분마다 이어서 처리한다. |
+| Core 5xx | 그 SKU만 건너뛰고 다음 회차에 다시 보낸다. |
+| Core가 거절(그 밖의 4xx) | ERROR 로그를 남긴다. 다시 보내도 같은 결과일 수 있어 원인을 확인해야 한다. |
+| 같은 등록 재전송 | 이미 저장한 상품을 반환하고 등록하지 못한 SKU만 다시 보낸다. |
+| 상품 삭제 | 상태를 PRIVATE로 바꾸고 모든 SKU를 다시 처리한다. Core에 등록을 먼저 보낸 다음 판매를 끝낸다. 늦게 도착한 등록이 삭제한 상품을 다시 팔게 만드는 일을 막기 위해서다. |
+
+여러 서버가 떠 있어도 1분 주기 작업은 하나만 실행한다(shedlock). Core의 두 요청은 다시 보내도 결과가 같다.
+
+Core는 `POST /v1/internal/product-displays`로 주문 품목의 상품 버전을 확인하고 당시 이름과 사진을 받는다. 최대 100개를 쿼리 두 번(이력, 옵션)으로 조회한다. 같은 SKU의 여러 버전도 한 번에 조회하며 응답은 SKU와 버전으로 구분한다. 없는 버전은 응답에서 빼고, DB 장애는 5xx로 구분한다.
+
+숨긴 상품의 새 주문은 Core가 같은 응답의 `orderable`로 막는다(#507). 숨김 상태는 Catalog만 저장한다. 값은 요청한 버전이 아니라 상품의 현재 상태로 정하며 어느 버전을 조회해도 같다.
+
+| 상품의 현재 상태 | orderable |
+|---|---|
+| PUBLIC, SOLD_OUT | true. 재고는 Core가 판단하므로 품절이어도 true다. |
+| PRIVATE, PREPARING, 삭제 | false. 지난 주문에 보여줄 이름과 사진은 그대로 반환한다. |
+
+Core는 주문서를 만들거나 품목을 바꿀 때만 이 값을 확인한다. 이미 만든 주문서의 결제와 지난 주문의 조회·환불에는 쓰지 않는다.
+
+사진은 파일 내용의 SHA-256으로 만든 키로 `catalog.image.dir`에 저장한다. 사진을 바꾸면 주소도 바뀌고 이전 파일은 남는다. DB 저장에 실패하면 쓰이지 않는 파일이 남을 수 있다.
+
+공개 상세와 구매 사전확인은 Catalog에 등록한 상품이면 product와 display_sku를 읽고, 그 밖의 상품이면 product_sales 사본을 읽는다. 상세는 주문에 필요한 현재 버전과 SKU별 옵션·가격을 함께 반환한다. 이름·사진·버전은 상품 한 행을 한 번에 읽어 서로 다른 버전이 섞이지 않는다. 이전 Core 사본의 version은 이전 Core가 매긴 변경 번호라 이력의 버전과 뜻이 다르므로 상세에는 null로, SKU는 빈 목록으로 반환한다. 가격과 재고는 등록할 때 입력한 값이며 Core에서 바뀐 값은 아직 반영하지 않는다.
+
+Catalog에 등록한 상품은 공개 목록·검색에는 아직 나타나지 않는다. 목록이 product_sales 사본을 기준으로 하기 때문이며 목록 전환은 다음 단계다. 숨기기·다시 공개·가격·재고 변경 API도 아직 없다.
+
+구현: [등록](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/ProductRegistrationService.java) · [수정·삭제](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/ProductEditService.java) · [Core 연결](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/CoreSkuSync.java) · [저장](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/repository/ManagedProductRepository.java). 테스트: [HTTP 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/ManagedProductHttpTest.java) · [PostgreSQL 동일 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/ManagedProductPostgresTest.java).
 
 ## Catalog 판매 사본·표시 상태
 

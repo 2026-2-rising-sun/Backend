@@ -1,0 +1,808 @@
+package com.shoppinglive.catalog.product.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.BooleanNode;
+import com.shoppinglive.catalog.product.event.ProductInfoEventMessage;
+import com.shoppinglive.catalog.product.repository.ProductReplicaRepository;
+import com.shoppinglive.catalog.product.service.CoreSkuSync;
+import com.shoppinglive.catalog.security.CatalogSecuritySupport;
+import com.shoppinglive.common.security.test.JwtTestTokens;
+import com.sun.net.httpserver.HttpServer;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+/** 상품 등록·수정·삭제부터 Core의 일괄 조회까지 HTTP로 확인한다. Core는 요청을 기록하는 로컬 HTTP 서버로 대신한다. */
+@SpringBootTest(
+        properties = {
+            "spring.datasource.url=jdbc:h2:mem:catalog_managed_product;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;LOCK_TIMEOUT=10000",
+            "catalog.core-sku-sync.initial-delay=1h",
+            "catalog.legacy-events.enabled=false"
+        })
+@AutoConfigureMockMvc
+class ManagedProductHttpTest extends CatalogSecuritySupport {
+    private static final byte[] WHITE = png(0xFFFFFF);
+    private static final byte[] BLACK = png(0x000000);
+    private static final CoreStub CORE = new CoreStub();
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper mapper;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired CoreSkuSync coreSkuSync;
+    @Autowired ProductReplicaRepository replicas;
+
+    @DynamicPropertySource
+    static void core(DynamicPropertyRegistry properties) {
+        properties.add("catalog.sales-client.base-url", CORE::url);
+    }
+
+    @BeforeEach
+    void coreAccepts() {
+        CORE.reset();
+    }
+
+    @AfterEach
+    void clean() {
+        for (String table :
+                List.of(
+                        "sku_option_value",
+                        "product_option_value",
+                        "product_option",
+                        "display_sku",
+                        "product_display_history",
+                        "product")) {
+            jdbc.update("DELETE FROM " + table);
+        }
+    }
+
+    @Test
+    @DisplayName("상품을 수정해도 버전 1의 이름과 사진을 조회하고 옵션은 현재 표기로 받는다")
+    void keepsFirstVersionAfterUpdate() throws Exception {
+        JsonNode created = registered("key-1", shirt("반팔 티셔츠"), WHITE);
+        long productId = created.path("productId").asLong();
+        long skuId = created.path("skus").path(0).path("skuId").asLong();
+        assertThat(created.path("version").asInt()).isEqualTo(1);
+        assertThat(created.path("status").asText()).isEqualTo("ON_SALE");
+
+        update(productId, "{\"version\":1,\"name\":\"긴팔 티셔츠\"}", BLACK)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(2));
+
+        // 주문 목록은 수정 전후에 산 같은 SKU를 한 번에 조회한다.
+        JsonNode found =
+                displays(
+                        item(skuId, productId, 2),
+                        item(skuId, productId, 1),
+                        item(skuId, productId, 3));
+        assertThat(found.findValuesAsText("version")).containsExactlyInAnyOrder("1", "2");
+        assertThat(found.findValuesAsText("skuId")).containsOnly("" + skuId);
+        JsonNode first = version(found, 1);
+        JsonNode second = version(found, 2);
+        assertThat(first.path("name").asText()).isEqualTo("반팔 티셔츠");
+        assertThat(first.path("imageUrl")).isEqualTo(created.path("mainImageUrl"));
+        assertThat(first.path("options").toString())
+                .isEqualTo(
+                        "[{\"type\":\"COLOR\",\"value\":\"흰색\"},{\"type\":\"SIZE\",\"value\":\"M\"}]");
+        assertThat(second.path("name").asText()).isEqualTo("긴팔 티셔츠");
+        assertThat(second.path("options")).isEqualTo(first.path("options"));
+        assertThat(image(first)).isEqualTo(WHITE);
+        assertThat(image(second)).isEqualTo(BLACK);
+    }
+
+    @Test
+    @DisplayName("카테고리만 바꾸거나 같은 내용을 보내면 버전과 이력이 늘지 않는다")
+    void keepsVersionWhenDisplayIsUnchanged() throws Exception {
+        long productId = registered("key-1", shirt("티셔츠"), WHITE).path("productId").asLong();
+
+        update(productId, "{\"version\":1,\"category\":\"FASHION\"}", null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(1))
+                .andExpect(jsonPath("$.data.category").value("FASHION"));
+        update(productId, "{\"version\":1,\"name\":\" 티셔츠 \",\"description\":\"면 100%\"}", WHITE)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(1));
+
+        assertThat(historyVersions(productId)).containsExactly(1);
+    }
+
+    @Test
+    @DisplayName("이력을 저장하지 못하면 상품 수정도 취소한다")
+    void rollsBackUpdateWhenHistoryFails() throws Exception {
+        long productId = registered("key-1", shirt("티셔츠"), WHITE).path("productId").asLong();
+        jdbc.update(
+                "INSERT INTO product_display_history VALUES (?, 2, '먼저 있던 이력', '설명', 'key')",
+                productId);
+
+        assertThat(
+                        update(productId, "{\"version\":1,\"name\":\"새 이름\"}", null)
+                                .andReturn()
+                                .getResponse()
+                                .getStatus())
+                .isGreaterThanOrEqualTo(400);
+
+        Map<String, Object> product =
+                jdbc.queryForMap("SELECT name, version FROM product WHERE id = ?", productId);
+        assertThat(product.get("name")).isEqualTo("티셔츠");
+        assertThat(((Number) product.get("version")).intValue()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("여러 요청이 같은 상품을 동시에 수정해도 버전이 겹치거나 이력이 빠지지 않는다")
+    void keepsHistoryCompleteUnderConcurrentUpdates() throws Exception {
+        long productId = registered("key-1", shirt("티셔츠"), WHITE).path("productId").asLong();
+
+        for (int version = 1; version <= 5; version++) {
+            int current = version;
+            List<Integer> statuses =
+                    concurrently(
+                            8,
+                            n ->
+                                    update(
+                                                    productId,
+                                                    "{\"version\":%d,\"name\":\"이름 %d-%d\"}"
+                                                            .formatted(current, current, n),
+                                                    null)
+                                            .andReturn()
+                                            .getResponse()
+                                            .getStatus());
+            assertThat(statuses).containsOnlyOnce(200);
+            assertThat(Collections.frequency(statuses, 409)).isEqualTo(7);
+        }
+
+        assertThat(historyVersions(productId)).containsExactly(1, 2, 3, 4, 5, 6);
+        assertThat(
+                        jdbc.queryForObject(
+                                """
+                                SELECT COUNT(*) FROM product p JOIN product_display_history h
+                                  ON h.product_id = p.id AND h.product_version = p.version AND h.name = p.name
+                                WHERE p.id = ?
+                                """,
+                                Integer.class,
+                                productId))
+                .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("같은 등록을 다시 보내거나 동시에 보내도 상품과 SKU는 하나다")
+    void registersOnceForSameKey() throws Exception {
+        List<Long> ids =
+                concurrently(
+                        6, n -> registered("same", shirt("티셔츠"), WHITE).path("productId").asLong());
+        JsonNode again = registered("same", shirt("다른 이름"), BLACK);
+
+        assertThat(Set.copyOf(ids)).containsExactly(again.path("productId").asLong());
+        assertThat(again.path("name").asText()).isEqualTo("티셔츠");
+        assertThat(count("product")).isEqualTo(1);
+        assertThat(count("display_sku")).isEqualTo(1);
+        assertThat(count("product_display_history")).isEqualTo(1);
+        assertThat(CORE.registeredSkus()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Core에 상품·판매자·가격·재고를 서비스 토큰과 함께 등록한다")
+    void registersSkuInCore() throws Exception {
+        JsonNode created = registered("key-1", shirt("티셔츠"), WHITE);
+
+        assertThat(CORE.requests).hasSize(1);
+        CoreStub.Request request = CORE.requests.getFirst();
+        assertThat(request.path())
+                .isEqualTo("PUT /v1/internal/skus/" + created.at("/skus/0/skuId").asLong());
+        assertThat(request.token()).isEqualTo("test-shopping-commerce-credential-00000001");
+        assertThat(mapper.readTree(request.body()))
+                .isEqualTo(
+                        mapper.readTree(
+                                "{\"productId\":%d,\"sellerId\":\"%s\",\"price\":19000,\"available\":5}"
+                                        .formatted(
+                                                created.path("productId").asLong(),
+                                                JwtTestTokens.SELLER)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {401, 409, 500})
+    @DisplayName("Core가 실패해도 등록은 남고 다음 동기화에서 이어서 처리한다")
+    void retriesCoreRegistration(int failure) throws Exception {
+        CORE.status = failure;
+        JsonNode created = registered("key-1", shirt("티셔츠"), WHITE);
+        assertThat(created.path("status").asText()).isEqualTo("READY");
+
+        CORE.status = 204;
+        coreSkuSync.syncAll();
+
+        assertThat(registered("key-1", shirt("티셔츠"), WHITE).path("status").asText())
+                .isEqualTo("ON_SALE");
+        assertThat(CORE.registeredSkus()).hasSize(1);
+        int before = CORE.requests.size();
+        coreSkuSync.syncAll();
+        assertThat(CORE.requests).hasSize(before);
+    }
+
+    @Test
+    @DisplayName("삭제하면 Core에서 판매를 끝내고 이전 버전의 이름과 사진은 계속 조회한다")
+    void keepsHistoryAfterDelete() throws Exception {
+        JsonNode created = registered("key-1", shirt("티셔츠"), WHITE);
+        long productId = created.path("productId").asLong();
+        long skuId = created.at("/skus/0/skuId").asLong();
+
+        remove(productId, 1, sellerBearer()).andExpect(status().isNoContent());
+        remove(productId, 1, sellerBearer()).andExpect(status().isNoContent());
+        update(productId, "{\"version\":1,\"name\":\"수정\"}", null).andExpect(status().isNotFound());
+
+        assertThat(CORE.requests.getLast().path())
+                .isEqualTo("PUT /v1/internal/skus/" + skuId + "/sale-end");
+        JsonNode display = displays(item(skuId, productId, 1)).path(0);
+        assertThat(display.path("name").asText()).isEqualTo("티셔츠");
+        assertThat(image(display)).isEqualTo(WHITE);
+        assertThat(display.path("orderable")).isEqualTo(BooleanNode.FALSE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PUBLIC,true", "SOLD_OUT,true", "PRIVATE,false", "PREPARING,false"})
+    @DisplayName("주문 가능 여부는 어느 버전을 조회해도 상품의 현재 상태를 따른다")
+    void reportsOrderableByCurrentStatus(String status, boolean orderable) throws Exception {
+        JsonNode created = registered("key-1", shirt("반팔"), WHITE);
+        long productId = created.path("productId").asLong();
+        long skuId = created.at("/skus/0/skuId").asLong();
+        update(productId, "{\"version\":1,\"name\":\"긴팔\"}", null).andExpect(status().isOk());
+        // 숨기는 API가 아직 없어 상태를 직접 바꾼다.
+        jdbc.update("UPDATE product SET publication_status = ? WHERE id = ?", status, productId);
+
+        JsonNode found = displays(item(skuId, productId, 1), item(skuId, productId, 2));
+
+        assertThat(version(found, 1).path("name").asText()).isEqualTo("반팔");
+        assertThat(version(found, 2).path("name").asText()).isEqualTo("긴팔");
+        assertThat(found.findValues("orderable"))
+                .containsExactly(BooleanNode.valueOf(orderable), BooleanNode.valueOf(orderable));
+    }
+
+    @Test
+    @DisplayName("등록 중인 상품은 주문할 수 없고 Core 등록을 마치면 품절이어도 주문 가능으로 바뀐다")
+    void becomesOrderableAfterCoreRegistration() throws Exception {
+        CORE.status = 500;
+        JsonNode created = registered("key-1", plain("바지"), WHITE);
+        String item =
+                item(created.at("/skus/0/skuId").asLong(), created.path("productId").asLong(), 1);
+        assertThat(displays(item).path(0).path("orderable")).isEqualTo(BooleanNode.FALSE);
+
+        CORE.status = 204;
+        coreSkuSync.syncAll();
+
+        assertThat(displays(item).path(0).path("orderable")).isEqualTo(BooleanNode.TRUE);
+    }
+
+    @Test
+    @DisplayName("Core에 등록하기 전에 삭제한 상품도 등록한 다음 판매를 끝낸다")
+    void endsSaleOfProductDeletedBeforeRegistration() throws Exception {
+        CORE.status = 500;
+        JsonNode created = registered("key-1", shirt("티셔츠"), WHITE);
+        remove(created.path("productId").asLong(), 1, sellerBearer())
+                .andExpect(status().isNoContent());
+        CORE.reset();
+
+        coreSkuSync.syncAll();
+
+        String sku = "PUT /v1/internal/skus/" + created.at("/skus/0/skuId").asLong();
+        assertThat(CORE.requests.stream().map(CoreStub.Request::path))
+                .containsExactly(sku, sku + "/sale-end");
+    }
+
+    @Test
+    @DisplayName("공개 상세는 주문에 필요한 현재 버전과 옵션별 SKU를 반환한다")
+    void returnsVersionAndSkusInPublicDetail() throws Exception {
+        JsonNode created =
+                registered(
+                        "key-1",
+                        """
+                        {"name":"티셔츠","description":"면","skus":[
+                         {"price":15000,"initialStock":0,"options":[{"type":"COLOR","value":"흰색"}]},
+                         {"price":21000,"initialStock":2,"options":[{"type":"COLOR","value":"검정"}]},
+                         {"price":19000,"initialStock":3,"options":[{"type":"COLOR","value":"빨강"}]}]}
+                        """,
+                        WHITE);
+        long productId = created.path("productId").asLong();
+        long firstSku = created.at("/skus/0/skuId").asLong();
+        update(productId, "{\"version\":1,\"name\":\"긴팔\"}", BLACK).andExpect(status().isOk());
+
+        JsonNode detail = detail(productId);
+
+        assertThat(detail.path("version").asInt()).isEqualTo(2);
+        assertThat(detail.path("skus"))
+                .isEqualTo(
+                        mapper.readTree(
+                                """
+                                [{"skuId":%d,"options":[{"type":"COLOR","value":"흰색"}],"price":15000},
+                                 {"skuId":%d,"options":[{"type":"COLOR","value":"검정"}],"price":21000},
+                                 {"skuId":%d,"options":[{"type":"COLOR","value":"빨강"}],"price":19000}]
+                                """
+                                        .formatted(firstSku, firstSku + 1, firstSku + 2)));
+        assertThat(detail.path("price").asLong()).isEqualTo(19000);
+        assertThat(detail.path("available").asInt()).isEqualTo(5);
+        assertThat(detail.path("salesStatus").asText()).isEqualTo("ON_SALE");
+        assertThat(detail.path("purchasable").asBoolean()).isTrue();
+        // 상세에서 본 버전으로 조회하면 같은 이름과 사진이 나온다.
+        JsonNode ordered =
+                displays(item(firstSku, productId, detail.path("version").asInt())).path(0);
+        assertThat(ordered.path("name")).isEqualTo(detail.path("name"));
+        assertThat(ordered.path("imageUrl")).isEqualTo(detail.path("mainImageUrl"));
+    }
+
+    @Test
+    @DisplayName("옵션이 없는 상품도 상세에 SKU 하나를 반환하고 품절이면 품절로 표시한다")
+    void returnsSingleSkuWithoutOptions() throws Exception {
+        JsonNode created = registered("key-1", plain("바지"), WHITE);
+
+        JsonNode detail = detail(created.path("productId").asLong());
+
+        assertThat(detail.path("skus"))
+                .isEqualTo(
+                        mapper.readTree(
+                                "[{\"skuId\":%d,\"options\":[],\"price\":1000}]"
+                                        .formatted(created.at("/skus/0/skuId").asLong())));
+        assertThat(detail.path("salesStatus").asText()).isEqualTo("SOLD_OUT");
+        assertThat(detail.path("price").asLong()).isEqualTo(1000);
+        mvc.perform(
+                        get(
+                                "/v1/products/"
+                                        + created.path("productId").asLong()
+                                        + "/purchase-check?quantity=1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.unitPrice").value(1000));
+    }
+
+    @Test
+    @DisplayName("등록 중이거나 숨기거나 삭제한 상품의 상세는 404다")
+    void hidesUnavailableProductsFromDetail() throws Exception {
+        CORE.status = 500;
+        long preparing = registered("key-1", shirt("등록 중"), WHITE).path("productId").asLong();
+        CORE.status = 204;
+        long hidden = registered("key-2", shirt("숨김"), WHITE).path("productId").asLong();
+        jdbc.update("UPDATE product SET publication_status = 'PRIVATE' WHERE id = ?", hidden);
+        long deleted = registered("key-3", shirt("삭제"), WHITE).path("productId").asLong();
+        remove(deleted, 1, sellerBearer()).andExpect(status().isNoContent());
+
+        for (long productId : List.of(preparing, hidden, deleted)) {
+            mvc.perform(get("/v1/products/" + productId)).andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    @DisplayName("수정하는 동안 조회해도 이름·사진·버전이 섞이지 않는다")
+    void readsNameImageAndVersionTogether() throws Exception {
+        JsonNode created = registered("key-1", shirt("이름 1"), WHITE);
+        long productId = created.path("productId").asLong();
+        String white = created.path("mainImageUrl").asText();
+
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            Future<?> updates =
+                    executor.submit(
+                            () -> {
+                                for (int v = 1; v <= 30; v++) {
+                                    update(
+                                                    productId,
+                                                    "{\"version\":%d,\"name\":\"이름 %d\"}"
+                                                            .formatted(v, v + 1),
+                                                    v % 2 == 1 ? BLACK : WHITE)
+                                            .andExpect(status().isOk());
+                                }
+                                return null;
+                            });
+            do {
+                JsonNode detail = detail(productId);
+                int version = detail.path("version").asInt();
+                assertThat(detail.path("name").asText()).isEqualTo("이름 " + version);
+                assertThat(detail.path("mainImageUrl").asText().equals(white))
+                        .isEqualTo(version % 2 == 1);
+            } while (!updates.isDone());
+            updates.get();
+        }
+        assertThat(detail(productId).path("version").asInt()).isEqualTo(31);
+    }
+
+    @Test
+    @DisplayName("없는 버전과 상품에 속하지 않는 SKU는 빼고 200으로 응답한다")
+    void omitsUnknownVersions() throws Exception {
+        JsonNode shirt = registered("key-1", shirt("티셔츠"), WHITE);
+        JsonNode pants = registered("key-2", plain("바지"), BLACK);
+        long shirtId = shirt.path("productId").asLong();
+        long pantsId = pants.path("productId").asLong();
+        long shirtSku = shirt.at("/skus/0/skuId").asLong();
+        long pantsSku = pants.at("/skus/0/skuId").asLong();
+
+        assertThat(displays(item(shirtSku, shirtId, 2))).isEmpty();
+        assertThat(displays(item(shirtSku, pantsId, 1))).isEmpty();
+        assertThat(displays(item(999_999_999L, shirtId, 1))).isEmpty();
+        assertThat(displays()).isEmpty();
+        JsonNode found =
+                displays(
+                        item(shirtSku, shirtId, 1),
+                        item(pantsSku, pantsId, 1),
+                        item(999_999_999L, shirtId, 1));
+        assertThat(found.findValuesAsText("skuId"))
+                .containsExactlyInAnyOrder("" + shirtSku, "" + pantsSku);
+        assertThat(found.findValues("options").stream().map(JsonNode::size))
+                .containsExactlyInAnyOrder(2, 0);
+    }
+
+    @Test
+    @DisplayName("DB 조회에 실패하면 빈 목록이 아니라 5xx로 응답한다")
+    void reportsQueryFailureAsServerError() throws Exception {
+        jdbc.execute("ALTER TABLE product_display_history RENAME TO product_display_history_moved");
+        try {
+            assertThat(
+                            find("{\"items\":[" + item(1, 1, 1) + "]}", COMMERCECORE_KEY)
+                                    .andReturn()
+                                    .getResponse()
+                                    .getStatus())
+                    .isGreaterThanOrEqualTo(500);
+        } finally {
+            jdbc.execute(
+                    "ALTER TABLE product_display_history_moved RENAME TO product_display_history");
+        }
+    }
+
+    @Test
+    @DisplayName("조회 요청은 100개까지 받고 같은 항목의 중복이나 잘못된 버전은 400으로 거절한다")
+    void validatesDisplayRequest() throws Exception {
+        displays(hundredItems(100));
+        for (String items :
+                List.of(
+                        String.join(",", hundredItems(101)),
+                        item(1, 1, 1) + "," + item(1, 1, 1),
+                        item(1, 1, 0),
+                        "{\"skuId\":1,\"productId\":1}",
+                        "null")) {
+            find("{\"items\":[" + items + "]}", COMMERCECORE_KEY)
+                    .andExpect(status().isBadRequest());
+        }
+        find("{}", COMMERCECORE_KEY).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("일괄 조회는 Core의 서비스 토큰만 허용한다")
+    void requiresCoreToken() throws Exception {
+        find("{\"items\":[]}", null).andExpect(status().isUnauthorized());
+        find("{\"items\":[]}", "wrong-token-000000000000000000000000000001")
+                .andExpect(status().isUnauthorized());
+        find("{\"items\":[]}", LIVE_KEY).andExpect(status().isForbidden());
+        mvc.perform(
+                        post("/v1/internal/product-displays")
+                                .header("Authorization", sellerBearer())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"items\":[]}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("판매자만 본인 상품을 바꿀 수 있다")
+    void requiresOwningSeller() throws Exception {
+        long productId = registered("key-1", shirt("티셔츠"), WHITE).path("productId").asLong();
+        String otherSeller =
+                "Bearer " + TOKENS.token(JwtTestTokens.MEMBER_A, Set.of("USER", "SELLER"));
+
+        register("key-2", shirt("티셔츠"), WHITE, userBearer()).andExpect(status().isForbidden());
+        remove(productId, 1, userBearer()).andExpect(status().isForbidden());
+        remove(productId, 1, otherSeller).andExpect(status().isForbidden());
+        mvc.perform(delete("/v1/seller/products/" + productId + "?version=1"))
+                .andExpect(status().isUnauthorized());
+        remove(productId, 9, sellerBearer()).andExpect(status().isConflict());
+        remove(productId + 1, 1, sellerBearer()).andExpect(status().isNotFound());
+        // 같은 키라도 판매자가 다르면 다른 등록이다.
+        register("key-1", shirt("티셔츠"), WHITE, otherSeller).andExpect(status().isCreated());
+        assertThat(count("product")).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "[]",
+                "[{\"price\":0,\"initialStock\":1}]",
+                "[{\"price\":1000,\"initialStock\":-1}]",
+                "[{\"price\":1000,\"initialStock\":1},{\"price\":2000,\"initialStock\":1}]",
+                "[{\"price\":1000,\"initialStock\":1,\"options\":[{\"type\":\"COLOR\",\"value\":\" \"}]}]",
+                "[{\"price\":1000,\"initialStock\":1,\"options\":[{\"type\":\"COLOR\",\"value\":\"흰색\"},{\"type\":\"COLOR\",\"value\":\"검정\"}]}]",
+                "[{\"price\":1000,\"initialStock\":1,\"options\":[{\"type\":\"COLOR\",\"value\":\"흰색\"}]},{\"price\":1000,\"initialStock\":1,\"options\":[{\"type\":\"SIZE\",\"value\":\"M\"}]}]",
+                "[{\"price\":1000,\"initialStock\":1,\"options\":[{\"type\":\"COLOR\",\"value\":\"흰색\"}]},{\"price\":1000,\"initialStock\":1,\"options\":[{\"type\":\"COLOR\",\"value\":\"흰색 \"}]}]"
+            })
+    @DisplayName("구매자가 SKU를 하나로 고를 수 없거나 값이 잘못된 등록은 저장하지 않는다")
+    void rejectsInvalidSkus(String skus) throws Exception {
+        register(
+                        "key-1",
+                        "{\"name\":\"티셔츠\",\"description\":\"설명\",\"skus\":" + skus + "}",
+                        WHITE,
+                        sellerBearer())
+                .andExpect(status().isBadRequest());
+        assertThat(count("product")).isZero();
+    }
+
+    @Test
+    @DisplayName("등록 키와 이미지 파일이 올바르지 않으면 400으로 거절한다")
+    void rejectsInvalidKeyAndImage() throws Exception {
+        register(" ", shirt("티셔츠"), WHITE, sellerBearer()).andExpect(status().isBadRequest());
+        register("k".repeat(65), shirt("티셔츠"), WHITE, sellerBearer())
+                .andExpect(status().isBadRequest());
+        register("key", shirt("티셔츠"), "text".getBytes(StandardCharsets.UTF_8), sellerBearer())
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/v1/product-images/..%2Fapplication.yml"))
+                .andExpect(
+                        result -> assertThat(result.getResponse().getStatus()).isBetween(400, 499));
+        mvc.perform(get("/v1/product-images/" + "0".repeat(64) + ".png"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("이전 Core의 상품 이벤트는 Catalog가 등록한 상품을 덮어쓰지 않는다")
+    void ignoresReplicaForManagedProduct() throws Exception {
+        long productId = registered("key-1", shirt("티셔츠"), WHITE).path("productId").asLong();
+
+        replicas.apply(replica(productId, "이전 Core 상품"));
+
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT name FROM product WHERE id = ?", String.class, productId))
+                .isEqualTo("티셔츠");
+    }
+
+    private static ProductInfoEventMessage replica(long productId, String name) {
+        return new ProductInfoEventMessage(
+                productId,
+                name,
+                "설명",
+                null,
+                1L,
+                "/api/commercecore/v1/product-images/1",
+                JwtTestTokens.SELLER,
+                99L,
+                Instant.now(),
+                Instant.now(),
+                true,
+                null,
+                null);
+    }
+
+    private JsonNode registered(String key, String request, byte[] image) throws Exception {
+        MockHttpServletResponse response =
+                register(key, request, image, sellerBearer())
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse();
+        return data(response);
+    }
+
+    private ResultActions register(String key, String request, byte[] image, String bearer)
+            throws Exception {
+        return mvc.perform(
+                multipart("/v1/seller/products/registrations")
+                        .file(json(request))
+                        .file(new MockMultipartFile("file", "product.png", "image/png", image))
+                        .header("X-Idempotency-Key", key)
+                        .header("Authorization", bearer));
+    }
+
+    private ResultActions update(long productId, String request, byte[] image) throws Exception {
+        var builder =
+                multipart(HttpMethod.PATCH, "/v1/seller/products/" + productId).file(json(request));
+        if (image != null) {
+            builder.file(new MockMultipartFile("file", "product.png", "image/png", image));
+        }
+        return mvc.perform(builder.header("Authorization", sellerBearer()));
+    }
+
+    private ResultActions remove(long productId, int version, String bearer) throws Exception {
+        return mvc.perform(
+                delete("/v1/seller/products/" + productId + "?version=" + version)
+                        .header("Authorization", bearer));
+    }
+
+    private JsonNode displays(String... items) throws Exception {
+        return data(find("{\"items\":[" + String.join(",", items) + "]}", COMMERCECORE_KEY)
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.success").value(true))
+                        .andReturn()
+                        .getResponse())
+                .path("items");
+    }
+
+    private JsonNode detail(long productId) throws Exception {
+        return data(
+                mvc.perform(get("/v1/products/" + productId))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse());
+    }
+
+    private static JsonNode version(JsonNode displays, int version) {
+        for (JsonNode display : displays) {
+            if (display.path("version").asInt() == version) return display;
+        }
+        throw new AssertionError("응답에 버전이 없음: " + version);
+    }
+
+    private ResultActions find(String body, String token) throws Exception {
+        var request =
+                post("/v1/internal/product-displays")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body);
+        return mvc.perform(token == null ? request : request.header("X-Service-Token", token));
+    }
+
+    private byte[] image(JsonNode display) throws Exception {
+        String path = display.path("imageUrl").asText();
+        assertThat(path).startsWith("/api/catalog/v1/product-images/");
+        return mvc.perform(get(path.substring("/api/catalog".length())))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsByteArray();
+    }
+
+    private JsonNode data(MockHttpServletResponse response) throws Exception {
+        return mapper.readTree(response.getContentAsString(StandardCharsets.UTF_8)).path("data");
+    }
+
+    private List<Integer> historyVersions(long productId) {
+        return jdbc.queryForList(
+                "SELECT product_version FROM product_display_history WHERE product_id = ? ORDER BY product_version",
+                Integer.class,
+                productId);
+    }
+
+    private int count(String table) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
+    }
+
+    private static MockMultipartFile json(String request) {
+        return new MockMultipartFile(
+                "request", "", "application/json", request.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String shirt(String name) {
+        return """
+        {"name":"%s","description":"면 100%%","skus":[{"price":19000,"initialStock":5,
+         "options":[{"type":"SIZE","value":"M"},{"type":"COLOR","value":"흰색"}]}]}
+        """
+                .formatted(name);
+    }
+
+    private static String plain(String name) {
+        return "{\"name\":\"%s\",\"description\":\"설명\",\"skus\":[{\"price\":1000,\"initialStock\":0}]}"
+                .formatted(name);
+    }
+
+    private static String item(long skuId, long productId, int version) {
+        return "{\"skuId\":%d,\"productId\":%d,\"version\":%d}"
+                .formatted(skuId, productId, version);
+    }
+
+    private static String[] hundredItems(int count) {
+        return IntStream.rangeClosed(1, count).mapToObj(n -> item(n, 1, 1)).toArray(String[]::new);
+    }
+
+    private interface Request<T> {
+        T send(int number) throws Exception;
+    }
+
+    private static <T> List<T> concurrently(int count, Request<T> request) throws Exception {
+        CyclicBarrier start = new CyclicBarrier(count);
+        try (var executor = Executors.newFixedThreadPool(count)) {
+            List<Callable<T>> calls = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                int number = i;
+                calls.add(
+                        () -> {
+                            start.await();
+                            return request.send(number);
+                        });
+            }
+            List<T> results = new ArrayList<>();
+            for (Future<T> result : executor.invokeAll(calls)) results.add(result.get());
+            return results;
+        }
+    }
+
+    private static byte[] png(int color) {
+        try {
+            var image = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
+            image.setRGB(0, 0, color);
+            var output = new ByteArrayOutputStream();
+            ImageIO.write(image, "png", output);
+            return output.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 받은 요청을 기록하고 정한 상태 코드로 답한다. */
+    private static final class CoreStub {
+        private final List<Request> requests = new CopyOnWriteArrayList<>();
+        private final HttpServer server;
+        private volatile int status;
+
+        private CoreStub() {
+            try {
+                server =
+                        HttpServer.create(
+                                new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+            server.createContext(
+                    "/",
+                    exchange -> {
+                        requests.add(
+                                new Request(
+                                        exchange.getRequestMethod()
+                                                + " "
+                                                + exchange.getRequestURI().getPath(),
+                                        exchange.getRequestHeaders().getFirst("X-Service-Token"),
+                                        new String(
+                                                exchange.getRequestBody().readAllBytes(),
+                                                StandardCharsets.UTF_8)));
+                        exchange.sendResponseHeaders(status, -1);
+                        exchange.close();
+                    });
+            server.start();
+        }
+
+        private void reset() {
+            status = 204;
+            requests.clear();
+        }
+
+        private String url() {
+            return "http://127.0.0.1:" + server.getAddress().getPort();
+        }
+
+        private Set<String> registeredSkus() {
+            return requests.stream()
+                    .map(Request::path)
+                    .filter(path -> path.matches("PUT /v1/internal/skus/\\d+"))
+                    .collect(Collectors.toSet());
+        }
+
+        private record Request(String path, String token, String body) {}
+    }
+}
