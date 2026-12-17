@@ -28,11 +28,9 @@
 
 [구현](../../../../services/payment-service/src/main/java) · [마이그레이션](../../../../services/payment-service/src/main/resources/db) · [서비스 경계](../../../../ARCHITECTURE.md)
 
-API 계약 변경 후 HTML을 재생성한다. DB·상태 변경은 MD의 근거·조건·실패 경로를 확인하고 HTML도 재생성한다. MD에 없는 전이를 시각 자료에만 추가하지 않는다.
+API·DB·상태를 바꾸면 계약과 이 문서의 조건·실패 경로를 함께 고친다.
 
 ## Payment 결제 실행
-
-<!-- visual: relations -->
 
 결제 재설계(#337)의 `payment.status`다. 이 문서는 지금 코드에 있는 전이만 적는다. 환불 상태는 [환불 요구사항](requirements/refund.md)에 있다.
 
@@ -72,8 +70,6 @@ API 계약 변경 후 HTML을 재생성한다. DB·상태 변경은 MD의 근거
 - `PaymentService.java`: 생성·결제창
 
 관련 테스트: `ApprovalValidationTest.java`(H2) · `ApprovalOutcomePostgresTest.java` · `ApprovalConcurrencyPostgresTest.java` · `ApprovingSweeperPostgresTest.java` · `UnknownPaymentPollerPostgresTest.java` · `PaymentExpiryPostgresTest.java` · `RecoveryConcurrencyPostgresTest.java` · `PaymentScenarioPostgresTest.java` · `PaymentCreateServiceTest.java` · `PaymentCheckoutServiceTest.java`.
-
-테스트 링크는 검증 경로다. 실제 실행 결과는 워크로그와 PR 본문에 있다.
 
 ## Payment 환불 실행
 

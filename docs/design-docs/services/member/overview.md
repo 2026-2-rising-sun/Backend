@@ -4,25 +4,18 @@
 
 접근 JWT의 만료와 refresh family의 만료·일반 폐기·보안 폐기는 서로 다른 조건이다.
 
-기준: `e5a1b66bf3b06a971b1242dd02bd623e717c2902`의 계약·마이그레이션·주요 상태 변경 코드. 현재 #330 문서 변경은 미커밋이며 업무 코드는 변경하지 않았다. 운영 환경 검증 자료와 구분한다.
-
 ## 문서
 
 - [API 계약 YAML](../../../../contracts/api/member-service.yaml)
 - [DB ERD 설명](erd.md)
-- [갱신 토큰·접근 세션](overview.md)
 
 ## 원본·갱신
 
 [구현](../../../../services/member-service/src/main/java) · [마이그레이션](../../../../services/member-service/src/main/resources/db) · [서비스 경계](../../../../ARCHITECTURE.md)
 
-API 계약 변경 후 HTML을 재생성한다. DB·상태 변경은 MD의 근거·조건·실패 경로를 확인하고 HTML도 재생성한다. MD에 없는 전이를 시각 자료에만 추가하지 않는다.
+API·DB·상태를 바꾸면 계약과 이 문서의 조건·실패 경로를 함께 고친다.
 
 ## Member 갱신 토큰·접근 세션
-
-<!-- visual: relations -->
-
-기준: `e5a1b66bf3b06a971b1242dd02bd623e717c2902`의 코드·계약 조사. #330의 미커밋 문서 변경을 포함하며 업무 코드 변경은 없다. 실제 DB·HTTP·Kafka·PG 실행 검증은 별도다.
 
 ### 범위와 불변조건
 
@@ -48,4 +41,3 @@ API 계약 변경 후 HTML을 재생성한다. DB·상태 변경은 MD의 근거
 
 관련 기존 테스트: [MemberSessionTest.java](../../../../services/member-service/src/integrationTest/java/com/shoppinglive/member/auth/controller/MemberSessionTest.java) · [MemberSessionPostgresTest.java](../../../../services/member-service/src/integrationTest/java/com/shoppinglive/member/auth/controller/MemberSessionPostgresTest.java).
 
-테스트 링크는 검증 경로다. 이번 문서 작업에서는 업무 테스트를 재실행하지 않았으며, 실제 실행 여부는 워크로그에서 확인한다.

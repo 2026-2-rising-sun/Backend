@@ -10,13 +10,12 @@
 
 - [API 계약 YAML](../../../../contracts/api/catalog-service.yaml)
 - [DB ERD 설명](erd.md)
-- [판매 사본·표시 상태](overview.md)
 
 ## 원본·갱신
 
 [구현](../../../../services/catalog-service/src/main/java) · [마이그레이션](../../../../services/catalog-service/src/main/resources/db) · [서비스 경계](../../../../ARCHITECTURE.md)
 
-API 계약 변경 후 HTML을 재생성한다. DB·상태 변경은 MD의 근거·조건·실패 경로를 확인하고 HTML도 재생성한다. MD에 없는 전이를 시각 자료에만 추가하지 않는다.
+API·DB·상태를 바꾸면 계약과 이 문서의 조건·실패 경로를 함께 고친다.
 
 ## 상품 등록과 Core SKU 연결
 
@@ -82,8 +81,6 @@ Core는 주문서를 만들거나 품목을 바꿀 때만 이 값을 확인한�
 구현: [등록](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/ProductRegistrationService.java) · [수정·삭제](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/ProductEditService.java) · [판매자 목록](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/SellerProductQueryService.java) · [가격·재고](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/SellerSkuService.java) · [가격·재고 이벤트 수신](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/event/SkuChangeEventListener.java) · [반영](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/SkuChangeService.java) · [Core 연결](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/service/CoreSkuSync.java) · [저장](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/repository/ManagedProductRepository.java). 테스트: [HTTP 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/ManagedProductHttpTest.java) · [PostgreSQL 동일 회귀](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/controller/ManagedProductPostgresTest.java) · [이벤트 수신(Kafka)](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/product/event/SkuChangeEventKafkaTest.java).
 
 ## Catalog 판매 사본·표시 상태
-
-<!-- visual: relations -->
 
 현재 사본 적용은 아래 독립 revision 경로를 따른다.
 

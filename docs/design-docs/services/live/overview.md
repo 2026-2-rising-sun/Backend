@@ -4,26 +4,20 @@
 
 상품·판매 원본은 Core, 회원 원본은 Member다. 방송 종료가 주문·재고·송출 종료를 직접 처리하는 것은 아니다.
 
-기준: `e5a1b66b` 시점 코드. Live는 현재 범위에서 빠져 로컬 실행 구성에 없다. 2026-12 재설계한 Core에는 Live가 호출하던 상품·판매 API가 없어 연결되지 않는다.
+현재 상태: Live는 현재 범위에서 빠져 로컬 실행 구성에 없다. 2026-12 재설계한 Core에는 Live가 호출하던 상품·판매 API가 없어 연결되지 않는다.
 
 ## 문서
 
 - [API 계약 YAML](../../../../contracts/api/live-service.yaml)
 - [DB ERD 설명](erd.md)
-- [방송 상태](overview.md)
-- [프로모션 상태](overview.md)
 
 ## 원본·갱신
 
 [구현](../../../../services/live-service/src/main/java) · [마이그레이션](../../../../services/live-service/src/main/resources/db) · [서비스 경계](../../../../ARCHITECTURE.md)
 
-API 계약 변경 후 HTML을 재생성한다. DB·상태 변경은 MD의 근거·조건·실패 경로를 확인하고 HTML도 재생성한다. MD에 없는 전이를 시각 자료에만 추가하지 않는다.
+API·DB·상태를 바꾸면 계약과 이 문서의 조건·실패 경로를 함께 고친다.
 
 ## Live 방송 상태
-
-<!-- visual: relations -->
-
-기준: `e5a1b66bf3b06a971b1242dd02bd623e717c2902`의 코드·계약 조사. #330의 미커밋 문서 변경을 포함하며 업무 코드 변경은 없다. 실제 DB·HTTP·Kafka·PG 실행 검증은 별도다.
 
 ### 범위와 불변조건
 
@@ -46,13 +40,7 @@ PREPARING에서 종료하거나 ENDED를 다시 시작하면 충돌이다. 준�
 
 관련 기존 테스트: [BroadcastStartTest.java](../../../../services/live-service/src/integrationTest/java/com/shoppinglive/live/broadcast/service/BroadcastStartTest.java) · [BroadcastEndTest.java](../../../../services/live-service/src/integrationTest/java/com/shoppinglive/live/broadcast/service/BroadcastEndTest.java) · [BroadcastLifecycleEventTest.java](../../../../services/live-service/src/integrationTest/java/com/shoppinglive/live/broadcast/service/BroadcastLifecycleEventTest.java).
 
-테스트 링크는 검증 경로다. 이번 문서 작업에서는 업무 테스트를 재실행하지 않았으며, 실제 실행 여부는 워크로그에서 확인한다.
-
 ## Live 프로모션 상태
-
-<!-- visual: relations -->
-
-기준: `e5a1b66bf3b06a971b1242dd02bd623e717c2902`의 코드·계약 조사. #330의 미커밋 문서 변경을 포함하며 업무 코드 변경은 없다. 실제 DB·HTTP·Kafka·PG 실행 검증은 별도다.
 
 ### 범위와 불변조건
 
@@ -76,4 +64,3 @@ CLOSED를 다시 열 수 없다. READY에서 바로 닫힌 항목은 wasOpen=fal
 
 관련 기존 테스트: [PromotionLifecycleTest.java](../../../../services/live-service/src/integrationTest/java/com/shoppinglive/live/promotion/service/PromotionLifecycleTest.java) · [PromotionExpiryTest.java](../../../../services/live-service/src/integrationTest/java/com/shoppinglive/live/promotion/service/PromotionExpiryTest.java) · [PromotionBroadcastEndTest.java](../../../../services/live-service/src/integrationTest/java/com/shoppinglive/live/promotion/service/PromotionBroadcastEndTest.java).
 
-테스트 링크는 검증 경로다. 이번 문서 작업에서는 업무 테스트를 재실행하지 않았으며, 실제 실행 여부는 워크로그에서 확인한다.
