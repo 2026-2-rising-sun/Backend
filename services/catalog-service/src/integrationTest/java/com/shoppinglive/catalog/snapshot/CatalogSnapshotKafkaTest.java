@@ -37,7 +37,7 @@ class CatalogSnapshotKafkaTest extends CatalogSecuritySupport {
     @DisplayName("공통 Kafka 리스너가 재고·SKU·상품 역순과 재전송을 독립 handler로 반영한다")
     void dispatchesAllThreeTypesThroughBroker() throws Exception {
         var mapper = new ObjectMapper();
-        var directory = Path.of("../../docs/worklog/plans/active/2026-11-event-contracts/examples");
+        var directory = Path.of("src/integrationTest/resources/catalog-snapshot-examples");
         Map<String, Object> config =
                 Map.of(
                         ProducerConfig.BOOTSTRAP_SERVERS_CONFIG,
