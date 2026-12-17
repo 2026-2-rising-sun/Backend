@@ -1,53 +1,83 @@
-# Backend
+# ShoppingLive
 
-2026-하반기프로젝트-a팀 BE 레포지토리입니다.
+판매자가 올린 상품을 검색하고, 쿠폰을 적용해 주문·결제하고, 환불까지 받을 수 있는 커머스 서비스입니다.
 
-라이브 커머스 서비스의 5개 도메인 서비스를 담은 Gradle 멀티모듈 모노레포입니다.
+[Frontend](https://github.com/2026-2-rising-sun/Frontend) · [Infra](https://github.com/2026-2-rising-sun/Infra) · [팀 문서](https://app.notion.com/p/3e9226545d1581989a9edefd9da775c4)
 
-## 요구 환경
+## 소개
 
-- JDK 21 (Temurin 권장)
-- Gradle은 설치할 필요 없습니다. 항상 `./gradlew`를 사용하세요.
+판매자는 상품을 옵션별 가격·재고와 함께 등록하고 쿠폰을 발급할 수 있어요.
+고객은 상품을 검색해 장바구니에 담고, 쿠폰을 적용해 토스페이먼츠로 결제할 수 있어요.
+결제한 품목은 원하는 수량만큼 환불할 수 있어요.
 
-## 빌드 / 실행
+## 아키텍처
 
-```bash
-./gradlew build                                   # 전체 빌드 + 테스트
-./gradlew :services:member-service:bootRun        # 개별 서비스 기동
+![아키텍처](docs/assets/diagrams/svg/backend-detail.svg)
+
+서비스마다 데이터베이스를 따로 두고, 조회는 HTTP로, 변경은 Kafka 이벤트로 주고받습니다.
+
+- **Member**: 회원가입, 로그인, 세션
+- **Catalog**: 상품 정보, 검색, 행동 기록
+- **CommerceCore**: 가격·재고, 장바구니, 쿠폰, 주문, 환불 접수
+- **Payment**: 결제·환불 실행, 원장
+- **Notification**: 알림함
+
+## 서비스 간 통신
+
+![서비스 간 통신](docs/assets/diagrams/svg/communication-detail.svg)
+
+## 핵심 흐름
+
+### 상품 등록
+
+![상품 등록과 가격·재고 반영](docs/assets/diagrams/svg/product-sku.svg)
+
+가격·재고는 CommerceCore가 관리하고, Catalog는 이벤트로 받은 값을 화면에 보여줍니다.
+
+### 주문·결제
+
+![주문·결제 성공](docs/assets/diagrams/svg/order-payment-success.svg)
+
+결제 결과를 모르면 실패로 단정하지 않고 다시 확인합니다. 5분이 지나도 모르면 주문을 만료하고 결제를 취소합니다.
+[거절·만료](docs/assets/diagrams/svg/order-payment-decline.svg) · [결과 불명·보상](docs/assets/diagrams/svg/order-payment-unknown.svg)
+
+### 환불
+
+![환불 성공](docs/assets/diagrams/svg/refund-success.svg)
+
+CommerceCore가 환불을 접수하고 Payment가 토스에서 취소합니다.
+[실패·지연](docs/assets/diagrams/svg/refund-failure.svg)
+
+> [`docs/assets/diagrams/html`](docs/assets/diagrams/html)의 HTML을 내려받아 열면 그림을 확대하고 노드를 눌러 세부 흐름을 볼 수 있어요.
+
+## 기술 스택
+
+![Java](https://img.shields.io/badge/Java_21-007396?style=flat-square&logo=openjdk&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring_Boot_3.5-6DB33F?style=flat-square&logo=springboot&logoColor=white)
+![Spring Security](https://img.shields.io/badge/Spring_Security-6DB33F?style=flat-square&logo=springsecurity&logoColor=white)
+![JPA](https://img.shields.io/badge/Spring_Data_JPA-6DB33F?style=flat-square&logo=spring&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL_16-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![Flyway](https://img.shields.io/badge/Flyway-CC0200?style=flat-square&logo=flyway&logoColor=white)
+![Kafka](https://img.shields.io/badge/Apache_Kafka-231F20?style=flat-square&logo=apachekafka&logoColor=white)
+![Debezium](https://img.shields.io/badge/Debezium-91D443?style=flat-square&logoColor=white)
+![Elasticsearch](https://img.shields.io/badge/Elasticsearch-005571?style=flat-square&logo=elasticsearch&logoColor=white)
+![Resilience4j](https://img.shields.io/badge/Resilience4j-2E5C8A?style=flat-square&logoColor=white)
+![Gradle](https://img.shields.io/badge/Gradle-02303A?style=flat-square&logo=gradle&logoColor=white)
+![JUnit5](https://img.shields.io/badge/JUnit_5-25A162?style=flat-square&logo=junit5&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white)
+
+## 시작하기
+
+미들웨어(PostgreSQL·Kafka·Elasticsearch)는 [Infra](https://github.com/2026-2-rising-sun/Infra)의 Docker Compose로 띄웁니다.
+
+```sh
+./gradlew bootJar
 ```
 
-## 모듈 구조
+서비스 실행 방법과 인증 설정은 [로컬 실행 가이드](https://github.com/2026-2-rising-sun/Backend/blob/dev/scripts/local/README.md)를 참고하세요.
 
-| 모듈 | 설명 | 포트 |
-|---|---|---|
-| `services/member-service` | 회원 | 8081 |
-| `services/shopping-service` | 상품/장바구니 | 8082 |
-| `services/commerce-service` | 주문/결제 | 8083 |
-| `services/live-service` | 라이브 방송 | 8084 |
-| `services/notification-service` | 알림 (이벤트 소비 전용) | 8085 |
-| `libs/common-core` | 공통 예외, `ApiResponse` | |
-| `libs/common-web` | `GlobalExceptionHandler`, correlation-id(`X-Request-Id`) 필터 | |
-| `libs/common-security` | 토큰 검증 인터페이스 | |
-| `libs/common-persistence` | `BaseEntity`, JPA Auditing | |
-| `libs/common-kafka` | Kafka producer/consumer 공통 설정 | |
-| `libs/common-resilience` | Resilience4j circuit breaker / retry / timeout 기본값 | |
-| `contracts/events` | 서비스 간 공유 이벤트 타입 (순수 Java) | |
-| `contracts/api` | OpenAPI 문서 (Gradle 모듈 아님) | |
-| `build-logic` | Gradle 컨벤션 플러그인 (composite build) | |
+## 문서
 
-## API 경로 규칙
-
-컨트롤러 경로는 `/v1/...`부터 시작합니다. **`/api/<service>` prefix를 붙이지 마세요.**
-
-Infra의 k8s Ingress(nginx `rewrite-target`)가 prefix를 벗겨낸 뒤 넘기기 때문입니다.
-외부 요청 `/api/member/v1/users/1` → member-service가 실제로 받는 경로는 `/v1/users/1`입니다.
-같은 이유로 `server.servlet.context-path`도 설정하지 않습니다.
-
-## 모듈 경계 규칙
-
-서비스는 다른 서비스 모듈을 `project()`로 의존할 수 없습니다. `:contracts:events`와 `:libs:common-*`만
-참조 가능하며, 위반 시 `shoppinglive.module-boundary-conventions` 플러그인이 빌드를 실패시킵니다.
-
-서비스 간 통신은 Kafka 이벤트(비동기) 또는 REST(동기, `libs/common-resilience` 적용)로만 합니다.
-자세한 배경은 [ADR-0001](docs/decisions/0001-record-architecture-decisions.md),
-이벤트 스키마 변경 규칙은 [ADR-0002](docs/decisions/0002-event-schema-compatibility-policy.md)를 보세요.
+- [API 계약](https://github.com/2026-2-rising-sun/Backend/tree/dev/contracts/api) · [이벤트 계약](https://github.com/2026-2-rising-sun/Backend/tree/dev/contracts/events)
+- [아키텍처](https://github.com/2026-2-rising-sun/Backend/blob/dev/ARCHITECTURE.md) · [설계 문서](https://github.com/2026-2-rising-sun/Backend/blob/dev/docs/design-docs/README.md)
+- [문서 지도](https://github.com/2026-2-rising-sun/Backend/blob/dev/docs/README.md)
