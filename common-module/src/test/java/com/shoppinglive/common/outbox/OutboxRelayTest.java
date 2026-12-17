@@ -49,7 +49,7 @@ class OutboxRelayTest {
     @Test
     @DisplayName("CDC 제외 토픽이 있으면 일반 경로도 필터 조회를 사용한다")
     void excludesCdcTopicsInNormalPolling() {
-        var excluded = List.of("commerce.catalog.snapshots.v1");
+        var excluded = List.of("catalog.behavior.v1");
         var filtered =
                 new OutboxRelay(
                         repository,

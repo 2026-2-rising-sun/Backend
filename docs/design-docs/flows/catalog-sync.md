@@ -34,6 +34,6 @@ Core는 업무 변경과 이벤트를 같은 트랜잭션의 Outbox에 저장한
 
 ## 이전 Core의 상품
 
-이전 Core가 보내던 `commerce.catalog.snapshots.v1`과 판매 이벤트를 받는 코드가 Catalog에 남아 있다. 새 Core는 이 이벤트를 보내지 않으며 이전 상품은 공개 목록에 나오지 않는다.
+이전 Core가 보내던 상품·판매·스냅샷 이벤트(`commerce.product-info.v1`, `commerce.sales-info.v1`, `commerce.catalog.snapshots.v1`)는 2026-12-13 재설계로 발행이 멈췄고, 계약과 Catalog의 수신 코드도 지웠다(#524). 이미 받은 이전 상품의 사본(`product`, `product_sales`)은 상세 조회용으로 남아 있지만 더는 갱신되지 않으며, 공개 목록에는 나오지 않는다.
 
 [Catalog의 가격·재고 반영](../services/catalog/overview.md) · [SKU 모듈](../services/commercecore/sku/overview.md)
