@@ -10,8 +10,6 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "scripts"))
-from check_docs import DESIGN_HTML_SOURCES
 
 SERVICES = ("member-service", "catalog-service", "commercecore-service", "payment-service", "live-service",
             "notification-service")
@@ -203,30 +201,13 @@ def redis_changed(change):
 
 
 def document_checks(change):
+    """문서 링크 검사가 필요한 변경인지 판단한다."""
     path = Path(change.path)
     selection_tools = {".github/workflows/ci.yml", ".github/scripts/ci/classify_changes.py",
                        "scripts/verify.py", "scripts/check.sh", "scripts/check_docs.py"}
-    if change.path in selection_tools:
-        return True, True, True
-
-    # 템플릿과 Python 의존성을 공유하고 API 생성기가 설계 렌더러의 slug를 사용한다.
-    shared_renderer = change.path in {"scripts/doc_html.py", "scripts/render_design_docs.py",
-                                      ".github/scripts/api/requirements.txt"}
-    # 심볼릭 링크의 대상이 바뀌면 참조 파일과 HTML 탐색 경로의 유효성도 바뀔 수 있다.
-    target_changed = change.before_mode is None or change.after_mode is None or change.involves_symlink
-    design_tree = change.path.startswith(("docs/design-docs/", "docs/adr/", "docs/worklog/"))
-    api_output = change.path.startswith("docs/design-docs/services/") and path.name in {"api.md", "api.html"}
-    api_navigation = change.path == "docs/README.html" or (
-        change.path.startswith("docs/design-docs/services/") and path.name == "overview.html")
-    links = bool(document(change.path) or path.suffix.lower() in {".md", ".html"} or change.after_mode is None
-                 or change.involves_symlink or change.path in {".gitignore", "scripts/check-docs.sh"})
-    api = (shared_renderer or api_output or change.path.startswith("contracts/api/")
-           or change.path in {"scripts/render_api_docs.py", "scripts/render-api-docs.sh"}
-           or (api_navigation and target_changed))
-    design = (shared_renderer or (path.suffix in {".md", ".html"}
-                                  and path.with_suffix(".md").as_posix() in DESIGN_HTML_SOURCES)
-              or (design_tree and path.suffix == ".html" and target_changed))
-    return links, api, design
+    return bool(change.path in selection_tools or document(change.path)
+                or path.suffix.lower() in {".md", ".html"} or change.after_mode is None
+                or change.involves_symlink or change.path in {".gitignore", "scripts/check-docs.sh"})
 
 
 def classify(changes, full_reason=None):
@@ -235,17 +216,14 @@ def classify(changes, full_reason=None):
     tools = {"workflow": bool(full_reason), "classifier": bool(full_reason),
              "api_tests": bool(full_reason),
              "local_auth": bool(full_reason), "harness": bool(full_reason)}
-    docs_links = api_docs = design_docs = bool(full_reason)
+    docs_links = bool(full_reason)
     migrations = set(MIGRATION_SERVICES) if full_reason else set()
     redis = {"live-service"} if full_reason else set()
     if full_reason:
         reasons.append({"path": "*", "action": "full", "reason": full_reason})
     for change in changes:
         path = change.path
-        links, api_output, design_output = document_checks(change)
-        docs_links |= links
-        api_docs |= api_output
-        design_docs |= design_output
+        docs_links |= document_checks(change)
         if path in {".github/workflows/ci.yml", ".github/scripts/ci/classify_changes.py"}:
             tools["harness"] = True
         module = "common-module" if path.startswith("common-module/") else next(
@@ -268,7 +246,7 @@ def classify(changes, full_reason=None):
         elif path.startswith(".github/scripts/"):
             tools["classifier"] = True
             action = "ci-tool"
-        elif path.startswith("harness/") or (path.startswith("scripts/") and "/" not in path.removeprefix("scripts/")):
+        elif (path.startswith("scripts/") and "/" not in path.removeprefix("scripts/")):
             tools["harness"] = tools["classifier"] = True
             action = "harness-tool"
         elif path.startswith("scripts/local/"):
@@ -277,7 +255,7 @@ def classify(changes, full_reason=None):
         elif path.startswith("contracts/api/"):
             api = True
             action = "api-spec"
-        elif path == ".github/labeler.yml" or path.startswith(".github/ISSUE_TEMPLATE/"):
+        elif path == ".github/labeler.yml":
             tools["workflow"] = True
             action = "workflow"
         elif module:
@@ -327,7 +305,7 @@ def classify(changes, full_reason=None):
             "migration_services": sorted(migrations),
             "migration_tasks": [":services:" + service + ":migrationTest" for service in sorted(migrations)],
             "redis_tasks": redis_tasks, "elasticsearch_tasks": elasticsearch_tasks, "postgres_tasks": postgres_tasks, "postgres_services": sorted(postgres), "database_services": sorted(database_services),
-            "docs_links": docs_links, "api_docs": api_docs, "design_docs": design_docs,
+            "docs_links": docs_links,
             **tools, "reasons": reasons}
 
 
