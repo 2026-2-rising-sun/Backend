@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
-  title: Catalog 공개 상품 조회 API
+  title: Catalog 상품 API
   version: 2.2.0
   license:
     name: UNLICENSED
   description: >-
-    Catalog는 공개 상품 목록·검색·상세·구매 사전확인·쿠폰 조회를 제공한다.
+    Catalog는 공개 상품 목록·검색·상세·구매 사전확인·쿠폰 조회, 판매자 상품 등록·수정·삭제, Core용 내부 상품 조회, 홈 배너, 상품 문구 실험, 구매자 행동 기록을 제공한다.
     판매자가 Catalog에 등록한 상품은 이름·설명·사진·옵션과 버전별 이력을 Catalog가 소유하고, 가격·재고의 원본은 CommerceCore다.
     공개 목록과 검색에는 Catalog에 등록한 상품만 나온다. 이전 Core 상품은 사본으로 상세만 조회한다. 가격·재고의 최종 검증은 Core 주문 생성 시 수행한다.
     홈 배너와 게시 일정은 Catalog가 직접 소유한다.
@@ -13,9 +13,9 @@ security:
 - BearerAuth: []
 servers:
 - url: http://localhost:8082
-  description: Shopping 서비스 로컬 실행 주소 (port 8082)
+  description: Catalog 서비스 로컬 실행 주소 (port 8082)
 - url: http://dev-catalog-service:8080
-  description: Shopping 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
+  description: Catalog 서비스 dev 네임스페이스 Service 주소 (컨테이너 port 8080)
 tags:
 - name: Seller Product
   description: 판매자 상품 등록, 수정, 삭제
@@ -41,7 +41,7 @@ paths:
       operationId: listPublicProducts
       description: '검색 인덱스(Elasticsearch)에서 조건에 맞는 상품을 정렬된 순서로 찾고, 이름, 사진, 가격, 재고, 판매 상태는 응답 때 Catalog
         DB에서 붙인다. 판매자가 Catalog에 등록해 Core 등록까지 마친 상품만 나온다. Core가 응답하지 않아도 200을 반환한다. 검색 인덱스는 상품 변경 뒤 몇 초 늦게 반영되며, 그 사이 삭제되거나 공개 대상이 아니게 된
-        상품은 응답에서 뺀다. 상세·주문 가격 확정은 기존 경로를 유지한다.
+        상품은 응답에서 뺀다. 목록 가격은 표시용이며 주문 가격은 Core가 주문 생성 때 확정한다.
 
         q는 상품명을 한국어 형태소 단위로 검색한다. 조사나 띄어쓰기가 달라도 찾으며(무선이어폰, 무선 이어폰) 검색어의 단어가 모두 들어간 상품을 반환한다. 자주 쓰는 동의어와 영어 표기도 찾는다(셔츠, shirts). 대소문자를 구분하지 않고 특수문자는
         무시한다. 가격 동률은 ID로 정렬한다. cursor는 같은 q/status/category/minPrice/maxPrice/sort 조건에서만 재사용하며 조건 변경 시 생략한다. 조회 도중 가격·상태
@@ -135,32 +135,33 @@ paths:
                     success: true
                     data:
                       items:
-                      - productId: 1
-                        name: 가을 니트
-                        mainImageUrl: /api/commercecore/v1/product-images/10
-                        price: 39000
+                      - productId: 100000
+                        name: 반팔 티셔츠
+                        mainImageUrl: /api/catalog/v1/product-images/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.png
+                        price: 19000
                         available: 5
                         salesStatus: ON_SALE
                         purchasable: true
                         category: FASHION
-                        originalPrice: 49000
-                        freeShipping: true
-                        deliveryType: DAWN
+                        originalPrice: null
+                        freeShipping: null
+                        deliveryType: null
                       nextCursor: null
                       hasNext: false
                     error: null
-                zeroStock:
+                soldOut:
+                  summary: 모든 SKU 재고가 0이면 SOLD_OUT으로 나오고 구매 버튼을 막는다
                   value:
                     success: true
                     data:
                       items:
-                      - productId: 1
-                        name: 가을 니트
-                        mainImageUrl: /api/commercecore/v1/product-images/10
-                        price: 39000
+                      - productId: 100000
+                        name: 반팔 티셔츠
+                        mainImageUrl: /api/catalog/v1/product-images/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.png
+                        price: 19000
                         available: 0
-                        salesStatus: ON_SALE
-                        purchasable: true
+                        salesStatus: SOLD_OUT
+                        purchasable: false
                         category: null
                         originalPrice: null
                         freeShipping: null
@@ -287,6 +288,10 @@ paths:
       - Public Product
       summary: 주문 전 구매 가능 수량 확인
       operationId: checkPurchase
+      description: >-
+        주문 화면에 들어가기 전에 형식만 확인한다. 재고 사본으로 수량을 거절하지 않으므로 품절이거나 요청 수량이 표시 재고보다 많아도 orderable은 true다.
+        판매자가 상품 전체 판매를 멈춘 경우에만 orderable이 false이고 reason이 SALE_SUSPENDED다. unitPrice는 고른 옵션 가격이 아니라 상품 대표 가격이다.
+        실제 재고와 옵션별 가격은 Core 주문 생성에서 확인한다.
       parameters:
       - name: quantity
         in: query
@@ -319,6 +324,7 @@ paths:
                       unitPrice: 39000
                     error: null
                 soldOut:
+                  summary: 품절이어도 사본 재고로 거절하지 않는다
                   value:
                     success: true
                     data:
@@ -330,6 +336,7 @@ paths:
                       unitPrice: 39000
                     error: null
                 exceedsStock:
+                  summary: 요청 수량이 표시 재고보다 많아도 거절하지 않는다
                   value:
                     success: true
                     data:
@@ -600,8 +607,6 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '503':
-          $ref: '#/components/responses/SalesUnavailable'
   /v1/seller/products:
     get:
       x-required-roles: [SELLER]
@@ -1483,8 +1488,8 @@ components:
         available:
           type: integer
           minimum: 0
-          description: 결제 대기 예약분을 제외한 주문 가능 재고. SKU가 여러 개면 salesStatus와 같은 상태인 SKU 재고의 합이다. 판매 상태와 별개이며
-            ON_SALE에서 0이어도 상태를 변경하지 않는다.
+          description: 결제 대기 예약분을 제외한 주문 가능 재고. SKU가 여러 개면 모든 SKU 재고의 합이다. 모든 SKU 재고가 0이면 salesStatus가
+            SOLD_OUT이 된다.
         salesStatus:
           type: string
           enum:
@@ -1639,13 +1644,11 @@ components:
         startsAt:
           type: string
           format: date-time
-          description: 발급 시작
-          포함 경계: null
+          description: 발급 시작(이 시각 포함)
         endsAt:
           type: string
           format: date-time
-          description: 발급 종료
-          제외 경계: null
+          description: 발급 종료(이 시각 제외)
         expiresAt:
           type: string
           format: date-time
