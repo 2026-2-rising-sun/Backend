@@ -204,11 +204,11 @@ components:
         visitorId:
           type: string
           format: uuid
-          description: 브라우저마다 하나인 방문자 ID.
+          description: 브라우저마다 하나인 방문자 ID. localStorage에 두고 브라우저가 지우기 전까지 쓴다. 로그인과 관계없다.
         sessionId:
           type: string
           format: uuid
-          description: 방문 한 번의 ID.
+          description: 방문 한 번의 ID. 30분 동안 기록이 없으면 새로 만든다. 탭이 여러 개여도 한 방문이 되도록 localStorage에 마지막 기록 시각과 함께 둔다.
         screen:
           $ref: '#/components/schemas/BehaviorScreen'
         referrerScreen:

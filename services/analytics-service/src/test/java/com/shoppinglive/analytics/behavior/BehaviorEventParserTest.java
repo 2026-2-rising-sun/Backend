@@ -1,4 +1,4 @@
-package com.shoppinglive.catalog.behavior;
+package com.shoppinglive.analytics.behavior;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -49,7 +49,7 @@ class BehaviorEventParserTest {
         assertThat(event.eventId()).isEqualTo("7b0e2c1a-4f1d-4c2e-9a51-3d7f6c0b8e21");
         assertThat(event.eventType()).isEqualTo("PURCHASE_CLICK");
         assertThat(event.schemaVersion()).isEqualTo(1);
-        assertThat(event.source()).isEqualTo("catalog-service");
+        assertThat(event.source()).isEqualTo("analytics-service");
         assertThat(event.aggregateId()).isEqualTo("0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c");
         assertThat(event.occurredAt()).isEqualTo(Instant.parse("2026-12-09T03:12:45.120Z"));
         assertThat(event.payload())

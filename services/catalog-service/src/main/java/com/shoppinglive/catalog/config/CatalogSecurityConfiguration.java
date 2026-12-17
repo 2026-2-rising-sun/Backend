@@ -67,8 +67,6 @@ public class CatalogSecurityConfiguration {
                                             "/v1/experiments/{experimentKey}/assignment",
                                             "/v1/banners")
                                     .permitAll()
-                                    .requestMatchers(HttpMethod.POST, "/v1/behavior-events")
-                                    .permitAll()
                                     .requestMatchers("/v1/seller/products/**")
                                     .hasRole("SELLER");
                             auth.anyRequest().denyAll();

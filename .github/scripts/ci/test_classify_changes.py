@@ -196,7 +196,7 @@ class ClassificationTests(unittest.TestCase):
         self.assertFalse(plan["run_tests"])
 
     def test_event_checks_follow_producer_builds_and_shared_changes(self):
-        for service in ("catalog-service", "commercecore-service", "live-service"):
+        for service in ("analytics-service", "commercecore-service", "live-service"):
             plan = classify([Change("services/" + service + "/src/main/java/Example.java",
                                     b'class Example {}', b'class Example { int value; }')])
             self.assertTrue(plan["events"])
@@ -388,7 +388,8 @@ class ServiceBoundaryTests(unittest.TestCase):
                 plan = classify([Change(f"services/{service}/src/main/java/Example.java", None, b"class Example {}")])
                 self.assertEqual(plan["gradle_tasks"], [f":services:{service}:build"])
                 self.assertEqual(plan["postgres_tasks"], [f":services:{service}:postgresTest"])
-                self.assertTrue(plan["event_samples"])
+                # Catalog는 이벤트를 보내지 않는다.
+                self.assertEqual(plan["event_samples"], service != "catalog-service")
 
     def test_core_only_database_checks_provision_payment_fixture_database(self):
         """Core만 검사해도 독립 Payment fixture DB를 준비하고 Payment 업무 검사는 추가하지 않는다."""

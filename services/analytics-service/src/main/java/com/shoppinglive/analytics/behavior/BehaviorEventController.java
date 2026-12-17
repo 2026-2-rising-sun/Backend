@@ -1,4 +1,4 @@
-package com.shoppinglive.catalog.behavior;
+package com.shoppinglive.analytics.behavior;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 구매자 화면의 행동 기록(방문, 상품 상세 조회, 구매 클릭)을 묶음으로 받는다. 비회원도 보낼 수 있고, 유효한 토큰이 있으면 그 회원 ID 를 붙인다. 틀린 항목만 버리고
- * 나머지는 저장한다.
+ * 나머지는 Kafka로 보낸다.
  */
 @RestController
 public class BehaviorEventController {

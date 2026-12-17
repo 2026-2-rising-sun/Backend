@@ -1,4 +1,4 @@
-package com.shoppinglive.catalog.behavior;
+package com.shoppinglive.analytics.behavior;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -9,39 +9,64 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.shoppinglive.catalog.security.CatalogSecuritySupport;
+import com.shoppinglive.analytics.security.AnalyticsSecuritySupport;
 import com.shoppinglive.common.security.test.JwtTestTokens;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.apache.kafka.clients.producer.MockProducer;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.mock.MockProducerFactory;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-@SpringBootTest(
-        properties =
-                "spring.datasource.url=jdbc:h2:mem:behavior_events;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE")
+@SpringBootTest
+@Import(BehaviorEventHttpTest.ProducerConfiguration.class)
 @AutoConfigureMockMvc
 @DisplayName("행동 기록 수집 HTTP")
-class BehaviorEventHttpTest extends CatalogSecuritySupport {
+class BehaviorEventHttpTest extends AnalyticsSecuritySupport {
     private static final String PATH = "/v1/behavior-events";
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
-    @Autowired JdbcTemplate jdbc;
+    @Autowired MockProducer<String, String> producer;
+
+    /** 브로커 없이 보낸 메시지만 확인한다. */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class ProducerConfiguration {
+        @Bean
+        MockProducer<String, String> producer() {
+            return new MockProducer<>(true, null, new StringSerializer(), new StringSerializer()) {
+                // KafkaTemplate은 보낼 때마다 닫는다. 실제 factory의 공유 producer처럼 무시한다.
+                @Override
+                public void close(Duration timeout) {}
+            };
+        }
+
+        @Bean
+        KafkaTemplate<String, String> kafkaTemplate(MockProducer<String, String> producer) {
+            return new KafkaTemplate<>(new MockProducerFactory<>(() -> producer));
+        }
+    }
 
     @BeforeEach
-    void clearOutbox() {
-        jdbc.update("DELETE FROM event_outbox");
+    void clearSentMessages() {
+        producer.clear();
     }
 
     private ObjectNode pageView() {
@@ -66,11 +91,10 @@ class BehaviorEventHttpTest extends CatalogSecuritySupport {
         return mvc.perform(request);
     }
 
-    private List<String> storedMemberIds() throws Exception {
-        return jdbc
-                .queryForList("SELECT payload FROM event_outbox ORDER BY id", String.class)
-                .stream()
-                .map(payload -> readMemberId(payload))
+    private List<String> sentMemberIds() {
+        return producer.history().stream()
+                .map(ProducerRecord::value)
+                .map(this::readMemberId)
                 .toList();
     }
 
@@ -98,23 +122,18 @@ class BehaviorEventHttpTest extends CatalogSecuritySupport {
                 .andExpect(jsonPath("$.data.accepted").value(1))
                 .andExpect(jsonPath("$.data.rejected").value(3));
 
-        assertThat(storedMemberIds()).containsExactly((String) null);
+        assertThat(sentMemberIds()).containsExactly((String) null);
     }
 
     @Test
-    @DisplayName("같은 eventId를 두 번 보내도 한 행만 남고 두 번째도 accepted로 센다")
-    void storesSameEventIdOnce() throws Exception {
+    @DisplayName("한 요청에 같은 eventId가 두 번 있으면 한 번만 보내고 둘 다 accepted로 센다")
+    void sendsSameEventIdOnce() throws Exception {
         ObjectNode event = pageView();
         send(body(event, event), null)
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.data.accepted").value(2))
                 .andExpect(jsonPath("$.data.rejected").value(0));
-        send(body(event), null)
-                .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.data.accepted").value(1));
-
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_outbox", Integer.class))
-                .isEqualTo(1);
+        assertThat(producer.history()).hasSize(1);
     }
 
     @Test
@@ -125,11 +144,11 @@ class BehaviorEventHttpTest extends CatalogSecuritySupport {
         send(body(pageView().put("memberId", JwtTestTokens.MEMBER_B)), null)
                 .andExpect(status().isAccepted());
 
-        assertThat(storedMemberIds()).containsExactly(JwtTestTokens.MEMBER_A, null);
+        assertThat(sentMemberIds()).containsExactly(JwtTestTokens.MEMBER_A, null);
     }
 
     @Test
-    @DisplayName("틀리거나 만료된 토큰은 401이고 저장하지 않는다")
+    @DisplayName("틀리거나 만료된 토큰은 401이고 보내지 않는다")
     void rejectsInvalidOrExpiredToken() throws Exception {
         String expired =
                 "Bearer "
@@ -143,12 +162,11 @@ class BehaviorEventHttpTest extends CatalogSecuritySupport {
                 .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
         send(body(pageView()), expired).andExpect(status().isUnauthorized());
 
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_outbox", Integer.class))
-                .isZero();
+        assertThat(producer.history()).isEmpty();
     }
 
     @Test
-    @DisplayName("본문 형식이 틀리거나 50건 또는 64KB를 넘으면 400이고 저장하지 않는다")
+    @DisplayName("본문 형식이 틀리거나 50건 또는 64KB를 넘으면 400이고 보내지 않는다")
     void rejectsMalformedOrOversizedBody() throws Exception {
         for (String malformed :
                 List.of("{", "[]", "{}", "{\"events\":{}}", "", "{\"events\":[]} xyz")) {
@@ -163,24 +181,22 @@ class BehaviorEventHttpTest extends CatalogSecuritySupport {
         send(body(java.util.Arrays.copyOf(fiftyOne, 50)), null)
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.data.accepted").value(50));
-        jdbc.update("DELETE FROM event_outbox");
+        producer.clear();
 
         ObjectNode large = mapper.createObjectNode();
         ArrayNode events = large.putArray("events");
         events.add(pageView().put("padding", "x".repeat(BehaviorEventController.MAX_BODY_BYTES)));
         send(large.toString(), null).andExpect(status().isBadRequest());
 
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_outbox", Integer.class))
-                .isZero();
+        assertThat(producer.history()).isEmpty();
     }
 
     @Test
-    @DisplayName("JSON 이 아닌 형식(text/plain)으로 보내면 415이고 저장하지 않는다")
+    @DisplayName("JSON 이 아닌 형식(text/plain)으로 보내면 415이고 보내지 않는다")
     void rejectsNonJsonContentType() throws Exception {
         mvc.perform(post(PATH).contentType(MediaType.TEXT_PLAIN).content(body(pageView())))
                 .andExpect(status().isUnsupportedMediaType());
 
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_outbox", Integer.class))
-                .isZero();
+        assertThat(producer.history()).isEmpty();
     }
 }

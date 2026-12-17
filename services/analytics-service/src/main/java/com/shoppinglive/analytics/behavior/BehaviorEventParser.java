@@ -1,4 +1,4 @@
-package com.shoppinglive.catalog.behavior;
+package com.shoppinglive.analytics.behavior;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.shoppinglive.common.events.EventEnvelope;
@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  * <p>정해 둔 항목만 옮겨 담는다. 화면이 보낸 memberId, 이름, 연락처 같은 다른 항목은 저장하지 않는다.
  */
 final class BehaviorEventParser {
-    static final String SOURCE = "catalog-service";
+    static final String SOURCE = "analytics-service";
     static final int SCHEMA_VERSION = 1;
 
     private static final Pattern UUID_FORMAT =
