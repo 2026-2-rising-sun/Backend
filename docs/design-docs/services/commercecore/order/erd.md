@@ -1,6 +1,6 @@
 # 주문·환불 모듈 ERD
 
-상태: CommerceCore 2~3단계 구조 구현 · 공개 HTTP API 미연결 · Payment의 새 요청 형식 지원 전
+상태: CommerceCore 2~3단계 구조 구현 · 공개 HTTP API와 Payment 연결 완료 · 실제 토스 연결은 확인 전
 
 <!-- visual: relations -->
 

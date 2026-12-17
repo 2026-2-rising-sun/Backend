@@ -33,7 +33,7 @@ servers:
 주문서 생성
 
 상품 화면과 장바구니 모두 이 API로 주문서(DRAFT)를 만든다. 재고와 쿠폰은 결제하기에서 선점한다.
-Catalog에서 현재 주문할 수 있는 상품인지 확인한다. 같은 키와 같은 입력으로 다시 보내면 기존 주문을 반환한다.
+Catalog에서 현재 주문할 수 있는 상품인지 확인한다. 같은 키로 다시 보내면 품목이 달라도 기존 주문을 반환하므로 새 주문에는 새 키를 쓴다.
 
 **인증:** `[{"BearerAuth": []}]`
 **태그:** Orders
@@ -163,7 +163,7 @@ operationId: createOrder
 summary: 주문서 생성
 description: '상품 화면과 장바구니 모두 이 API로 주문서(DRAFT)를 만든다. 재고와 쿠폰은 결제하기에서 선점한다.
 
-  Catalog에서 현재 주문할 수 있는 상품인지 확인한다. 같은 키와 같은 입력으로 다시 보내면 기존 주문을 반환한다.'
+  Catalog에서 현재 주문할 수 있는 상품인지 확인한다. 같은 키로 다시 보내면 품목이 달라도 기존 주문을 반환하므로 새 주문에는 새 키를 쓴다.'
 x-required-roles:
 - USER
 - SELLER
@@ -289,7 +289,7 @@ responses:
 
 주문 내역
 
-최근 주문부터 반환한다. 주문서(DRAFT), 결제를 시도하지 않고 만료된 주문, 이전 CANCELLED 주문은 뺀다.
+최근 주문부터 반환한다. 주문서(DRAFT), 결제되지 않은 것이 확인된 만료 주문, 이전 CANCELLED 주문은 뺀다.
 결제 결과를 확인하지 못하고 만료된 주문은 paymentUnconfirmed=true로 포함한다.
 
 **인증:** `[{"BearerAuth": []}]`
@@ -385,7 +385,7 @@ tags:
 - Orders
 operationId: listOrders
 summary: 주문 내역
-description: '최근 주문부터 반환한다. 주문서(DRAFT), 결제를 시도하지 않고 만료된 주문, 이전 CANCELLED 주문은 뺀다.
+description: '최근 주문부터 반환한다. 주문서(DRAFT), 결제되지 않은 것이 확인된 만료 주문, 이전 CANCELLED 주문은 뺀다.
 
   결제 결과를 확인하지 못하고 만료된 주문은 paymentUnconfirmed=true로 포함한다.'
 x-required-roles:
@@ -2357,4 +2357,4 @@ components:
         세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 ```
 
-입력 SHA-256: `f0dd40a165d5f1bb77f7f437baf5fb778dba83409af72282da8043dbfeec3296`
+입력 SHA-256: `cd60927985c9fbc3db02a11354b893ec9a5e093a40ea0d076c7032576673a750`
