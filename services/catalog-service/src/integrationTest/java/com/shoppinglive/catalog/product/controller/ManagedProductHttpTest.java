@@ -12,8 +12,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.BooleanNode;
-import com.shoppinglive.catalog.product.event.ProductInfoEventMessage;
-import com.shoppinglive.catalog.product.repository.ProductReplicaRepository;
 import com.shoppinglive.catalog.product.service.CoreSkuSync;
 import com.shoppinglive.catalog.product.service.SkuChangeService;
 import com.shoppinglive.catalog.security.CatalogSecuritySupport;
@@ -25,7 +23,6 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -66,8 +63,7 @@ import org.springframework.test.web.servlet.ResultActions;
 @SpringBootTest(
         properties = {
             "spring.datasource.url=jdbc:h2:mem:catalog_managed_product;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;LOCK_TIMEOUT=10000",
-            "catalog.core-sku-sync.initial-delay=1h",
-            "catalog.legacy-events.enabled=false"
+            "catalog.core-sku-sync.initial-delay=1h"
         })
 @AutoConfigureMockMvc
 class ManagedProductHttpTest extends CatalogSecuritySupport {
@@ -80,7 +76,6 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
     @Autowired JdbcTemplate jdbc;
     @Autowired CoreSkuSync coreSkuSync;
     @Autowired SkuChangeService skuChanges;
-    @Autowired ProductReplicaRepository replicas;
 
     @DynamicPropertySource
     static void core(DynamicPropertyRegistry properties) {
@@ -632,7 +627,7 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
                                 .andExpect(status().isCreated())
                                 .andReturn()
                                 .getResponse());
-        replicas.apply(replica(7, "이전 Core 상품"));
+        legacyProduct(7, "이전 Core 상품");
         remove(deleted.path("productId").asLong(), 1, sellerBearer())
                 .andExpect(status().isNoContent());
 
@@ -1018,34 +1013,13 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
                 .andExpect(status().isNotFound());
     }
 
-    @Test
-    @DisplayName("이전 Core의 상품 이벤트는 Catalog가 등록한 상품을 덮어쓰지 않는다")
-    void ignoresReplicaForManagedProduct() throws Exception {
-        long productId = registered("key-1", shirt("티셔츠"), WHITE).path("productId").asLong();
-
-        replicas.apply(replica(productId, "이전 Core 상품"));
-
-        assertThat(
-                        jdbc.queryForObject(
-                                "SELECT name FROM product WHERE id = ?", String.class, productId))
-                .isEqualTo("티셔츠");
-    }
-
-    private static ProductInfoEventMessage replica(long productId, String name) {
-        return new ProductInfoEventMessage(
+    /** 이전 Core에서 넘어온 상품 행. Catalog가 등록한 상품이 아니므로 판매자 목록에 나오지 않아야 한다. */
+    private void legacyProduct(long productId, String name) {
+        jdbc.update(
+                "INSERT INTO product (id, name, description, main_image_id, main_image_url, seller_id, version, created_at, updated_at, sale_enabled) VALUES (?, ?, '설명', 1, '/api/commercecore/v1/product-images/1', ?, 99, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, TRUE)",
                 productId,
                 name,
-                "설명",
-                null,
-                1L,
-                "/api/commercecore/v1/product-images/1",
-                JwtTestTokens.SELLER,
-                99L,
-                Instant.now(),
-                Instant.now(),
-                true,
-                null,
-                null);
+                JwtTestTokens.SELLER);
     }
 
     private JsonNode registered(String key, String request, byte[] image) throws Exception {

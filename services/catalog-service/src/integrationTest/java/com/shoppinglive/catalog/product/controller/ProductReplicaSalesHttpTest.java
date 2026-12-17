@@ -182,11 +182,9 @@ class ProductReplicaSalesHttpTest extends CatalogSecuritySupport {
     }
 
     private void sales(long productId, SalesStatus status, int available) {
-        // 이벤트 경로와 같은 저장 규칙으로 사본 행을 넣는다 (version 1).
         assertThat(
-                        replica.apply(
-                                new SalesInfo(productId, productId * 10, PRICE, status, available),
-                                1L))
+                        replica.insertIfAbsent(
+                                new SalesInfo(productId, productId * 10, PRICE, status, available)))
                 .isTrue();
     }
 }

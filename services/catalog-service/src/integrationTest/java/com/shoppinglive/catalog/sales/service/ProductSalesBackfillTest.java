@@ -70,10 +70,8 @@ class ProductSalesBackfillTest extends CatalogSecuritySupport {
                 .willReturn(Map.of(withSales, sales(withSales, PRICE)));
 
         assertThat(backfill.backfill()).isEqualTo(1);
-        assertThat(replica.findByProductIds(ids)).containsOnlyKeys(withSales);
-        assertThat(replica.apply(sales(withSales, 200), 1)).isTrue();
-        assertThat(replica.findByProductIds(List.of(withSales)))
-                .containsEntry(withSales, sales(withSales, 200));
+        assertThat(replica.findByProductIds(ids))
+                .isEqualTo(Map.of(withSales, sales(withSales, PRICE)));
     }
 
     @Test
@@ -86,10 +84,10 @@ class ProductSalesBackfillTest extends CatalogSecuritySupport {
     }
 
     @Test
-    @DisplayName("이벤트로 이미 저장된 행이 있으면 backfill 은 그 행을 바꾸지 않는다")
-    void backfillDoesNotOverwriteRowFromEvent() {
+    @DisplayName("이미 저장된 행이 있으면 backfill 은 그 행을 바꾸지 않는다")
+    void backfillDoesNotOverwriteExistingRow() {
         long id = createProducts(1).getFirst();
-        replica.apply(sales(id, 999), 1);
+        replica.insertIfAbsent(sales(id, 999));
 
         assertThat(backfill.backfill()).isZero();
         assertThat(replica.findByProductIds(List.of(id))).containsEntry(id, sales(id, 999));
