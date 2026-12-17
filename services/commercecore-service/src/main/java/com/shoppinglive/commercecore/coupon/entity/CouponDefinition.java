@@ -1,107 +1,91 @@
 package com.shoppinglive.commercecore.coupon.entity;
 
-import com.shoppinglive.commercecore.coupon.dto.CouponSettings;
-import com.shoppinglive.common.core.BusinessException;
-import com.shoppinglive.common.core.ErrorCode;
+import com.shoppinglive.commercecore.coupon.dto.RegisterCouponRequest;
+import com.shoppinglive.commercecore.coupon.exception.CouponNotClaimableException;
+import com.shoppinglive.commercecore.coupon.exception.InvalidCouponException;
+import jakarta.persistence.*;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.HashSet;
-import java.util.List;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
-public record CouponDefinition(
-        String id,
-        String sellerId,
-        String name,
-        long fixedDiscount,
-        int issuanceLimit,
-        int issuedCount,
-        Instant startsAt,
-        Instant endsAt,
-        Instant expiresAt,
-        long version,
-        List<Long> productIds) {
-    public CouponDefinition {
-        productIds = List.copyOf(productIds);
-    }
+@Entity
+@Table(name = "coupon_definition")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class CouponDefinition {
+    @Id private String couponId;
 
-    public static CouponDefinition create(String sellerId, CouponSettings requested) {
-        CouponSettings settings = validate(requested);
-        return new CouponDefinition(
-                UUID.randomUUID().toString(),
-                sellerId,
-                settings.name(),
-                settings.fixedDiscount(),
-                settings.issuanceLimit(),
-                0,
-                settings.startsAt(),
-                settings.endsAt(),
-                settings.expiresAt(),
-                0,
-                settings.productIds());
-    }
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    private UUID sellerId;
 
-    CouponSettings settings() {
-        return new CouponSettings(
-                name, fixedDiscount, issuanceLimit, startsAt, endsAt, expiresAt, productIds);
-    }
+    private String name;
+    private long fixedDiscount;
+    private int issuanceLimit;
+    private int issuedCount;
+    private Instant startsAt;
+    private Instant endsAt;
+    private Instant expiresAt;
+    private Instant createdAt;
+    private Instant updatedAt;
 
-    public static CouponSettings validate(CouponSettings settings) {
-        requireDetails(settings);
-        requireSchedule(settings.startsAt(), settings.endsAt(), settings.expiresAt());
-        requireTargets(settings.productIds());
-        Instant startsAt = settings.startsAt().truncatedTo(ChronoUnit.MICROS);
-        Instant endsAt = settings.endsAt().truncatedTo(ChronoUnit.MICROS);
-        // 마이크로초 단위로 저장해도 시작과 종료가 구분되어야 한다.
-        if (!startsAt.isBefore(endsAt)) throw invalidDefinition();
-        return new CouponSettings(
-                settings.name(),
-                settings.fixedDiscount(),
-                settings.issuanceLimit(),
-                startsAt,
-                endsAt,
-                settings.expiresAt().truncatedTo(ChronoUnit.MICROS),
-                List.copyOf(settings.productIds()));
-    }
-
-    private static void requireDetails(CouponSettings settings) {
-        if (settings == null
-                || settings.name() == null
-                || settings.name().isBlank()
-                || settings.name().length() > 100
-                || settings.fixedDiscount() == null
-                || settings.fixedDiscount() <= 0
-                || settings.issuanceLimit() == null
-                || settings.issuanceLimit() < 1
-                || settings.issuanceLimit() > 10000) {
-            throw invalidDefinition();
+    public CouponDefinition(UUID sellerId, RegisterCouponRequest request, Instant now) {
+        if (sellerId == null
+                || request == null
+                || request.name() == null
+                || request.name().isBlank()
+                || request.name().length() > 100
+                || request.fixedDiscount() <= 0
+                || request.issuanceLimit() <= 0
+                || request.issuanceLimit() > 10_000) {
+            throw new InvalidCouponException("쿠폰 판매자, 이름, 할인액과 발급 한도를 확인해 주세요.");
         }
-    }
-
-    private static void requireSchedule(Instant start, Instant end, Instant expiration) {
-        if (start == null
-                || end == null
-                || expiration == null
-                || !start.isBefore(end)
-                || start.isBefore(Instant.parse("0001-01-01T00:00:00Z"))
-                || expiration.isAfter(Instant.parse("9999-12-31T23:59:59.999999Z"))
-                || Duration.between(start, end).compareTo(Duration.ofHours(720)) > 0
-                || expiration.isBefore(end)) {
-            throw invalidDefinition();
+        if (request.startsAt() == null
+                || request.endsAt() == null
+                || request.expiresAt() == null
+                || request.startsAt().isBefore(Instant.parse("0001-01-01T00:00:00Z"))
+                || request.expiresAt().isAfter(Instant.parse("9999-12-31T23:59:59.999999Z"))
+                || Duration.between(request.startsAt(), request.endsAt())
+                                .compareTo(Duration.ofDays(30))
+                        > 0
+                || !request.startsAt()
+                        .truncatedTo(ChronoUnit.MICROS)
+                        .isBefore(request.endsAt().truncatedTo(ChronoUnit.MICROS))
+                || request.expiresAt().isBefore(request.endsAt())) {
+            throw new InvalidCouponException("쿠폰 발급 기간과 사용 기한을 확인해 주세요.");
         }
+        couponId = UUID.randomUUID().toString();
+        this.sellerId = sellerId;
+        name = request.name();
+        fixedDiscount = request.fixedDiscount();
+        issuanceLimit = request.issuanceLimit();
+        startsAt = request.startsAt().truncatedTo(ChronoUnit.MICROS);
+        endsAt = request.endsAt().truncatedTo(ChronoUnit.MICROS);
+        expiresAt = request.expiresAt().truncatedTo(ChronoUnit.MICROS);
+        createdAt = updatedAt = now;
     }
 
-    private static void requireTargets(List<Long> products) {
-        if (products == null
-                || products.isEmpty()
-                || products.stream().anyMatch(id -> id == null || id <= 0)
-                || new HashSet<>(products).size() != products.size()) {
-            throw invalidDefinition();
+    public void issue(Instant now) {
+        if (now.isBefore(startsAt) || !now.isBefore(endsAt) || isSoldOut()) {
+            throw new CouponNotClaimableException();
         }
+        issuedCount++;
+        updatedAt = now;
     }
 
-    private static BusinessException invalidDefinition() {
-        return new BusinessException(ErrorCode.INVALID_REQUEST, "쿠폰 금액·수량·기간·대상 상품을 확인해 주세요.");
+    public boolean isSoldOut() {
+        return issuedCount >= issuanceLimit;
+    }
+
+    public long discountFor(long unitPrice, int quantity, Instant now) {
+        if (now.isBefore(startsAt) || !now.isBefore(expiresAt)) {
+            throw new InvalidCouponException("쿠폰 사용 기간을 확인해 주세요.");
+        }
+        return Math.min(fixedDiscount, Math.multiplyExact(unitPrice, (long) quantity));
     }
 }

@@ -1,95 +1,230 @@
 package com.shoppinglive.commercecore.order.service;
 
+import com.shoppinglive.commercecore.cart.exception.CartItemNotFoundException;
+import com.shoppinglive.commercecore.cart.service.CartService;
+import com.shoppinglive.commercecore.client.catalog.CatalogClient;
+import com.shoppinglive.commercecore.client.catalog.CatalogRequestFailedException;
+import com.shoppinglive.commercecore.client.catalog.ProductDisplay;
+import com.shoppinglive.commercecore.client.catalog.ProductVersion;
+import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
+import com.shoppinglive.commercecore.order.dto.OrderView;
 import com.shoppinglive.commercecore.order.entity.Order;
-import com.shoppinglive.commercecore.order.exception.OrderCannotBeCancelledException;
+import com.shoppinglive.commercecore.order.entity.OrderItem;
+import com.shoppinglive.commercecore.order.exception.CartQuantityChangedException;
+import com.shoppinglive.commercecore.order.exception.InvalidOrderException;
 import com.shoppinglive.commercecore.order.exception.OrderNotFoundException;
-import com.shoppinglive.commercecore.order.repository.OrderJpaRepository;
+import com.shoppinglive.commercecore.order.exception.ProductNotOrderableException;
+import com.shoppinglive.commercecore.order.exception.ProductVersionNotFoundException;
+import com.shoppinglive.commercecore.order.repository.OrderItemRepository;
+import com.shoppinglive.commercecore.order.repository.OrderRepository;
 import com.shoppinglive.commercecore.sku.service.SkuService;
-import com.shoppinglive.common.core.BusinessException;
-import com.shoppinglive.common.core.ErrorCode;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * 주문 도메인 유스케이스 서비스.
- *
- * <p>조회(주문 3) · 취소(주문 4). 생성·만료는 각 전용 서비스와 스케줄러에서 처리한다.
- */
 @Service
+@RequiredArgsConstructor
+@Slf4j
 public class OrderService {
+    private static final int MAX_ORDER_ITEMS = 100;
 
-    private final OrderJpaRepository orderRepository;
-    private final SkuService skus;
-    private final PaymentGroupService groups;
-
-    public OrderService(
-            OrderJpaRepository orderRepository, SkuService skus, PaymentGroupService groups) {
-        this.orderRepository = orderRepository;
-        this.skus = skus;
-        this.groups = groups;
-    }
-
-    @Transactional(readOnly = true)
-    public Page<Order> history(String memberId, int page, int size) {
-        if (page < 0 || size < 1 || size > 100) {
-            throw new BusinessException(
-                    ErrorCode.INVALID_REQUEST, "page >= 0, size 1~100 이어야 합니다.");
-        }
-        return orderRepository.findByMemberId(
-                memberId,
-                PageRequest.of(
-                        page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
-    }
+    private final OrderRepository orderRepository;
+    private final OrderItemRepository orderItemRepository;
+    private final SkuService skuService;
+    private final CartService cartService;
+    private final OrderReservationService orderReservationService;
+    private final CatalogClient catalogClient;
+    // Catalog 응답을 받은 뒤에 트랜잭션을 시작해야 하는 메서드에서 사용한다.
+    private final TransactionTemplate transactionTemplate;
 
     /**
-     * 회원의 주문을 조회한다. 결제 그룹이 있으면 기한을 처리한 뒤 주문을 다시 읽는다.
+     * 재고와 쿠폰을 예약하지 않고 주문서만 저장한다. 같은 요청 키로 다시 부르면 기존 주문을 반환한다.
      *
-     * <p>주문이 없거나 다른 회원의 주문이면 같은 404를 반환한다.
+     * @throws ProductNotOrderableException 숨김·삭제 등으로 지금 주문할 수 없는 상품이 있을 때
+     * @throws CatalogRequestFailedException 상품 정보를 확인하지 못했을 때. 주문은 만들지 않는다.
      */
-    public Order loadOrderAfterDeadlineCheck(String orderNumber, String memberId) {
-        Order order =
-                orderRepository
-                        .findByOrderNumberAndMemberId(orderNumber, memberId)
-                        .orElseThrow(
-                                () -> new OrderNotFoundException("주문을 찾을 수 없습니다: " + orderNumber));
-        if (order.getPaymentGroup() != null) {
-            groups.processPaymentDeadlineIfDue(order.getPaymentGroup().getId());
-            return orderRepository
-                    .findByOrderNumberAndMemberId(orderNumber, memberId)
-                    .orElseThrow();
+    @Transactional(propagation = Propagation.NEVER)
+    public OrderView createOrder(CreateOrderCommand command) {
+        // 이미 만든 주문은 Catalog 장애와 관계없이 반환한다.
+        Optional<OrderView> existingOrder =
+                transactionTemplate.execute(status -> findExistingOrder(command));
+        if (existingOrder.isPresent()) {
+            return existingOrder.get();
         }
-        return order;
+        validateItems(command.items());
+        validateProducts(command.items());
+        return transactionTemplate.execute(status -> saveNewOrder(command));
+    }
+
+    private OrderView saveNewOrder(CreateOrderCommand command) {
+        UUID memberId = command.memberId();
+        orderRepository.lockRequestKey(memberId.toString(), command.requestKey());
+        // Catalog를 확인하는 동안 같은 요청이 먼저 주문을 만들었을 수 있다.
+        Optional<OrderView> existingOrder = findExistingOrder(command);
+        if (existingOrder.isPresent()) {
+            return existingOrder.get();
+        }
+        if (command.cartOrder()) {
+            validateCart(memberId, command.items());
+        }
+        Instant now = orderRepository.databaseTime();
+        Order order =
+                orderRepository.save(
+                        Order.create(memberId, command.requestKey(), command.cartOrder(), now));
+        return saveItems(order, command.items(), now);
+    }
+
+    private Optional<OrderView> findExistingOrder(CreateOrderCommand command) {
+        return orderRepository
+                .findByMemberIdAndRequestKey(command.memberId(), command.requestKey())
+                .map(order -> OrderView.from(order, findItems(order)));
     }
 
     /**
-     * 묶음에 속한 단일 항목은 묶음 단위로 취소한다. 여러 항목 중 하나만 취소할 수는 없다. 묶음이 없는 이전 주문은 상태 전이에 성공한 경우에만 예약 재고를 돌려준다.
+     * 주문서의 품목 전체를 바꾼다. 결제 대기 주문은 예약을 풀고 새 주문번호를 발급하므로, 호출자는 반환된 주문번호를 사용해야 한다.
+     *
+     * @throws ProductNotOrderableException 숨김·삭제 등으로 지금 주문할 수 없는 상품이 있을 때
+     * @throws CatalogRequestFailedException 상품 정보를 확인하지 못했을 때. 주문은 바꾸지 않는다.
      */
+    @Transactional(propagation = Propagation.NEVER)
+    public OrderView changeItems(
+            UUID memberId, String orderNumber, List<CreateOrderCommand.Item> requestedItems) {
+        validateItems(requestedItems);
+        validateProducts(requestedItems);
+        return transactionTemplate.execute(
+                status -> replaceItems(memberId, orderNumber, requestedItems));
+    }
+
+    private OrderView replaceItems(
+            UUID memberId, String orderNumber, List<CreateOrderCommand.Item> requestedItems) {
+        Order order = findOrderForUpdate(memberId, orderNumber);
+        Instant now = orderRepository.databaseTime();
+        List<OrderItem> previousItems = findItems(order);
+        if (order.getStatus() != Order.Status.DRAFT) {
+            order.returnToDraft(now);
+            orderReservationService.release(memberId, previousItems);
+            log.info("주문 수정으로 주문번호 변경. 이전={}, 현재={}", orderNumber, order.getOrderNumber());
+        }
+        orderItemRepository.deleteAll(previousItems);
+        return saveItems(order, requestedItems, now);
+    }
+
+    /** 바뀐 판매가와 할인액을 주문서에 반영하고 결제 금액을 반환한다. 결제를 시작한 주문은 바꾸지 않는다. */
     @Transactional
-    public void cancelBeforePayment(String orderNumber, String memberId) {
-        Order order =
-                orderRepository
-                        .findByOrderNumberAndMemberId(orderNumber, memberId)
-                        .orElseThrow(
-                                () -> new OrderNotFoundException("주문을 찾을 수 없습니다: " + orderNumber));
+    public long refreshAmount(UUID memberId, String orderNumber) {
+        Order order = findOrderForUpdate(memberId, orderNumber);
+        if (order.getStatus() == Order.Status.DRAFT) {
+            List<OrderItem> orderItems = findItems(order);
+            Instant now = orderRepository.databaseTime();
+            orderReservationService.applyCurrentPrices(memberId, orderItems, now);
+            order.updateAmounts(orderItems, now);
+        }
+        return order.paymentAmount();
+    }
 
-        if (order.getPaymentGroup() != null) {
-            if (orderRepository
-                            .findByPaymentGroupIdOrderByIdAsc(order.getPaymentGroup().getId())
-                            .size()
-                    != 1) {
-                throw new OrderCannotBeCancelledException(orderNumber);
+    private OrderView saveItems(
+            Order order, List<CreateOrderCommand.Item> requestedItems, Instant now) {
+        List<OrderItem> orderItems =
+                requestedItems.stream()
+                        .sorted(Comparator.comparingLong(CreateOrderCommand.Item::skuId))
+                        .map(
+                                item ->
+                                        orderItemRepository.save(
+                                                OrderItem.create(
+                                                        order.getId(),
+                                                        item.skuId(),
+                                                        item.productVersion(),
+                                                        item.quantity(),
+                                                        item.memberCouponId(),
+                                                        now)))
+                        .toList();
+        orderReservationService.applyCurrentPrices(order.getMemberId(), orderItems, now);
+        order.updateAmounts(orderItems, now);
+        return OrderView.from(order, orderItems);
+    }
+
+    private List<OrderItem> findItems(Order order) {
+        return orderItemRepository.findByOrderIdOrderBySkuId(order.getId());
+    }
+
+    private Order findOrderForUpdate(UUID memberId, String orderNumber) {
+        return orderRepository
+                .findLockedByMemberIdAndOrderNumber(memberId, orderNumber)
+                .orElseThrow(() -> new OrderNotFoundException(orderNumber));
+    }
+
+    private void validateItems(List<CreateOrderCommand.Item> requestedItems) {
+        if (requestedItems == null || requestedItems.isEmpty()) {
+            throw new InvalidOrderException("구매할 품목이 필요합니다.");
+        }
+        if (requestedItems.size() > MAX_ORDER_ITEMS) {
+            throw new InvalidOrderException("한 번에 최대 100종류까지 주문할 수 있습니다.");
+        }
+        Set<Long> selectedSkuIds = new HashSet<>();
+        for (CreateOrderCommand.Item item : requestedItems) {
+            if (item == null
+                    || item.skuId() <= 0
+                    || item.productVersion() <= 0
+                    || item.quantity() <= 0
+                    || !selectedSkuIds.add(item.skuId())) {
+                throw new InvalidOrderException("구매 품목의 SKU·버전·수량을 확인해 주세요.");
             }
-            groups.cancel(memberId, order.getPaymentGroup().getGroupNumber());
-            return;
         }
-        int cancelled = orderRepository.cancelOrder(order.getId());
-        if (cancelled == 0) {
-            throw new OrderCannotBeCancelledException(orderNumber);
-        }
+    }
 
-        skus.release(order.getTradeSkuId(), order.getQuantity());
+    /** 요청한 버전이 있고 지금 주문할 수 있는 상품인지 확인한다. */
+    private void validateProducts(List<CreateOrderCommand.Item> requestedItems) {
+        List<Long> skuIds = requestedItems.stream().map(CreateOrderCommand.Item::skuId).toList();
+        Map<Long, Long> productIdsBySkuId = skuService.getProductIds(skuIds);
+        List<ProductVersion> productVersions =
+                requestedItems.stream()
+                        .map(
+                                item ->
+                                        new ProductVersion(
+                                                item.skuId(),
+                                                productIdsBySkuId.get(item.skuId()),
+                                                item.productVersion()))
+                        .toList();
+        Map<ProductVersion, ProductDisplay> products = catalogClient.findProducts(productVersions);
+        for (ProductVersion productVersion : productVersions) {
+            ProductDisplay product = products.get(productVersion);
+            if (product == null) {
+                throw new ProductVersionNotFoundException(
+                        productVersion.productId(), productVersion.version());
+            }
+            if (!product.orderable()) {
+                throw new ProductNotOrderableException(productVersion.productId());
+            }
+        }
+    }
+
+    private void validateCart(UUID memberId, List<CreateOrderCommand.Item> requestedItems) {
+        Map<Long, Integer> cartQuantitiesBySkuId = new HashMap<>();
+        cartService
+                .listItems(memberId)
+                .forEach(
+                        cartItem ->
+                                cartQuantitiesBySkuId.put(cartItem.skuId(), cartItem.quantity()));
+        for (CreateOrderCommand.Item item : requestedItems) {
+            Integer cartQuantity = cartQuantitiesBySkuId.get(item.skuId());
+            if (cartQuantity == null) {
+                throw new CartItemNotFoundException();
+            }
+            if (cartQuantity != item.quantity()) {
+                throw new CartQuantityChangedException();
+            }
+        }
     }
 }

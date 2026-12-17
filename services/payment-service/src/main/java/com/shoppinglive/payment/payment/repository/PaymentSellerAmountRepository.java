@@ -18,7 +18,7 @@ public interface PaymentSellerAmountRepository extends JpaRepository<PaymentSell
                     """
                     INSERT INTO payment_seller_amount
                         (payment_id, seller_order_number, seller_id, amount, commission_rate)
-                    VALUES (:paymentId, :sellerOrderNumber, :sellerId, :amount, :commissionRate)
+                    VALUES (:paymentId, CAST(:sellerOrderNumber AS VARCHAR(64)), :sellerId, :amount, :commissionRate)
                     ON CONFLICT DO NOTHING
                     """,
             nativeQuery = true)

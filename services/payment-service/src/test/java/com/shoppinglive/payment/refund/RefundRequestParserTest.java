@@ -133,6 +133,46 @@ class RefundRequestParserTest {
                 .isEqualTo(JSON.readTree(JSON.writeValueAsString(noItems)).get("payload"));
     }
 
+    @Test
+    @DisplayName("[REF-ACCEPT-07] paymentId·orderItems 없이 판매자 ID로 온 요청을 받는다")
+    void acceptsSellerIdFormat() throws Exception {
+        ObjectNode event = sellerIdEvent();
+        assertThat(RefundRequestParser.parse(KEY, JSON.writeValueAsString(event)))
+                .isEqualTo(event.get("payload"));
+    }
+
+    @Test
+    @DisplayName("[REF-ACCEPT-07] 판매자 ID 형식이 틀리거나 겹치거나 판매자 주문 번호와 섞이면 해석할 수 없다")
+    void rejectsInvalidSellerIdFormat() {
+        rejectsSellerId(e -> seller(e, 0).put("sellerId", "not-a-uuid"));
+        rejectsSellerId(e -> seller(e, 0).putNull("sellerId"));
+        rejectsSellerId(e -> seller(e, 0).put("sellerId", "3333333A-3333-4333-8333-333333333333"));
+        rejectsSellerId(e -> seller(e, 0).put("sellerOrderNumber", "ORDER-301"));
+        rejectsSellerId(e -> addSeller(e, "ORDER-302", 302, 0));
+        rejectsSellerId(
+                e ->
+                        ((com.fasterxml.jackson.databind.node.ArrayNode)
+                                        e.get("payload").get("items"))
+                                .add(seller(e, 0).deepCopy().put("amount", 0)));
+        rejectsSellerId(e -> ((ObjectNode) e.get("payload")).putNull("paymentId"));
+    }
+
+    private static ObjectNode sellerIdEvent() {
+        ObjectNode event = event();
+        ((ObjectNode) event.get("payload")).remove("paymentId");
+        ObjectNode seller = seller(event, 0);
+        seller.remove(java.util.List.of("sellerOrderNumber", "orderItems"));
+        seller.put("sellerId", "33333333-3333-4333-8333-333333333333");
+        return event;
+    }
+
+    private static void rejectsSellerId(Consumer<ObjectNode> change) {
+        ObjectNode event = sellerIdEvent();
+        change.accept(event);
+        assertThatThrownBy(() -> RefundRequestParser.parse(KEY, JSON.writeValueAsString(event)))
+                .isInstanceOf(InvalidRefundRequestException.class);
+    }
+
     private static ObjectNode seller(ObjectNode event, int index) {
         return (ObjectNode) event.get("payload").get("items").get(index);
     }
@@ -175,9 +215,8 @@ class RefundRequestParserTest {
     }
 
     @Test
-    @DisplayName("[REF-ACCEPT-07] paymentId가 없거나 계약 밖 사유면 해석할 수 없다(#384 계약: 사유 3개, paymentId 필수)")
-    void rejectsMissingPaymentIdAndReasonsOutsideContract() {
-        rejects(e -> ((ObjectNode) e.get("payload")).remove("paymentId"));
+    @DisplayName("[REF-ACCEPT-07] 계약 밖 사유면 해석할 수 없다(#384 계약: 사유 3개)")
+    void rejectsReasonsOutsideContract() {
         for (String reason :
                 new String[] {"ORDER_EXPIRED", "ORDER_CANCELLED", "APPROVAL_RESPONSE_LOST"}) {
             rejects(

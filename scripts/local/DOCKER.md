@@ -4,7 +4,7 @@
 
 ## 사전 준비
 
-- [로컬 준비 안내](README.md)에 따라 같은 Docker context에서 Infra와 `member`, `catalog`, `commercecore`, `notification`, `payment` DB를 준비한다. 빠진 DB는 Infra의 생성 절차를 사용하며 기존 볼륨을 삭제하지 않는다.
+- [로컬 준비 안내](README.md)에 따라 같은 Docker context에서 Infra와 `member`, `catalog`, `commercecore`, `notification`, `payment` DB를 준비한다. 빠진 DB는 Infra의 생성 절차를 사용하며 기존 볼륨을 삭제하지 않는다. 재설계 전 Core를 실행한 적이 있으면 [빈 Core DB로 바꾼다](README.md#이전-core-db가-있을-때).
 - 같은 DB 또는 Kafka 소비자 그룹을 사용하는 기존 호스트·Docker 앱은 중지한다. 다른 작업의 컨테이너는 자동 종료하지 않는다.
 - 기존 인증 묶음을 사용한다. `apps` 모드는 전체 실행에 필요한 인증값을 Compose에 전달하며 Compose는 각 앱에 필요한 값만 넘긴다. 기존 단일 서비스 `exec` 모드도 유지된다.
 - Catalog 검색을 사용하려면 기존 Elasticsearch 주소를 지정한다. 이 Compose는 Elasticsearch·CDC Connect를 추가하거나 검색 기능을 끄지 않는다. Live의 IVS는 기존 `local` 프로필의 Stub을 사용한다.
@@ -17,8 +17,6 @@ read -r -s POSTGRES_PASSWORD
 export POSTGRES_PASSWORD
 
 docker network inspect "${BACKEND_DOCKER_NETWORK:-shoppinglive-local_default}" --format '{{.Name}}'
-# 기존 Core 볼륨이 있으면 그대로 사용하며, 없으면 빈 볼륨만 생성한다.
-docker volume create "${COMMERCECORE_DOCKER_IMAGE_VOLUME:-shoppinglive-commercecore_images}"
 ```
 
 인증 묶음이 없다면 로컬 준비 안내의 `auth-env.cjs create` 명령으로 생성한다. 기존 서비스와 연결할 때는 그 서비스와 키·토큰을 맞춰야 한다.
@@ -114,11 +112,11 @@ node scripts/local/compose-apps.cjs ps
 # 선택한 앱만 종료·제거한다.
 node scripts/local/compose-apps.cjs stop commercecore
 node scripts/local/compose-apps.cjs rm -f commercecore
-# 전체 앱을 종료·제거한다. Infra·외부 네트워크·Core 이미지 볼륨은 보존한다.
+# 전체 앱을 종료·제거한다. Infra와 외부 네트워크는 보존한다.
 node scripts/local/compose-apps.cjs down
 ```
 
-Core 이미지는 외부 named volume에, Catalog 이미지는 이 프로젝트의 `catalog-images` 볼륨에 남는다. 기존 호스트 이미지 파일을 자동 이전하지 않는다.
+상품 이미지는 이 프로젝트의 `catalog-images` 볼륨에 남는다. 이전 Core의 이미지 볼륨 `shoppinglive-commercecore_images`는 더 이상 쓰지 않으며 자동으로 지우지 않는다.
 
 ## 포트·환경변수
 
@@ -146,10 +144,7 @@ Core 이미지는 외부 named volume에, Catalog 이미지는 이 프로젝트�
 | `COMMERCECORE_DOCKER_CATALOG_BASE_URL` | `http://catalog:8080` |
 | `PAYMENT_DOCKER_TOSS_BASE_URL` | `http://toss-mock:8080`. 가짜 토스용이며 실제 PG 검증을 포함하지 않는다. |
 | `CATALOG_ELASTICSEARCH_URIS` | `http://host.docker.internal:9200`. 기존 ES를 연결하며 새 서버는 생성하지 않는다. |
-| `COMMERCECORE_DOCKER_IMAGE_VOLUME` | 기존 Core 볼륨 `shoppinglive-commercecore_images` |
-| `COMMERCECORE_IMAGE_PUBLIC_BASE_URL` | `http://localhost:<Core 공개 포트>`. 프록시 사용 시 변경한다. |
 | `CATALOG_IMAGE_PUBLIC_BASE_URL` | `http://localhost:<Catalog 공개 포트>/v1/product-images`. 프록시 사용 시 변경한다. |
-| `COMMERCE_COMMISSION_RATE` | 기존 Core 기본값 `0.1` |
 
 일부 앱을 호스트에서 실행할 때는 해당 앱 간 주소를 `http://host.docker.internal:<호스트 포트>`로 지정한다. Linux 호스트 서비스는 컨테이너에서 접근 가능한 주소로 수신해야 한다. Payment는 `local` 프로필의 고정 토스 주소를 실행 인자로 덮어쓰므로 `PAYMENT_TOSS_BASE_URL` 대신 위 Docker 전용 설정을 사용한다. 실제 토스용 `toss-real` 프로필과 비밀키는 이 구성에 포함하지 않는다.
 

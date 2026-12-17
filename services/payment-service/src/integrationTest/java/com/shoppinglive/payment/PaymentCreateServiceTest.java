@@ -252,6 +252,41 @@ class PaymentCreateServiceTest extends PaymentApiTestSupport {
     }
 
     @Test
+    @DisplayName("요청 안에서 판매자 ID가 겹치면 400 INVALID_REQUEST")
+    void duplicateSellerIdInRequest() throws Exception {
+        String orderRef = newOrderRef();
+
+        createJson(body(orderRef, BUYER, 30000, future()).replace(OTHER_SELLER, SELLER))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+        assertThat(count("payment", orderRef)).isZero();
+    }
+
+    @Test
+    @DisplayName("판매자 주문 번호와 수수료율이 없으면 설정한 수수료율로 저장한다")
+    void createsWithoutSellerOrderNumberAndCommissionRate() throws Exception {
+        String orderRef = newOrderRef();
+        String json =
+                """
+                {"orderRef":"%s","buyerId":"%s","amount":13000,"expiresAt":"%s",
+                 "sellerAmounts":[{"sellerId":"%s","amount":8000},{"sellerId":"%s","amount":5000}]}
+                """
+                        .formatted(orderRef, BUYER, future(), SELLER, OTHER_SELLER);
+
+        createJson(json).andExpect(status().isCreated());
+
+        assertThat(
+                        jdbc.queryForList(
+                                "SELECT s.seller_id FROM payment_seller_amount s"
+                                        + " JOIN payment p ON p.id = s.payment_id"
+                                        + " WHERE p.order_ref = ? AND s.seller_order_number IS NULL"
+                                        + " AND s.commission_rate = 0.1 ORDER BY s.seller_id",
+                                String.class,
+                                orderRef))
+                .containsExactly(SELLER, OTHER_SELLER);
+    }
+
+    @Test
     @DisplayName("판매자 주문 번호가 다른 결제에 이미 있으면 400 INVALID_REQUEST이고 새 결제를 남기지 않는다")
     void sellerOrderNumberUsedByOtherPayment() throws Exception {
         String first = newOrderRef();
@@ -272,6 +307,8 @@ class PaymentCreateServiceTest extends PaymentApiTestSupport {
                 "\"amount\":30000|\"amount\":0",
                 "\"commissionRate\":0.1000|\"commissionRate\":1.5",
                 "\"commissionRate\":0.1000|\"commissionRate\":0.12345",
+                "\"sellerId\":\"" + SELLER + "\"|\"sellerId\":null",
+                "\"sellerOrderNumber\":\"OD-|\"sellerOrderNumber\":\"  \",\"x\":\"",
                 "Z\"|\"",
                 "\"sellerAmounts\":[|\"sellerAmounts\":[],\"x\":["
             })

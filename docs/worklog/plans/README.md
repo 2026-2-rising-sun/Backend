@@ -6,6 +6,8 @@
 
 진행 작업: [#337 결제 재설계](active/337-payment-redesign/README.md) · [#331 감사 보완·범위 정정](active/331-order-audit-fixes/README.md) · [#333 Product](active/333-product-module/README.md) · [#334 SKU](active/334-sku-module/README.md) · [#332 Cart](active/332-cart-module/README.md). 각 모듈 독립 구현과 공유 통합 검증을 구분한다.
 
+#331~#334 계획은 2026년 12월 재설계 이전의 CommerceCore를 기준으로 쓴 기록이다. 현재 구조는 [CommerceCore 개요](../../design-docs/services/commercecore/overview.md)를 본다.
+
 완료 작업: [문서 구조·하네스 정리](completed/document-layout/README.md) · [#331 Order 이전 범위 역사 기록](completed/331-order-module/README.md) · [#330 문서 하네스](completed/330-document-harness/README.md)
 
 완료 기준을 확인한 뒤 작업 폴더를 `completed/`로 옮기고 링크를 갱신한다. 남은 과제는 [기술부채](tech-debt.md)와 후속 이슈로 연결한다. 진행 중인 필수 작업을 완료 처리하지 않는다.

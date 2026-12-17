@@ -17,7 +17,7 @@
 <p>관련 이슈: <a href="https://github.com/2026-2-rising-sun/Backend/issues/333">Product #333</a>. 최종 담당은 Order #331·Cart #332·Product #333·SKU #334의 네 PR이다.</p>
 <h2 id="문제와-현행-근거">문제와 현행 근거</h2>
 <p>현행 Product는 이름·설명·대표 이미지·판매자를 보관한다. Sales는 상품당 한 행이며 가격과 상태를, SalesStock은 판매정보당 한 행의 재고를 가진다. Product 대표 이미지는 DB FK로 연결되고 Product 전체 판매 스위치와 소프트 삭제 필드는 없다. 이는 현재 코드이며 아래 채택 모델이 이미 구현됐다는 뜻이 아니다.</p>
-<p>근거: <a href="../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/product/entity/Product.java">Product.java</a>, <a href="../../services/commercecore-service/src/main/resources/db/migration/V100__products.sql">V100</a>, <a href="../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/entity/Sales.java">Sales.java</a>, <a href="../../services/commercecore-service/src/main/resources/db/migration/V1__commerce_baseline.sql">V1</a>. 조사 후 <code>cc91c09b</code>로 동기화했으며 해당 업무 코드/계약은 초기 <code>e5a1b66b</code>와 같다.</p>
+<p>근거: Product.java, V100, Sales.java, V1. 조사 후 <code>cc91c09b</code>로 동기화했으며 해당 업무 코드/계약은 초기 <code>e5a1b66b</code>와 같다.</p>
 <h2 id="채택한-결정과-근거">채택한 결정과 근거</h2>
 <div class="table-wrap"><table>
 <thead>
@@ -83,8 +83,8 @@
 <li><a href="https://www.figma.com/board/1lr73O8XYEhMGHAgWAEeOv/?node-id=465-1315">전체 판매 제어 메모</a></li>
 <li><a href="https://www.figma.com/board/1lr73O8XYEhMGHAgWAEeOv/?node-id=448-1280">옵션 JSON/Catalog 후속 이슈</a></li>
 <li><a href="https://www.figma.com/board/1lr73O8XYEhMGHAgWAEeOv/?node-id=424-1279">SKU 원본 spec</a></li>
-<li><a href="../design-docs/services/commercecore/erd.html">현재 구현 ERD</a> · <a href="../design-docs/services/commercecore/erd.html">현재 구현 HTML</a></li>
+<li><a href="../design-docs/services/commercecore/erd.md">현재 구현 ERD</a> · <a href="../design-docs/services/commercecore/erd.md">현재 구현 HTML</a></li>
 </ul>
-<p>서비스 ERD/판매 상태 HTML은 레거시 Sales 관계를 보존하면서 Product V101/V2 변경을 반영한다. <a href="../design-docs/services/commercecore/product/overview.html">Product 모듈 ERD/상태</a>는 MD 원본에서 생성한 HTML과 연결하며 실제 구현·SKU 후속 목표·실행 검증을 구분한다. FigJam 편집은 코디네이터가 인수했으므로 Product 담당은 API·ERD·상태 차이와 근거만 전달한다.</p><p class="muted fingerprint">MD SHA-256: <code>e914c2ad71fff304c89eec8719990c259d56894cd4ff90ebab5819ba8f747b67</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>서비스 ERD/판매 상태 HTML은 레거시 Sales 관계를 보존하면서 Product V101/V2 변경을 반영한다. <a href="../design-docs/services/catalog/overview.md">Product 모듈 ERD/상태</a>는 MD 원본에서 생성한 HTML과 연결하며 실제 구현·SKU 후속 목표·실행 검증을 구분한다. FigJam 편집은 코디네이터가 인수했으므로 Product 담당은 API·ERD·상태 차이와 근거만 전달한다.</p><p class="muted fingerprint">MD SHA-256: <code>e914c2ad71fff304c89eec8719990c259d56894cd4ff90ebab5819ba8f747b67</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

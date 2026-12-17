@@ -21,10 +21,11 @@
 <li><a href="#2026-11-16-별도-처리-기한과-commerce-소유-경계">2026-11-16 별도 처리 기한과 Commerce 소유 경계</a></li>
 <li><a href="#2026-11-16-팀원-계약의-commerce-중계-구현">2026-11-16 팀원 계약의 Commerce 중계 구현</a></li>
 <li><a href="#2026-11-21-정정-수수료율-기본값">2026-11-21 정정: 수수료율 기본값</a></li>
+<li><a href="#2026-12-16-commercecore-재설계-예약-시점과-결제환불-연결">2026-12-16 CommerceCore 재설계: 예약 시점과 결제·환불 연결</a></li>
 </ul>
 </div>
 </div></aside><main id="content"><h1>ADR 0331: 주문서 생성 시점의 주문·스냅샷·재고 선점</h1><p>결정 상태: 핵심 정책 및 후속 U2/U3 채택. U1도 단가 우선/남은 실결제액 상한으로 채택됐다. 물리 PK/테이블명 보존 확장안은 구현 착수 지시에서 채택됐다.</p>
-<p>구현 상태: Payment 담당범위 정정·독립 결함 보완 검증 중. 원래 설계 미충족·머지 불가. <a href="../worklog/plans/completed/331-order-module/README.html">실행 계획</a> · <a href="../design-docs/services/commercecore/order/overview.html">상세설계</a> · <a href="../worklog/2026-11-13.html#331-order-설계-통합-검토-준비">기록</a></p>
+<p>구현 상태: Payment 담당범위 정정·독립 결함 보완 검증 중. 원래 설계 미충족·머지 불가. <a href="../worklog/plans/completed/331-order-module/README.html">실행 계획</a> · <a href="../design-docs/services/commercecore/order/overview.md">상세설계</a> · <a href="../worklog/2026-11-13.html#331-order-설계-통합-검토-준비">기록</a></p>
 <p>아래 2026-11-14까지의 정책·구현 설명은 당시 기록이며 현재 PR의 제공 범위는 마지막 후속 정정과 현재 계획을 따른다.</p>
 <h2 id="문제">문제</h2>
 <p>현재는 구매 묶음 PaymentGroup과 Sales 한 건을 가리키는 Order를 사용한다. 새 설계에서는 한 주문번호가 여러 SKU 구매 항목을 포함하고, 상품·가격 변경 후에도 당시 구매 내역을 유지해야 한다. 결제 지연 때문에 주문 재고가 무기한 묶이거나 늦은 성공/중복 환불이 수량을 두 번 바꾸지 않아야 한다.</p>
@@ -114,6 +115,51 @@
 <p>사용자600/600·확정 실패 FAILED를 적용한다. 팀원 목표의 Commerce T+3분/거절 후 PENDING 복귀 제안은 채택하지 않는다. Payment CREATED expiresAt은 원래 준비 기한이며 APPROVING/UNKNOWN 실패 기한이 아니다. 주문 만료 후에도 미확정 결제는 조회하고 실패를 추정하지 않는다.</p>
 <p>앞 절의 "새 중계·outbox 미완"은 이전 축소 커밋의 상태다. 현재 Core 중계/계약 대역 검증과 실제 Payment 생성·조회·checkout 확인을 제공한다. 실제 승인·환불 endpoint/event와 운영 이행·호출자 전환은 남아 계획을 active로 유지한다. <a href="../worklog/plans/active/331-order-audit-fixes/processing-deadline.html">현재 범위</a>.</p>
 <h2 id="2026-11-21-정정-수수료율-기본값">2026-11-21 정정: 수수료율 기본값</h2>
-<p>위 "설정 숫자 기본값은 정하지 않는다"를 바꾼다. <code>commerce.commission-rate</code>의 기본값은 0.1(전 판매자 공통 10%)이다. 값이 없어 로컬 새 주문서 생성이 500으로 실패했다(#383). 판매자별·상품별 요율은 만들지 않는다. 운영 값은 <code>COMMERCE_COMMISSION_RATE</code>로 바꾼다. 결제 담당 결정.</p><p class="muted fingerprint">MD SHA-256: <code>c59c02b7dca34c494c8424c0ea5aee24cabc357fe381d48dd58cafcf178f3198</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>위 "설정 숫자 기본값은 정하지 않는다"를 바꾼다. <code>commerce.commission-rate</code>의 기본값은 0.1(전 판매자 공통 10%)이다. 값이 없어 로컬 새 주문서 생성이 500으로 실패했다(#383). 판매자별·상품별 요율은 만들지 않는다. 운영 값은 <code>COMMERCE_COMMISSION_RATE</code>로 바꾼다. 결제 담당 결정.</p>
+<h2 id="2026-12-16-commercecore-재설계-예약-시점과-결제환불-연결">2026-12-16 CommerceCore 재설계: 예약 시점과 결제·환불 연결</h2>
+<p>결정 상태: 채택. 위 기록 중 주문서 생성 때 예약한다는 결정, 600초 처리 기한, <code>COMPENSATION_PENDING</code>, Core의 수수료율 저장을 대체한다. 현재 구조는 <a href="../design-docs/services/commercecore/order/erd.html">주문·환불 ERD</a>에 있다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>결정</th>
+<th>이유</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>재고와 쿠폰은 주문서가 아니라 결제하기를 누를 때 10분 동안 예약한다</td>
+<td>주문서만 열어 둔 고객이 재고를 묶지 않게 한다</td>
+</tr>
+<tr>
+<td>결제 대기 주문을 수정하면 새 주문번호를 발급한다</td>
+<td>이전 결제창에서 바뀌기 전 금액으로 승인되지 않게 한다</td>
+</tr>
+<tr>
+<td>Core와 Payment는 주문번호로 연결하고 판매자별 금액만 전달한다. 수수료율은 Payment가 정한다</td>
+<td>각 서비스가 필요한 정보만 갖는다</td>
+</tr>
+<tr>
+<td>승인 결과를 모르면 조회만 하고, 5분이 지나면 주문을 만료하면서 환불을 요청한다</td>
+<td>다시 승인하면 두 번 결제될 수 있다</td>
+</tr>
+<tr>
+<td>환불 가능 기간은 Core가 결제를 확정한 시각부터 168시간이다</td>
+<td>Payment에 묻지 않고 접수할 수 있다. 실제 승인보다 최대 5분가량 늦어 고객에게 불리하지 않다</td>
+</tr>
+<tr>
+<td>환불 결과가 오지 않으면 대기를 유지하고 자동으로 실패 처리하지 않는다</td>
+<td>이미 환불된 금액을 다시 환불하는 일을 막는다</td>
+</tr>
+<tr>
+<td>상품명과 사진은 Core가 주문에 저장한 상품 버전으로 Catalog에서 조회한다. Catalog를 조회하지 못하면 주문 조회는 금액과 상태만 반환하고 새 주문은 만들지 않는다</td>
+<td>상품 정보의 원본을 Catalog에만 둔다</td>
+</tr>
+<tr>
+<td>주문서를 만들거나 품목을 바꿀 때 Catalog가 주문할 수 없다고 답한 상품(숨김·삭제·판매 준비 중)은 거절한다. 결제하기에서는 다시 확인하지 않으므로 숨기기 전에 만든 주문서는 결제할 수 있다</td>
+<td>화면을 거치지 않은 요청도 서버에서 막는다. 숨김 상태는 Catalog에만 두고, Catalog 장애가 결제까지 막지 않게 한다</td>
+</tr>
+</tbody>
+</table></div>
+<p>새 Core는 새 요청 형식을 받는 Payment와 상품 정보 일괄 조회 API가 있는 Catalog를 먼저 배포한 뒤에 배포한다. 순서가 바뀌면 결제와 환불 요청이 거절되고 주문을 만들 수 없다. Payment에서 멈춘 환불을 사람이 확정하는 방법과 이전 Core DB의 전환 방법은 정해지지 않았다.</p><p class="muted fingerprint">MD SHA-256: <code>0f2113959ff2cd415af0b2c24b6e340a804e428e1e46a1834519a8bbddc817c6</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

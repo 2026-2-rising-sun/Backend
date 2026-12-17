@@ -1,17 +1,11 @@
 package com.shoppinglive.commercecore.order.exception;
 
-import com.shoppinglive.common.core.BusinessException;
-import com.shoppinglive.common.core.ErrorCode;
+public final class OrderNotFoundException extends RuntimeException {
+    public OrderNotFoundException(long orderId) {
+        super("주문을 찾을 수 없습니다. 주문 ID=" + orderId);
+    }
 
-/**
- * 주문 조회 실패 예외.
- *
- * <p>실제 원인은 두 가지가 있지만 (존재하지 않는 주문번호 · 다른 회원 소유) 응답은 동일하게 404 Not Found 로 통합한다. 존재 여부 · 소유권 정보의 leak
- * 을 방지하기 위함.
- */
-public class OrderNotFoundException extends BusinessException {
-
-    public OrderNotFoundException(String message) {
-        super(ErrorCode.NOT_FOUND, message);
+    public OrderNotFoundException(String orderNumber) {
+        super("주문을 찾을 수 없습니다. 주문번호=" + orderNumber);
     }
 }

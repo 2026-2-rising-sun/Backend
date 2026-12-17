@@ -18,7 +18,7 @@ public class DomainEventObservation {
     }
 
     @Around(
-            "execution(* com.shoppinglive.common.outbox.EventOutbox.append(..)) && args(topic,event)")
+            "execution(* com.shoppinglive.common.outbox.EventOutbox.storeEvent(..)) && args(topic,event)")
     public Object appended(ProceedingJoinPoint call, String topic, EventEnvelope<?> event)
             throws Throwable {
         Object result = call.proceed();

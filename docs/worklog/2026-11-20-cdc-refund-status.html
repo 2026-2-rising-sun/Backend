@@ -24,7 +24,7 @@
 <li>Core 일반/claim relay는 Catalog 토픽을 제외한다. Connect의 c/r·정확한 Catalog 토픽 필터가 EventRouter보다 먼저다. 초기 적재는 Core의 명시적 backfill과 Connect의 Outbox initial snapshot을 모두 고려한다. Catalog는 독립 버전·원문 대조·삭제 fence를 유지한다.</li>
 <li>Catalog의 available/status는 표시 정보다. Core 주문 생성에서 실제 재고·가격을 검증한다. Frontend stock/status 버튼 차단 후속은 <a href="2026-11-19-catalog-cdc-frontend-handoff.html">전용 인계</a>에 남아 있다.</li>
 <li>dev legacy 사용자 환불은 기존 HTTP 내부 API를 호출하고, 새 주문서의 늦은 승인은 구 <code>commerce.refund-requests.v1</code> 요청과 <code>payment.refund-results.v1</code> 결과 소비를 갖는다. Payment에 실제 환불 provider가 없어 완료 경로를 연결했다고 볼 수 없다.</li>
-<li>미병합 #378의 사용자 CANCEL_PENDING과 시스템 UNKNOWN/최초 600초→COMPENSATION_PENDING→성공 후 CANCELLED, 공통 dot 토픽은 미병합이다. provider 구 하이픈 결과 계약 불일치와 원요청의 missing paymentId 연결 복구가 실제 차단 사유로 남는다. <a href="../design-docs/flows/refund.html">현행과 목표</a>를 분리했다.</li>
+<li>미병합 #378의 사용자 CANCEL_PENDING과 시스템 UNKNOWN/최초 600초→COMPENSATION_PENDING→성공 후 CANCELLED, 공통 dot 토픽은 미병합이다. provider 구 하이픈 결과 계약 불일치와 원요청의 missing paymentId 연결 복구가 실제 차단 사유로 남는다. <a href="../design-docs/flows/refund.md">현행과 목표</a>를 분리했다.</li>
 </ul>
 <h2 id="e-최종-cdc-단독-실행의-근거">E 최종 CDC 단독 실행의 근거</h2>
 <p>이번 문서 작업에서 업무 런타임을 재실행하지 않았다. E가 만든 불변 receipt·manifest·JUnit 및 테스트 원본을 읽고 파일 해시를 대조했다. 아래는 그 실행 결과의 공개 요약이다. 로컬 build 경로는 팀 공용 자료 링크가 아니며 원시 로그 전체나 자격정보를 저장소에 첨부하지 않았다.</p>

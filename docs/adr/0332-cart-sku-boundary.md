@@ -1,8 +1,8 @@
 # ADR 0332: Cart의 SKU 조작 단위와 결제 성공 후 정리 경계
 
-결정 상태: 업무 방향 채택 · 2026-11-18 #340 성공 정리 후속 결정 채택
+결정 상태: 업무 방향 채택 · 2026-11-18 #340 성공 정리 채택 · 2026-12-13 ID·version 유지 결정을 [복합 키 결정](#2026-12-13-후속-결정-회원sku-복합-키)으로 대체
 
-구현 상태: Cart 독립 구현을 마쳤으며 소비자 호환 감사 후속을 진행 중이다. 감사 기준의 Order 통합 기록과 최신 독립 PR 범위는 아래에서 구분한다. [실행 계획](../worklog/plans/active/332-cart-module/README.md) · [설계](../design-docs/services/commercecore/cart/overview.md) · [Cart #332](https://github.com/2026-2-rising-sun/Backend/issues/332) · [정리 검토 #340](https://github.com/2026-2-rising-sun/Backend/issues/340)
+구현 상태: CommerceCore 2단계에서 복합 키 구조와 주문 연결 로직을 구현했다. SKU ID 기준의 공개 API와 Payment 승인 결과도 연결했다. 아래 2026-11 기록은 당시 구조를 설명한다. [실행 계획](../worklog/plans/active/332-cart-module/README.md) · [설계](../design-docs/services/commercecore/cart/overview.md) · [Cart #332](https://github.com/2026-2-rising-sun/Backend/issues/332) · [정리 검토 #340](https://github.com/2026-2-rising-sun/Backend/issues/340)
 
 ## 문제
 
@@ -49,3 +49,13 @@ Cart `6f9dda99`는 Order 통합 `5048413b`에 포함됐다. [최종 통합 계�
 ID/version은 삭제 조건에서만 제외한다. Order 출처는 기존 선택 환불 계약이 사용하므로 임의 제거하지 않으며 Cart `@Version`과 주문 생성의 엄격한 선택 검증도 유지한다. 구 결과 처리·새 relay의 최초 성공 상태 반영 멱등성과 같은 트랜잭션의 롤백으로 재처리 안전성을 보존한다. 성공 이후 새로 담은 행은 중복 성공에 정리되지 않지만 최초 성공 전 재추가는 정리 대상이다. 직접 구매·실패·취소·만료·늦은 승인은 Cart를 정리하지 않는다. 복수 주문은 기존 회원 guard·활성 주문 제한과 각 주문의 최초 성공 경계를 유지한다.
 
 이 결정은 공개 다중 SKU/옵션 정책이나 #345/#346/#360의 승인이 아니다. [현재 Cart 설계](../design-docs/services/commercecore/cart/overview.md) · [이번 계획](../worklog/plans/active/340-cart-sku-cleanup/README.md). FigJam 반영은 이번 권한 밖이므로 잔여다.
+
+## 2026-12-13 후속 결정: 회원·SKU 복합 키
+
+CommerceCore 2단계 구조에서 `cart_item`의 기본 키를 `(member_id, sku_id)`로 바꾸고 `id`, `version`, `product_id`를 제거한다. 주문 품목도 장바구니 행의 ID와 version을 저장하지 않는다. 위의 ID·version 유지와 미매핑 행 보존 결정을 대체한다. 회원과 구매 SKU로 결제 성공 후 정리하는 #340 결정은 유지한다.
+
+앞선 결정에서 ID와 version을 남긴 이유는 주문 생성 검증과 선택 환불이었다. 2단계에서는 주문 생성 때 SKU와 수량을 비교하고, 환불은 주문 품목을 기준으로 처리하므로 두 값이 필요하지 않다. 같은 회원의 같은 SKU는 한 행뿐이어서 회원과 SKU만으로 행을 식별할 수 있다.
+
+대신 수량이 그대로면 삭제 후 다시 담은 행을 구분하지 못한다. 주문 생성은 장바구니를 잠그지 않으므로 조회 직후의 변경도 주문에 반영하지 않는다. 주문 수량은 주문 품목에 따로 저장되고, #340에서 결제 중 장바구니 변경에 강한 정합성 비용을 들이지 않기로 했으므로 이 차이를 받아들인다.
+
+공개 API도 `itemId`와 `version` 대신 SKU ID로 항목을 구분한다. 현재 동작은 [Cart 설계](../design-docs/services/commercecore/cart/overview.md)에 있다.

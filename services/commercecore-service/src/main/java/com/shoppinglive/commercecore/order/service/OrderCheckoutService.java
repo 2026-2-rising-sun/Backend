@@ -1,80 +1,71 @@
 package com.shoppinglive.commercecore.order.service;
 
-import com.shoppinglive.commercecore.order.entity.OrderCheckout;
-import com.shoppinglive.commercecore.product.dto.ProductSnapshot;
-import com.shoppinglive.commercecore.product.exception.ProductNotFoundException;
-import com.shoppinglive.commercecore.product.service.ProductLookup;
-import com.shoppinglive.commercecore.sales.entity.SalesStatus;
-import com.shoppinglive.commercecore.sales.exception.SalesNotFoundException;
-import com.shoppinglive.commercecore.sku.dto.SkuView;
-import com.shoppinglive.common.core.BusinessException;
-import com.shoppinglive.common.core.ErrorCode;
+import com.shoppinglive.commercecore.order.client.payment.ApprovalResult;
+import com.shoppinglive.commercecore.order.client.payment.PaymentClient;
+import com.shoppinglive.commercecore.order.dto.ApprovalStart;
+import com.shoppinglive.commercecore.order.dto.OrderApproval;
+import com.shoppinglive.commercecore.order.dto.OrderCheckout;
+import com.shoppinglive.commercecore.order.dto.OrderPayment;
+import com.shoppinglive.commercecore.order.entity.Order;
+import com.shoppinglive.commercecore.order.exception.OrderAmountChangedException;
+import java.time.Instant;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * 주문서 확인 유스케이스 (주문 1).
- *
- * <p>일반 상품 상세와 방송 상품 어느 쪽에서 들어와도 같은 주문서를 만든다. 상품명은 로컬 상품 원본에서, 가격·재고·판매 상태는 판매정보에서 가져와 조합한다.
- *
- * <p><b>읽기 전용이다.</b> 주문서를 열어보는 것만으로 재고가 줄면, 결제까지 가지 않고 이탈한 사람들 때문에 팔 수 있는 물건이 묶인다. 재고 확보는 주문 2 가
- * 실제로 주문을 만들 때만 한다.
- */
+/** 주문 상태를 커밋한 뒤 Payment를 호출한다. 응답을 기다리는 동안 DB 잠금을 잡지 않도록 트랜잭션 안의 호출을 막는다. */
 @Service
+@RequiredArgsConstructor
+@Transactional(propagation = Propagation.NEVER)
 public class OrderCheckoutService {
-
-    private final LegacyOrderSkuService legacyOrderSkus;
-    private final ProductLookup productLookup;
-
-    public OrderCheckoutService(
-            LegacyOrderSkuService legacyOrderSkus, ProductLookup productLookup) {
-        this.legacyOrderSkus = legacyOrderSkus;
-        this.productLookup = productLookup;
-    }
+    private final OrderService orderService;
+    private final OrderPaymentService orderPaymentService;
+    private final PaymentClient paymentClient;
 
     /**
-     * 주문서에 표시할 정보를 조합한다.
+     * 재고와 쿠폰을 예약하고 결제창을 연다.
      *
-     * <p>판매정보가 아예 없는 상품은 판매 대상이 아니므로 404 로 거절한다. 판매정보는 있으나 지금 살 수 없는 상태(비공개·품절·재고 부족)는 404 가 아니라
-     * 200 + 사유로 안내한다. 구매자는 방금까지 상품 페이지를 보고 있었으므로, "없는 페이지" 가 아니라 "왜 못 사는지" 를 알려주는 편이 맞다.
-     *
-     * @param productId 상품 식별자
-     * @param quantity 확인할 수량 (1 이상)
-     * @return 주문서 스냅샷. 주문 불가여도 예외 대신 사유를 담아 돌려준다
-     * @throws BusinessException 수량이 1 미만 (400)
-     * @throws SalesNotFoundException 판매정보가 등록되지 않은 상품 (404)
-     * @throws ProductNotFoundException 로컬 상품 원본에 상품이 없음 (404)
+     * @throws OrderAmountChangedException 고객이 확인한 금액과 다를 때. 주문서면 예약 없이 금액만 갱신하므로, 고객이 현재 금액을 확인한 뒤
+     *     다시 호출할 수 있다.
      */
-    @Transactional(readOnly = true)
-    public OrderCheckout preview(Long productId, int quantity) {
-        if (productId == null) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST, "productId 는 필수입니다.");
+    public OrderCheckout checkout(UUID memberId, String orderNumber, long expectedAmount) {
+        OrderPayment payment;
+        try {
+            payment = orderPaymentService.startPayment(memberId, orderNumber, expectedAmount);
+        } catch (OrderAmountChangedException changed) {
+            throw new OrderAmountChangedException(
+                    orderService.refreshAmount(memberId, orderNumber));
         }
-        if (quantity < 1) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST, "수량은 1 이상이어야 합니다: " + quantity);
+        if (payment.status() != Order.Status.PENDING) {
+            return new OrderCheckout(payment.status(), null);
         }
+        return new OrderCheckout(payment.status(), paymentClient.openPaymentWindow(payment));
+    }
 
-        SkuView sku = legacyOrderSkus.requireSingleSku(productId);
-
-        // 상품이 없으면 404로 응답하고, 저장소 조회 중 발생한 예외는 그대로 전파한다.
-        ProductSnapshot product =
-                productLookup
-                        .findProduct(productId)
-                        .orElseThrow(() -> new ProductNotFoundException(productId));
-
-        SalesStatus saleStatus;
-        if (product.saleEnabled()) {
-            saleStatus = sku.status();
-        } else {
-            saleStatus = SalesStatus.PRIVATE;
+    /** 승인을 한 번만 요청한다. 결과를 알 수 없으면 PROCESSING을 반환하고 이후 조회로 확인한다. */
+    public OrderApproval approve(
+            UUID memberId, String orderNumber, String paymentKey, String pgOrderId) {
+        ApprovalStart approval = orderPaymentService.startApproval(memberId, orderNumber);
+        if (!approval.started()) {
+            return new OrderApproval(approval.status(), null);
         }
-        return OrderCheckout.of(
-                productId,
-                sku.skuId(),
-                product.name(),
-                sku.price(),
-                quantity,
-                sku.available(),
-                saleStatus);
+        ApprovalResult result =
+                paymentClient.approve(
+                        memberId, orderNumber, paymentKey, pgOrderId, approval.amount());
+        Order.Status status =
+                applyApprovalResult(approval.orderId(), approval.resultDeadline(), result);
+        // 늦은 거절이면 이미 결제됐거나 새 승인이 진행 중일 수 있으므로 거절 사유를 보여 주지 않는다.
+        boolean declined = status == Order.Status.PENDING || status == Order.Status.EXPIRED;
+        return new OrderApproval(status, declined ? result.message() : null);
+    }
+
+    Order.Status applyApprovalResult(long orderId, Instant resultDeadline, ApprovalResult result) {
+        return switch (result.outcome()) {
+            case APPROVED -> orderPaymentService.confirmApproval(orderId);
+            case DECLINED -> orderPaymentService.declineApproval(orderId, resultDeadline);
+            case UNKNOWN -> Order.Status.PROCESSING;
+        };
     }
 }

@@ -86,7 +86,7 @@ Phase 1 구현 기록: <a href="phase1-payment.html">결제 1차</a>
 <li>LED-REFUND-01의 구매확정 전후 분개 비교.</li>
 <li>미확정 지표(<code>UnresolvedWorkMetrics*</code>) 테스트의 요구사항 ID 태그.</li>
 </ul>
-<p>남은 구현 갭: 거절 뒤 결제 대기인 주문에 승인 사실이 오면 Core가 충돌로 거부한다. 시스템 보상이 156초 대기 뒤 NO_CHARGE로 끝난 다음 토스가 늦게 승인하면 감지하지 못한다(대사·웹훅에서 처리). <a href="../../../../design-docs/flows/order-payment.html#남은-구현-갭">주문·결제 흐름</a>에 있다.</p>
+<p>남은 구현 갭: 거절 뒤 결제 대기인 주문에 승인 사실이 오면 Core가 충돌로 거부한다. 시스템 보상이 156초 대기 뒤 NO_CHARGE로 끝난 다음 토스가 늦게 승인하면 감지하지 못한다(대사·웹훅에서 처리). <a href="../../../../design-docs/flows/order-payment.md#남은-구현-갭">주문·결제 흐름</a>에 있다.</p>
 <h3 id="용어">용어</h3>
 <ul>
 <li><strong>UNKNOWN(결과 불명)</strong>: 토스에서 돈이 처리됐는지 아직 모르는 상태. 실패로 단정하지 않고 조회로 확인한다.</li>
@@ -111,7 +111,7 @@ Phase 1 구현 기록: <a href="phase1-payment.html">결제 1차</a>
 </tr>
 <tr>
 <td>CommerceCore</td>
-<td><a href="../../../../design-docs/flows/order-payment.html">주문·결제 흐름</a>, <a href="../../../../../contracts/events/commerce-refund-requests.yaml">이벤트 계약</a></td>
+<td><a href="../../../../design-docs/flows/order-payment.md">주문·결제 흐름</a>, <a href="../../../../../contracts/events/commerce-refund-requests.yaml">이벤트 계약</a></td>
 <td>이번 범위의 이슈는 모두 닫힘. Frontend #89 연동 질문 대응</td>
 </tr>
 <tr>
@@ -231,7 +231,7 @@ Phase 1 구현 기록: <a href="phase1-payment.html">결제 1차</a>
 <td><strong>2 주문 연동</strong></td>
 <td>Commerce가 새 결제 API·이벤트를 쓴다</td>
 <td>완료 #343·#365·#383·#377·#389·#390·#399·#345·#367·#416·#417·#418</td>
-<td>CommerceCore 문서(<a href="../../../../design-docs/flows/order-payment.html">주문·결제 흐름</a>)</td>
+<td>CommerceCore 문서(<a href="../../../../design-docs/flows/order-payment.md">주문·결제 흐름</a>)</td>
 <td>완료</td>
 </tr>
 <tr>

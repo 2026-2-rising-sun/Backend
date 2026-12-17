@@ -64,7 +64,7 @@ class PaymentGroupContractTest(unittest.TestCase):
 
 
 class RefundContractDecisionTest(unittest.TestCase):
-    """#384 결정: paymentId는 항상 필수, 사유는 3개만, UNKNOWN 결과 없음."""
+    """paymentId 없이 주문번호로 환불한다. 사유는 3개만 쓰고 UNKNOWN 결과는 보내지 않는다."""
 
     def setUp(self):
         root = Path(__file__).resolve().parents[3] / "contracts/events"
@@ -91,11 +91,13 @@ class RefundContractDecisionTest(unittest.TestCase):
         with self.assertRaises(Exception):
             validate_payload(self.result_path, self.result_doc, "RefundResultRecorded", payload)
 
-    def test_payment_id_is_required_for_system_compensation(self):
-        payload = self.request("승인전시스템보상")
-        validate_payload(self.request_path, self.request_doc, "RefundRequested", payload)
-        del payload["payload"]["paymentId"]
-        self.assertRequestRejected(payload)
+    def test_request_finds_payment_by_order_number(self):
+        for name in ("판매자ID사용자환불", "판매자ID시스템보상"):
+            payload = self.request(name)
+            self.assertNotIn("paymentId", payload["payload"])
+            validate_payload(self.request_path, self.request_doc, "RefundRequested", payload)
+            del payload["payload"]["orderRef"]
+            self.assertRequestRejected(payload)
 
     def test_only_three_request_reasons_are_allowed(self):
         for reason in ("ORDER_EXPIRED", "ORDER_CANCELLED", "APPROVAL_RESPONSE_LOST"):
@@ -106,13 +108,11 @@ class RefundContractDecisionTest(unittest.TestCase):
         payload["payload"]["reason"] = "APPROVAL_UNKNOWN"
         self.assertRequestRejected(payload)
 
-    def test_result_payment_id_is_always_present(self):
-        payload = self.result("보상실패뒤미승인종료")
+    def test_result_omits_payment_id_instead_of_null(self):
+        payload = self.result("주문번호환불성공")
+        self.assertNotIn("paymentId", payload["payload"])
         validate_payload(self.result_path, self.result_doc, "RefundResultRecorded", payload)
-        del payload["payload"]["paymentId"]
-        self.assertResultRejected(payload)
-        payload = self.result("결제없음실패")
-        del payload["payload"]["paymentId"]
+        payload["payload"]["paymentId"] = None
         self.assertResultRejected(payload)
 
     def test_unknown_result_is_not_published(self):

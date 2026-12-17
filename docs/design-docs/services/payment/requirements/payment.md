@@ -19,7 +19,7 @@
 
 | 메서드·경로 | 요청 | 성공 응답 |
 |---|---|---|
-| `POST /v1/internal/payments` | `orderRef, buyerId(UUID), amount, expiresAt, sellerAmounts[{sellerOrderNumber, sellerId, amount, commissionRate(0–1, 주문 시점 복사)}]` | 201·200 `{paymentId, status, pgOrderId, pgProvider, amount, expiresAt}` · 503 `PG_UNAVAILABLE`(PAY-ROUTE-02) |
+| `POST /v1/internal/payments` | `orderRef, buyerId(UUID), amount, expiresAt, sellerAmounts[{sellerId, amount}]`. 이전 Core는 항목에 `sellerOrderNumber`와 `commissionRate`(0–1)도 보낸다 | 201·200 `{paymentId, status, pgOrderId, pgProvider, amount, expiresAt}` · 503 `PG_UNAVAILABLE`(PAY-ROUTE-02) |
 | `POST /v1/internal/payments/{orderRef}/checkouts` | 없음 | 201 `{pgOrderId, pgProvider, amount, expiresAt}` · 503 `PG_UNAVAILABLE`(PAY-ROUTE-02) |
 | `POST /v1/internal/payments/{orderRef}/approval` | `buyerId, paymentKey, pgOrderId(토스 orderId), amount` | 200 `{paymentId, status: APPROVED}` · 202 `{paymentId, status: PENDING}`(헤더 `Location: /v1/internal/payments/{orderRef}`) · 422 `{status: DECLINED, code, message}` |
 | `GET /v1/internal/payments/{orderRef}` | 없음 | 200 `{paymentId, status, amount, refundedAmount, pgOrderId, pgProvider, approvedAt}` |
@@ -36,7 +36,7 @@
 
 ## 생성 · 결제창 · 조회
 
-- [x] **PAY-CREATE-01** 새 orderRef로 생성하면 CREATED 결제와 판매자별 금액을 저장하고 첫 pgOrderId `{orderRef}-1`을 준다(201).
+- [x] **PAY-CREATE-01** 새 orderRef로 생성하면 CREATED 결제와 판매자별 금액을 저장하고 첫 pgOrderId `{orderRef}-1`을 준다(201). 한 결제에 같은 판매자는 한 번만 들어간다. 수수료율은 요청에 없으면 `payment.default-commission-rate`(기본 0.1)를 저장한다.
 - [x] **PAY-CREATE-02** 같은 orderRef·금액·구매자로 다시 생성하면 기존 결제가 CREATED(만료 전)·APPROVING·UNKNOWN·APPROVED일 때 그 결제를 현재 상태로 돌려준다(200). 동시 요청도 결제 1건이다. (EC 1, 7)
 - [x] **PAY-CREATE-03** 같은 orderRef에 금액이나 구매자가 다르면 409 `AMOUNT_CONFLICT`. (EC 8)
 - [x] **PAY-CREATE-04** 판매자별 금액 합이 amount와 다르면 400 `SUM_MISMATCH`.

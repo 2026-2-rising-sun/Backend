@@ -1,9 +1,10 @@
 package com.shoppinglive.commercecore.coupon.dto;
 
+import com.shoppinglive.commercecore.coupon.entity.CouponDefinition;
 import java.time.Instant;
 import java.util.List;
 
-/** Product 표시용 전체 상태. 발급·사용 가능 여부의 최종 판정은 Commerce가 맡는다. */
+/** Catalog가 상품 화면에 표시할 쿠폰 정보. Catalog는 snapshotVersion이 더 큰 값만 반영한다. */
 public record CouponDisplaySnapshot(
         String couponId,
         long snapshotVersion,
@@ -14,7 +15,18 @@ public record CouponDisplaySnapshot(
         Instant endsAt,
         Instant expiresAt,
         boolean soldOut) {
-    public CouponDisplaySnapshot {
-        productIds = List.copyOf(productIds);
+    public static CouponDisplaySnapshot of(CouponDefinition definition, List<Long> productIds) {
+        boolean soldOut = definition.isSoldOut();
+        return new CouponDisplaySnapshot(
+                definition.getCouponId(),
+                // 쿠폰은 수정할 수 없어 표시 정보가 소진될 때 한 번만 바뀐다.
+                soldOut ? 2 : 1,
+                definition.getName(),
+                definition.getFixedDiscount(),
+                productIds,
+                definition.getStartsAt(),
+                definition.getEndsAt(),
+                definition.getExpiresAt(),
+                soldOut);
     }
 }

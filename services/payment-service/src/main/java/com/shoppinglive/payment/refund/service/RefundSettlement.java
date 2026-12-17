@@ -3,21 +3,17 @@ package com.shoppinglive.payment.refund.service;
 import static com.shoppinglive.payment.ledger.entity.LedgerAccount.BUYER_DEPOSIT;
 import static com.shoppinglive.payment.ledger.entity.LedgerAccount.PG_CUSTODY;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.payment.ledger.entity.LedgerRefType;
 import com.shoppinglive.payment.ledger.service.Journal;
 import com.shoppinglive.payment.ledger.service.LedgerService;
 import com.shoppinglive.payment.payment.entity.Payment;
 import com.shoppinglive.payment.payment.repository.PaymentRepository;
+import com.shoppinglive.payment.payment.repository.PaymentSellerAmountRepository;
 import com.shoppinglive.payment.refund.entity.Refund;
 import com.shoppinglive.payment.refund.entity.RefundStatus;
 import com.shoppinglive.payment.refund.repository.RefundItemRepository;
 import com.shoppinglive.payment.refund.repository.RefundRepository;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -28,11 +24,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class RefundSettlement {
-    private static final ObjectMapper JSON = new ObjectMapper();
-
     private final RefundRepository refunds;
     private final RefundItemRepository items;
     private final PaymentRepository payments;
+    private final PaymentSellerAmountRepository sellerAmounts;
     private final RefundResultService results;
     private final LedgerService ledger;
 
@@ -72,8 +67,11 @@ public class RefundSettlement {
                     amount);
             throw new IllegalStateException("결제에 환불을 반영할 수 없다: " + refundRequestId);
         }
-        sellerAmounts(requestPayload)
-                .forEach((seller, value) -> items.insertIfAbsent(refundId, seller, value));
+        for (SellerRefundAmount item :
+                SellerRefundAmount.read(requestPayload, sellerAmounts.findByPaymentId(paymentId))) {
+            items.insertIfAbsent(
+                    refundId, item.sellerId(), item.sellerOrderNumber(), item.amount());
+        }
         if (!ledger.record(
                 LedgerRefType.REFUND_SUCCEEDED,
                 String.valueOf(refundId),
@@ -91,21 +89,5 @@ public class RefundSettlement {
             throw new IllegalStateException("진행 중 환불에 분개가 이미 있다: " + refundRequestId);
         }
         return true;
-    }
-
-    /** 판매자 주문별 금액. refund_item은 0보다 커야 하므로 0원 줄은 뺀다. */
-    private static Map<String, Long> sellerAmounts(String requestPayload) {
-        Map<String, Long> amounts = new LinkedHashMap<>();
-        try {
-            for (JsonNode item : JSON.readTree(requestPayload).path("items")) {
-                long value = item.path("amount").longValue();
-                if (value > 0) {
-                    amounts.merge(item.path("sellerOrderNumber").asText(), value, Long::sum);
-                }
-            }
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
-        return amounts;
     }
 }

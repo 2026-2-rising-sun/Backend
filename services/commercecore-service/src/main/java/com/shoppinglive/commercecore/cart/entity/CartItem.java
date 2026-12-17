@@ -1,76 +1,53 @@
 package com.shoppinglive.commercecore.cart.entity;
 
-import com.shoppinglive.common.core.BusinessException;
-import com.shoppinglive.common.core.ErrorCode;
-import com.shoppinglive.common.persistence.BaseEntity;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
-import jakarta.persistence.Version;
-import java.util.Objects;
+import jakarta.persistence.*;
+import java.time.Instant;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
+@Entity
+@Table(name = "cart_item")
+@IdClass(CartItemKey.class)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@Entity
-@Table(
-        name = "cart_item",
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uk_cart_member_sku",
-                        columnNames = {"member_id", "sku_id"}))
-public class CartItem extends BaseEntity {
+public class CartItem {
+    @Id
     @Column(name = "member_id", nullable = false, updatable = false, length = 36)
-    private String memberId;
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    private UUID memberId;
 
-    @Column(name = "product_id", nullable = false, updatable = false)
-    private Long productId;
-
-    // SKU가 없었던 기존 행은 상품 참조를 보존해 삭제 없이 표시한다.
-    @Column(name = "sku_id", updatable = false)
-    private Long skuId;
+    @Id
+    @Column(name = "sku_id", nullable = false, updatable = false)
+    private long skuId;
 
     @Column(nullable = false)
-    private Integer quantity;
+    private int quantity;
 
-    @Version
-    @Column(nullable = false)
-    private Long version;
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
 
-    public CartItem(String memberId, Long productId, int quantity) {
-        this.memberId = UUID.fromString(memberId).toString();
-        if (productId == null || productId <= 0) {
-            throw new IllegalArgumentException("productId가 올바르지 않습니다.");
-        }
-        this.productId = productId;
-        changeQuantity(quantity);
-    }
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
 
-    public void requireSelectable(Long expectedVersion) {
-        if (!Objects.equals(version, expectedVersion)) {
-            throw new BusinessException(ErrorCode.CONFLICT, "장바구니 항목이 변경되었습니다. 다시 확인해 주세요.");
-        }
-        if (skuId == null) {
-            throw new BusinessException(ErrorCode.CONFLICT, "판매 단위가 준비되지 않은 장바구니 항목입니다.");
-        }
-    }
-
-    public void changeQuantity(int quantity) {
-        if (quantity <= 0) {
-            throw new IllegalArgumentException("quantity는 양수여야 합니다.");
-        }
-        this.quantity = quantity;
-    }
-
-    public CartItem(String memberId, Long productId, Long skuId, int quantity) {
-        this(memberId, productId, quantity);
-        if (skuId == null || skuId <= 0) {
-            throw new IllegalArgumentException("skuId가 올바르지 않습니다.");
+    public CartItem(UUID memberId, long skuId, int quantity) {
+        this.memberId = memberId;
+        if (skuId <= 0) {
+            throw new IllegalArgumentException("SKU ID는 양수여야 합니다.");
         }
         this.skuId = skuId;
+        requirePositiveQuantity(quantity);
+        this.quantity = quantity;
+        createdAt = Instant.now();
+        updatedAt = createdAt;
+    }
+
+    public static void requirePositiveQuantity(int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("장바구니 수량은 양수여야 합니다.");
+        }
     }
 }

@@ -11,7 +11,7 @@
 | Backend Docker 앱 6개 | Infra 미들웨어 | 기존 외부 네트워크에서 postgres:5432·kafka:9092·redis:6379 사용, 앱 공개 포트 8081~8086 |
 | Live 앱 | Infra Redis | localhost:6379 |
 | Payment local 앱 | Infra 가짜 토스 | localhost:59080, 실제 PG 호출 검증 아님 |
-| Core Outbox | Infra CDC Connect | 별도 cdc 프로필·DB 준비·connector 등록 필요 |
+| Core Outbox | Infra Kafka | 로컬 프로필은 일반 relay가 SKU 가격·재고 이벤트까지 보낸다. CDC Connect와 함께 켜면 같은 이벤트가 두 번 전달된다 |
 | Infra CDC Connect | Infra Kafka | 컨테이너 주소 kafka:9092 |
 | PostgreSQL 회귀 테스트 | Infra PostgreSQL | 업무 DB와 다른 *_test DB 지정 |
 | Redis 회귀 테스트 | Infra 테스트 Redis | localhost:56379, tests 프로필 |

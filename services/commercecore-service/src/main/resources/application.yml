@@ -1,33 +1,21 @@
 spring:
   application:
     name: commercecore-service
-  kafka:
-    producer:
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
-      properties:
-        max.block.ms: 1000
-        delivery.timeout.ms: 10000
-        request.timeout.ms: 5000
-  servlet:
-    multipart:
-      # 이미지 검증 한도 5MB보다 크게 두어 서비스가 일관된 입력 오류를 반환한다.
-      max-file-size: 6MB
-      max-request-size: 7MB
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate
-  flyway:
-    enabled: true
-    locations: classpath:db/migration
+  task:
+    scheduling:
+      pool:
+        # 예약 작업 하나가 느려져도 주문 만료와 이벤트 발행이 밀리지 않도록 작업 수만큼 둔다.
+        size: 5
 
 shoppinglive:
   outbox:
     relay:
-      excluded-topics: [commerce.catalog.snapshots.v1]
-      claim:
-        enabled: true
+      excluded-topics:
+        - commerce.catalog.sku-changes.v1
   security:
     session:
       base-url: ${MEMBER_SESSION_BASE_URL:}
@@ -38,38 +26,17 @@ shoppinglive:
       issuer: shoppinglive-member
       audience: shoppinglive-api
       public-key-set-location: ${MEMBER_JWT_PUBLIC_KEY_SET_LOCATION}
-    service-tokens:
-      catalog: ${CATALOG_COMMERCECORE_SERVICE_TOKEN}
 
 server:
   port: 8083
-  tomcat:
-    max-swallow-size: 10MB
 
 commercecore:
-  # 쿠폰 비교군(ADR 0484 초안). 기본 0(꺼짐)이며 켤 때 권장값은 10, 팀 합의(#477) 뒤에 켠다. 실험 도중 키나 비율을 바꾸면 새 키로 다시 시작한다.
-  coupons:
-    holdout:
-      key: ${COMMERCECORE_COUPON_HOLDOUT_KEY:coupon-holdout-v1}
-      percent: ${COMMERCECORE_COUPON_HOLDOUT_PERCENT:0}
-  catalog:
-    inventory-interval: 60s
-    inventory-batch-size: 500
-  refunds:
-    api-enabled: true
-    execution-enabled: true
-  order:
-    expiration:
-      duration: PT10M
-  image:
-    storage:
-      dir: ${COMMERCECORE_IMAGE_DIR:${user.home}/.shoppinglive/commercecore-images}
-    public-base-url: ${COMMERCECORE_IMAGE_PUBLIC_BASE_URL:/api/commercecore}
+  catalog-client:
+    base-url: ${COMMERCECORE_CATALOG_BASE_URL:http://localhost:8082}
+    service-token: ${COMMERCECORE_CATALOG_SERVICE_TOKEN:}
   payment-client:
     base-url: ${COMMERCECORE_PAYMENT_BASE_URL:http://localhost:8086}
     service-token: ${COMMERCECORE_PAYMENT_SERVICE_TOKEN:}
-    connect-timeout: 1s
-    read-timeout: 3s
 
 management:
   endpoints:
@@ -80,22 +47,18 @@ management:
     health:
       show-details: never
       show-components: never
+      probes:
+        enabled: true
       group:
         readiness:
           include: readinessState,db
-      probes:
-        enabled: true
 
 logging:
   pattern:
     level: "%5p [${spring.application.name},%X{requestId:-}]"
 
-# 팀원 계약: 주문 생성 때 판매자 주문에 복사한다. 전 판매자 공통 0.1(10%)이며 운영 값은 환경 설정으로 바꾼다(#383).
-commerce:
-  commission-rate: ${COMMERCE_COMMISSION_RATE:0.1}
-
 ---
-# Infra 로컬 미들웨어의 commercecore DB를 사용한다. 기존 commerce DB로 연결하지 않는다.
+# Infra 로컬 미들웨어를 사용한다. 이전 Core가 쓰던 DB는 테이블 구조가 달라 새 DB를 지정해야 한다.
 spring:
   config:
     activate:
@@ -108,39 +71,10 @@ spring:
     password: ${POSTGRES_PASSWORD:changeme}
 
 shoppinglive:
+  outbox:
+    relay:
+      # 로컬에는 Debezium이 없어 SKU 가격·재고 이벤트도 일반 relay가 보낸다.
+      excluded-topics: []
   security:
     session:
       base-url: ${MEMBER_SESSION_BASE_URL:http://localhost:8081}
-
----
-spring:
-  config:
-    activate:
-      on-profile: dev
-  kafka:
-    bootstrap-servers: kafka:9092
-  datasource:
-    url: ${COMMERCECORE_DATABASE_URL:jdbc:postgresql://postgres:5432/commercecore}
-    username: ${POSTGRES_USER:shoppinglive}
-    password: ${POSTGRES_PASSWORD:changeme}
-
-commercecore:
-  payment-client:
-    base-url: ${COMMERCECORE_PAYMENT_BASE_URL:http://dev-payment-service:8080}
-
-shoppinglive:
-  security:
-    session:
-      base-url: ${MEMBER_SESSION_BASE_URL:http://dev-member-service:8080}
-
----
-# 일반 로컬에서는 Live 호출자를 등록하지 않는다. local,live 조합과 배포 환경은 기존 인증을 사용한다.
-spring:
-  config:
-    activate:
-      on-profile: "!local | live | dev | prod"
-
-shoppinglive:
-  security:
-    service-tokens:
-      live: ${LIVE_COMMERCECORE_SERVICE_TOKEN:}
