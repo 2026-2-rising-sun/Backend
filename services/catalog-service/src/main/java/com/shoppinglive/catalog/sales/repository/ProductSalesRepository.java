@@ -18,12 +18,8 @@ import org.springframework.stereotype.Repository;
 /**
  * Commerce 판매정보의 조회용 사본({@code product_sales})을 읽고 쓴다. SKU(salesId) 하나에 행 하나다.
  *
- * <p>쓰는 경로는 둘이다. 이벤트는 {@link #apply}, 초기 적재(backfill)는 {@link #insertIfAbsent} 를 쓴다. 이벤트는 중복되거나 순서가
- * 바뀌어 올 수 있어, 저장된 값보다 큰 {@code snapshotVersion} 만 반영해야 옛 이벤트가 새 값을 덮지 않는다. 이벤트의 version 은 1 이상이므로
- * backfill 이 넣은 version 0 행은 첫 이벤트에 덮인다.
- *
- * <p>transaction 안에서 호출하면 안 된다. 동시 최초 INSERT 의 키 충돌을 잡은 뒤 UPDATE 로 이어 가는데, PostgreSQL 은 오류가 난
- * transaction 의 후속 문장을 모두 거부한다.
+ * <p>이전 Core 상품의 사본이다. 쓰는 경로는 초기 적재(backfill)의 {@link #insertIfAbsent} 하나다. 이 사본을 갱신하던 판매정보 이벤트는 새
+ * Core가 보내지 않는다.
  */
 @Repository
 public class ProductSalesRepository {
@@ -34,13 +30,6 @@ public class ProductSalesRepository {
         SELECT :productId, :salesId, :price, :status, :available, :version, :updatedAt
         WHERE NOT EXISTS (SELECT 1 FROM product_sales WHERE sales_id = :salesId)
         """;
-    private static final String UPDATE_IF_NEWER =
-            """
-        UPDATE product_sales
-        SET price = :price, status = :status, available = :available,
-            version = :version, updated_at = :updatedAt
-        WHERE sales_id = :salesId AND product_id = :productId AND version < :version
-        """;
     private static final long BACKFILL_VERSION = 0L;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -50,26 +39,7 @@ public class ProductSalesRepository {
     }
 
     /**
-     * 이벤트 경로. 없으면 INSERT, 있으면 version 이 더 클 때만 UPDATE 한다. 중복(같은 version)·역순(더 작은 version) 이벤트는 0건
-     * 갱신으로 끝나며 예외를 던지지 않는다.
-     *
-     * @return 행이 바뀌었으면 {@code true}
-     */
-    public boolean apply(SalesInfo info, long version) {
-        int inserted;
-        try {
-            inserted = insertIfMissing(info, version);
-        } catch (DuplicateKeyException e) {
-            // NOT EXISTS 는 다른 쓰기의 미커밋 행을 보지 못한다. 같은 신규 SKU를 동시에 INSERT 하면 한쪽은
-            // PK 충돌이 난다. 먼저 들어간 행과 version 을 비교해야 하므로 UPDATE 로 넘어간다.
-            inserted = 0;
-        }
-        return inserted == 1 || updateIfNewer(info, version) == 1;
-    }
-
-    /**
-     * backfill 경로. version 0 으로 없는 행만 INSERT 하고, 이미 있으면 건드리지 않는다. 적재 원본(Commerce HTTP 조회)에는 version
-     * 이 없어 이벤트 값과 어느 쪽이 새로운지 비교할 수 없다. 그래서 이미 있는 행은 이벤트가 넣은 더 새로운 값으로 보고 남긴다.
+     * backfill 경로. version 0 으로 없는 행만 INSERT 하고, 이미 있으면 건드리지 않는다.
      *
      * @return 새로 저장했으면 {@code true}
      */
@@ -114,10 +84,6 @@ public class ProductSalesRepository {
 
     private int insertIfMissing(SalesInfo info, long version) {
         return jdbc.update(INSERT_IF_MISSING, params(info, version));
-    }
-
-    private int updateIfNewer(SalesInfo info, long version) {
-        return jdbc.update(UPDATE_IF_NEWER, params(info, version));
     }
 
     private static Map<String, Object> params(SalesInfo info, long version) {

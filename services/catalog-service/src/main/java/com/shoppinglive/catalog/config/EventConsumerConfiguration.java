@@ -2,7 +2,6 @@ package com.shoppinglive.catalog.config;
 
 import com.shoppinglive.catalog.coupon.event.CouponInfoEventMessage;
 import com.shoppinglive.catalog.product.event.SkuChangeEventMessage;
-import com.shoppinglive.catalog.sales.event.SalesInfoEventMessage;
 import java.sql.SQLTransientConnectionException;
 import java.time.Duration;
 import java.util.Map;
@@ -24,8 +23,8 @@ import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
 import org.springframework.util.backoff.FixedBackOff;
 
 /**
- * Catalog가 받는 Commerce 이벤트(판매정보, 쿠폰, SKU 가격·재고)의 실패 처리. error handler bean 하나가 기본 listener factory
- * 에 붙어 모든 listener 에 같이 적용된다.
+ * Catalog가 받는 Commerce 이벤트(쿠폰, SKU 가격·재고)의 실패 처리. error handler bean 하나가 기본 listener factory 에 붙어
+ * 모든 listener 에 같이 적용된다.
  *
  * <p>실패를 셋으로 나눈다.
  *
@@ -38,8 +37,7 @@ import org.springframework.util.backoff.FixedBackOff;
  *
  * <p>SKU 가격·재고도 주기 대조가 없다. DLT 로 간 값은 같은 SKU 의 값이 다시 바뀔 때 맞춰진다.
  *
- * <p>DLT 로 보낸 상품·쿠폰은 다음 이벤트가 오면 version 비교로 최신 상태가 된다. 쿠폰은 주기 동기화도 맞춘다. 판매정보는 주기 대조가 없어서, 그 판매정보가
- * 다시 바뀌지 않으면 DLT 로 간 직전 상태가 반영되지 않은 채 남는다. DLT 메시지 수가 0 이 아니면 사람이 확인해야 한다.
+ * <p>DLT 로 보낸 쿠폰은 다음 이벤트가 오면 version 비교로 최신 상태가 되고, 주기 동기화도 맞춘다. DLT 메시지 수가 0 이 아니면 사람이 확인해야 한다.
  */
 @Configuration(proxyBeanMethods = false)
 class EventConsumerConfiguration {
@@ -98,9 +96,6 @@ class EventConsumerConfiguration {
         // 기본 즉시 포기 목록(ClassCastException 등)을 끈다. 버그성 예외도 몇 번은 다시 해 본다.
         handler.setClassifications(Map.of(), true);
         handler.addNotRetryableExceptions(
-                SalesInfoEventMessage.InvalidMessageException.class,
-                com.shoppinglive.catalog.product.event.ProductInfoEventMessage
-                        .InvalidMessageException.class,
                 CouponInfoEventMessage.InvalidMessageException.class,
                 SkuChangeEventMessage.InvalidMessageException.class);
         return handler;

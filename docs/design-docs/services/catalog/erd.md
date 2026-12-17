@@ -10,11 +10,11 @@
 |---|---|---|
 | product | PK id; name; main_image_id/url; seller_id; category; version; sale_enabled; deleted_at; initial_sku_count; original_price; free_shipping; delivery_type; registration_key; image_key; publication_status | [V1](../../../../services/catalog-service/src/main/resources/db/migration/V1__catalog_baseline.sql) · [V2](../../../../services/catalog-service/src/main/resources/db/migration/V2__product_sale_control.sql) · [V11](../../../../services/catalog-service/src/main/resources/db/migration/V11__managed_product.sql) |
 | product_sales | PK sales_id; product_id 비유일; price; status; available; version | [V3](../../../../services/catalog-service/src/main/resources/db/migration/V3__sku_sales_replica.sql) |
-| catalog_snapshot_state | PK aggregate_id; metadata_version/inventory_version(-1=미수신); 각 payload TEXT; deleted fence | [V5](../../../../services/catalog-service/src/main/resources/db/migration/V5__catalog_snapshot_state.sql) |
-| catalog_snapshot_receipt | PK event_id; 원문 봉투 TEXT. 조회 모델과 동일 TX | [V5](../../../../services/catalog-service/src/main/resources/db/migration/V5__catalog_snapshot_state.sql) |
+| catalog_snapshot_state | 쓰지 않음. 이전 Core 스냅샷 이벤트 수신용이었고 수신 코드는 #524에서 지웠다 | [V5](../../../../services/catalog-service/src/main/resources/db/migration/V5__catalog_snapshot_state.sql) |
+| catalog_snapshot_receipt | 쓰지 않음. 위와 같다 | [V5](../../../../services/catalog-service/src/main/resources/db/migration/V5__catalog_snapshot_state.sql) |
 | coupon_display | PK coupon_id; fixed_discount; sold_out; version; 유효 기간 | [V1](../../../../services/catalog-service/src/main/resources/db/migration/V1__catalog_baseline.sql) |
 | coupon_display_product | PK (coupon_id,product_id) | [V1](../../../../services/catalog-service/src/main/resources/db/migration/V1__catalog_baseline.sql) |
-| index_task | PK id(증가); product_id 비유일; requested_at. 사본과 같은 TX로 기록 | [V6](../../../../services/catalog-service/src/main/resources/db/migration/V6__search_index_task.sql) |
+| index_task | PK id(증가); product_id 비유일; requested_at. 상품 변경과 같은 TX로 기록 | [V6](../../../../services/catalog-service/src/main/resources/db/migration/V6__search_index_task.sql) |
 | shedlock | PK name; lock_until; locked_at; locked_by. 검색 색인 잠금, 랭킹 계산 잠금 | [V6](../../../../services/catalog-service/src/main/resources/db/migration/V6__search_index_task.sql) |
 | product_view_hourly | PK(product_id, hour_start); views. 상세 조회수 시간 칸 | [V7](../../../../services/catalog-service/src/main/resources/db/migration/V7__product_view_ranking.sql) |
 | product_view_score | PK product_id; score > 0. 최근 7일 조회수 합 | [V7](../../../../services/catalog-service/src/main/resources/db/migration/V7__product_view_ranking.sql) |
@@ -33,7 +33,7 @@
 |---|---|---|
 | coupon_display_product.coupon_id | coupon_display.coupon_id | 물리 FK · ON DELETE CASCADE |
 | banner_schedule.banner_id | banner.banner_id | 물리 FK |
-| product_sales.product_id | product.id | 논리 참조 · 이벤트 도착 순서 차이, FK 없음 |
+| product_sales.product_id | product.id | 논리 참조 · 이전 Core 사본, FK 없음 |
 | coupon_display_product.product_id | product.id | 논리 참조 · FK 없음 |
 | product.id | Core.product.id | 서비스 간 원본 ID · FK 없음. registration_key가 있는 상품은 Catalog가 ID를 발급한다 |
 | product_display_history.product_id | product.id | 논리 참조 · FK 없음 |
@@ -46,7 +46,7 @@
 
 ## 제약과 이관
 
-조회 사본은 이벤트 도착 순서가 다를 수 있어 product와 product_sales 사이 FK가 없다. 상품 version은 0 이상, 판매 backfill은 version 0, 쿠폰 display version은 1 이상이다.
+이전 Core 사본인 product와 product_sales 사이에는 FK가 없다. 상품 version은 0 이상, 판매 backfill은 version 0, 쿠폰 display version은 1 이상이다.
 
 V2는 기존 사본의 전체 허용을 true로 보존한다. 새 Product 이벤트는 saleEnabled/deletedAt을 명시하며 구형 생략은 true/null이다. 더 큰 version만 반영하되 삭제 사실은 보존한다. 현재 코드는 전체 중지 중에도 기존 공개 노출을 유지하고 구매 가능 조건만 false로 만든다. 이 노출 선택은 직접 사용자 답변을 기다리는 기존 기술 동작이며 사용자 확정 정책이 아니다. 삭제는 공개 조회에서 제외한다. [Product 원본·사본 상세](overview.md)를 따른다.
 
@@ -84,13 +84,13 @@ JPA로 매핑하지 않는 테이블은 JDBC 저장 코드와 DDL을 함께 본�
 
 ## 통합 등록 SKU 수 (#372)
 
-V4는 product.initial_sku_count nullable INTEGER(1~100)를 추가한다. Core가 발행한 통합 등록 초기 SKU 수이며 단일 SKU로 잘못 노출되는 것을 막는 정보다. 기존 상품과 구형 이벤트는 null이다. 최신 snapshot을 반영해도 이미 아는 초기 수를 null로 덮지 않는다.
+V4는 product.initial_sku_count nullable INTEGER(1~100)를 추가한다. 이전 Core가 상품 이벤트로 보낸 통합 등록 초기 SKU 수이며 단일 SKU로 잘못 노출되는 것을 막는 정보다. 이 값을 채우던 이벤트는 없어졌고(#524) 이미 저장된 값만 남아 있다.
 
 ## 상품 혜택 값 (#481)
 
 V8은 product에 original_price(nullable BIGINT, 0 이상), free_shipping(nullable BOOLEAN), delivery_type(nullable VARCHAR, DAWN 또는 TODAY)을 추가한다. 상품 카드의 세일, 무료배송, 배송 유형 문구 근거이며 공개 상세와 목록 응답에 그대로 싣는다. 모르는 값은 null이고 화면은 해당 문구를 숨긴다. 기존 상품은 null이다.
 
-상품 이벤트에 값이 있으면 최신 snapshot 값으로 덮고, 없으면 null로 비운다. 현재 Core 이벤트 계약(commerce.product-info.v1, commerce.catalog.snapshots.v1)에는 이 세 값이 없어 실제로는 null만 저장된다. 계약 확장은 Core와 함께 정한다.
+Catalog에 등록한 상품은 판매자가 입력한 값을 저장한다. 이전 Core 상품은 이 값을 받은 적이 없어 null이다.
 
 [V8](../../../../services/catalog-service/src/main/resources/db/migration/V8__product_benefits.sql)
 
