@@ -6,14 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.shoppinglive.catalog.client.commercecore.SalesInfo;
 import com.shoppinglive.catalog.client.commercecore.SalesInfoUnavailableException;
 import com.shoppinglive.catalog.client.commercecore.SalesStatus;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
@@ -58,67 +52,23 @@ class ProductSalesRepositoryTest {
     }
 
     @ParameterizedTest
-    @DisplayName("사본에 없는 상품의 첫 판매정보는 저장되어 그대로 조회된다")
+    @DisplayName("backfill 은 사본에 없는 판매정보를 저장해 그대로 조회된다")
     @MethodSource("databases")
     void newProductIsStored(Db db) {
         Fixture fixture = open(db);
 
-        assertThat(fixture.repository().apply(sales(PRODUCT, 100), 1)).isTrue();
+        assertThat(fixture.repository().insertIfAbsent(sales(PRODUCT, 100))).isTrue();
         assertThat(stored(fixture)).containsEntry(PRODUCT, sales(PRODUCT, 100));
     }
 
     @ParameterizedTest
-    @DisplayName("더 큰 version 의 이벤트가 오면 저장된 판매정보를 덮어쓴다")
+    @DisplayName("이미 저장된 행이 있으면 backfill 적재는 그 값을 덮어쓰지 않는다")
     @MethodSource("databases")
-    void largerVersionOverwrites(Db db) {
+    void backfillDoesNotOverwriteExistingRow(Db db) {
         Fixture fixture = open(db);
-        fixture.repository().apply(sales(PRODUCT, 100), 1);
-
-        assertThat(fixture.repository().apply(sales(PRODUCT, 200), 2)).isTrue();
-        assertThat(stored(fixture)).containsEntry(PRODUCT, sales(PRODUCT, 200));
-    }
-
-    @ParameterizedTest
-    @DisplayName("같은 version 의 이벤트가 다시 오면 저장된 값이 바뀌지 않는다")
-    @MethodSource("databases")
-    void sameVersionIsIgnored(Db db) {
-        Fixture fixture = open(db);
-        fixture.repository().apply(sales(PRODUCT, 100), 1);
-
-        assertThat(fixture.repository().apply(sales(PRODUCT, 200), 1)).isFalse();
-        assertThat(stored(fixture)).containsEntry(PRODUCT, sales(PRODUCT, 100));
-    }
-
-    @ParameterizedTest
-    @DisplayName("더 작은 version 의 이벤트는 저장된 판매정보를 바꾸지 않는다")
-    @MethodSource("databases")
-    void olderVersionIsIgnored(Db db) {
-        Fixture fixture = open(db);
-        fixture.repository().apply(sales(PRODUCT, 100), 2);
-
-        assertThat(fixture.repository().apply(sales(PRODUCT, 200), 1)).isFalse();
-        assertThat(stored(fixture)).containsEntry(PRODUCT, sales(PRODUCT, 100));
-    }
-
-    @ParameterizedTest
-    @DisplayName("이벤트로 저장된 행이 있으면 backfill 적재는 그 값을 덮어쓰지 않는다")
-    @MethodSource("databases")
-    void backfillDoesNotOverwriteEventRow(Db db) {
-        Fixture fixture = open(db);
-        fixture.repository().apply(sales(PRODUCT, 100), 1);
+        fixture.repository().insertIfAbsent(sales(PRODUCT, 100));
 
         assertThat(fixture.repository().insertIfAbsent(sales(PRODUCT, 50))).isFalse();
-        assertThat(stored(fixture)).containsEntry(PRODUCT, sales(PRODUCT, 100));
-    }
-
-    @ParameterizedTest
-    @DisplayName("backfill 로 먼저 들어간 행은 이벤트가 오면 이벤트 값으로 바뀐다")
-    @MethodSource("databases")
-    void eventOverwritesBackfillRow(Db db) {
-        Fixture fixture = open(db);
-        assertThat(fixture.repository().insertIfAbsent(sales(PRODUCT, 50))).isTrue();
-
-        assertThat(fixture.repository().apply(sales(PRODUCT, 100), 1)).isTrue();
         assertThat(stored(fixture)).containsEntry(PRODUCT, sales(PRODUCT, 100));
     }
 
@@ -127,47 +77,12 @@ class ProductSalesRepositoryTest {
     @MethodSource("databases")
     void findReturnsOnlyExistingRows(Db db) {
         Fixture fixture = open(db);
-        fixture.repository().apply(sales(1L, 100), 1);
-        fixture.repository().apply(sales(2L, 200), 1);
+        fixture.repository().insertIfAbsent(sales(1L, 100));
+        fixture.repository().insertIfAbsent(sales(2L, 200));
 
         assertThat(fixture.repository().findByProductIds(List.of(1L, 2L, 3L)))
                 .isEqualTo(Map.of(1L, sales(1L, 100), 2L, sales(2L, 200)));
         assertThat(fixture.repository().findByProductIds(List.of())).isEmpty();
-    }
-
-    @ParameterizedTest
-    @DisplayName("같은 상품의 첫 저장이 backfill 과 이벤트 스레드에서 동시에 들어와도 가장 높은 version 의 값이 남는다")
-    @MethodSource("databases")
-    void concurrentFirstInsertKeepsHighestVersion(Db db) throws Exception {
-        Fixture fixture = open(db);
-        int threads = 8;
-        CountDownLatch start = new CountDownLatch(1);
-        ExecutorService pool = Executors.newFixedThreadPool(threads + 1);
-        try {
-            List<Future<Boolean>> results = new ArrayList<>();
-            for (long version = 1; version <= threads; version++) {
-                long v = version;
-                results.add(
-                        pool.submit(
-                                () -> {
-                                    start.await();
-                                    return fixture.repository().apply(sales(PRODUCT, v * 100), v);
-                                }));
-            }
-            results.add(
-                    pool.submit(
-                            () -> {
-                                start.await();
-                                return fixture.repository().insertIfAbsent(sales(PRODUCT, 50));
-                            }));
-            start.countDown();
-            for (Future<Boolean> result : results) {
-                result.get(30, TimeUnit.SECONDS);
-            }
-        } finally {
-            pool.shutdownNow();
-        }
-        assertThat(stored(fixture)).containsEntry(PRODUCT, sales(PRODUCT, threads * 100L));
     }
 
     private static Fixture open(Db db) {
@@ -188,20 +103,14 @@ class ProductSalesRepositoryTest {
     }
 
     @ParameterizedTest
-    @DisplayName("한 상품의 여러 SKU를 별도 행과 버전으로 보존하고 단일값으로 축약하지 않는다")
+    @DisplayName("한 상품의 여러 SKU를 별도 행으로 보존하고 단일값으로 축약하지 않는다")
     @MethodSource("databases")
-    void storesMultipleSkusAndComparesVersionsPerSku(Db db) {
+    void storesMultipleSkusSeparately(Db db) {
         Fixture fixture = open(db);
         SalesInfo first = new SalesInfo(PRODUCT, 10L, 100, SalesStatus.ON_SALE, 5);
         SalesInfo second = new SalesInfo(PRODUCT, 11L, 200, SalesStatus.PRIVATE, 3);
-        fixture.repository().apply(first, 10);
-        assertThat(fixture.repository().apply(second, 1)).isTrue();
-        assertThat(fixture.repository().findAllByProductIds(List.of(PRODUCT)))
-                .containsExactly(first, second);
-        assertThat(
-                        fixture.repository()
-                                .apply(new SalesInfo(PRODUCT, 10L, 50, SalesStatus.ON_SALE, 0), 9))
-                .isFalse();
+        fixture.repository().insertIfAbsent(first);
+        assertThat(fixture.repository().insertIfAbsent(second)).isTrue();
         assertThat(fixture.repository().findAllByProductIds(List.of(PRODUCT)))
                 .containsExactly(first, second);
         assertThatThrownBy(() -> fixture.repository().findByProductIds(List.of(PRODUCT)))
