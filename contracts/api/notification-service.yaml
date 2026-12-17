@@ -282,8 +282,8 @@ paths:
     post:
       summary: 재입고 알림 신청
       operationId: registerRestockAlert
-      description: 신청자는 토큰의 회원이다. 이미 신청한 상품을 다시 신청해도 201이며 신청은 하나만 남는다. 판매 상태는 알림이
-        Commerce 이벤트로 받아 둔 사본으로 확인하므로, 아직 판매정보를 받지 못한 상품은 404이고 품절이 아닌 상품은 409이다.
+      description: 신청자는 토큰의 회원이다. 옵션(SKU)마다 신청한다. 이미 신청한 SKU를 다시 신청해도 201이며 신청은 하나만 남는다.
+        SKU가 있는지와 품절인지는 확인하지 않는다. 화면은 품절인 옵션에서만 신청을 받는다.
       requestBody:
         required: true
         content:
@@ -294,13 +294,7 @@ paths:
         '201':
           description: 신청 완료. 이미 신청했던 경우도 같다. 본문 없음.
         '400':
-          description: 'productId 누락, 형식 오류 또는 0 이하: INVALID_REQUEST'
-          content: *id001
-        '404':
-          description: '판매정보 사본에 없는 상품: NOT_FOUND'
-          content: *id001
-        '409':
-          description: '품절(SOLD_OUT)이 아닌 상품: CONFLICT. 재입고 알림은 품절 상품만 신청할 수 있다'
+          description: 'skuId·productId 누락, 형식 오류 또는 0 이하: INVALID_REQUEST'
           content: *id001
         '401':
           description: 토큰 누락, 무효 또는 보안 폐기된 세션
@@ -318,7 +312,7 @@ paths:
       summary: 내 재입고 알림 신청 목록
       operationId: listRestockAlerts
       description: USER·SELLER 토큰 본인 신청만 대상 ID 내림차순으로 반환한다. cursor는 이전 응답 nextCursor를
-        그대로 전달한다. 회원 ID 파라미터는 사용하지 않는다. 재입고 알림을 보낸 상품의 신청은 기존 1회 발송 정책에 따라 삭제되어 목록에서
+        그대로 전달한다. 회원 ID 파라미터는 사용하지 않는다. 대상 ID는 SKU ID다. 재입고 알림을 보낸 신청은 삭제되어 목록에서
         빠진다. 대상 상품 삭제는 별도 이벤트가 없어 즉시 반영되지 않을 수 있다.
       parameters:
       - name: cursor
@@ -359,13 +353,13 @@ paths:
         '500':
           description: 서버 내부 오류
           content: *id004
-  /v1/restock-alerts/{productId}:
+  /v1/restock-alerts/{skuId}:
     delete:
       summary: 재입고 알림 해제
       operationId: unregisterRestockAlert
       description: 신청한 적이 없어도 204이다. 원한 상태가 이미 달성돼 있으므로 오류로 보지 않는다.
       parameters:
-      - name: productId
+      - name: skuId
         in: path
         required: true
         schema:
@@ -375,7 +369,7 @@ paths:
         '204':
           description: 해제 완료. 신청이 없었던 경우도 같다. 본문 없음.
         '400':
-          description: 'productId 숫자 형식 오류: INVALID_REQUEST'
+          description: 'skuId 숫자 형식 오류: INVALID_REQUEST'
           content: *id001
         '401':
           description: 토큰 누락, 무효 또는 보안 폐기된 세션
@@ -395,7 +389,7 @@ paths:
       description: 토큰 본인의 신청 기록 유무만 반환한다. 다른 회원의 신청은 보이지 않으며 기록이 없거나 대상이 없는 경우 subscribed=false이다.
         발송 완료나 대상의 현재 상태는 나타내지 않는다.
       parameters:
-      - name: productId
+      - name: skuId
         in: path
         required: true
         schema:
@@ -409,7 +403,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AlertSubscriptionStateEnvelope'
         '400':
-          description: 'productId 숫자 형식 오류: INVALID_REQUEST'
+          description: 'skuId 숫자 형식 오류: INVALID_REQUEST'
           content: &id005
             application/json:
               schema:
@@ -434,13 +428,19 @@ components:
     RestockAlertRequest:
       type: object
       required:
+      - skuId
       - productId
       properties:
+        skuId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 재입고 알림을 받을 SKU
         productId:
           type: integer
           format: int64
           minimum: 1
-          description: 재입고 알림을 받을 상품. 알림이 판매정보 이벤트로 받아 둔 상품이어야 하고 품절 상태여야 한다.
+          description: SKU의 상품. 신청 목록에서 상품 이름을 조회할 때 쓴다.
     BroadcastAlertRequest:
       type: object
       required:
@@ -577,12 +577,20 @@ components:
       type: object
       required:
       - targetId
+      - productId
       - createdAt
       properties:
         targetId:
           type: integer
           format: int64
           minimum: 1
+          description: 방송 신청이면 방송 ID, 재입고 신청이면 SKU ID
+        productId:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: 재입고 신청한 SKU의 상품 ID. 방송 신청이면 null
         createdAt:
           type: string
           format: date-time

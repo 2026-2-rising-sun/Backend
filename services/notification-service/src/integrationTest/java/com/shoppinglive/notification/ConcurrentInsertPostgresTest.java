@@ -34,7 +34,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * 같은 행을 동시에 INSERT 할 때 예외 대신 0건으로 끝나는지 확인한다.
  *
  * <p>대상은 유일 제약이 걸린 표 셋이다. {@code uk_notification_event_member}, {@code
- * uk_restock_alert_member_product}, {@code uk_broadcast_alert_member_broadcast}.
+ * uk_restock_alert_member_sku}, {@code uk_broadcast_alert_member_broadcast}.
  *
  * <p><b>왜 H2 로는 확인할 수 없나</b> — 이 결함은 서로 다른 transaction 이 아직 커밋하지 않은 행을 두고 경쟁할 때만 드러난다. {@code WHERE
  * NOT EXISTS} 는 커밋되지 않은 행을 보지 못해서 양쪽 다 "없다" 로 통과하고, 늦은 쪽이 유일 제약에 걸려 터진다. H2 인메모리에서는 그 경쟁 구간이 생기지 않아
@@ -58,7 +58,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @DisplayName("동시 쓰기 충돌")
 class ConcurrentInsertPostgresTest extends NotificationSecuritySupport {
 
-    private static final long PRODUCT = 501L;
+    private static final long SKU = 505L;
     private static final long BROADCAST = 42L;
     private static final String MEMBER = "11111111-1111-4111-8111-111111111111";
     private static final String EVENT_ID = "74b623b8-90ee-4f65-919c-d9ad2ea46fb2";
@@ -86,12 +86,12 @@ class ConcurrentInsertPostgresTest extends NotificationSecuritySupport {
         boolean registered =
                 whileUncommitted(
                         """
-                        INSERT INTO restock_alert (member_id, product_id, created_at, updated_at)
-                        VALUES (?, ?, now(), now())
+                        INSERT INTO restock_alert (member_id, sku_id, product_id, created_at, updated_at)
+                        VALUES (?, ?, 501, now(), now())
                         """,
                         MEMBER,
-                        PRODUCT,
-                        () -> restockAlerts.register(MEMBER, PRODUCT));
+                        SKU,
+                        () -> restockAlerts.register(MEMBER, SKU, 501));
 
         // 먼저 들어간 쪽이 있으므로 이쪽은 0건이다. 예외가 아니라 0건이어야 한다.
         assertThat(registered).isFalse();
@@ -184,7 +184,7 @@ class ConcurrentInsertPostgresTest extends NotificationSecuritySupport {
                 "재입고되었습니다",
                 "등록하신 상품이 재입고되었습니다",
                 NotificationLinkType.PRODUCT,
-                Long.toString(PRODUCT),
+                "501",
                 Instant.parse("2026-10-15T02:00:00Z"));
     }
 }

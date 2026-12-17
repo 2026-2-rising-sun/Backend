@@ -16,16 +16,16 @@ import org.springframework.stereotype.Repository;
  * 안 된다. 그 조건은 아직 커밋되지 않은 다른 요청의 행을 보지 못해서, 같은 사용자가 버튼을 빠르게 두 번 누르면 양쪽 다 통과한 뒤 늦은 쪽이 유일 제약에 걸려 500 이
  * 난다.
  *
- * <p>충돌 대상 컬럼을 적지 않는 이유는 H2 가 그 문법을 지원하지 않기 때문이다. 이 표의 유일 제약은 {@code (member_id, product_id)} 하나뿐이라
- * 의미가 같다.
+ * <p>충돌 대상 컬럼을 적지 않는 이유는 H2 가 그 문법을 지원하지 않기 때문이다. 이 표의 유일 제약은 {@code (member_id, sku_id)} 하나뿐이라 의미가
+ * 같다.
  */
 @Repository
 public class RestockAlertRepository {
 
     private static final String INSERT_IF_MISSING =
             """
-            INSERT INTO restock_alert (member_id, product_id, created_at, updated_at)
-            VALUES (:memberId, :productId, :now, :now)
+            INSERT INTO restock_alert (member_id, sku_id, product_id, created_at, updated_at)
+            VALUES (:memberId, :skuId, :productId, :now, :now)
             ON CONFLICT DO NOTHING
             """;
 
@@ -35,32 +35,41 @@ public class RestockAlertRepository {
         this.jdbc = jdbc;
     }
 
-    public boolean register(String memberId, long productId) {
+    public boolean register(String memberId, long skuId, long productId) {
         return jdbc.update(
                         INSERT_IF_MISSING,
                         Map.of(
                                 "memberId", memberId,
+                                "skuId", skuId,
                                 "productId", productId,
                                 "now", OffsetDateTime.ofInstant(Instant.now(), ZoneOffset.UTC)))
                 == 1;
     }
 
-    public boolean unregister(String memberId, long productId) {
+    public boolean unregister(String memberId, long skuId) {
         return delete(
                         """
                         DELETE FROM restock_alert
-                        WHERE member_id = :memberId AND product_id = :productId
+                        WHERE member_id = :memberId AND sku_id = :skuId
                         """,
-                        Map.of("memberId", memberId, "productId", productId))
+                        Map.of("memberId", memberId, "skuId", skuId))
                 == 1;
     }
 
     public record Subscription(long id, String memberId) {}
 
-    public List<Subscription> findSubscriptions(long productId) {
+    /** 이미 처리한 이벤트를 다시 받아도 그 뒤에 새로 한 신청을 지우지 않도록, 재입고 시각까지의 신청만 찾는다. */
+    public List<Subscription> findSubscriptions(long skuId, Instant restockedAt) {
         return jdbc.query(
-                "SELECT id, member_id FROM restock_alert WHERE product_id = :productId",
-                Map.of("productId", productId),
+                """
+                SELECT id, member_id FROM restock_alert
+                WHERE sku_id = :skuId AND created_at <= :restockedAt
+                """,
+                Map.of(
+                        "skuId",
+                        skuId,
+                        "restockedAt",
+                        OffsetDateTime.ofInstant(restockedAt, ZoneOffset.UTC)),
                 (rs, row) -> new Subscription(rs.getLong("id"), rs.getString("member_id")));
     }
 
@@ -72,9 +81,9 @@ public class RestockAlertRepository {
 
     public List<AlertSubscription> list(String memberId, Long cursor, int limit) {
         String sql =
-                "SELECT product_id, created_at FROM restock_alert WHERE member_id = :memberId"
-                        + (cursor == null ? "" : " AND product_id < :cursor")
-                        + " ORDER BY product_id DESC LIMIT :limit";
+                "SELECT sku_id, product_id, created_at FROM restock_alert WHERE member_id = :memberId"
+                        + (cursor == null ? "" : " AND sku_id < :cursor")
+                        + " ORDER BY sku_id DESC LIMIT :limit";
         var params = new java.util.HashMap<String, Object>();
         params.put("memberId", memberId);
         params.put("cursor", cursor);
@@ -84,18 +93,19 @@ public class RestockAlertRepository {
                 params,
                 (rs, row) ->
                         new AlertSubscription(
+                                rs.getLong("sku_id"),
                                 rs.getLong("product_id"),
                                 rs.getObject("created_at", OffsetDateTime.class).toInstant()));
     }
 
-    public boolean exists(String memberId, long productId) {
+    public boolean exists(String memberId, long skuId) {
         Integer count =
                 jdbc.queryForObject(
                         """
                         SELECT count(*) FROM restock_alert
-                        WHERE member_id = :memberId AND product_id = :productId
+                        WHERE member_id = :memberId AND sku_id = :skuId
                         """,
-                        Map.of("memberId", memberId, "productId", productId),
+                        Map.of("memberId", memberId, "skuId", skuId),
                         Integer.class);
         return count != null && count > 0;
     }

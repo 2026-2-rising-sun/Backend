@@ -1,27 +1,25 @@
 package com.shoppinglive.notification.sales.service;
 
-import com.shoppinglive.common.core.BusinessException;
-import com.shoppinglive.common.core.ErrorCode;
-import com.shoppinglive.notification.sales.entity.ProductSalesStatus;
-import com.shoppinglive.notification.sales.repository.ProductSalesStatusRepository;
+import com.shoppinglive.notification.inbox.repository.NewNotification;
+import com.shoppinglive.notification.inbox.repository.NotificationWriteRepository;
 import com.shoppinglive.notification.sales.repository.RestockAlertRepository;
+import com.shoppinglive.notification.sales.repository.RestockAlertRepository.Subscription;
 import com.shoppinglive.notification.subscription.dto.AlertSubscriptionPage;
+import java.util.List;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-/** 재입고 알림 신청과 해제. */
+/** 재입고 알림 신청·해제와 발송. */
 @Service
 public class RestockAlertService {
 
-    /** 품절. 재입고 알림을 신청할 수 있는 상태다. */
-    private static final String SOLD_OUT = "SOLD_OUT";
-
     private final RestockAlertRepository alerts;
-    private final ProductSalesStatusRepository statuses;
+    private final NotificationWriteRepository notifications;
 
     public RestockAlertService(
-            RestockAlertRepository alerts, ProductSalesStatusRepository statuses) {
+            RestockAlertRepository alerts, NotificationWriteRepository notifications) {
         this.alerts = alerts;
-        this.statuses = statuses;
+        this.notifications = notifications;
     }
 
     public boolean subscribed(String memberId, long targetId) {
@@ -35,29 +33,23 @@ public class RestockAlertService {
                 pageSize);
     }
 
-    /**
-     * 재입고 알림을 신청한다. 이미 신청했다면 그대로 성공이다.
-     *
-     * <p>판매 상태는 Commerce 에 묻지 않고 <b>우리가 받아 둔 사본</b>으로 본다. 묻는 구조면 Commerce 가 죽었을 때 신청도 못 받는다.
-     *
-     * <p>사본에 없으면 404 다. 사본을 채우는 이벤트는 #518에서 SKU 재고 이벤트로 다시 연결한다.
-     *
-     * <p>품절이 아니면 409 다. 재입고 알림은 품절을 전제한다. "판매 중이 아니면 통과" 로 보면 안 된다. 판매 준비(READY)나 비공개(PRIVATE) 상품에도
-     * 신청이 되는데, 그 상품은 품절에서 판매중으로 바뀌는 전이를 거치지 않아 알림이 영원히 가지 않는다.
-     */
-    public void register(String memberId, long productId) {
-        ProductSalesStatus status =
-                statuses.findByProductId(productId)
-                        .orElseThrow(
-                                () -> new BusinessException(ErrorCode.NOT_FOUND, "상품을 찾을 수 없습니다."));
-        if (!SOLD_OUT.equals(status.status())) {
-            throw new BusinessException(ErrorCode.CONFLICT, "품절 상품만 재입고 알림을 신청할 수 있습니다.");
-        }
-        alerts.register(memberId, productId);
+    /** 재입고 알림을 신청한다. 이미 신청했다면 그대로 성공이다. 품절 여부는 확인하지 않는다. */
+    public void register(String memberId, long skuId, long productId) {
+        alerts.register(memberId, skuId, productId);
     }
 
     /** 신청을 해제한다. 신청한 적이 없어도 그대로 성공이다. */
-    public void unregister(String memberId, long productId) {
-        alerts.unregister(memberId, productId);
+    public void unregister(String memberId, long skuId) {
+        alerts.unregister(memberId, skuId);
+    }
+
+    /** 신청자에게 재입고 알림을 만들고 신청을 지운다. 알림은 신청마다 한 번만 보낸다. */
+    @Transactional
+    public void notifySubscribers(long skuId, NewNotification notification) {
+        List<Subscription> subscriptions =
+                alerts.findSubscriptions(skuId, notification.occurredAt());
+        notifications.createAll(
+                notification, subscriptions.stream().map(Subscription::memberId).toList());
+        alerts.deleteSubscriptions(subscriptions.stream().map(Subscription::id).toList());
     }
 }

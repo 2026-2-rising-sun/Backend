@@ -41,25 +41,25 @@ public class RestockAlertController {
         return ApiResponse.ok(alerts.list(member.memberId(), cursor, size));
     }
 
-    @GetMapping("/{productId}")
+    @GetMapping("/{skuId}")
     public ApiResponse<AlertSubscriptionState> state(
-            @AuthenticationPrincipal AuthenticatedUser member, @PathVariable Long productId) {
+            @AuthenticationPrincipal AuthenticatedUser member, @PathVariable Long skuId) {
         return ApiResponse.ok(
-                new AlertSubscriptionState(alerts.subscribed(member.memberId(), productId)));
+                new AlertSubscriptionState(alerts.subscribed(member.memberId(), skuId)));
     }
 
     @PostMapping
     public ResponseEntity<Void> register(
             @AuthenticationPrincipal AuthenticatedUser member,
             @Valid @RequestBody RestockAlertRequest request) {
-        alerts.register(member.memberId(), request.productId());
+        alerts.register(member.memberId(), request.skuId(), request.productId());
         return ResponseEntity.status(201).build();
     }
 
-    @DeleteMapping("/{productId}")
+    @DeleteMapping("/{skuId}")
     public ResponseEntity<Void> unregister(
-            @AuthenticationPrincipal AuthenticatedUser member, @PathVariable Long productId) {
-        alerts.unregister(member.memberId(), productId);
+            @AuthenticationPrincipal AuthenticatedUser member, @PathVariable Long skuId) {
+        alerts.unregister(member.memberId(), skuId);
         return ResponseEntity.noContent().build();
     }
 }

@@ -72,7 +72,7 @@ public class ConsumerObservation {
                         "OrderExpired",
                         "OrderRefunded",
                         "CouponIssued",
-                        "Restocked")
+                        "SkuRestocked")
                 .contains(notification.eventType())) return call.proceed();
         Map<String, Object> ids =
                 Map.of(
