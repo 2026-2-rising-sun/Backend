@@ -43,12 +43,7 @@ import org.springframework.kafka.test.utils.KafkaTestUtils;
 @EmbeddedKafka(
         partitions = 1,
         bootstrapServersProperty = "spring.kafka.bootstrap-servers",
-        topics = {
-            "live.broadcast.v1",
-            "live.broadcast.v1.notification.dlt",
-            "commerce.sales-info.v1",
-            "commerce.sales-info.v1.notification.dlt"
-        })
+        topics = {"live.broadcast.v1", "live.broadcast.v1.notification.dlt"})
 @DisplayName("실패한 이벤트 보관함")
 class NotificationDeadLetterKafkaTest extends NotificationSecuritySupport {
 

@@ -8,8 +8,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.shoppinglive.common.security.test.JwtTestTokens;
-import com.shoppinglive.notification.sales.entity.ProductSalesStatus;
-import com.shoppinglive.notification.sales.repository.ProductSalesStatusRepository;
 import com.shoppinglive.notification.sales.repository.RestockAlertRepository;
 import com.shoppinglive.notification.security.NotificationSecuritySupport;
 import org.junit.jupiter.api.AfterEach;
@@ -107,15 +105,14 @@ class RestockAlertHttpTest extends NotificationSecuritySupport {
 
     @Autowired MockMvc mvc;
     @Autowired RestockAlertRepository alerts;
-    @Autowired ProductSalesStatusRepository statuses;
     @Autowired JdbcTemplate jdbc;
 
     @BeforeEach
     void prepareSalesStatus() {
         clean();
-        statuses.apply(new ProductSalesStatus(SOLD_OUT_PRODUCT, 9001, 1, "SOLD_OUT"));
-        statuses.apply(new ProductSalesStatus(ON_SALE_PRODUCT, 9002, 1, "ON_SALE"));
-        statuses.apply(new ProductSalesStatus(READY_PRODUCT, 9003, 1, "READY"));
+        salesStatus(SOLD_OUT_PRODUCT, 9001, "SOLD_OUT");
+        salesStatus(ON_SALE_PRODUCT, 9002, "ON_SALE");
+        salesStatus(READY_PRODUCT, 9003, "READY");
     }
 
     @AfterEach
@@ -207,5 +204,15 @@ class RestockAlertHttpTest extends NotificationSecuritySupport {
     private void clean() {
         jdbc.update("DELETE FROM restock_alert");
         jdbc.update("DELETE FROM product_sales_status");
+    }
+
+    /** 판매 상태 사본 행. 이 사본을 채우던 판매정보 이벤트는 #518에서 SKU 재고 이벤트로 다시 연결한다. */
+    private void salesStatus(long productId, long salesId, String status) {
+        jdbc.update(
+                "INSERT INTO product_sales_status (product_id, sales_id, snapshot_version, in_stock, raw_status, created_at, updated_at) VALUES (?, ?, 1, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                productId,
+                salesId,
+                "ON_SALE".equals(status),
+                status);
     }
 }
