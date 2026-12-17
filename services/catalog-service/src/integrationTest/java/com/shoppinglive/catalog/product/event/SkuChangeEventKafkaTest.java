@@ -27,7 +27,6 @@ import org.springframework.kafka.test.utils.KafkaTestUtils;
 @SpringBootTest(
         properties = {
             "spring.kafka.listener.auto-startup=true",
-            "catalog.legacy-events.enabled=false",
             "catalog.events.consumer.retry-interval=10ms",
             "spring.datasource.url=jdbc:h2:mem:sku_change_kafka;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE"
         })

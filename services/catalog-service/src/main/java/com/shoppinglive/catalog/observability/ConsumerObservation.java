@@ -1,6 +1,5 @@
 package com.shoppinglive.catalog.observability;
 
-import com.shoppinglive.catalog.client.commercecore.SalesInfo;
 import com.shoppinglive.common.observability.BusinessTelemetry;
 import io.micrometer.core.instrument.Tags;
 import java.util.Map;
@@ -63,16 +62,12 @@ public class ConsumerObservation {
     }
 
     @Around(
-            "execution(* com.shoppinglive.catalog.sales.repository.ProductSalesRepository.apply(..)) || execution(* com.shoppinglive.catalog.coupon.repository.CouponDisplayRepository.apply(..))")
+            "execution(* com.shoppinglive.catalog.coupon.repository.CouponDisplayRepository.apply(..))")
     public Object consume(ProceedingJoinPoint call) throws Throwable {
         if (org.slf4j.MDC.get("eventId") == null) return call.proceed();
-        Map<String, Object> ids;
-        if (call.getArgs()[0] instanceof SalesInfo info)
-            ids = Map.of("salesId", info.salesId(), "snapshotVersion", call.getArgs()[1]);
-        else {
-            var snapshot = (com.shoppinglive.catalog.coupon.dto.CouponSnapshot) call.getArgs()[0];
-            ids = Map.of("couponId", snapshot.couponId(), "snapshotVersion", snapshot.version());
-        }
+        var snapshot = (com.shoppinglive.catalog.coupon.dto.CouponSnapshot) call.getArgs()[0];
+        Map<String, Object> ids =
+                Map.of("couponId", snapshot.couponId(), "snapshotVersion", snapshot.version());
         long started = System.nanoTime();
         try {
             Object value = call.proceed();

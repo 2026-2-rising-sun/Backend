@@ -46,7 +46,7 @@ import org.springframework.util.backoff.FixedBackOff;
 class NotificationConsumerConfiguration {
 
     /**
-     * 원본 토픽 이름 뒤에 붙는다. <b>서비스 이름이 들어가는 게 중요하다</b> — {@code commerce.sales-info.v1} 은 Catalog 도
+     * 원본 토픽 이름 뒤에 붙는다. <b>서비스 이름이 들어가는 게 중요하다</b> — {@code commerce.coupon-info.v1} 은 Catalog 도
      * 구독하므로, 서비스 이름이 없으면 두 서비스의 실패 메시지가 한 토픽에 섞여 누가 되돌려야 하는지 알 수 없다.
      */
     static final String DLT_SUFFIX = ".notification.dlt";
