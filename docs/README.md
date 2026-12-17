@@ -36,7 +36,7 @@ docs/
 
 ## 원본과 형식
 
-- 모든 문서는 MD 한 파일로 작성한다. HTML 사본이나 생성 문서를 저장소에 두지 않는다.
+- 모든 문서는 MD 한 파일로 작성한다. HTML 사본이나 생성 문서를 저장소에 두지 않는다. 예외로 구조·흐름 그림은 README에 쓰는 SVG를 `assets/diagrams/svg/`에, 같은 그림의 탐색용 HTML을 `assets/diagrams/html/`에 둔다.
 - API·이벤트는 `contracts/api/`, `contracts/events/` YAML이 원본이다. 설계 문서는 경로·필드를 복사하지 않고 계약을 링크한다.
 - 전체 서비스 경계는 [아키텍처](../ARCHITECTURE.md), API·이벤트 계약 원본은 `contracts/`에서 관리한다. 단순 화면 확인 캡처는 저장소에 상시 보관하지 않는다.
 
