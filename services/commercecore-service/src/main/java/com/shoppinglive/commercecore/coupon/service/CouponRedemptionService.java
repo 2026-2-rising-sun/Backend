@@ -8,6 +8,7 @@ import com.shoppinglive.commercecore.coupon.repository.*;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
@@ -32,6 +33,16 @@ public class CouponRedemptionService {
     public List<CouponItemDiscount> reserve(
             UUID memberId, List<CouponItemSelection> items, Instant now) {
         return applySelections(memberId, items, true, now);
+    }
+
+    /** 발급 쿠폰 ID별 쿠폰 ID를 반환한다. 나중에 잠그고 읽을 상태가 이전 값으로 남지 않도록 엔티티를 읽지 않는다. */
+    @Transactional(readOnly = true)
+    public Map<String, String> getCouponIds(List<String> memberCouponIds) {
+        return memberCouponRepository.findCouponIds(memberCouponIds).stream()
+                .collect(
+                        Collectors.toMap(
+                                MemberCouponRepository.IssuedCouponId::getId,
+                                MemberCouponRepository.IssuedCouponId::getCouponId));
     }
 
     private List<CouponItemDiscount> applySelections(

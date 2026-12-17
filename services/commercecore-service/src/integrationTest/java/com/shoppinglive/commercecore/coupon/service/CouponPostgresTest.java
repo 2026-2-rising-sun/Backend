@@ -18,6 +18,7 @@ import com.shoppinglive.commercecore.order.dto.CreateOrderCommand;
 import com.shoppinglive.commercecore.order.dto.OrderView;
 import com.shoppinglive.commercecore.order.dto.SellerAmount;
 import com.shoppinglive.commercecore.order.entity.Order;
+import com.shoppinglive.commercecore.order.event.OrderEventOutbox;
 import com.shoppinglive.commercecore.order.event.PaymentCompensationOutbox;
 import com.shoppinglive.commercecore.order.exception.OrderNotFoundException;
 import com.shoppinglive.commercecore.order.repository.OrderRepository;
@@ -115,6 +116,7 @@ class CouponPostgresTest {
     @MockitoBean SkuSnapshotOutbox skuOutbox;
     @MockitoBean CouponInfoOutbox couponOutbox;
     @MockitoBean PaymentCompensationOutbox compensationOutbox;
+    @MockitoBean OrderEventOutbox orderEventOutbox;
     @Autowired CartService cart;
     @Autowired OrderQueryService orderQueries;
     final UUID buyerId = UUID.randomUUID();

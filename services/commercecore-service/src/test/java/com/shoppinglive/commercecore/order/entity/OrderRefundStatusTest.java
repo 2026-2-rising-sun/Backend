@@ -30,7 +30,7 @@ class OrderRefundStatusTest {
     }
 
     private OrderItem paidItem(long skuId) {
-        OrderItem item = OrderItem.create(1, skuId, 7, 2, null, NOW);
+        OrderItem item = OrderItem.create(1, skuId, 7, "니트", null, 2, null, NOW);
         item.markPaid(NOW);
         return item;
     }

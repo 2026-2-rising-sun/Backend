@@ -16,7 +16,7 @@ class OrderTest {
     @DisplayName("품목 전량 환불로 쿠폰 연결을 해제해도 구매 당시 금액과 버전을 보존한다")
     void retainsPurchaseTermsAfterFullRefund() {
         Order order = Order.create(UUID.randomUUID(), "key", false, NOW);
-        OrderItem item = OrderItem.create(1, 10, 7, 3, "coupon", NOW);
+        OrderItem item = OrderItem.create(1, 10, 7, "니트", null, 3, "coupon", NOW);
         item.applyPrice(1000, 100, NOW);
         order.updateAmounts(List.of(item), NOW);
         item.markPaid(NOW);

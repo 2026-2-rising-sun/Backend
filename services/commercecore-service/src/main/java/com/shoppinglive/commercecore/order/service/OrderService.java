@@ -64,11 +64,12 @@ public class OrderService {
             return existingOrder.get();
         }
         validateItems(command.items());
-        validateProducts(command.items());
-        return transactionTemplate.execute(status -> saveNewOrder(command));
+        Map<Long, ProductDisplay> productsBySkuId = findOrderableProducts(command.items());
+        return transactionTemplate.execute(status -> saveNewOrder(command, productsBySkuId));
     }
 
-    private OrderView saveNewOrder(CreateOrderCommand command) {
+    private OrderView saveNewOrder(
+            CreateOrderCommand command, Map<Long, ProductDisplay> productsBySkuId) {
         UUID memberId = command.memberId();
         orderRepository.lockRequestKey(memberId.toString(), command.requestKey());
         // Catalog를 확인하는 동안 같은 요청이 먼저 주문을 만들었을 수 있다.
@@ -83,7 +84,7 @@ public class OrderService {
         Order order =
                 orderRepository.save(
                         Order.create(memberId, command.requestKey(), command.cartOrder(), now));
-        return saveItems(order, command.items(), now);
+        return saveItems(order, command.items(), productsBySkuId, now);
     }
 
     private Optional<OrderView> findExistingOrder(CreateOrderCommand command) {
@@ -102,13 +103,16 @@ public class OrderService {
     public OrderView changeItems(
             UUID memberId, String orderNumber, List<CreateOrderCommand.Item> requestedItems) {
         validateItems(requestedItems);
-        validateProducts(requestedItems);
+        Map<Long, ProductDisplay> productsBySkuId = findOrderableProducts(requestedItems);
         return transactionTemplate.execute(
-                status -> replaceItems(memberId, orderNumber, requestedItems));
+                status -> replaceItems(memberId, orderNumber, requestedItems, productsBySkuId));
     }
 
     private OrderView replaceItems(
-            UUID memberId, String orderNumber, List<CreateOrderCommand.Item> requestedItems) {
+            UUID memberId,
+            String orderNumber,
+            List<CreateOrderCommand.Item> requestedItems,
+            Map<Long, ProductDisplay> productsBySkuId) {
         Order order = findOrderForUpdate(memberId, orderNumber);
         Instant now = orderRepository.databaseTime();
         List<OrderItem> previousItems = findItems(order);
@@ -118,7 +122,7 @@ public class OrderService {
             log.info("주문 수정으로 주문번호 변경. 이전={}, 현재={}", orderNumber, order.getOrderNumber());
         }
         orderItemRepository.deleteAll(previousItems);
-        return saveItems(order, requestedItems, now);
+        return saveItems(order, requestedItems, productsBySkuId, now);
     }
 
     /** 바뀐 판매가와 할인액을 주문서에 반영하고 결제 금액을 반환한다. 결제를 시작한 주문은 바꾸지 않는다. */
@@ -135,24 +139,32 @@ public class OrderService {
     }
 
     private OrderView saveItems(
-            Order order, List<CreateOrderCommand.Item> requestedItems, Instant now) {
+            Order order,
+            List<CreateOrderCommand.Item> requestedItems,
+            Map<Long, ProductDisplay> productsBySkuId,
+            Instant now) {
         List<OrderItem> orderItems =
                 requestedItems.stream()
                         .sorted(Comparator.comparingLong(CreateOrderCommand.Item::skuId))
-                        .map(
-                                item ->
-                                        orderItemRepository.save(
-                                                OrderItem.create(
-                                                        order.getId(),
-                                                        item.skuId(),
-                                                        item.productVersion(),
-                                                        item.quantity(),
-                                                        item.memberCouponId(),
-                                                        now)))
+                        .map(item -> saveItem(order, item, productsBySkuId.get(item.skuId()), now))
                         .toList();
         orderReservationService.applyCurrentPrices(order.getMemberId(), orderItems, now);
         order.updateAmounts(orderItems, now);
         return OrderView.from(order, orderItems);
+    }
+
+    private OrderItem saveItem(
+            Order order, CreateOrderCommand.Item item, ProductDisplay product, Instant now) {
+        return orderItemRepository.save(
+                OrderItem.create(
+                        order.getId(),
+                        item.skuId(),
+                        item.productVersion(),
+                        product.name(),
+                        product.optionName(),
+                        item.quantity(),
+                        item.memberCouponId(),
+                        now));
     }
 
     private List<OrderItem> findItems(Order order) {
@@ -184,8 +196,9 @@ public class OrderService {
         }
     }
 
-    /** 요청한 버전이 있고 지금 주문할 수 있는 상품인지 확인한다. */
-    private void validateProducts(List<CreateOrderCommand.Item> requestedItems) {
+    /** 요청한 버전이 있고 지금 주문할 수 있는 상품인지 확인하고, 주문 당시 정보를 SKU ID별로 반환한다. */
+    private Map<Long, ProductDisplay> findOrderableProducts(
+            List<CreateOrderCommand.Item> requestedItems) {
         List<Long> skuIds = requestedItems.stream().map(CreateOrderCommand.Item::skuId).toList();
         Map<Long, Long> productIdsBySkuId = skuService.getProductIds(skuIds);
         List<ProductVersion> productVersions =
@@ -198,6 +211,7 @@ public class OrderService {
                                                 item.productVersion()))
                         .toList();
         Map<ProductVersion, ProductDisplay> products = catalogClient.findProducts(productVersions);
+        Map<Long, ProductDisplay> productsBySkuId = new HashMap<>();
         for (ProductVersion productVersion : productVersions) {
             ProductDisplay product = products.get(productVersion);
             if (product == null) {
@@ -207,7 +221,9 @@ public class OrderService {
             if (!product.orderable()) {
                 throw new ProductNotOrderableException(productVersion.productId());
             }
+            productsBySkuId.put(productVersion.skuId(), product);
         }
+        return productsBySkuId;
     }
 
     private void validateCart(UUID memberId, List<CreateOrderCommand.Item> requestedItems) {

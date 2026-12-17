@@ -27,6 +27,7 @@ import com.shoppinglive.commercecore.order.dto.PaymentWindow;
 import com.shoppinglive.commercecore.order.dto.SellerAmount;
 import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.entity.OrderRefundStatus;
+import com.shoppinglive.commercecore.order.event.OrderEventOutbox;
 import com.shoppinglive.commercecore.order.event.PaymentCompensationOutbox;
 import com.shoppinglive.commercecore.order.exception.CartQuantityChangedException;
 import com.shoppinglive.commercecore.order.exception.OrderAmountChangedException;
@@ -120,6 +121,7 @@ class OrderPostgresTest {
         OrderReservationService.class,
         OrderCheckoutService.class,
         PaymentCompensationOutbox.class,
+        OrderEventOutbox.class,
         EventOutbox.class,
         OrderQueryService.class,
         OrderDetailService.class,
@@ -696,9 +698,9 @@ class OrderPostgresTest {
 
         ApprovalStart retry = startApproval(order);
         Instant previousDeadline = retry.resultDeadline().minusSeconds(30);
-        assertThat(orderPaymentService.declineApproval(order.id(), previousDeadline))
+        assertThat(orderPaymentService.declineApproval(order.id(), previousDeadline, null))
                 .isEqualTo(Order.Status.PROCESSING);
-        assertThat(orderPaymentService.declineApproval(order.id(), retry.resultDeadline()))
+        assertThat(orderPaymentService.declineApproval(order.id(), retry.resultDeadline(), null))
                 .isEqualTo(Order.Status.PENDING);
     }
 
@@ -708,7 +710,7 @@ class OrderPostgresTest {
         OrderView order = pendingOrder();
         ApprovalStart approval = startApproval(order);
         jdbc.update("update orders set expires_at=clock_timestamp() where id=?", order.id());
-        assertThat(orderPaymentService.declineApproval(order.id(), approval.resultDeadline()))
+        assertThat(orderPaymentService.declineApproval(order.id(), approval.resultDeadline(), null))
                 .isEqualTo(Order.Status.EXPIRED);
         assertThat(reserved()).isZero();
         verify(couponRedemptionService).release(memberId, List.of(memberCouponId));

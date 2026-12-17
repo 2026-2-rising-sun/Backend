@@ -2,6 +2,7 @@ package com.shoppinglive.commercecore.sku.service;
 
 import com.shoppinglive.commercecore.sku.dto.SellerSkuView;
 import com.shoppinglive.commercecore.sku.dto.SkuInfo;
+import com.shoppinglive.commercecore.sku.dto.SkuOwner;
 import com.shoppinglive.commercecore.sku.entity.Sku;
 import com.shoppinglive.commercecore.sku.event.SkuSnapshotOutbox;
 import com.shoppinglive.commercecore.sku.exception.SkuNotFoundException;
@@ -11,6 +12,7 @@ import com.shoppinglive.commercecore.sku.repository.SkuRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -120,6 +122,13 @@ public class SkuService {
     public Map<Long, UUID> getSellerIds(final List<Long> skuIds) {
         return skuRepository.findAllById(skuIds).stream()
                 .collect(Collectors.toMap(Sku::getSkuId, Sku::getSellerId));
+    }
+
+    /** 나중에 잠그고 읽을 재고가 이전 값으로 남지 않도록 SKU 엔티티를 읽지 않는다. */
+    @Transactional(readOnly = true)
+    public Map<Long, SkuOwner> getOwners(final List<Long> skuIds) {
+        return skuRepository.findOwners(skuIds).stream()
+                .collect(Collectors.toMap(SkuOwner::skuId, Function.identity()));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
