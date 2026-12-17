@@ -25,7 +25,7 @@ public class ConsumerObservation {
     }
 
     @Around(
-            "(execution(* com.shoppinglive.notification..event.*EventListener.consume(..)) || execution(* com.shoppinglive.notification.commerce.event.CommerceNotificationListener.consume(..))) && args(record)")
+            "execution(* com.shoppinglive.notification..event.*EventListener.consume(..)) && args(record)")
     public Object delivery(
             ProceedingJoinPoint call,
             org.apache.kafka.clients.consumer.ConsumerRecord<String, String> record)
@@ -67,11 +67,10 @@ public class ConsumerObservation {
     public Object consume(ProceedingJoinPoint call) throws Throwable {
         NewNotification notification = (NewNotification) call.getArgs()[0];
         if (!java.util.Set.of(
-                        "PaymentSucceeded",
-                        "PaymentFailed",
-                        "OrderCancelled",
+                        "OrderPaid",
+                        "OrderPaymentDeclined",
                         "OrderExpired",
-                        "RefundCompleted",
+                        "OrderRefunded",
                         "CouponIssued",
                         "Restocked")
                 .contains(notification.eventType())) return call.proceed();
