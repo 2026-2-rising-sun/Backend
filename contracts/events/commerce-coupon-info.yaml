@@ -1,14 +1,14 @@
 asyncapi: 3.1.0
 info:
   title: Commerce 쿠폰 표시 이벤트 계약
-  version: 1.1.0
+  version: 1.2.0
   description: 쿠폰 생성·발급·수량 소진 시 전달하는 전체 표시 스냅샷.
 defaultContentType: application/json
 channels:
   couponInfo:
     address: commerce.coupon-info.v1
     description: |-
-      쿠폰의 전체 표시 상태를 Catalog·Notification에 전달한다.
+      쿠폰의 전체 표시 상태를 Catalog·Notification·ClickHouse에 전달한다.
 
       - **발행:** 생성·수량 소진과 회원별 최초 발급(`CouponIssued`). 쿠폰은 수정할 수 없어 `CouponUpdated`는 더 이상 발행하지 않으며, 이전에 발행한 메시지를 읽기 위해 형식만 남긴다. 재요청·예약·사용·해제·환불은 제외한다.
       - **반영:** Catalog는 더 큰 `snapshotVersion`만 원자적으로 반영하고 상품 목록 전체를 교체한다. Notification은 `eventId/memberId`로 중복을 제거한다.
@@ -69,6 +69,7 @@ components:
           occurredAt: '2026-10-14T09:00:00Z'
           payload:
             couponId: coupon-opaque-id
+            sellerId: 33333333-3333-4333-8333-333333333333
             snapshotVersion: 1
             name: 상품 할인 쿠폰
             fixedDiscount: 1000
@@ -102,6 +103,7 @@ components:
           occurredAt: '2026-10-14T09:00:00Z'
           payload:
             couponId: coupon-opaque-id
+            sellerId: 33333333-3333-4333-8333-333333333333
             snapshotVersion: 2
             name: 상품 할인 쿠폰
             fixedDiscount: 1000
@@ -133,6 +135,7 @@ components:
           occurredAt: '2026-10-15T10:00:00Z'
           payload:
             couponId: coupon-opaque-id
+            sellerId: 33333333-3333-4333-8333-333333333333
             snapshotVersion: 2
             name: 상품 할인 쿠폰
             fixedDiscount: 1000
@@ -167,6 +170,7 @@ components:
           occurredAt: '2026-10-14T09:00:00Z'
           payload:
             couponId: coupon-opaque-id
+            sellerId: 33333333-3333-4333-8333-333333333333
             snapshotVersion: 1
             name: 상품 할인 쿠폰
             fixedDiscount: 1000
@@ -234,6 +238,10 @@ components:
       properties:
         couponId:
           $ref: '#/components/schemas/CouponId'
+        sellerId:
+          type: string
+          format: uuid
+          description: 쿠폰을 만든 판매자. 1.2.0에서 추가했으며 그 전에 발행한 메시지에는 없다.
         snapshotVersion:
           type: integer
           format: int64

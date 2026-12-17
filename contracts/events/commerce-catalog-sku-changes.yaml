@@ -1,7 +1,7 @@
 asyncapi: 3.1.0
 info:
-  title: CommerceCore SKU 가격·가용 재고 변경
-  version: 1.0.0
+  title: CommerceCore SKU 가격·가용 재고 변경과 재입고
+  version: 1.1.0
 defaultContentType: application/json
 channels:
   skuChanges:
@@ -9,12 +9,16 @@ channels:
     description: >-
       키와 aggregateId는 sku:{skuId}다. priceVersion과 inventoryVersion은 Core가 각각 올린다. Catalog는 버전을 비교하지 않고 같은 키로 받은 순서대로 덮어쓴다.
       Core는 가격 변경을 즉시 기록하고 가용 재고는 배치에서 최신 수량을 기록한다.
+      SkuRestocked는 가용 재고가 0에서 양수로 바뀐 SKU를 배치가 모아 보낸다. 판매자 조정·환불·예약 해제를 구분하지 않으며, 보낼 때 다시 0이거나 판매가 끝났으면 보내지 않는다.
+      이벤트와 필드는 추가될 수 있다. 소비자는 모르는 eventType과 필드를 건너뛴다. Catalog는 가격·재고만, Notification은 재입고만 쓴다.
       Debezium이 Core Outbox에서 이 토픽으로 전달한다. 로컬 프로필에서는 Debezium 없이 일반 relay가 같은 내용으로 보낸다.
     messages:
       SkuPriceChanged:
         $ref: '#/components/messages/SkuPriceChanged'
       SkuInventorySnapshotChanged:
         $ref: '#/components/messages/SkuInventorySnapshotChanged'
+      SkuRestocked:
+        $ref: '#/components/messages/SkuRestocked'
 operations:
   publishSkuChanges:
     action: send
@@ -23,6 +27,7 @@ operations:
     messages:
       - $ref: '#/channels/skuChanges/messages/SkuPriceChanged'
       - $ref: '#/channels/skuChanges/messages/SkuInventorySnapshotChanged'
+      - $ref: '#/channels/skuChanges/messages/SkuRestocked'
 components:
   messages:
     SkuPriceChanged:
@@ -35,7 +40,6 @@ components:
           bindingVersion: 0.5.0
       payload:
         type: object
-        additionalProperties: false
         required: &envelopeFields [eventId, eventType, schemaVersion, source, aggregateId, occurredAt, payload]
         properties:
           eventId: &eventId {type: string, format: uuid}
@@ -46,7 +50,6 @@ components:
           eventType: {type: string, const: SkuPriceChanged}
           payload:
             type: object
-            additionalProperties: false
             required: [skuId, price, priceVersion]
             properties:
               skuId: {type: integer, minimum: 1}
@@ -66,7 +69,6 @@ components:
       bindings: *skuBindings
       payload:
         type: object
-        additionalProperties: false
         required: *envelopeFields
         properties:
           eventId: *eventId
@@ -77,7 +79,6 @@ components:
           eventType: {type: string, const: SkuInventorySnapshotChanged}
           payload:
             type: object
-            additionalProperties: false
             required: [skuId, available, inventoryVersion]
             properties:
               skuId: {type: integer, minimum: 1}
@@ -92,3 +93,44 @@ components:
             aggregateId: 'sku:505'
             occurredAt: '2026-12-13T01:01:00Z'
             payload: {skuId: 505, available: 9, inventoryVersion: 2}
+    SkuRestocked:
+      name: SkuRestocked
+      summary: 품절이던 SKU를 다시 살 수 있게 됐다.
+      bindings: *skuBindings
+      payload:
+        type: object
+        required: *envelopeFields
+        properties:
+          eventId: *eventId
+          schemaVersion: *schemaVersion
+          source: *source
+          aggregateId: *aggregateId
+          occurredAt: *occurredAt
+          eventType: {type: string, const: SkuRestocked}
+          payload:
+            type: object
+            required: [skuId, productId, sellerId, productName, optionName, available, restockedAt]
+            properties:
+              skuId: {type: integer, minimum: 1}
+              productId: {type: integer, minimum: 1}
+              sellerId: {type: string, format: uuid}
+              productName: {type: string, minLength: 1, description: 발행할 때 Catalog에서 조회한 이름}
+              optionName: {type: [string, 'null'], description: 옵션 값을 이어 붙인 이름. 옵션이 없으면 null}
+              available: {type: integer, minimum: 1, maximum: 2147483647, description: 발행할 때의 가용 재고}
+              restockedAt: {type: string, format: date-time, description: 배치가 재입고를 확인한 시각}
+      examples:
+        - payload:
+            eventId: 5b0d8a3e-2f64-4f0a-8c1b-6a7e9d3c2f41
+            eventType: SkuRestocked
+            schemaVersion: 1
+            source: commercecore-service
+            aggregateId: 'sku:505'
+            occurredAt: '2026-12-18T01:02:00Z'
+            payload:
+              skuId: 505
+              productId: 501
+              sellerId: 33333333-3333-4333-8333-333333333333
+              productName: 가을 니트
+              optionName: 아이보리 / M
+              available: 30
+              restockedAt: '2026-12-18T01:02:00Z'

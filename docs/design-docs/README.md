@@ -10,6 +10,7 @@
 | JWT·서버 세션 확인 | [인증](flows/authentication.md) |
 | Core 환불 결과 소비 실패(DLT) 처리 | [Kafka DLT](flows/kafka-dlt.md) |
 | 방문·상품 상세·구매 클릭 기록 | [행동 로그](flows/behavior-log.md) |
+| 알림·지표에 쓰는 이벤트(목표 설계) | [알림과 분석 이벤트](flows/notification-analytics.md) |
 | 로컬 미들웨어·서비스별 DB·테스트 격리 | [로컬 실행 환경](flows/local-environment.md) |
 
 ## 서비스별 설계

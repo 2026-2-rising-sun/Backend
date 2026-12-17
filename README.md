@@ -22,9 +22,12 @@
 - **Payment**: 결제·환불 실행, 원장
 - **Notification**: 알림함
 
-## 서비스 간 통신
+## 서비스 간 이벤트
 
-![서비스 간 통신](docs/assets/diagrams/svg/communication-detail.svg)
+![전체 토픽과 이벤트 목표 설계](docs/assets/diagrams/svg/event-topics-target.svg)
+
+앞으로 구현할 목표 설계입니다. 왼쪽 서비스가 이벤트를 발행하고 오른쪽 서비스가 받습니다.
+[알림과 분석 이벤트 설계](docs/design-docs/flows/notification-analytics.md)
 
 ## 핵심 흐름
 

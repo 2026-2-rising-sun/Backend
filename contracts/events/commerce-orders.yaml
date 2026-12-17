@@ -1,0 +1,340 @@
+asyncapi: 3.1.0
+info:
+  title: CommerceCore 주문 이벤트
+  version: 1.0.0
+  description: 결제 시작부터 환불까지 주문에 일어난 일. 알림과 매출 지표의 기준이다.
+defaultContentType: application/json
+channels:
+  orders:
+    address: commerce.orders.v1
+    description: |-
+      - **키:** Kafka key와 aggregateId는 `order:{orderId}`다. 주문번호는 주문서로 되돌릴 때 새로 발급되므로 키로 쓰지 않는다.
+      - **발행:** 주문 상태 변경과 같은 트랜잭션의 Outbox에 기록하고 일반 relay가 보낸다.
+      - **순서:** relay가 한 인스턴스일 때 같은 주문의 이벤트는 기록한 순서대로 도착한다. 환불도 같은 키를 쓴다.
+      - **중복:** 최소 1회 전달이다. 소비자는 `eventId`로 한 번만 반영한다.
+      - **내용:** 발생 시점의 주문 전체를 싣는다. 품목의 쿠폰은 주문 취소나 전액 환불로 연결이 지워지기 전의 값이다.
+      - **이름:** `productName`·`optionName`은 주문을 만들 때 저장한 값이다. 이 저장을 시작하기 전의 주문이면 null이다.
+      - **호환:** 이벤트와 필드는 추가될 수 있다. 소비자는 모르는 `eventType`과 필드를 건너뛴다.
+    messages:
+      OrderPaymentStarted:
+        $ref: '#/components/messages/OrderPaymentStarted'
+      OrderPaid:
+        $ref: '#/components/messages/OrderPaid'
+      OrderPaymentDeclined:
+        $ref: '#/components/messages/OrderPaymentDeclined'
+      OrderExpired:
+        $ref: '#/components/messages/OrderExpired'
+      OrderRefunded:
+        $ref: '#/components/messages/OrderRefunded'
+operations:
+  publishOrders:
+    action: send
+    channel:
+      $ref: '#/channels/orders'
+    messages:
+    - $ref: '#/channels/orders/messages/OrderPaymentStarted'
+    - $ref: '#/channels/orders/messages/OrderPaid'
+    - $ref: '#/channels/orders/messages/OrderPaymentDeclined'
+    - $ref: '#/channels/orders/messages/OrderExpired'
+    - $ref: '#/channels/orders/messages/OrderRefunded'
+components:
+  messageTraits:
+    order:
+      bindings:
+        kafka:
+          key:
+            $ref: '#/components/schemas/OrderKey'
+          bindingVersion: 0.5.0
+  messages:
+    OrderPaymentStarted:
+      name: OrderPaymentStarted
+      summary: 결제 승인을 요청하기 시작했다. 거절 뒤 다시 시도하면 같은 주문에서 여러 번 나온다.
+      traits:
+      - $ref: '#/components/messageTraits/order'
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - properties:
+            eventType: {const: OrderPaymentStarted}
+            payload:
+              properties:
+                status: {const: PROCESSING}
+      examples:
+      - payload:
+          eventId: 0d5c8a52-3f0e-4a37-9a59-5f3a2f6f1a01
+          eventType: OrderPaymentStarted
+          schemaVersion: 1
+          source: commercecore-service
+          aggregateId: 'order:9001'
+          occurredAt: '2026-12-18T03:00:00Z'
+          payload:
+            orderId: 9001
+            orderNumber: PG-3f1f6a0e-58a4-4d3b-8e61-0c7d5a9b2e10
+            memberId: 11111111-1111-4111-8111-111111111111
+            amounts: &amounts {total: 50000, discount: 5000, paid: 45000}
+            items: &items
+            - orderItemId: 70001
+              skuId: 505
+              productId: 501
+              sellerId: 33333333-3333-4333-8333-333333333333
+              productName: 가을 니트
+              optionName: 아이보리 / M
+              quantity: 2
+              unitPrice: 25000
+              discountAmount: 5000
+              couponId: coupon-opaque-id
+              memberCouponId: 22222222-2222-4222-8222-222222222222
+            status: PROCESSING
+    OrderPaid:
+      name: OrderPaid
+      summary: 결제가 확정됐다. 주문마다 한 번만 나온다.
+      traits:
+      - $ref: '#/components/messageTraits/order'
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - properties:
+            eventType: {const: OrderPaid}
+            payload:
+              required: [paidAt]
+              properties:
+                status: {const: PAID}
+                paidAt:
+                  $ref: '#/components/schemas/Timestamp'
+      examples:
+      - payload:
+          eventId: 0d5c8a52-3f0e-4a37-9a59-5f3a2f6f1a02
+          eventType: OrderPaid
+          schemaVersion: 1
+          source: commercecore-service
+          aggregateId: 'order:9001'
+          occurredAt: '2026-12-18T03:00:03Z'
+          payload:
+            orderId: 9001
+            orderNumber: PG-3f1f6a0e-58a4-4d3b-8e61-0c7d5a9b2e10
+            memberId: 11111111-1111-4111-8111-111111111111
+            amounts: *amounts
+            items: *items
+            status: PAID
+            paidAt: '2026-12-18T03:00:03Z'
+    OrderPaymentDeclined:
+      name: OrderPaymentDeclined
+      summary: 결제되지 않은 것이 확인됐다. 결제 기한이 이미 지났으면 status가 EXPIRED이고 OrderExpired는 따로 보내지 않는다.
+      traits:
+      - $ref: '#/components/messageTraits/order'
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - properties:
+            eventType: {const: OrderPaymentDeclined}
+            payload:
+              required: [reason, retryable, expiresAt]
+              properties:
+                status: {enum: [PENDING, EXPIRED]}
+                reason:
+                  type: [string, 'null']
+                  description: 구매자에게 보여 줄 거절 사유. Payment가 사유를 주지 않았으면 null이다.
+                retryable:
+                  type: boolean
+                  description: 같은 주문으로 다시 결제할 수 있는지. status가 PENDING이면 true, EXPIRED면 false다.
+                expiresAt:
+                  description: 다시 결제할 수 있는 기한.
+                  $ref: '#/components/schemas/Timestamp'
+      examples:
+      - payload:
+          eventId: 0d5c8a52-3f0e-4a37-9a59-5f3a2f6f1a03
+          eventType: OrderPaymentDeclined
+          schemaVersion: 1
+          source: commercecore-service
+          aggregateId: 'order:9001'
+          occurredAt: '2026-12-18T03:00:03Z'
+          payload:
+            orderId: 9001
+            orderNumber: PG-3f1f6a0e-58a4-4d3b-8e61-0c7d5a9b2e10
+            memberId: 11111111-1111-4111-8111-111111111111
+            amounts: *amounts
+            items: *items
+            status: PENDING
+            reason: 잔액이 부족합니다.
+            retryable: true
+            expiresAt: '2026-12-18T03:09:00Z'
+    OrderExpired:
+      name: OrderExpired
+      summary: 결제 기한이나 승인 결과 확인 기한이 지나 주문을 끝냈다.
+      traits:
+      - $ref: '#/components/messageTraits/order'
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - properties:
+            eventType: {const: OrderExpired}
+            payload:
+              properties:
+                status: {const: EXPIRED}
+      examples:
+      - payload:
+          eventId: 0d5c8a52-3f0e-4a37-9a59-5f3a2f6f1a04
+          eventType: OrderExpired
+          schemaVersion: 1
+          source: commercecore-service
+          aggregateId: 'order:9001'
+          occurredAt: '2026-12-18T03:09:01Z'
+          payload:
+            orderId: 9001
+            orderNumber: PG-3f1f6a0e-58a4-4d3b-8e61-0c7d5a9b2e10
+            memberId: 11111111-1111-4111-8111-111111111111
+            amounts: *amounts
+            items: *items
+            status: EXPIRED
+    OrderRefunded:
+      name: OrderRefunded
+      summary: 고객 환불 요청 한 건이 성공해 주문에 반영됐다. 부분 환불이면 환불마다 나온다. 주문 만료 뒤의 결제 보상은 포함하지 않는다.
+      traits:
+      - $ref: '#/components/messageTraits/order'
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - properties:
+            eventType: {const: OrderRefunded}
+            payload:
+              required: [refund]
+              properties:
+                status: {const: PAID}
+                refund:
+                  $ref: '#/components/schemas/Refund'
+      examples:
+      - payload:
+          eventId: 0d5c8a52-3f0e-4a37-9a59-5f3a2f6f1a05
+          eventType: OrderRefunded
+          schemaVersion: 1
+          source: commercecore-service
+          aggregateId: 'order:9001'
+          occurredAt: '2026-12-19T01:00:00Z'
+          payload:
+            orderId: 9001
+            orderNumber: PG-3f1f6a0e-58a4-4d3b-8e61-0c7d5a9b2e10
+            memberId: 11111111-1111-4111-8111-111111111111
+            amounts: *amounts
+            items: *items
+            status: PAID
+            refund:
+              refundId: 81001
+              amount: 45000
+              completedAt: '2026-12-19T01:00:00Z'
+              items:
+              - {orderItemId: 70001, quantity: 2, amount: 45000, couponRestored: true}
+  schemas:
+    Timestamp:
+      type: string
+      format: date-time
+    PositiveId:
+      type: integer
+      format: int64
+      minimum: 1
+    Amount:
+      type: integer
+      format: int64
+      minimum: 0
+      description: 원 단위 금액.
+    OrderKey:
+      type: string
+      pattern: ^order:[1-9][0-9]*$
+    Envelope:
+      type: object
+      required: [eventId, eventType, schemaVersion, source, aggregateId, occurredAt, payload]
+      properties:
+        eventId: {type: string, format: uuid}
+        eventType: {type: string}
+        schemaVersion: {const: 1}
+        source: {const: commercecore-service}
+        aggregateId:
+          $ref: '#/components/schemas/OrderKey'
+        occurredAt:
+          $ref: '#/components/schemas/Timestamp'
+        payload:
+          $ref: '#/components/schemas/Order'
+    Order:
+      type: object
+      required: [orderId, orderNumber, memberId, status, amounts, items]
+      properties:
+        orderId:
+          $ref: '#/components/schemas/PositiveId'
+        orderNumber:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: 이벤트 시점의 주문번호. Payment의 orderRef와 같은 값이다.
+        memberId: {type: string, format: uuid}
+        status:
+          type: string
+          description: 이 이벤트를 반영한 뒤의 주문 상태. 환불은 주문이 아니라 품목 상태를 바꾸므로 PAID로 남는다.
+        amounts:
+          type: object
+          required: [total, discount, paid]
+          description: 주문할 때의 금액. paid는 total에서 discount를 뺀 값이며 환불해도 바뀌지 않는다.
+          properties:
+            total:
+              $ref: '#/components/schemas/Amount'
+            discount:
+              $ref: '#/components/schemas/Amount'
+            paid:
+              $ref: '#/components/schemas/Amount'
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/OrderItem'
+    OrderItem:
+      type: object
+      required: [orderItemId, skuId, productId, sellerId, productName, optionName, quantity, unitPrice,
+        discountAmount, couponId, memberCouponId]
+      properties:
+        orderItemId:
+          $ref: '#/components/schemas/PositiveId'
+        skuId:
+          $ref: '#/components/schemas/PositiveId'
+        productId:
+          $ref: '#/components/schemas/PositiveId'
+        sellerId: {type: string, format: uuid}
+        productName: {type: [string, 'null']}
+        optionName:
+          type: [string, 'null']
+          description: 옵션 값을 이어 붙인 이름. 옵션이 없는 상품이면 null이다.
+        quantity: {type: integer, minimum: 1}
+        unitPrice:
+          $ref: '#/components/schemas/Amount'
+        discountAmount:
+          description: 이 품목 전체에 적용한 쿠폰 할인액.
+          $ref: '#/components/schemas/Amount'
+        couponId: {type: [string, 'null']}
+        memberCouponId: {type: [string, 'null']}
+    Refund:
+      type: object
+      required: [refundId, amount, completedAt, items]
+      properties:
+        refundId:
+          $ref: '#/components/schemas/PositiveId'
+        amount:
+          description: 이번 환불 금액.
+          $ref: '#/components/schemas/Amount'
+        completedAt:
+          description: Core가 환불 결과를 주문에 반영한 시각.
+          $ref: '#/components/schemas/Timestamp'
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [orderItemId, quantity, amount, couponRestored]
+            properties:
+              orderItemId:
+                $ref: '#/components/schemas/PositiveId'
+              quantity:
+                type: integer
+                minimum: 1
+                description: 이번에 환불한 수량. 누적 수량이 아니다.
+              amount:
+                $ref: '#/components/schemas/Amount'
+              couponRestored:
+                type: boolean
+                description: 이 환불로 품목이 전액 환불돼 쿠폰을 돌려줬는지.
