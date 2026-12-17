@@ -8,7 +8,7 @@
 결제 생성·결제창·승인·결과 불명 복구·만료와 PG 장애 대응(PG 라우팅·서킷 브레이커)을 다룬다. 환불은 [환불](refund.md), 분개는 [원장](ledger.md)에 있다.
 
 - 설계 근거: 구현 전 Payment 목표 설계(2026-12에 삭제. `916bf3f9`의 `docs/design-docs/services/payment/design.md`) — `#f1`–`#f6`, `#api`, `#states`, `#toss`, `#mapping`. `EC n`은 그 문서 `#edge` 표의 번호다.
-- 결제 1차(PR #352–#359)에서 구현했다. 자동 테스트(`@DisplayName`의 ID)와 실제 토스 테스트 키 확인(#366)이 검증이다. Commerce 쪽 기준은 [주문·결제](../../../flows/requirements/order-payment.md)에 있다([ADR 0337-2](../../../../adr/0337-2-payment-replacement.md)).
+- 결제 1차(PR #352–#359)에서 구현했다. 자동 테스트(`@DisplayName`의 ID)와 실제 토스 테스트 키 확인(#366)이 검증이다. Commerce 쪽 흐름은 [주문·결제](../../../flows/order-payment.md)에 있다([ADR 0337-2](../../../../adr/0337-2-payment-replacement.md)).
 - ID는 바꾸지 않는다. 테스트 `@DisplayName`에 ID를 넣는다. 예: `"[PAY-CREATE-03] 같은 orderRef에 금액이 다르면 거절한다"`.
 - `(제안)` 표시 오류 코드는 원본에 없어 새로 정한 값이다.
 - `PAY-ROUTE-*`·`PAY-CB-*`·`PAY-DATA-04`는 PG 장애 대응(#400)의 수용 기준이다. 미완료 항목은 체크하지 않았고, 각 ID 끝의 괄호가 구현 이슈다. 결정과 정책 값은 [ADR 0337-6](../../../../adr/0337-6-pg-circuit-breaker-routing.md)에 있다.
