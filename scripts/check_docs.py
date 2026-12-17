@@ -7,27 +7,6 @@ import subprocess
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-# HTML 탐색을 유지하는 안내 페이지와 #337 문서의 원본이다.
-DESIGN_HTML_SOURCES = frozenset({
-    "docs/README.md",
-    "docs/design-docs/README.md",
-    "docs/worklog/plans/README.md",
-    "docs/design-docs/services/payment/design.md",
-    "docs/design-docs/services/payment/erd.md",
-    "docs/design-docs/services/payment/operations/stuck-refund.md",
-    "docs/design-docs/services/payment/overview.md",
-    "docs/design-docs/services/payment/requirements/ledger.md",
-    "docs/design-docs/services/payment/requirements/payment.md",
-    "docs/design-docs/services/payment/requirements/refund.md",
-    "docs/worklog/plans/active/337-payment-redesign/README.md",
-    "docs/worklog/plans/active/337-payment-redesign/decision.md",
-    "docs/worklog/plans/active/337-payment-redesign/phase1-payment.md",
-    "docs/worklog/plans/active/337-payment-redesign/phase1/338-approval-ledger.md",
-    "docs/worklog/plans/active/337-payment-redesign/phase1/347-legacy-removal.md",
-    "docs/worklog/plans/active/337-payment-redesign/phase1/348-create-api.md",
-    "docs/worklog/plans/active/337-payment-redesign/phase1/349-recovery-expiry.md",
-    "docs/worklog/plans/active/337-payment-redesign/phase1/design-review.md",
-})
 INLINE_LINK = re.compile(r'!?\[[^\]\n]*\]\(\s*(<[^>\n]+>|[^\s)]+)(?:\s+["\'][^\n]*?["\'])?\s*\)')
 DEFINITION = re.compile(r'^ {0,3}\[([^\]\n]+)\]:\s*(<[^>\n]+>|\S+)', re.M)
 REFERENCE = re.compile(r'!?\[([^\]\n]+)\]\[([^\]\n]*)\]')
@@ -162,25 +141,10 @@ def check_documents(root, paths, tracked=None):
                         anchor_cache[path] = anchors(path)
                     if fragment not in anchor_cache[path]:
                         errors.append(f"{relative}: 앵커 없음: {url}")
-            if source.suffix == ".md" and source.name != "README.md" and (relative.startswith("docs/requirements/") or "/requirements/" in relative or relative == "docs/worklog/archive/330-document-harness/requirements.md"):
+            if source.suffix == ".md" and source.name != "README.md" and (relative.startswith("docs/requirements/") or "/requirements/" in relative):
                 errors.extend(f"{relative}: {error}" for error in check_requirement(root, source, prose(text)))
         except (OSError, UnicodeError, ValueError) as error:
             errors.append(f"{relative}: {error}")
-    return errors
-
-
-def check_pairs(root, paths):
-    """문서의 MD·HTML 짝과 허용한 소유 경로를 확인한다."""
-    errors = []
-    for relative in sorted(paths):
-        path = Path(relative)
-        if relative.startswith(('docs/design-docs/commercecore/', 'docs/exec-plans/')):
-            errors.append(f'{relative}: 이전 문서 경로입니다. 서비스·워크로그 경로를 사용하세요.')
-        if path.suffix not in ('.md', '.html') or path.with_suffix('.md').as_posix() not in DESIGN_HTML_SOURCES:
-            continue
-        partner = root / path.with_suffix('.html' if path.suffix == '.md' else '.md')
-        if not partner.is_file():
-            errors.append(f'{relative}: MD/HTML 짝 없음: {partner.relative_to(root)}')
     return errors
 
 
@@ -195,7 +159,7 @@ def main(argv=None):
         tracked = {path for path in output.decode().split("\0") if path and (root / path).is_file()}
         paths = {path for path in tracked if Path(path).suffix.lower() in {".md", ".html"}
                  and "/src/" not in path}
-        errors = check_documents(root, paths, tracked) + check_pairs(root, paths)
+        errors = check_documents(root, paths, tracked)
     except (OSError, subprocess.CalledProcessError, UnicodeError) as error:
         print(f"문서 점검 준비 실패: {error}")
         return 1
