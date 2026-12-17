@@ -1,9 +1,5 @@
 # 인증·세션 확인 서비스 간 흐름
 
-<!-- visual: relations -->
-
-기준: `e5a1b66bf3b06a971b1242dd02bd623e717c2902`의 코드·계약 조사. #330의 미커밋 문서 변경을 포함하며 업무 코드 변경은 없다. 실제 DB·HTTP·Kafka·PG 실행 검증은 별도다.
-
 ## 책임과 경계
 
 일반 로그아웃, refresh family 만료, JWT 만료, 보안 폐기는 서로 다른 조건이다. 서비스 간 내부 인증은 사용자 JWT 공개 API와 구분해 해당 OpenAPI security를 확인한다.
@@ -23,4 +19,4 @@
 
 - [Member 갱신 토큰·접근 세션](../services/member/overview.md)
 
-[공통 Outbox](../services/common-module/outbox.md) · [이벤트 계약](../../../contracts/events)
+[Member API 계약](../../../contracts/api/member-service.yaml)

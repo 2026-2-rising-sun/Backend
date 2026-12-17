@@ -24,19 +24,3 @@ Compose를 하나로 관리해도 서비스 DB는 `member`, `catalog`, `commerce
 테스트 DB 목록·초기화 스크립트와 테스트 Redis는 Infra가 관리한다. PostgreSQL 회귀는 테스트 전용 DB를 초기화할 수 있으므로 업무 DB 주소를 넘기지 않는다. 같은 DB를 쓰는 테스트 실행을 동시에 시작하지 않고, 병렬 작업에는 별도 테스트 DB를 지정한다.
 
 Kafka 외부 회귀는 업무 토픽에 메시지를 보낼 수 있다. 공용 로컬 앱이 사용하는 브로커 대신 Infra 구성을 바탕으로 준비한 독립 project·브로커를 지정한다. [CDC 독립 검증](https://github.com/2026-2-rising-sun/Infra/blob/main/local/cdc/README.md)의 테스트용 DB와 fixture 브로커도 실제 서비스 종단 검증 환경과 구분한다. 환경변수로 테스트 주소를 지정한 사실만으로 실제 실행·전달 성공을 판단하지 않는다.
-
-## 기존 Backend 격리 스택에서 전환
-
-서비스 분리 PR #326은 기존 Kind·Infra 데이터에 영향을 주지 않으려고 Backend에 별도 미들웨어를 추가했다. #388에서 이 실행 구성을 제거하고 Infra로 통일한다. 과거 워크로그의 포트·검증 결과는 당시 환경의 기록으로 보존한다.
-
-1. 기존 Backend 격리 스택에 연결된 앱과 테스트를 중지한다. 필요한 데이터와 접속 설정을 먼저 확인한다.
-2. Infra의 최신 Compose·환경변수 예시를 기준으로 `local/.env`를 갱신한다. 기존 비밀번호·볼륨은 보존한다.
-3. Infra DB 초기화 스크립트를 재실행해 빠진 DB만 추가한다. 기존 DB·소유자·테이블은 그대로 둔다.
-4. 앱의 예전 DB URL·계정·Kafka·Redis 환경변수와 Payment `.env`를 Infra 연결값으로 바꾼다. local 프로필 기본값만 바꿔도 기존 명시 환경변수가 우선한다.
-5. DB·Kafka 연결과 필요한 CDC 등록 상태를 확인한 후 앱과 대상 테스트를 실행한다.
-
-이전 Backend 볼륨의 데이터는 자동 이전하지 않는다. 새 DB의 초기화 성공은 기존 업무 데이터의 이전·복원 성공이 아니다. 기존 볼륨을 삭제하거나 Kubernetes·운영 환경을 변경하는 작업은 이 전환에 포함하지 않는다.
-
-## 관련 작업
-
-[Backend #388](https://github.com/2026-2-rising-sun/Backend/issues/388) · [Infra #62](https://github.com/2026-2-rising-sun/Infra/issues/62)
