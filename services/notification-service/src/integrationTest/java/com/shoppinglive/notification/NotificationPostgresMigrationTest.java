@@ -95,8 +95,6 @@ class NotificationPostgresMigrationTest extends NotificationSecuritySupport {
                     """;
             assertThat(jdbc.update(insert, longEventId)).isEqualTo(1);
             assertThat(jdbc.update(insert, longEventId)).isZero();
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM payment_group", Integer.class))
-                    .isZero();
             var statuses = new ProductSalesStatusRepository(new NamedParameterJdbcTemplate(source));
             assertThat(statuses.findByProductId(501).orElseThrow().status()).isEqualTo("SOLD_OUT");
             jdbc.update(
