@@ -16,7 +16,10 @@ public class SkuChangeEventListener {
 
     @KafkaListener(topics = SkuChangeEventMessage.TOPIC)
     public void consume(ConsumerRecord<String, String> record) {
-        SkuChangeEventMessage change = SkuChangeEventMessage.parse(record.key(), record.value());
+        SkuChangeEventMessage.parse(record.key(), record.value()).ifPresent(this::apply);
+    }
+
+    private void apply(SkuChangeEventMessage change) {
         switch (change.type()) {
             case PRICE -> changes.applyPrice(change.skuId(), change.value());
             case STOCK -> changes.applyStock(change.skuId(), Math.toIntExact(change.value()));

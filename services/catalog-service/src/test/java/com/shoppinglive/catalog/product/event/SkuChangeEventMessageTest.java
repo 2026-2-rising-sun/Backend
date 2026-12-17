@@ -31,9 +31,18 @@ class SkuChangeEventMessageTest {
     @DisplayName("계약 예시의 가격과 재고를 읽는다")
     void readsContractExamples() {
         assertThat(SkuChangeEventMessage.parse("sku:505", PRICE))
-                .isEqualTo(new SkuChangeEventMessage(505, Type.PRICE, 20000));
+                .contains(new SkuChangeEventMessage(505, Type.PRICE, 20000));
         assertThat(SkuChangeEventMessage.parse("sku:505", STOCK))
-                .isEqualTo(new SkuChangeEventMessage(505, Type.STOCK, 9));
+                .contains(new SkuChangeEventMessage(505, Type.STOCK, 9));
+    }
+
+    @Test
+    @DisplayName("Catalog가 쓰지 않는 이벤트는 건너뛴다")
+    void skipsUnusedEvent() {
+        assertThat(
+                        SkuChangeEventMessage.parse(
+                                "sku:505", PRICE.replace("SkuPriceChanged", "SkuRestocked")))
+                .isEmpty();
     }
 
     @ParameterizedTest
@@ -53,7 +62,6 @@ class SkuChangeEventMessageTest {
                 "commercecore-service|other-service",
                 "67b2d053-9bf1-4327-837f-42d0c0858871|not-uuid",
                 "2026-12-13T01:00:00Z|yesterday",
-                "SkuPriceChanged|SkuRenamed",
                 "\"aggregateId\":\"sku:505\"|\"aggregateId\":\"sku:506\"",
                 "\"skuId\":505|\"skuId\":506",
                 "\"price\":20000|\"price\":0",
