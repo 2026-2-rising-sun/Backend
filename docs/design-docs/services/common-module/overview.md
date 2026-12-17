@@ -2,7 +2,7 @@
 
 공통 응답·오류, 인증/세션 확인, 요청 추적·관측, JPA 감사와 Outbox 구현을 제공한다. 업무 정책과 서비스별 데이터 소유권은 각 서비스에 있다.
 
-- [Outbox 설명](outbox.md) · [발행 흐름](outbox.html)
+- [Outbox 설명](outbox.md)
 - [공통 구현](../../../../common-module/src/main/java/com/shoppinglive/common)
 - [모듈 등록과 의존 방향](../../../../ARCHITECTURE.md)
 

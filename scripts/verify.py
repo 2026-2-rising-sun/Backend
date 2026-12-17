@@ -100,10 +100,6 @@ def commands_for(plan):
 
     if plan["docs_links"]:
         add("docs", [sys.executable, "scripts/check_docs.py"])
-    if plan["api_docs"]:
-        add("api-docs", [sys.executable, "scripts/render_api_docs.py", "--check"])
-    if plan["design_docs"]:
-        add("design-docs", [sys.executable, "scripts/render_design_docs.py", "--check"])
     suites = (("classifier", ".github/scripts/ci"),
               ("api_tests", ".github/scripts/api"), ("harness", "scripts"))
     for flag, directory in suites:

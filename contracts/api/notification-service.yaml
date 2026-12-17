@@ -283,7 +283,7 @@ paths:
       summary: 재입고 알림 신청
       operationId: registerRestockAlert
       description: 신청자는 토큰의 회원이다. 이미 신청한 상품을 다시 신청해도 201이며 신청은 하나만 남는다. 판매 상태는 알림이
-        Commerce 이벤트로 받아 둔 사본으로 확인하므로, 아직 판매정보를 받지 못한 상품은 404이고 판매 중인 상품은 409이다.
+        Commerce 이벤트로 받아 둔 사본으로 확인하므로, 아직 판매정보를 받지 못한 상품은 404이고 품절이 아닌 상품은 409이다.
       requestBody:
         required: true
         content:
@@ -300,7 +300,7 @@ paths:
           description: '판매정보 사본에 없는 상품: NOT_FOUND'
           content: *id001
         '409':
-          description: '판매 중인 상품: CONFLICT. 재입고 알림은 품절을 전제한다'
+          description: '품절(SOLD_OUT)이 아닌 상품: CONFLICT. 재입고 알림은 품절 상품만 신청할 수 있다'
           content: *id001
         '401':
           description: 토큰 누락, 무효 또는 보안 폐기된 세션

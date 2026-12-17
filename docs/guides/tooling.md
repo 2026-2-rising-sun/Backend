@@ -31,23 +31,13 @@
 - API 자동 선택은 경로·HTTP 메서드 중심이다. DTO·응답·인증·멱등성 의미는 직접 계약과 대조하고 필요한 기존 검사를 추가 실행한다. 선택기가 postgres 단독 테스트의 실행 공백을 해결하지는 않는다.
 - 포맷 자동 수정·코드 수정·Git 작업은 실행기 기능이 아니다. 실패 로그를 읽고 에이전트가 범위 안에서 수정·재검증한다.
 
-## 문서와 HTML
+## 문서 검사
 
 ```bash
 scripts/check-docs.sh
-scripts/render-api-docs.sh
-scripts/render-api-docs.sh --check
-.venv-api/bin/python scripts/render_design_docs.py
-.venv-api/bin/python scripts/render_design_docs.py --check
 ```
 
-API 렌더러는 [render_api_docs.py](../../scripts/render_api_docs.py)와 고정 Python 의존성을 사용한다. 계약 YAML에서 서비스·모듈별 `api.md`·`api.html`을 함께 생성한다. YAML의 경로·인증·요청·응답·전체 선언과 로컬 JSON Pointer 참조를 표시한다. 외부 CDN·실행 중인 API 서버가 필요 없고 HTTP 요청을 보내는 기능은 없다. 스키마의 의미 검증이나 실제 응답 검증을 대신하지 않는다.
-
-`render_design_docs.py`는 문서 지도와 #337의 [관리 대상 목록](../../scripts/check_docs.py)에 있는 설계 HTML을 갱신한다. Payment 수작업 목표 설계는 MD의 `html: authored` 표시와 HTML에 기록한 MD 지문을 대조한다. 관리 문서를 옮길 때는 목록과 참조 경로를 함께 갱신한다. 두 생성기의 `--check`는 불일치를 종료 코드 1로 보고한다.
-
-CI와 로컬 실행기는 같은 분류기로 문서 검사를 선택한다. 문서 변경이나 파일 삭제·이동은 유지 문서 전체의 링크와 요구사항을 확인한다. API 계약·생성물 변경은 API 최신성을, 관리 대상 설계 변경은 설계 HTML 최신성을 확인한다. 공통 템플릿·렌더링 의존성 변경은 두 생성기를 검사한다. 실행 전 `scripts/check.sh --dry-run`으로 선택 결과를 볼 수 있다.
-
-쉘 진입점의 `PYTHON`에는 실행 파일 경로 또는 명령 이름을 지정한다. `check.sh`와 API 생성은 기본 `.venv-api/bin/python`을 우선 사용하며, 문서 링크 검사는 표준 라이브러리만 사용한다. 프레젠테이션의 의미·표시·탐색은 [문서 관리 기준](../README.md#작성갱신완료)을 따른다.
+저장소의 MD 링크·앵커와 요구사항 상태 구조를 확인한다. 표준 라이브러리만 사용한다. CI와 로컬 실행기는 같은 분류기로 문서 변경을 골라 이 검사를 선택하며, 실행 전 `scripts/check.sh --dry-run`으로 선택 결과를 볼 수 있다.
 
 ## 포맷과 빌드
 
@@ -119,13 +109,7 @@ Member·Notification의 일반 통합 테스트도 환경변수로 DB가 바뀔 
 
 ## Kafka와 이벤트 표본
 
-CommerceCore의 `SalesInfoEventKafkaTest`, `CouponSyncKafkaTest`는 `COMMERCECORE_TEST_KAFKA_SERVERS`가 비어 있으면 스킵된다. 격리된 브로커를 준비한 후 해당 환경변수를 설정하고 일반 `integrationTest`에서 선택해 실행한다. 환경변수만 바꾼 재실행은 `--rerun-tasks`로 이전 결과 재사용을 피한다.
-
-```bash
-./gradlew :services:commercecore-service:integrationTest --tests '*SalesInfoEventKafkaTest' --tests '*CouponSyncKafkaTest' --rerun-tasks
-```
-
-CommerceCore의 `SalesInfoMainConfigurationKafkaTest`는 main YAML을 직접 읽어 EmbeddedKafka 전송과 중복 설정 오류 재현을 검사하며 기본 `integrationTest`에서 항상 실행된다. Catalog의 `SalesInfoEventKafkaTest`도 EmbeddedKafka를 사용하고 일반 `integrationTest`에 포함된다. 전용 `kafka` 태그나 `kafkaTest` 작업은 없다. 브로커 기반 검증과 동일 JVM의 EmbeddedKafka 검증을 구분한다.
+Kafka 테스트는 모두 같은 JVM의 EmbeddedKafka를 사용하고 일반 `integrationTest`에 포함된다. CommerceCore는 `RefundResultKafkaTest`, Catalog는 SKU·쿠폰 이벤트 소비 테스트가 있다. 전용 `kafka` 태그나 `kafkaTest` 작업은 없다. EmbeddedKafka 통과를 외부 브로커 전달 검증으로 확대하지 않는다.
 
 ## API·이벤트 계약 검사
 

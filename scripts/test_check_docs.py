@@ -120,29 +120,7 @@ class DocumentChecks(unittest.TestCase):
         self.assertEqual(check_docs.main(["--root", str(self.root)]), 0)
 
 
-class DocumentPairs(unittest.TestCase):
-    def test_general_design_decisions_and_records_can_be_markdown_only(self):
-        """일반 문서에는 HTML 짝을 요구하지 않는다."""
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            for name in ('design-docs/flows/order-payment', 'adr/0002-layout', 'worklog/2026-11-17'):
-                source = root / ('docs/' + name + '.md')
-                source.parent.mkdir(parents=True, exist_ok=True)
-                source.write_text('# 예제')
-                self.assertEqual(check_docs.check_pairs(root, [source.relative_to(root).as_posix()]), [])
-                source.with_suffix('.html').write_text('<h1>예제</h1>')
-                self.assertEqual(check_docs.check_pairs(root, [source.relative_to(root).as_posix()]), [])
-
-    def test_required_pair_must_have_both_files(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            source = root / 'docs/design-docs/services/payment/design.md'
-            source.parent.mkdir(parents=True)
-            source.write_text('# 목표 설계')
-            self.assertTrue(check_docs.check_pairs(root, [source.relative_to(root).as_posix()]))
-            source.rename(source.with_suffix('.html'))
-            self.assertTrue(check_docs.check_pairs(root, [source.with_suffix('.html').relative_to(root).as_posix()]))
-
+class RequirementLocations(unittest.TestCase):
     def test_relocated_requirements_keep_status_validation(self):
         """Payment로 이동한 요구사항도 기존 완료·검증 기준을 검사한다."""
         with tempfile.TemporaryDirectory() as directory:

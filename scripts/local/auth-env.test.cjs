@@ -5,7 +5,6 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
-require('./compose-apps.cases.cjs');
 const command = path.join(__dirname, 'auth-env.cjs');
 const run = (args, env = process.env) =>
   spawnSync(process.execPath, [command, ...args], { env, encoding: 'utf8' });
@@ -81,7 +80,7 @@ test('로컬 키가 일치하고 TTL 누락·오류와 인증정보 덮어쓰기
         '-e',
         `
       const a=require('node:assert/strict');
-      for (const key of ['MEMBER_JWT_PRIVATE_KEY_LOCATION','MEMBER_JWT_KEY_ID','MEMBER_ACCESS_TOKEN_TTL','MEMBER_REFRESH_TOKEN_TTL','UNUSED_CATALOG_SERVICE_TOKEN','CATALOG_MEMBER_SERVICE_TOKEN','LIVE_MEMBER_SERVICE_TOKEN']) a.equal(process.env[key],undefined);
+      for (const key of ['MEMBER_JWT_PRIVATE_KEY_LOCATION','MEMBER_JWT_KEY_ID','MEMBER_ACCESS_TOKEN_TTL','MEMBER_REFRESH_TOKEN_TTL','UNUSED_CATALOG_SERVICE_TOKEN','CATALOG_MEMBER_SERVICE_TOKEN']) a.equal(process.env[key],undefined);
       for (const key of ['MEMBER_JWT_PUBLIC_KEY_SET_LOCATION','MEMBER_SESSION_BASE_URL','COMMERCECORE_MEMBER_SERVICE_TOKEN','COMMERCECORE_PAYMENT_SERVICE_TOKEN','CATALOG_COMMERCECORE_SERVICE_TOKEN','COMMERCECORE_CATALOG_SERVICE_TOKEN']) a.ok(process.env[key]);
     `,
       ],
@@ -104,7 +103,7 @@ test('로컬 키가 일치하고 TTL 누락·오류와 인증정보 덮어쓰기
         '-e',
         `
       const a=require('node:assert/strict');
-      for (const key of ['MEMBER_SESSION_BASE_URL','CATALOG_COMMERCECORE_SERVICE_TOKEN','COMMERCECORE_CATALOG_SERVICE_TOKEN','COMMERCECORE_PAYMENT_SERVICE_TOKEN','UNUSED_CATALOG_SERVICE_TOKEN','LIVE_COMMERCECORE_SERVICE_TOKEN']) a.equal(process.env[key],undefined);
+      for (const key of ['MEMBER_SESSION_BASE_URL','CATALOG_COMMERCECORE_SERVICE_TOKEN','COMMERCECORE_CATALOG_SERVICE_TOKEN','COMMERCECORE_PAYMENT_SERVICE_TOKEN','UNUSED_CATALOG_SERVICE_TOKEN']) a.equal(process.env[key],undefined);
       for (const key of ['MEMBER_JWT_PRIVATE_KEY_LOCATION','CATALOG_MEMBER_SERVICE_TOKEN','COMMERCECORE_MEMBER_SERVICE_TOKEN']) a.ok(process.env[key]);
     `,
       ],
@@ -126,7 +125,7 @@ test('로컬 키가 일치하고 TTL 누락·오류와 인증정보 덮어쓰기
       a.ok(process.env.NOTIFICATION_MEMBER_SERVICE_TOKEN);
       a.ok(process.env.MEMBER_SESSION_BASE_URL);
       a.ok(process.env.MEMBER_JWT_PUBLIC_KEY_SET_LOCATION);
-      for (const key of ['MEMBER_JWT_PRIVATE_KEY_LOCATION','CATALOG_MEMBER_SERVICE_TOKEN','COMMERCECORE_MEMBER_SERVICE_TOKEN','LIVE_MEMBER_SERVICE_TOKEN']) a.equal(process.env[key],undefined);
+      for (const key of ['MEMBER_JWT_PRIVATE_KEY_LOCATION','CATALOG_MEMBER_SERVICE_TOKEN','COMMERCECORE_MEMBER_SERVICE_TOKEN']) a.equal(process.env[key],undefined);
     `]);
     assert.equal(notification.status, 0, notification.stderr);
   } finally {
@@ -199,30 +198,6 @@ test('회원 인증 서버 주소를 명시하며 주소에 포함된 인증정�
       JSON.parse(fs.readFileSync(path.join(dest, 'env.json'))).env.MEMBER_SESSION_BASE_URL,
       'http://member:8080',
     );
-  } finally {
-    fs.rmSync(temp, { recursive: true, force: true });
-  }
-});
-
-test('기존 인증 묶음의 Live 토큰은 일반 모드에서 제거하고 명시적 방송 실행에서만 전달한다', () => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'optional-live-auth-'));
-  try {
-    const dest = path.join(temp, 'keys');
-    const liveEnv = { ...process.env, COMPOSE_PROFILES: 'live' };
-    assert.equal(run(['create', '--access-ttl', 'PT15M', '--refresh-ttl', 'P1D', '--out', dest], liveEnv).status, 0);
-    const envPath = path.join(dest, 'env.json');
-    for (const service of ['apps', 'member', 'commercecore']) {
-      const probe = `const a = require('node:assert/strict');
-        const live = (process.env.COMPOSE_PROFILES || '').split(',').includes('live');
-        if ('${service}' === 'apps') a.equal(process.env.BACKEND_LOCAL_LIVE_PROFILE, live ? 'live' : '');
-        a.equal(Boolean(process.env.LIVE_MEMBER_SERVICE_TOKEN), live && '${service}' !== 'commercecore');
-        a.equal(Boolean(process.env.LIVE_COMMERCECORE_SERVICE_TOKEN), live && '${service}' !== 'member');`;
-      const args = ['exec', service, '--env', envPath, '--', process.execPath, '-e', probe];
-      for (const profiles of ['', 'dev', 'live', 'dev,live']) {
-        const result = run(args, { ...liveEnv, COMPOSE_PROFILES: profiles, LIVE_MEMBER_SERVICE_TOKEN: 'ambient', LIVE_COMMERCECORE_SERVICE_TOKEN: 'ambient' });
-        assert.equal(result.status, 0, result.stderr);
-      }
-    }
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
