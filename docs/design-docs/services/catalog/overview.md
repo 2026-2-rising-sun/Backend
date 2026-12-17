@@ -4,21 +4,19 @@
 
 판매·쿠폰과 이전 Core 상품의 원본은 CommerceCore다. Catalog에 등록한 상품은 이름·설명·사진·옵션의 원본이 Catalog이고 가격·재고의 원본은 Core다. 사본의 버전과 원본의 확정을 구분한다.
 
-기준: 2026-11-20 dev `d42c3b787f12b716789d35c8df37dd63a2b42ddc`의 #379 병합 상태. Catalog V5의 독립 버전 사본과 단일 SKU 공개 호환 모델을 설명한다. [상위 CDC 흐름](../../flows/catalog-sync.md)과 [최종 로컬 검증·미실행 범위](../../../worklog/2026-11-20-cdc-refund-status.md)를 함께 본다.
+기준: 2026-12-17 재설계 병합(`916bf3f9`). 판매자 등록·공개 목록 절은 현재 코드 기준이고, 판매 사본 절에는 재설계 이전 단일 SKU 사본 모델의 설명이 남아 있다. 동기화는 [Catalog 동기화](../../flows/catalog-sync.md)를 본다.
 
 ## 문서
 
-- [API HTML](api.html) · [계약 YAML](../../../../contracts/api/catalog-service.yaml)
-- [DB ERD 설명](erd.md) · [관계도](erd.html)
-- [판매 사본·표시 상태](overview.md) · [시각 자료](overview.html)
+- [API 계약 YAML](../../../../contracts/api/catalog-service.yaml)
+- [DB ERD 설명](erd.md)
+- [판매 사본·표시 상태](overview.md)
 
 ## 원본·갱신
 
 [구현](../../../../services/catalog-service/src/main/java) · [마이그레이션](../../../../services/catalog-service/src/main/resources/db) · [서비스 경계](../../../../ARCHITECTURE.md)
 
 API 계약 변경 후 HTML을 재생성한다. DB·상태 변경은 MD의 근거·조건·실패 경로를 확인하고 HTML도 재생성한다. MD에 없는 전이를 시각 자료에만 추가하지 않는다.
-
-현재 CDC·독립 버전·조회 변경과 환경별 검사는 [B 실행 기록](../../../worklog/2026-11-19-catalog-cdc-sync.md)을 따른다. 이전 SKU 검증은 [2026-11-15 기록](../../../worklog/2026-11-15-sku.md)에 보존한다.
 
 ## 상품 등록과 Core SKU 연결
 
@@ -87,9 +85,7 @@ Core는 주문서를 만들거나 품목을 바꿀 때만 이 값을 확인한�
 
 <!-- visual: relations -->
 
-현재 사본 적용은 아래 독립 revision 경로를 따른다. 이전 Product V2·SKU V3 단일 사본 감사는 [과거 기록](../../../worklog/2026-11-15-sku.md)에 보존한다.
-
-[시각 자료](overview.html)
+현재 사본 적용은 아래 독립 revision 경로를 따른다.
 
 ### 범위와 불변조건
 
@@ -114,7 +110,7 @@ Core는 주문서를 만들거나 품목을 바꿀 때만 이 값을 확인한�
 
 관련 기존 테스트: [ProductSalesRepositoryTest.java](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/sales/repository/ProductSalesRepositoryTest.java) · [ProductSalesBackfillTest.java](../../../../services/catalog-service/src/integrationTest/java/com/shoppinglive/catalog/sales/service/ProductSalesBackfillTest.java).
 
-현재 전체 중지 중 공개 유지와 재고0 판매 시작 성공은 직접 사용자 답변 대기 중인 기술 동작이다. 이번 수정에서 바꾸거나 사용자 승인으로 재분류하지 않았다. 이전 Core 상품의 다중 SKU는 상세에서 503이다. 규칙은 [ERD의 단일값 경계](erd.md#단일-sku-공개-호환)를 따른다. 실제 실행 여부와 Frontend 후속은 [최신 검증 기록](../../../worklog/2026-11-20-cdc-refund-status.md)에서 확인한다.
+현재 전체 중지 중 공개 유지와 재고0 판매 시작 성공은 직접 사용자 답변 대기 중인 기술 동작이다. 이번 수정에서 바꾸거나 사용자 승인으로 재분류하지 않았다. 이전 Core 상품의 다중 SKU는 상세에서 503이다. 규칙은 [ERD의 단일값 경계](erd.md#단일-sku-공개-호환)를 따른다.
 
 ## 통합 등록의 부분 수신 보호 (#372)
 

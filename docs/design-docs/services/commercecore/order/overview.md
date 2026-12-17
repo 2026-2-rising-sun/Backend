@@ -2,7 +2,7 @@
 
 주문서를 만들고 결제·환불 결과를 주문, 재고, 쿠폰에 반영한다. 상태별 흐름은 [주문과 결제](../../../flows/order-payment.md)와 [환불](../../../flows/refund.md)에서 설명하고, 여기에는 모듈 안의 역할만 적는다.
 
-[API](api.md) · [ERD](erd.md) · [결정 배경](../../../../adr/0331-order-snapshot-lifecycle.md)
+[API](../../../../../contracts/api/commercecore-service.yaml) · [ERD](erd.md) · [결정 배경](../../../../adr/0331-order-snapshot-lifecycle.md)
 
 ## 화면 요청과 담당 코드
 

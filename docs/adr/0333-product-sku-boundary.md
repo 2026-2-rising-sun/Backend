@@ -1,10 +1,8 @@
 # ADR 0333: Product 표현 정보와 전체 판매 제어
 
-> 2026-12 재설계에서 상품 정보의 원본을 Core에서 Catalog로 옮겼다. 아래 Product 코드와 테이블은 당시 기준이며 지금은 [Catalog](../design-docs/services/catalog/overview.md)에 있다.
+결정 상태: 대체됨. 2026-12 재설계에서 상품 정보의 원본을 Core에서 [Catalog](../design-docs/services/catalog/overview.md)로 옮겼다.
 
-결정 상태: 아래 업무 정책과 신규 판매 초기값은 사용자 채택, 호출/이행 세부안은 통합 검토 중.
-
-구현 상태: 2026-11-13 사용자 후속 구현 지시로 착수. Product 독립 구현·회귀를 진행하며 공유 계약/SKU·Order 연결과 외부 검증은 별도로 확인한다. [실행 계획](../worklog/plans/active/333-product-module/README.md) · [실제 포트/통합 대상](../worklog/plans/active/333-product-module/model.md) · [작업 기록](../worklog/2026-11-13.md)
+구현 상태: 아래 Core Product 코드와 테이블은 재설계에서 지웠다. 이 문서는 당시 결정 기록이다.
 
 관련 이슈: [Product #333](https://github.com/2026-2-rising-sun/Backend/issues/333). 최종 담당은 Order #331·Cart #332·Product #333·SKU #334의 네 PR이다.
 

@@ -2,7 +2,7 @@
 
 결정 상태: 채택
 구현 상태: [원장 요구사항](../design-docs/services/payment/requirements/ledger.md)에서 추적
-관련 자료: [Payment 목표 설계 원장](../design-docs/services/payment/design.html#f9)
+관련 자료: [원장 요구사항](../design-docs/services/payment/requirements/ledger.md)
 
 ## 문제
 

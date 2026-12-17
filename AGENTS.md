@@ -21,10 +21,7 @@ API 검사 의존성을 설치한 Python 환경과 필요한 도구는 [도구 �
 ```bash
 scripts/check.sh --dry-run              # 현재 변경의 검사 목록·선택 이유
 scripts/check.sh --base origin/dev      # 기준 브랜치부터 현재 변경 검사
-scripts/check-docs.sh                   # MD·HTML 링크와 요구사항 구조 검사
-scripts/render-api-docs.sh              # 계약 YAML에서 API HTML 생성
-scripts/render-api-docs.sh --check      # API MD·HTML 최신성 확인
-.venv-api/bin/python scripts/render_design_docs.py --check # 관리 대상 설계 HTML 최신성
+scripts/check-docs.sh                   # MD 링크와 요구사항 구조 검사
 ```
 
 이 명령은 직접 실행하거나 CI에서 호출한다. 편집 후 자동 훅·명령 차단 가드·팀 공통 MCP는 연결하지 않았다.
@@ -46,4 +43,4 @@ scripts/render-api-docs.sh --check      # API MD·HTML 최신성 확인
 
 링크를 모두 따라 읽지 않는다. 현재 작업의 관련 부분부터 읽고 이미 확인한 내용은 재사용한다. `rg --files`, `rg`로 관련 파일·심볼을 찾고 의존·호출·실패 근거에 따라 조사 범위를 넓힌다.
 
-완료 보고에는 변경 결과·실제 검증·스킵/미실행/미확인·API/이벤트 계약 변경 여부·저장 상태를 적는다. 문서는 흐름·서비스/모듈 ERD·API·ADR·워크로그로 관리하며 [문서 지도](docs/README.md)의 원본·생성 규칙을 따른다. 완료한 실행 계획은 결과와 후속 과제를 정리한 뒤 `docs/worklog/plans/completed/`로 옮긴다.
+완료 보고에는 변경 결과·실제 검증·스킵/미실행/미확인·API/이벤트 계약 변경 여부·저장 상태를 적는다. 문서는 흐름·서비스/모듈 ERD·API·ADR·워크로그로 관리하며 [문서 지도](docs/README.md)의 원본·생성 규칙을 따른다. 완료한 실행 계획은 결과를 설계·워크로그에 반영하고 후속 과제를 이슈로 남긴 뒤 삭제한다.

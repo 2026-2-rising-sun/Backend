@@ -1,6 +1,6 @@
 # ADR 0372: 상품 통합 등록의 DB 원자성과 파일 복구
 
-상태: 채택·로컬 구현. 운영 배포 결과는 아니다.
+상태: 대체됨. 2026-12 재설계로 상품 등록은 Catalog가 하고 Core에는 SKU만 등록한다([Catalog 동기화](../design-docs/flows/catalog-sync.md)). 아래는 당시 Core 통합 등록 기준이다.
 
 ## 문제
 
@@ -22,4 +22,4 @@ Catalog V4·새 소비자/조회 코드를 먼저 전체 적용하고 Core V108�
 
 정리 대상은 통합 등록 복구 기록이 소유하고 이미지 메타데이터가 없는 파일뿐이다. 기존 단독 업로드의 미참조 파일을 일괄 삭제하지 않는다. 완료 복구 기록의 보관·삭제 정책과 원격 저장소 도입은 별도 후속 결정이다.
 
-구체적인 현재 동작과 검증은 [Product 설계](../design-docs/services/catalog/overview.md)와 [작업 기록](../worklog/2026-11-19-product-registration.md)을 따른다.
+구체적인 현재 동작과 검증은 [Catalog 설계](../design-docs/services/catalog/overview.md)를 따른다.

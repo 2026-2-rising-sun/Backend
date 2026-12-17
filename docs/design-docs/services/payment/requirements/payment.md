@@ -1,13 +1,13 @@
 # 결제 수용 기준
 
 상태: 진행 중
-검증: [결제 재설계 실행 계획](../../../../worklog/plans/active/337-payment-redesign/README.md)
+검증: [Payment 실행 검증 요약](../../../../worklog/payment-verification.md)
 검증 방식: 혼합
-근거: [결제 1차 워크로그](../../../../worklog/2026-11-13.md#338-토스-샌드박스-확인-도구와-실제-키-테스트) · [결제 1차 종료 검증](../../../../worklog/plans/active/337-payment-redesign/phase1-payment.md#종료-검증)
+근거: [Payment 실행 검증 요약](../../../../worklog/payment-verification.md)
 
 결제 생성·결제창·승인·결과 불명 복구·만료와 PG 장애 대응(PG 라우팅·서킷 브레이커)을 다룬다. 환불은 [환불](refund.md), 분개는 [원장](ledger.md)에 있다.
 
-- 설계 근거: [Payment 목표 설계](../design.html) — `#f1`–`#f6`, `#api`, `#states`, `#toss`, `#mapping`. `EC n`은 그 문서 `#edge` 표의 번호다.
+- 설계 근거: 구현 전 Payment 목표 설계(2026-12에 삭제. `916bf3f9`의 `docs/design-docs/services/payment/design.md`) — `#f1`–`#f6`, `#api`, `#states`, `#toss`, `#mapping`. `EC n`은 그 문서 `#edge` 표의 번호다.
 - 결제 1차(PR #352–#359)에서 구현했다. 자동 테스트(`@DisplayName`의 ID)와 실제 토스 테스트 키 확인(#366)이 검증이다. Commerce 쪽 기준은 [주문·결제](../../../flows/requirements/order-payment.md)에 있다([ADR 0337-2](../../../../adr/0337-2-payment-replacement.md)).
 - ID는 바꾸지 않는다. 테스트 `@DisplayName`에 ID를 넣는다. 예: `"[PAY-CREATE-03] 같은 orderRef에 금액이 다르면 거절한다"`.
 - `(제안)` 표시 오류 코드는 원본에 없어 새로 정한 값이다.

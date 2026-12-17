@@ -2,7 +2,7 @@
 
 결정 상태: 채택
 구현 상태: [결제 요구사항](../design-docs/services/payment/requirements/payment.md), [환불 요구사항](../design-docs/services/payment/requirements/refund.md)에서 추적
-관련 자료: [이벤트 계약](../design-docs/services/payment/design.html#contract) · [Saga](../design-docs/services/payment/design.html#saga)
+관련 자료: [이벤트 계약](../../contracts/events/payment-execution-results.yaml) · [Payment 개요](../design-docs/services/payment/overview.md)
 
 ## 문제
 

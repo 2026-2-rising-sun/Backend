@@ -2,7 +2,7 @@
 
 결정 상태: 채택
 구현 상태: [결제 요구사항](../design-docs/services/payment/requirements/payment.md)의 PAY-ROUTE·PAY-CB·PAY-DATA-04, [원장 요구사항](../design-docs/services/payment/requirements/ledger.md)의 LED-06에서 추적(구현 이슈 #452–#455)
-관련 자료: [PG 장애 대응 흐름](../design-docs/services/payment/design.html#f8) · [ADR 0337-5](0337-5-pg-timeout-and-unknown.md) · [#400](https://github.com/2026-2-rising-sun/Backend/issues/400)
+관련 자료: [Payment 개요](../design-docs/services/payment/overview.md) · [ADR 0337-5](0337-5-pg-timeout-and-unknown.md) · [#400](https://github.com/2026-2-rising-sun/Backend/issues/400)
 
 ## 문제
 

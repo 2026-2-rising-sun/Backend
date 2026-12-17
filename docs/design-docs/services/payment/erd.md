@@ -2,9 +2,7 @@
 
 <!-- visual: relations -->
 
-기준: #348 결제 스키마(V4)와 #385 환불 접수(V5). 컬럼 의미·예시와 스키마 원본은 [결제 생성·조회 설계](../../../worklog/plans/active/337-payment-redesign/phase1/348-create-api.md#db-v4__payment_coresql)에 있다. 새 설계 전체는 [Payment 도메인 홈](overview.md)에 있다.
-
-[시각 자료](erd.html)
+기준: #348 결제 스키마(V4)와 #385 환불 접수(V5). 스키마 원본은 [Payment 마이그레이션](../../../../services/payment-service/src/main/resources/db/payment-migration)이다. 새 설계 전체는 [Payment 도메인 홈](overview.md)에 있다.
 
 V4는 V1의 Mock 결제 테이블 4개(`payment_attempt`·`mock_gateway_result`·`refund_execution`·`mock_refund_result`)를 지우고 아래 테이블을 만든다. 마이그레이션 적용과 제약은 임시 PostgreSQL 16에서 `PaymentSchemaMigrationTest`로 확인했다. 운영 DB에 적용된 스키마를 조회한 결과는 아니다.
 

@@ -1,9 +1,9 @@
 # 결제 환불 수용 기준
 
 상태: 진행 중
-검증: [결제 재설계 실행 계획](../../../../worklog/plans/active/337-payment-redesign/README.md)
+검증: [Payment 실행 검증 요약](../../../../worklog/payment-verification.md)
 
-Payment가 승인된 환불과 시스템 보상을 실행하는 기준이다. 환불해도 되는지는 Commerce가 정한다. 근거: [Payment 목표 설계](../design.html) `#f7`, `#f6`, `#contract`, [ADR 0337-3](../../../../adr/0337-3-payment-result-delivery.md). 서비스 사이 흐름은 [환불 흐름](../../../flows/refund.md)에 있다.
+Payment가 승인된 환불과 시스템 보상을 실행하는 기준이다. 환불해도 되는지는 Commerce가 정한다. 근거: 구현 전 Payment 목표 설계(2026-12에 삭제. `916bf3f9`의 `docs/design-docs/services/payment/design.md`)의 `#f7`, `#f6`, `#contract`, [ADR 0337-3](../../../../adr/0337-3-payment-result-delivery.md). 서비스 사이 흐름은 [환불 흐름](../../../flows/refund.md)에 있다.
 
 요청과 결과는 HTTP가 아니라 Kafka다. Commerce는 고객 환불(`purpose: USER_REFUND`)과 시스템 보상(`SYSTEM_COMPENSATION`)을 모두 `commerce.refund.requests.v1`의 `RefundRequested`로 보낸다([요청 계약](../../../../../contracts/events/commerce-refund-requests.yaml)). Payment는 `payment.refund.results.v1`의 `RefundResultRecorded`로 답한다([결과 계약](../../../../../contracts/events/payment-refund-results.yaml)). 업무 실패는 HTTP 응답 코드 대신 결과 이벤트의 `status: FAILED`와 `failureCode`로 알린다.
 
