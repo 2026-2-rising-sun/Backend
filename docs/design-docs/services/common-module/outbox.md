@@ -34,7 +34,7 @@
 
 ## CDC와 relay의 배타적 전달
 
-`shoppinglive.outbox.relay.excluded-topics`의 기본값은 빈 목록이라 다른 서비스는 기존 relay 동작을 유지한다. Core만 commerce.catalog.snapshots.v1을 제외한다. 일반 JPA 조회와 DB lease/claim 조회가 모두 같은 제외 목록을 적용하며, fast path도 이 조회를 사용한다. CDC 중단을 감지해 relay로 보내는 fallback은 없다.
+`shoppinglive.outbox.relay.excluded-topics`의 기본값은 빈 목록이라 다른 서비스는 기존 relay 동작을 유지한다. Core는 commerce.catalog.sku-changes.v1을 제외하고, 로컬 프로필에서는 Debezium 없이 실행할 수 있게 제외 목록을 비운다. 일반 JPA 조회와 DB lease/claim 조회가 모두 같은 제외 목록을 적용하며, fast path도 이 조회를 사용한다. CDC 중단을 감지해 relay로 보내는 fallback은 없다.
 
 Catalog Outbox 행도 기존 event_id/event_type/topic/message_key/payload TEXT/created_at을 그대로 사용한다. Infra #58의 connector는 public.event_outbox의 해당 토픽 create/read만 먼저 필터한 뒤 전체 봉투 TEXT를 원문 value로 보낸다. 관리 UPDATE/DELETE는 비즈니스 이벤트가 아니다. CDC는 published_at/attempts를 relay 완료로 갱신하지 않는다. NULL published_at을 실패나 TTL 정리 가능으로 단정하지 않으며 이번 변경은 CDC 행 삭제를 추가하지 않는다. 보관·slot·offset checkpoint 정리는 별도 운영 설계가 필요하다.
 

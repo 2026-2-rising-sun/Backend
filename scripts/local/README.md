@@ -46,7 +46,7 @@ Member local 프로필은 `user@local.test / user`, `seller@local.test / seller`
 | `COMMERCECORE_IMAGE_DIR` / `COMMERCECORE_IMAGE_PUBLIC_BASE_URL` | Core 이미지 저장 폴더 / 공개 `/api/commercecore` |
 | `CATALOG_MEMBER_SERVICE_TOKEN`, `COMMERCECORE_MEMBER_SERVICE_TOKEN` | 각 서비스 → Member 세션 확인 |
 
-Payment 내부 API는 결제 생성·결제창·조회·승인만 연다(#348·#338). Core 주문서 결제 중계는 이 API를 쓴다. Core의 옛 결제·환불 호출(`HttpPaymentClient`)과 `/v1/dev/payment-scenarios`(결제 시나리오 지정)는 지운 API를 불러 403을 받는다. Payment local 프로필은 결제 승인을 Infra의 가짜 토스 `toss-mock`(localhost:59080)으로 보낸다. 실제 토스는 `--spring.profiles.active=local,toss-real`로 켠다. 로컬 토스 확인은 [Payment 로컬 도구](../../services/payment-service/local/README.md)를 따른다. 일반 이벤트는 Infra Kafka `localhost:29092`를 사용한다. Catalog 상품·SKU snapshot은 Core Outbox → CDC Connect → 같은 Kafka → Catalog 경로이며 기본 스택 기동만으로 CDC가 활성화되지는 않는다. 기존 판매·쿠폰 토픽은 유지한다. 브라우저의 결제·환불 요청은 Core facade를 거친다.
+Payment 내부 API는 결제 생성·결제창·조회·승인만 연다(#348·#338). Core 주문서 결제 중계는 이 API를 쓴다. Core의 옛 결제·환불 호출(`HttpPaymentClient`)과 `/v1/dev/payment-scenarios`(결제 시나리오 지정)는 지운 API를 불러 403을 받는다. Payment local 프로필은 결제 승인을 Infra의 가짜 토스 `toss-mock`(localhost:59080)으로 보낸다. 실제 토스는 `--spring.profiles.active=local,toss-real`로 켠다. 로컬 토스 확인은 [Payment 로컬 도구](../../services/payment-service/local/README.md)를 따른다. 일반 이벤트는 Infra Kafka `localhost:29092`를 사용한다. SKU 가격·재고 이벤트(`commerce.catalog.sku-changes.v1`)는 로컬 프로필에서 Core의 일반 relay가 보내므로 CDC Connect가 필요 없다. 기존 판매·쿠폰 토픽은 유지한다. 브라우저의 결제·환불 요청은 Core facade를 거친다.
 
 Infra 저장소 루트에서 회귀 전용 Redis를 띄운다. 앱 Redis6379와 다른 인스턴스다.
 
