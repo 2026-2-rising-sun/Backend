@@ -198,8 +198,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     // ---- 복구·만료(#349). 아래 SQL은 PostgreSQL 전용이고 테스트도 @Tag("postgres")다 ----
 
-    /** APPROVING 정체 → UNKNOWN, 바로 조회. 바깥 조건을 다시 걸어 동시 실행·새 승인 시도를 옮기지 않는다(PAY-RECOVER-01). */
-    @Modifying(clearAutomatically = true)
+    /**
+     * APPROVING 정체 → UNKNOWN, 바로 조회. 바깥 조건을 다시 걸어 동시 실행·새 승인 시도를 옮기지 않는다(PAY-RECOVER-01). 이벤트를 남기도록
+     * 바뀐 행의 id를 돌려받는다.
+     */
     @Query(
             value =
                     """
@@ -213,9 +215,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
                                    ORDER BY approving_at LIMIT :limit)
                        AND status = 'APPROVING'
                        AND approving_at < now() - :stuckSeconds * INTERVAL '1' SECOND
+                    RETURNING id
                     """,
             nativeQuery = true)
-    int sweepStuckApproving(
+    List<Long> sweepStuckApproving(
             @Param("stuckSeconds") long stuckSeconds,
             @Param("deadlineSeconds") long deadlineSeconds,
             @Param("limit") int limit);

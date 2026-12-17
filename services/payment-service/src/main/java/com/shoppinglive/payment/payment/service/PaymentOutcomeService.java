@@ -18,6 +18,8 @@ import com.shoppinglive.payment.payment.entity.PgCall;
 import com.shoppinglive.payment.payment.entity.PgCallKind;
 import com.shoppinglive.payment.payment.entity.PgCallOutcome;
 import com.shoppinglive.payment.payment.event.PaymentApproved;
+import com.shoppinglive.payment.payment.event.PaymentDeclined;
+import com.shoppinglive.payment.payment.event.PaymentOutcomeUnknown;
 import com.shoppinglive.payment.payment.repository.PaymentRepository;
 import com.shoppinglive.payment.payment.repository.PgCallRepository;
 import java.time.Instant;
@@ -146,16 +148,25 @@ public class PaymentOutcomeService {
         outbox.storeEvent(
                 PaymentApproved.TOPIC,
                 new PaymentApproved(
-                                paymentId, approved.getOrderRef(), amount, approved.getApprovedAt())
+                                paymentId,
+                                approved.getOrderRef(),
+                                amount,
+                                approved.getPgOrderId(),
+                                approved.getPgProvider(),
+                                approved.getApprovedAt())
                         .envelope(Instant.now()));
         return true;
     }
 
-    /** 첫 호출이 거절이면 CREATED로 되돌린다(PAY-CONFIRM-08). */
+    /** 첫 호출이 거절이면 CREATED로 되돌리고 {@code PaymentDeclined}를 남긴다(PAY-CONFIRM-08). */
     @Transactional
     public void applyDeclined(long paymentId, long pgCallId, TossResult.Declined declined) {
         record(pgCallId, declined);
-        revertToCreated(paymentId);
+        // 되돌리면 pg_order_id가 비워지므로 먼저 읽는다
+        Payment attempt = payments.findById(paymentId).orElseThrow();
+        if (revertToCreated(paymentId)) {
+            storeDeclined(attempt, declined.code());
+        }
     }
 
     /** 첫 호출이 토스에 가지 않았으면 CREATED로 되돌린다(PAY-CONFIRM-09). */
@@ -171,7 +182,12 @@ public class PaymentOutcomeService {
         record(pgCallId, last);
         if (payments.markUnknown(paymentId, recovery.checkDeadline().toSeconds()) == 0) {
             log.warn("APPROVING이 아니어서 UNKNOWN으로 바꾸지 않았다: paymentId={}", paymentId);
+            return;
         }
+        outbox.storeEvent(
+                PaymentApproved.TOPIC,
+                PaymentOutcomeUnknown.of(payments.findById(paymentId).orElseThrow(), Instant.now())
+                        .envelope());
     }
 
     /**
@@ -280,7 +296,10 @@ public class PaymentOutcomeService {
         }
         switch (pgStatus) {
             case "ABORTED", "EXPIRED" -> {
-                if (payments.revertUnknownToCreated(paymentId, pgStatus) == 0) {
+                Payment attempt = payments.findById(paymentId).orElseThrow();
+                if (payments.revertUnknownToCreated(paymentId, pgStatus) == 1) {
+                    storeDeclined(attempt, pgStatus);
+                } else {
                     log.warn("UNKNOWN이 아니어서 CREATED로 되돌리지 않았다: paymentId={}", paymentId);
                 }
             }
@@ -305,10 +324,26 @@ public class PaymentOutcomeService {
         }
     }
 
-    private void revertToCreated(long paymentId) {
+    private boolean revertToCreated(long paymentId) {
         if (payments.revertToCreated(paymentId) == 0) {
             log.warn("APPROVING이 아니어서 CREATED로 되돌리지 않았다: paymentId={}", paymentId);
+            return false;
         }
+        return true;
+    }
+
+    private void storeDeclined(Payment attempt, String code) {
+        outbox.storeEvent(
+                PaymentApproved.TOPIC,
+                new PaymentDeclined(
+                                attempt.getId(),
+                                attempt.getOrderRef(),
+                                attempt.getAmount(),
+                                attempt.getPgOrderId(),
+                                attempt.getPgProvider(),
+                                code,
+                                Instant.now())
+                        .envelope());
     }
 
     /** 호출 기록에 결과·HTTP 상태를 남긴다. 불명은 결과를 UNKNOWN 그대로 둔다. */

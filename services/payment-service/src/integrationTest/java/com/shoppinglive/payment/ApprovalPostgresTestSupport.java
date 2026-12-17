@@ -144,4 +144,11 @@ abstract class ApprovalPostgresTestSupport {
                 "SELECT event_type, topic, message_key, payload FROM event_outbox WHERE message_key = ?",
                 orderRef);
     }
+
+    List<String> eventTypes(String orderRef) {
+        return jdbc.queryForList(
+                "SELECT event_type FROM event_outbox WHERE message_key = ? ORDER BY id",
+                String.class,
+                orderRef);
+    }
 }
