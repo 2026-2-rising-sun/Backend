@@ -1,10 +1,8 @@
 # ADR 0333: Product 표현 정보와 전체 판매 제어
 
-> 2026-12 재설계에서 상품 정보의 원본을 Core에서 Catalog로 옮겼다. 아래 Product 코드와 테이블은 당시 기준이며 지금은 [Catalog](../design-docs/services/catalog/overview.md)에 있다.
+결정 상태: 대체됨. 2026-12 재설계에서 상품 정보의 원본을 Core에서 [Catalog](../design-docs/services/catalog/overview.md)로 옮겼다.
 
-결정 상태: 아래 업무 정책과 신규 판매 초기값은 사용자 채택, 호출/이행 세부안은 통합 검토 중.
-
-구현 상태: 2026-11-13 사용자 후속 구현 지시로 착수. Product 독립 구현·회귀를 진행하며 공유 계약/SKU·Order 연결과 외부 검증은 별도로 확인한다. [실행 계획](../worklog/plans/active/333-product-module/README.md) · [실제 포트/통합 대상](../worklog/plans/active/333-product-module/model.md) · [작업 기록](../worklog/2026-11-13.md)
+구현 상태: 아래 Core Product 코드와 테이블은 재설계에서 지웠다. 이 문서는 당시 결정 기록이다.
 
 관련 이슈: [Product #333](https://github.com/2026-2-rising-sun/Backend/issues/333). 최종 담당은 Order #331·Cart #332·Product #333·SKU #334의 네 PR이다.
 
@@ -41,9 +39,9 @@ SKU 채팅에서 확정되어 전달된 정책도 보존한다. 별도 예약 �
 
 Product에 전체 판매 스위치와 삭제 사실이 생기고, 주문은 상품 전체 제어와 SKU 상태/수량을 함께 확인해야 한다. Product 전체 중지·삭제와 신규 주문 사이 경쟁은 공유 잠금/같은 트랜잭션 경계로 정렬하는 기술안을 제안했다. SKU 일괄 상태 갱신은 하지 않는다.
 
-2026-11-13 코디네이터의 통합 경계 1차 결정(`msg_8d6394dae043`)은 업무 정책과 구분한다. Product/Cart/SKU ID는 BIGINT/Long 유지, 공유 API YAML 최종 편집자는 Order #331, Product 제어/삭제 이벤트와 Catalog Product 사본의 최소 호환 변경은 Product #333에 배정됐다. sales-info/다중 SKU 판매 사본은 SKU #334가 맡고 기존 Sales ID를 기본 SKU ID로 보존하는 이행을 우선한다. 옵션 JSON 상세 보류는 유지한다.
+2026-11-13 통합 경계 1차 결정은 업무 정책과 구분한다. Product/Cart/SKU ID는 BIGINT/Long 유지, 공유 API YAML 최종 편집자는 Order #331, Product 제어/삭제 이벤트와 Catalog Product 사본의 최소 호환 변경은 Product #333에 배정됐다. sales-info/다중 SKU 판매 사본은 SKU #334가 맡고 기존 Sales ID를 기본 SKU ID로 보존하는 이행을 우선한다. 옵션 JSON 상세 보류는 유지한다.
 
-신규 판매 초기값은 후속 사용자 답변(`msg_807453dc2818`)으로 해소됐다. 구현 착수 Task에서 sale-state PATCH 채택, Core V101/Catalog V2, Product→SKU→Cart→Order 의존 순서를 배정했다. DELETE는 필수 version 쿼리·204로 구현하며 삭제 복구 API는 추가하지 않는다. 공유 API/외부 단일 판매 응답의 다중 SKU 호환은 실제 담당 조각 통합으로 확인한다. 일반 메서드/DTO/버전 전달 기술 선택을 새 사용자 정책으로 기록하지 않는다.
+신규 판매 초기값은 후속 답변으로 해소됐다. 구현 착수 Task에서 sale-state PATCH 채택, Core V101/Catalog V2, Product→SKU→Cart→Order 의존 순서를 배정했다. DELETE는 필수 version 쿼리·204로 구현하며 삭제 복구 API는 추가하지 않는다. 공유 API/외부 단일 판매 응답의 다중 SKU 호환은 실제 담당 조각 통합으로 확인한다. 일반 메서드/DTO/버전 전달 기술 선택을 새 사용자 정책으로 기록하지 않는다.
 
 ## 명세와 시각 자료
 
@@ -51,6 +49,4 @@ Product에 전체 판매 스위치와 삭제 사실이 생기고, 주문은 상�
 - [전체 판매 제어 메모](https://www.figma.com/board/1lr73O8XYEhMGHAgWAEeOv/?node-id=465-1315)
 - [옵션 JSON/Catalog 후속 이슈](https://www.figma.com/board/1lr73O8XYEhMGHAgWAEeOv/?node-id=448-1280)
 - [SKU 원본 spec](https://www.figma.com/board/1lr73O8XYEhMGHAgWAEeOv/?node-id=424-1279)
-- [현재 구현 ERD](../design-docs/services/commercecore/erd.md) · [현재 구현 HTML](../design-docs/services/commercecore/erd.md)
-
-서비스 ERD/판매 상태 HTML은 레거시 Sales 관계를 보존하면서 Product V101/V2 변경을 반영한다. [Product 모듈 ERD/상태](../design-docs/services/catalog/overview.md)는 MD 원본에서 생성한 HTML과 연결하며 실제 구현·SKU 후속 목표·실행 검증을 구분한다. FigJam 편집은 코디네이터가 인수했으므로 Product 담당은 API·ERD·상태 차이와 근거만 전달한다.
+- 현재 상품 구조는 [Catalog 설계](../design-docs/services/catalog/overview.md), SKU 구조는 [CommerceCore ERD](../design-docs/services/commercecore/erd.md)에 있다.

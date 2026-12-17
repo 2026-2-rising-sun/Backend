@@ -8,21 +8,19 @@
 
 | 보고 싶은 것 | 문서 |
 |---|---|
-| 큰 그림·진행 상황 | [실행 계획](../../../worklog/plans/active/337-payment-redesign/README.md) · [#337](https://github.com/2026-2-rising-sun/Backend/issues/337) |
+| 실행 검증 | [Payment 실행 검증 요약](../../../worklog/payment-verification.md) · [#337](https://github.com/2026-2-rising-sun/Backend/issues/337) |
 | 수용 기준(ID 원본) | [결제](requirements/payment.md) · [원장](requirements/ledger.md) · [환불](requirements/refund.md) |
 | 결정 | ADR [0337-1](../../../adr/0337-1-commerce-relay-internal-api.md) · [0337-2](../../../adr/0337-2-payment-replacement.md) · [0337-3](../../../adr/0337-3-payment-result-delivery.md) · [0337-4](../../../adr/0337-4-ledger-double-entry.md) · [0337-5](../../../adr/0337-5-pg-timeout-and-unknown.md) · [0337-6](../../../adr/0337-6-pg-circuit-breaker-routing.md) |
-| 그림으로 보기 | [목표 설계](design.html) |
-| 결제 1차 상세 | [결제 1차 계획](../../../worklog/plans/active/337-payment-redesign/phase1-payment.md) · [작은 판단](../../../worklog/plans/active/337-payment-redesign/decision.md) |
 | 에이전트 주의점 | [Payment 작업 주의점](../../../../services/payment-service/AGENTS.md) |
 
 ## 현재 코드 (결제 1차)
 
 결제 재설계의 V4 스키마와 Commerce용 내부 API 3개(결제 생성·결제창 다시 열기·조회)가 있다. 토스 결제 클라이언트(승인·조회·취소, 결과 4분류)와 승인 처리 서비스(`ApprovalService`·`PaymentOutcomeService`)가 있다. 승인 처리는 검증·APPROVING 전환을 커밋한 뒤 트랜잭션 밖에서 토스를 부르고, 결과를 상태·pg_call·승인 분개·`PaymentApproved` outbox에 한 트랜잭션으로 반영한다. 승인 API(`ApprovalController`)는 검증·APPROVING 전환 뒤 토스 호출·반영을 가상 스레드에 넘기고 최대 8초(`payment.approval.response-wait`)만 기다려, 넘으면 202 PENDING으로 답한다. 결과 불명 복구·만료 스케줄러 3개(`ApprovingSweeper`: APPROVING 3분 정체 → UNKNOWN, `UnknownPaymentPoller`: UNKNOWN을 토스에 조회해 확정·마감 30분 뒤 ERROR 로그, `PaymentExpiryJob`: 만료된 CREATED → CANCELED)가 `payment.recovery.enabled`(기본 켜짐)일 때 돈다. 분산 락은 없고 조건부 UPDATE로 한 번만 반영한다(#349). 기존 Mock 결제·환불 코드는 [#347](https://github.com/2026-2-rising-sun/Backend/issues/347)에서 지웠다.
 
-- API: [API HTML](api.html) · [계약 YAML](../../../../contracts/api/payment-service.yaml). `X-Service-Token`(commercecore)만 허용하고, 허용 목록(`/v1/internal/payments`, `…/{orderRef}`, `…/{orderRef}/checkouts`, `…/{orderRef}/approval`) 밖의 `/v1/internal/**`는 403이다.
-- 결제 키는 `orderRef`다. 같은 orderRef 생성은 `INSERT … ON CONFLICT DO NOTHING`의 영향 행 수로 판단하고, 결제창은 `CREATED`·만료 전 조건부 UPDATE로 회차를 올린다. 상세는 [#348 설계서](../../../worklog/plans/active/337-payment-redesign/phase1/348-create-api.md#api).
-- DB: [ERD 설명](erd.md) · [관계도](erd.html)
-- 결과 이벤트: [계약 YAML](../../../../contracts/events/payment-execution-results.yaml). `PaymentApproved`(키 orderRef, 토픽 `payment.execution.results.v1`)로 교체했다(호환 깨짐). CommerceCore는 주문서 결제 중계(`/v1/order-sheets`, `HttpPaymentRelayClient`)로 새 내부 API를 부르고 `PaymentApproved`를 소비한다. 옛 `HttpPaymentClient` 경로는 #347에서 지운 API를 부르므로 동작하지 않는다.
+- API: [API 계약 YAML](../../../../contracts/api/payment-service.yaml). `X-Service-Token`(commercecore)만 허용하고, 허용 목록(`/v1/internal/payments`, `…/{orderRef}`, `…/{orderRef}/checkouts`, `…/{orderRef}/approval`) 밖의 `/v1/internal/**`는 403이다.
+- 결제 키는 `orderRef`다. 같은 orderRef 생성은 `INSERT … ON CONFLICT DO NOTHING`의 영향 행 수로 판단하고, 결제창은 `CREATED`·만료 전 조건부 UPDATE로 회차를 올린다. 요청·응답 형식은 [계약 YAML](../../../../contracts/api/payment-service.yaml)에 있다.
+- DB: [ERD 설명](erd.md)
+- 결과 이벤트: [계약 YAML](../../../../contracts/events/payment-execution-results.yaml). `PaymentApproved`(키 orderRef, 토픽 `payment.execution.results.v1`)로 교체했다(호환 깨짐). CommerceCore는 주문(`/v1/orders`)의 `PaymentClient`로 내부 API를 부르고 `PaymentApproved`를 소비한다.
 
 - 서비스 간 흐름: [주문·결제](../../flows/order-payment.md) · [환불](../../flows/refund.md)
 
@@ -30,17 +28,13 @@
 
 [구현](../../../../services/payment-service/src/main/java) · [마이그레이션](../../../../services/payment-service/src/main/resources/db) · [서비스 경계](../../../../ARCHITECTURE.md)
 
-API 계약 변경 후 HTML을 재생성한다. DB·상태 변경은 MD의 근거·조건·실패 경로를 확인하고 HTML도 재생성한다. MD에 없는 전이를 시각 자료에만 추가하지 않는다.
+API·DB·상태를 바꾸면 계약과 이 문서의 조건·실패 경로를 함께 고친다.
 
 ## Payment 결제 실행
 
-<!-- visual: relations -->
-
-결제 재설계(#337)의 `payment.status`다. 이 문서는 지금 코드에 있는 전이만 적는다. 환불은 [목표 설계](design.html#states)에 있다.
+결제 재설계(#337)의 `payment.status`다. 이 문서는 지금 코드에 있는 전이만 적는다. 환불 상태는 [환불 요구사항](requirements/refund.md)에 있다.
 
 기준: 결제 1차 코드(결제 생성·결제창 #348, 승인 처리·승인 API #338, 결과 불명 복구·만료 #349).
-
-[시각 자료](overview.html)
 
 ### 범위와 불변조건
 
@@ -77,8 +71,6 @@ API 계약 변경 후 HTML을 재생성한다. DB·상태 변경은 MD의 근거
 
 관련 테스트: `ApprovalValidationTest.java`(H2) · `ApprovalOutcomePostgresTest.java` · `ApprovalConcurrencyPostgresTest.java` · `ApprovingSweeperPostgresTest.java` · `UnknownPaymentPollerPostgresTest.java` · `PaymentExpiryPostgresTest.java` · `RecoveryConcurrencyPostgresTest.java` · `PaymentScenarioPostgresTest.java` · `PaymentCreateServiceTest.java` · `PaymentCheckoutServiceTest.java`.
 
-테스트 링크는 검증 경로다. 실제 실행 결과는 워크로그와 PR 본문에 있다.
-
 ## Payment 환불 실행
 
 환불 요청 접수(#385)와 고객 환불 실행(#370)이 있다. `RefundRequestListener`가 `commerce.refund.requests.v1`을 받아 `RefundRequestParser`로 봉투·키·요청 ID·목적·금액을 확인하고, 해석할 수 없으면 `commerce.refund.requests.v1.payment.dlt`로 보낸다(`RefundConsumerConfiguration`: DB 장애만 무한 재시도, 그 밖은 5회 재시도 뒤 DLT). `RefundIntakeService`는 refund_request_id로 한 번만 접수하고 원문을 저장한다.
@@ -91,11 +83,11 @@ API 계약 변경 후 HTML을 재생성한다. DB·상태 변경은 MD의 근거
 - 실행 공용 기반: `execute`는 목적별로 `UserRefundExecutor`(`refund/service/user`, #370)와 `CompensationExecutor`(`refund/service/compensation`, #386)를 부른다. 보상 쪽 구현은 `SystemCompensationExecutor`다. 확정 결과는 `RefundResultService.record`(조건부 UPDATE + 같은 트랜잭션 outbox, 시스템 보상만 FAILED 뒤 재확정)로, 재처리는 `RefundRepository.findDue`(목적별, next_attempt_at이 지난 PROCESSING·UNKNOWN)와 `claim`(선점)으로 한다. 토스 부분 취소는 `TossPaymentsClient.cancel(…, cancelAmount)`다.
 - `execute`는 이번에 새로 넣은 행에서만 불린다. 같은 요청을 다시 받아도, 커밋 뒤 `execute` 전에 죽었거나 `execute`가 예외를 던져도 다시 불리지 않는다. 끝나지 못한 PROCESSING은 실행 PR의 재처리 스케줄러(REF-EXEC-01)가 집어야 한다.
 
-시스템 보상은 `SystemCompensationExecutor`가 결제를 막고 토스 조회로 SUCCEEDED·NO_CHARGE를 확정한다. 토스 장애로는 FAILED를 보내지 않고 UNKNOWN으로 조회·같은 키 재요청을 하며, 첫 예약부터 24시간이 지나면 멈춰 사람이 확인한다. 상태 변경과 취소는 선점한 `attempt_count`를 조건으로 한다. 끝나지 못한 건은 `CompensationRetryJob`이 `payment.recovery.enabled`일 때 다시 집고, 간격과 대기 여유는 `payment.refunds.compensation.*`로 정한다. 소비자는 `payment.refunds.consumer-enabled`(기본 켜짐)로 끈다. 목표는 [환불 요구사항](requirements/refund.md)과 [목표 설계](design.html#states)에 있다. 지운 Mock 구현은 `e5a1b66bf3b06a971b1242dd02bd623e717c2902`에서 볼 수 있다.
+시스템 보상은 `SystemCompensationExecutor`가 결제를 막고 토스 조회로 SUCCEEDED·NO_CHARGE를 확정한다. 토스 장애로는 FAILED를 보내지 않고 UNKNOWN으로 조회·같은 키 재요청을 하며, 첫 예약부터 24시간이 지나면 멈춰 사람이 확인한다. 상태 변경과 취소는 선점한 `attempt_count`를 조건으로 한다. 끝나지 못한 건은 `CompensationRetryJob`이 `payment.recovery.enabled`일 때 다시 집고, 간격과 대기 여유는 `payment.refunds.compensation.*`로 정한다. 소비자는 `payment.refunds.consumer-enabled`(기본 켜짐)로 끈다. 목표는 [환불 요구사항](requirements/refund.md)에 있다. 지운 Mock 구현은 `e5a1b66bf3b06a971b1242dd02bd623e717c2902`에서 볼 수 있다.
 
-## PG 장애 대응 (계획, #400)
+## PG 장애 대응 (#400)
 
-아직 코드가 없다. 지금 `pg_provider`는 항상 TOSS이고 서킷 브레이커가 없다. 목표 동작의 원본은 [결제 요구사항](requirements/payment.md#pg-라우팅)의 PAY-ROUTE·PAY-CB와 [ADR 0337-6](../../../adr/0337-6-pg-circuit-breaker-routing.md)이고, 흐름은 [목표 설계 흐름 8](design.html#f8)에 있다.
+`client/PgCircuits`(PG별 서킷)와 `routing/PgRouter`·`PgRoutingBlockController`(PG 선택·수동 차단)로 구현했다(#452~#455). 동작의 원본은 [결제 요구사항](requirements/payment.md#pg-라우팅)의 PAY-ROUTE·PAY-CB와 [ADR 0337-6](../../../adr/0337-6-pg-circuit-breaker-routing.md)이고다.
 
 - 결제 생성과 checkout에서 우선순위(TOSS → MOCK_2)대로 서킷이 CLOSED이고 수동 차단이 꺼진 PG를 고른다. 없으면 503 `PG_UNAVAILABLE`이고 결제 행을 바꾸지 않는다. 이후 호출은 저장된 PG로만 간다.
 - 전이는 위 표와 같다. 서킷에 막힌 승인은 "토스에 가지 않음"과 같은 APPROVING → CREATED(`pg_order_id` 비움, 503)이고, 결제창 다시 열기(CREATED → CREATED)가 PAY-ROUTE-06 판정표로 PG를 바꿀 수 있다는 점만 달라진다.

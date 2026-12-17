@@ -5,14 +5,12 @@ const { spawnSync } = require('node:child_process');
 const root = path.resolve(__dirname, '../..');
 
 const publicKeys = ['MEMBER_JWT_PUBLIC_KEY_SET_LOCATION'];
-const liveEnabled = (process.env.COMPOSE_PROFILES || '').split(',').includes('live');
 const serviceKeys = {
   member: [
     'MEMBER_JWT_PRIVATE_KEY_LOCATION', 'MEMBER_JWT_KEY_ID',
     'MEMBER_ACCESS_TOKEN_TTL', 'MEMBER_REFRESH_TOKEN_TTL',
     'CATALOG_MEMBER_SERVICE_TOKEN', 'COMMERCECORE_MEMBER_SERVICE_TOKEN',
     'NOTIFICATION_MEMBER_SERVICE_TOKEN',
-    ...(liveEnabled ? ['LIVE_MEMBER_SERVICE_TOKEN'] : []),
   ],
   catalog: [
     'MEMBER_SESSION_BASE_URL', 'CATALOG_MEMBER_SERVICE_TOKEN',
@@ -21,16 +19,12 @@ const serviceKeys = {
   commercecore: [
     'MEMBER_SESSION_BASE_URL', 'COMMERCECORE_MEMBER_SERVICE_TOKEN',
     'CATALOG_COMMERCECORE_SERVICE_TOKEN',
-    ...(liveEnabled ? ['LIVE_COMMERCECORE_SERVICE_TOKEN'] : []),
     'COMMERCECORE_PAYMENT_SERVICE_TOKEN', 'COMMERCECORE_CATALOG_SERVICE_TOKEN',
   ],
   payment: ['COMMERCECORE_PAYMENT_SERVICE_TOKEN'],
   notification: ['MEMBER_SESSION_BASE_URL', 'NOTIFICATION_MEMBER_SERVICE_TOKEN'],
-  live: ['MEMBER_SESSION_BASE_URL', 'LIVE_MEMBER_SERVICE_TOKEN', 'LIVE_COMMERCECORE_SERVICE_TOKEN'],
 };
-const appKeys = [...new Set(Object.entries(serviceKeys)
-  .filter(([service]) => service !== 'live' || liveEnabled)
-  .flatMap(([, keys]) => keys))];
+const appKeys = [...new Set(Object.values(serviceKeys).flat())];
 
 function duration(value, name) {
   const match = /^P(?:(\d+)D)?(?:T(?=\d)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(value || '');
@@ -123,7 +117,7 @@ function execute(args) {
   const keys = service === 'apps' ? appKeys : serviceKeys[service];
   if (!keys || option !== '--env' || !envPath || separator !== '--' || !command) {
     throw new Error(
-      '사용법: auth-env.cjs exec <member|catalog|commercecore|payment|live|notification|apps> --env <env.json> -- <command> [args]',
+      '사용법: auth-env.cjs exec <member|catalog|commercecore|payment|notification|apps> --env <env.json> -- <command> [args]',
     );
   }
   let record;
@@ -135,10 +129,6 @@ function execute(args) {
   if (record.purpose !== 'isolated local development only')
     throw new Error('생성된 로컬 인증정보가 필요합니다');
   const env = { ...process.env };
-  if (service === 'apps') env.BACKEND_LOCAL_LIVE_PROFILE = liveEnabled ? 'live' : '';
-  if (liveEnabled && ['member', 'commercecore'].includes(service)) {
-    env.SPRING_PROFILES_INCLUDE = [env.SPRING_PROFILES_INCLUDE, 'live'].filter(Boolean).join(',');
-  }
   for (const name of new Set([...publicKeys, ...Object.values(serviceKeys).flat(), ...Object.keys(env).filter((key) => key.endsWith('_SERVICE_TOKEN'))]))
     delete env[name];
   for (const name of [...publicKeys, ...keys]) {

@@ -339,50 +339,35 @@ class HarnessSelectionTests(unittest.TestCase):
         self.assertTrue(plan["run_tests"])
 
     def test_ci_uses_document_selection(self):
-        """세 문서 명령의 실행 조건은 분류기 출력을 따른다."""
+        """문서 링크 검사의 실행 조건은 분류기 출력을 따른다."""
         import yaml
         root = Path(__file__).resolve().parents[3]
         ci = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())
-        commands = {"docs_links": "python scripts/check_docs.py",
-                    "api_docs": "python scripts/render_api_docs.py --check",
-                    "design_docs": "python scripts/render_design_docs.py --check"}
-        for flag, command in commands.items():
-            step = next(s for s in ci["jobs"]["build"]["steps"] if s.get("run") == command)
-            self.assertEqual(step["if"], f"steps.changes.outputs.{flag} == 'true'")
+        step = next(s for s in ci["jobs"]["build"]["steps"] if s.get("run") == "python scripts/check_docs.py")
+        self.assertEqual(step["if"], "steps.changes.outputs.docs_links == 'true'")
 
     def test_document_inputs_and_shared_tools(self):
-        flags = {"docs_links", "api_docs", "design_docs"}
         cases = [
-            (JAVA, set()),
-            ("contracts/events/commerce-payment-group.yaml", set()),
-            ("services/commercecore-service/src/main/resources/db/migration/V1.sql", set()),
-            ("docs/design-docs/flows/new.md", {"docs_links"}),
-            ("contracts/api/common.yaml", {"api_docs"}),
-            ("docs/design-docs/services/payment/api.html", {"docs_links", "api_docs"}),
-            ("docs/design-docs/services/payment/design.md", {"docs_links", "design_docs"}),
-            ("scripts/render_design_docs.py", {"api_docs", "design_docs"}),
-            ("scripts/doc_html.py", {"api_docs", "design_docs"}),
-            (".github/scripts/api/requirements.txt", {"api_docs", "design_docs"}),
-            ("scripts/verify.py", flags),
-            (".github/workflows/ci.yml", flags),
-            (".github/scripts/ci/classify_changes.py", flags),
+            (JAVA, False),
+            ("contracts/events/commerce-payment-group.yaml", False),
+            ("contracts/api/common.yaml", False),
+            ("services/commercecore-service/src/main/resources/db/migration/V1.sql", False),
+            ("docs/design-docs/flows/new.md", True),
+            ("scripts/verify.py", True),
+            (".github/workflows/ci.yml", True),
+            (".github/scripts/ci/classify_changes.py", True),
         ]
         for path, expected in cases:
             with self.subTest(path=path):
-                plan = classify([Change(path, b"old", b"new")])
-                self.assertEqual({key for key in flags if plan[key]}, expected)
-        for path in ("docs/README.html", "docs/design-docs/services/payment/overview.html"):
-            for before, after in ((None, b"new"), (b"old", None)):
-                self.assertTrue(classify([Change(path, before, after)])["api_docs"])
+                self.assertEqual(classify([Change(path, b"old", b"new")])["docs_links"], expected)
         for plan in (classify([], "비교 불가"), event_plan(None, "workflow_dispatch", {})):
-            self.assertTrue(all(plan[key] for key in flags))
+            self.assertTrue(plan["docs_links"])
 
     def test_deleted_target_and_mixed_changes_keep_all_checks(self):
         plan = classify([Change(JAVA, b"class A {}", None),
                          Change("contracts/api/common.yaml", b"old", b"new")])
         self.assertTrue(plan["docs_links"])
-        self.assertTrue(plan["api_docs"])
-        self.assertFalse(plan["design_docs"])
+        self.assertTrue(plan["api"])
         self.assertTrue(plan["event_samples"])
         self.assertIn(":services:commercecore-service:postgresTest", plan["postgres_tasks"])
 

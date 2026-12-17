@@ -1,7 +1,7 @@
 # 멈춘 고객 환불 수동 처리
 
 상태: 진행 중
-검증: [환불 수용 기준](../requirements/refund.md) `REF-EXEC-04`·`REF-EXEC-06`, [결제 설계](../design.md), [#369](https://github.com/2026-2-rising-sun/Backend/issues/369)
+검증: [환불 수용 기준](../requirements/refund.md) `REF-EXEC-04`·`REF-EXEC-06`, [Payment 개요](../overview.md), [#369](https://github.com/2026-2-rising-sun/Backend/issues/369)
 
 자동 복구는 고객 환불을 첫 시도부터 24시간까지 다시 시도한다. 그 뒤에도 결과를 확정하지 못한 환불은 UNKNOWN에 `next_attempt_at` NULL로 멈추고 ERROR 로그 `[사람 확인 필요]`를 한 번 남긴다. 이 문서는 멈춘 건을 찾고, 판단하고, 다시 잇고, 확인하는 절차다. 관리자 API와 화면은 없다. 지표 `shoppinglive.payment.unresolved.count{kind=refund_unknown}`가 0보다 크면 이 절차를 쓴다.
 

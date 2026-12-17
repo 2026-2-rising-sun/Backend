@@ -99,17 +99,6 @@ class ChangeCollectionTests(unittest.TestCase):
         self.assertEqual(local, ci)
         return ci
 
-    def test_executable_wrapper_edit_does_not_select_link_check(self):
-        path = "scripts/render-api-docs.sh"
-        script = self.write(path, "#!/bin/sh\n")
-        script.chmod(0o755)
-        self.git("add", ".")
-        self.git("commit", "-qm", "실행 파일 기준")
-        self.write(path, "#!/bin/sh\n# 주석 수정\n")
-        plan = self.committed_selection()
-        self.assertTrue(plan["api_docs"])
-        self.assertFalse(plan["docs_links"])
-
     def test_link_type_changes_and_retargeting_select_link_check(self):
         relative = "scripts/local/manual"
         link = self.write(relative, "일반 파일")
@@ -244,7 +233,7 @@ class SelectionTests(unittest.TestCase):
         self.assertIn("api", [c["name"] for c in verify.commands_for(plan)])
 
     def test_document_commands_follow_each_selection_flag(self):
-        commands = {"docs_links": "docs", "api_docs": "api-docs", "design_docs": "design-docs"}
+        commands = {"docs_links": "docs"}
         for flag, name in commands.items():
             plan = verify.CI.classify([])
             self.assertEqual(verify.commands_for(plan), [])

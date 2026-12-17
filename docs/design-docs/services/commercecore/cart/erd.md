@@ -2,7 +2,7 @@
 
 상태: 구현 완료
 
-[HTML 관계도](erd.html) · [Cart 설계](overview.md) · [결정 이유](../../../../adr/0332-cart-sku-boundary.md)
+[Cart 설계](overview.md) · [결정 이유](../../../../adr/0332-cart-sku-boundary.md)
 
 `cart_item`은 회원이 사고 싶은 SKU와 수량을 한 행에 저장한다. 같은 회원이 같은 SKU를 두 번 담을 수 없으므로 `(member_id, sku_id)`가 기본 키다.
 

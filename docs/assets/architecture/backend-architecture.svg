@@ -22,30 +22,30 @@
 <rect x="504" y="256" width="432" height="264" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
 <text x="528" y="298" font-size="30" fill="#172b45" font-weight="700" text-anchor="start">Catalog</text>
 <text x="528" y="326" font-size="18" fill="#52657e" font-weight="400" text-anchor="start">catalog-service</text>
-<text x="528" y="366" font-size="22" fill="#172b45" font-weight="400" text-anchor="start">상품 · 판매 · 쿠폰 공개 조회</text>
-<text x="528" y="398" font-size="21" fill="#172b45" font-weight="400" text-anchor="start">이벤트로 갱신하는 조회용 사본</text>
+<text x="528" y="366" font-size="22" fill="#172b45" font-weight="400" text-anchor="start">상품 정보 · 버전 이력 · 목록·검색</text>
+<text x="528" y="398" font-size="21" fill="#172b45" font-weight="400" text-anchor="start">판매자 등록 · 표시용 가격·재고·쿠폰</text>
 <path d="M528 420 H912" stroke="#dbe3ed"/>
 <text x="528" y="457" font-size="23" fill="#172b45" font-weight="700" text-anchor="start">PostgreSQL · catalog</text>
-<text x="528" y="491" font-size="20" fill="#52657e" font-weight="400" text-anchor="start">상품 · 판매 · 쿠폰 사본</text>
+<text x="528" y="491" font-size="20" fill="#52657e" font-weight="400" text-anchor="start">상품 · 버전 이력 · 표시용 값 · Outbox</text>
 <rect x="960" y="256" width="432" height="264" rx="8" fill="#fff4e9" stroke="#c05b12" stroke-width="1.5"/>
 <text x="984" y="298" font-size="30" fill="#b45309" font-weight="700" text-anchor="start">CommerceCore</text>
 <text x="984" y="326" font-size="18" fill="#52657e" font-weight="400" text-anchor="start">commercecore-service</text>
-<text x="984" y="366" font-size="22" fill="#172b45" font-weight="400" text-anchor="start">상품 · 이미지 · 판매 · 재고 · 쿠폰</text>
-<text x="984" y="398" font-size="21" fill="#172b45" font-weight="400" text-anchor="start">장바구니 · 주문 · 결제 요청 · 환불 접수</text>
+<text x="984" y="366" font-size="22" fill="#172b45" font-weight="400" text-anchor="start">SKU 가격 · 재고 · 쿠폰</text>
+<text x="984" y="398" font-size="21" fill="#172b45" font-weight="400" text-anchor="start">장바구니 · 주문 · 결제 중계 · 환불 접수</text>
 <path d="M984 420 H1368" stroke="#dbe3ed"/>
 <text x="984" y="457" font-size="23" fill="#172b45" font-weight="700" text-anchor="start">PostgreSQL · commercecore</text>
-<text x="984" y="491" font-size="20" fill="#52657e" font-weight="400" text-anchor="start">상품·거래 원본 · 전달 요청 · Outbox</text>
+<text x="984" y="491" font-size="20" fill="#52657e" font-weight="400" text-anchor="start">가격·재고·거래 원본 · Outbox</text>
 <rect x="48" y="544" width="432" height="264" rx="8" fill="#fff4e9" stroke="#c05b12" stroke-width="1.5"/>
 <text x="72" y="586" font-size="30" fill="#b45309" font-weight="700" text-anchor="start">Payment</text>
 <text x="72" y="614" font-size="18" fill="#52657e" font-weight="400" text-anchor="start">payment-service</text>
-<text x="72" y="654" font-size="22" fill="#172b45" font-weight="400" text-anchor="start">결제 · 환불 실행 / Mock PG</text>
-<text x="72" y="686" font-size="21" fill="#172b45" font-weight="400" text-anchor="start">결과 재조회 · 재시도 · 결과 이벤트</text>
+<text x="72" y="654" font-size="22" fill="#172b45" font-weight="400" text-anchor="start">결제 · 환불 실행 / 토스 · 2차 PG</text>
+<text x="72" y="686" font-size="21" fill="#172b45" font-weight="400" text-anchor="start">결과 재조회 · 시스템 보상 · 결과 이벤트</text>
 <path d="M72 708 H456" stroke="#dbe3ed"/>
 <text x="72" y="745" font-size="23" fill="#172b45" font-weight="700" text-anchor="start">PostgreSQL · payment</text>
-<text x="72" y="779" font-size="20" fill="#52657e" font-weight="400" text-anchor="start">결제·환불 실행 · Outbox</text>
+<text x="72" y="779" font-size="20" fill="#52657e" font-weight="400" text-anchor="start">결제·환불 실행 · 원장 · Outbox</text>
 <rect x="504" y="544" width="432" height="264" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
 <text x="528" y="586" font-size="30" fill="#172b45" font-weight="700" text-anchor="start">Live</text>
-<text x="528" y="614" font-size="18" fill="#52657e" font-weight="400" text-anchor="start">live-service</text>
+<text x="528" y="614" font-size="18" fill="#52657e" font-weight="400" text-anchor="start">live-service · 범위 제외, 새 Core와 미연결</text>
 <text x="528" y="654" font-size="22" fill="#172b45" font-weight="400" text-anchor="start">방송 · 프로모션 · 채팅</text>
 <text x="528" y="686" font-size="21" fill="#172b45" font-weight="400" text-anchor="start">좋아요 · 실시간 SSE</text>
 <path d="M528 708 H912" stroke="#dbe3ed"/>
@@ -58,10 +58,10 @@
 <text x="984" y="686" font-size="21" fill="#172b45" font-weight="400" text-anchor="start">알림 조회 · 읽음 처리 · 중복 방지</text>
 <path d="M984 708 H1368" stroke="#dbe3ed"/>
 <text x="984" y="745" font-size="23" fill="#172b45" font-weight="700" text-anchor="start">PostgreSQL · notification</text>
-<text x="984" y="779" font-size="20" fill="#52657e" font-weight="400" text-anchor="start">알림 · 읽음 상태 · 판매 상태 사본</text>
+<text x="984" y="779" font-size="20" fill="#52657e" font-weight="400" text-anchor="start">알림 · 읽음 상태 · 구독</text>
 <rect x="48" y="856" width="736" height="124" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
 <text x="72" y="896" font-size="26" fill="#172b45" font-weight="700" text-anchor="start">Kafka · 서비스 간 변경 전달</text>
-<text x="72" y="932" font-size="22" fill="#172b45" font-weight="400" text-anchor="start">상품·판매·쿠폰 사본 / 결제·환불 결과 / 알림 이벤트</text>
+<text x="72" y="932" font-size="22" fill="#172b45" font-weight="400" text-anchor="start">SKU 가격·재고 / 쿠폰 / 환불 요청·결과 / 방송 이벤트</text>
 <text x="72" y="962" font-size="20" fill="#52657e" font-weight="400" text-anchor="start">상태 변경과 Outbox 기록을 같은 트랜잭션으로 저장</text>
 <rect x="808" y="856" width="584" height="124" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
 <text x="832" y="896" font-size="26" fill="#172b45" font-weight="700" text-anchor="start">Redis Pub/Sub · Live</text>
