@@ -88,7 +88,7 @@
 </div>
 </div></aside><main id="content"><h1>2026-11-13 작업 기록</h1><h2 id="331-order-설계-통합-검토-준비">#331 Order 설계 통합 검토 준비</h2>
 <ul>
-<li>변경·판단: Order의 확정 정책을 보존하고 <a href="plans/completed/331-order-module/README.html">실행 계획</a>, <a href="../adr/0331-order-snapshot-lifecycle.html">ADR 0331</a>, 기존 FigJam 스타일 HTML의 <a href="../design-docs/services/commercecore/order/erd.html">ERD 설명</a>·<a href="../design-docs/services/commercecore/order/overview.html">상태 설명</a>을 작성했다. 업무 정책/기술안/미결정을 분리했으며 구현은 시작하지 않았다.</li>
+<li>변경·판단: Order의 확정 정책을 보존하고 <a href="plans/completed/331-order-module/README.html">실행 계획</a>, <a href="../adr/0331-order-snapshot-lifecycle.html">ADR 0331</a>, 기존 FigJam 스타일 HTML의 <a href="../design-docs/services/commercecore/order/erd.html">ERD 설명</a>·<a href="../design-docs/services/commercecore/order/overview.md">상태 설명</a>을 작성했다. 업무 정책/기술안/미결정을 분리했으며 구현은 시작하지 않았다.</li>
 <li>동기화: <code>refactor/#331-order-module</code>에서 <code>git fetch origin</code>, <code>git pull --ff-only origin dev</code> 실행. <code>e5a1b66b</code>에서 <code>cc91c09b753a12a352bda65481210e264d3e88b0</code>로 fast-forward했다. 백업한 기존 설계/인계 파일 34개의 SHA-256이 동기화 전후 같고 서비스·계약 코드는 두 커밋 사이 변경이 없다. reset·stash를 사용하지 않았다.</li>
 <li>FigJam: <a href="https://www.figma.com/board/1lr73O8XYEhMGHAgWAEeOv/?node-id=473-1285">상세설계 473:1285</a> 315줄과 <a href="https://www.figma.com/board/1lr73O8XYEhMGHAgWAEeOv/?node-id=399-2153">원본 399:2153</a> 64줄을 읽기 전용 재확인했다. 이전 작업에서 생성/환불/쿠폰 정책을 반영했으며 원본 캔버스 미리보기 지연은 남아 있다. 새 로컬 기준/명령 반영과 구현 단계 FigJam 편집은 코디네이터에게 인계한다.</li>
 <li>이전 화면 확인: HTML의 자체 검사·ERD 기하 검사·상태 SVG별 기하 검사 통과, Orca 데스크톱과 390px 화면에서 페이지 넘침 없이 도표 내부 스크롤 확인. 이번 HTML 파일은 변경하지 않았다. 이는 설계안의 동작 테스트 통과를 뜻하지 않는다.</li>
@@ -366,7 +366,7 @@
 <li>이번 턴은 종결 보고와 새 Task 배정 대기까지만 수행한다. 코드·DB·계약·커밋·푸시·PR·모델 설정 변경은 시작하지 않았다.</li>
 </ul>
 <h2 id="334-sku-내부-기반-구현과-catalog-사본-전환">#334 SKU 내부 기반 구현과 Catalog 사본 전환</h2>
-<p>관련 계획: <a href="plans/active/334-sku-module/README.html">SKU 구현 계획</a> · <a href="../design-docs/services/commercecore/sku/overview.html">모듈 상세·ERD·상태 HTML</a></p>
+<p>관련 계획: <a href="plans/active/334-sku-module/README.html">SKU 구현 계획</a> · <a href="../design-docs/services/commercecore/sku/overview.md">모듈 상세·ERD·상태 HTML</a></p>
 <ul>
 <li>별도 구현 Task <code>task_65aabcea44d3</code>/<code>ctx_af90941ad5c7</code>를 시작했다. 기존 변경을 보존하고 fetch했다. 최초 pull은 로컬 pull.rebase 설정 때문에 dirty 상태에서 거절됐고 명령 범위 <code>-c pull.rebase=false pull --ff-only origin dev</code>로 이미 최신인 cc91c09b를 확인했다. reset/stash·다른 워크트리 수정은 없다.</li>
 <li>SKU 단일 행의 SkuRepository·SkuView·SkuSaleStatus·SkuService·SkuEventTracker와 V102를 작성했다. 조회는 예약하지 않고, ID순 거래 잠금·생성·가격/수량/상태 변경·reserve/consume/release/restock은 호출자 트랜잭션을 필수로 요구한다. READY는 생성 전용, ON_SALE+0재고만 외부 SOLD_OUT 파생이며 PRIVATE/READY의 자동 판매 전환은 없다.</li>
@@ -412,7 +412,7 @@
 <li>전체 잠금 순서·정확한 DTO/외부 호환, 이벤트 기본값·버전 전략, 마이그레이션 번호·PR 순서는 통합 검토 대상이다. 코디네이터의 명시적 착수 전 구현하지 않으며 모델 변경·커밋·푸시·PR·병합·배포도 하지 않았다.</li>
 </ul>
 <h2 id="333-product-독립-구현-체크포인트">#333 Product 독립 구현 체크포인트</h2>
-<p>관련 자료: <a href="plans/active/333-product-module/README.html">실행 계획</a> · <a href="plans/active/333-product-module/model.html">실제 거래 포트</a> · <a href="plans/active/333-product-module/api-changes.html">API 조각</a> · <a href="../design-docs/services/commercecore/product/overview.html">Product ERD/상태</a></p>
+<p>관련 자료: <a href="plans/active/333-product-module/README.html">실행 계획</a> · <a href="plans/active/333-product-module/model.html">실제 거래 포트</a> · <a href="plans/active/333-product-module/api-changes.html">API 조각</a> · <a href="../design-docs/services/catalog/overview.md">Product ERD/상태</a></p>
 <p>상태: 독립 구현/자체 회귀 진행 · 공유 원본/실제 PostgreSQL/다중 SKU 연결 미완료</p>
 <h3 id="구현과-소유">구현과 소유</h3>
 <ul>

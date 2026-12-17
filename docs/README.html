@@ -53,7 +53,7 @@
 ├── design-docs/
 │   ├── flows/                   # 서비스 간 호출·이벤트·실패·복구
 │   └── services/
-│       ├── commercecore/        # 전체 개요·ERD와 Product/SKU/Cart/Order/Coupon
+│       ├── commercecore/        # 전체 개요·ERD와 SKU/Cart/Order/Coupon
 │       ├── payment/             # 현재 구현과 재설계 목표를 구분
 │       ├── catalog/
 │       ├── member/
@@ -123,6 +123,6 @@
 <li>완료한 계획만 <code>worklog/plans/completed/</code>로 옮긴다. 미완료 범위와 과거 실행 근거는 보존한다.</li>
 </ol>
 <h2 id="자동-검사와-사람의-검토">자동 검사와 사람의 검토</h2>
-<p>문서 검사는 로컬 링크·앵커와 요구사항 구조를 확인한다. API와 HTML 관리 대상에는 생성물·수작업 쌍 검사도 적용한다. 검사 통과가 코드와의 의미 일치나 실제 DB·브로커·PG 실행을 증명하지는 않는다. 화면과 내용은 별도로 검토한다. 훅·가드·MCP는 현재 연결하지 않았다.</p><p class="muted fingerprint">MD SHA-256: <code>48143266beb39cd07fa266dd114393768195989946e9df65a00be75c20dfdb65</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>문서 검사는 로컬 링크·앵커와 요구사항 구조를 확인한다. API와 HTML 관리 대상에는 생성물·수작업 쌍 검사도 적용한다. 검사 통과가 코드와의 의미 일치나 실제 DB·브로커·PG 실행을 증명하지는 않는다. 화면과 내용은 별도로 검토한다. 훅·가드·MCP는 현재 연결하지 않았다.</p><p class="muted fingerprint">MD SHA-256: <code>3425b351eb1139394822e452936e6abcc9d1924d9d1f984c22b5993b680a4fc3</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

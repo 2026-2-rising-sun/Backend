@@ -58,9 +58,7 @@ Member local 프로필은 `user@local.test / user`, `seller@local.test / seller`
 | `CATALOG_SALES_CLIENT_BASE_URL` / `CATALOG_COMMERCECORE_SERVICE_TOKEN` | Catalog의 SKU 등록·가격·재고 변경과 쿠폰 대조, SKU 등록 → Core `http://localhost:8083` |
 | `COMMERCECORE_CATALOG_BASE_URL` / `COMMERCECORE_CATALOG_SERVICE_TOKEN` | Core 주문의 상품 버전별 이름·사진 조회 → Catalog `http://localhost:8082` |
 | `LIVE_PRODUCTS_COMMERCECORE_URL` / `LIVE_COMMERCECORE_SERVICE_TOKEN` | Live 상품·판매 조회 → Core `http://localhost:8083` |
-| `COMMERCECORE_CATALOG_BASE_URL` / `COMMERCECORE_CATALOG_SERVICE_TOKEN` | Core → Catalog 상품 확인 `http://localhost:8082` |
 | `CATALOG_ELASTICSEARCH_URIS` | Catalog 공개 목록·검색 → Elasticsearch `http://localhost:9200` |
-| `CATALOG_IMAGE_DIR` / `CATALOG_IMAGE_PUBLIC_BASE_URL` | 상품 이미지 저장 폴더 / 공개 주소 |
 | `CATALOG_IMAGE_DIR` / `CATALOG_IMAGE_PUBLIC_BASE_URL` | Catalog 상품 사진 저장 폴더(기본 `~/.shoppinglive/catalog-images`) / 사진 주소 앞부분(기본 `/api/catalog/v1/product-images`) |
 | `CATALOG_MEMBER_SERVICE_TOKEN`, `COMMERCECORE_MEMBER_SERVICE_TOKEN` | 각 서비스 → Member 세션 확인 |
 

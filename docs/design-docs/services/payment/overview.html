@@ -65,7 +65,7 @@
 <p>결과 이벤트: <a href="../../../../contracts/events/payment-execution-results.yaml">계약 YAML</a>. <code>PaymentApproved</code>(키 orderRef, 토픽 <code>payment.execution.results.v1</code>)로 교체했다(호환 깨짐). CommerceCore는 주문서 결제 중계(<code>/v1/order-sheets</code>, <code>HttpPaymentRelayClient</code>)로 새 내부 API를 부르고 <code>PaymentApproved</code>를 소비한다. 옛 <code>HttpPaymentClient</code> 경로는 #347에서 지운 API를 부르므로 동작하지 않는다.</p>
 </li>
 <li>
-<p>서비스 간 흐름: <a href="../../flows/order-payment.html">주문·결제</a> · <a href="../../flows/refund.html">환불</a></p>
+<p>서비스 간 흐름: <a href="../../flows/order-payment.md">주문·결제</a> · <a href="../../flows/refund.md">환불</a></p>
 </li>
 </ul>
 <h2 id="원본갱신">원본·갱신</h2>

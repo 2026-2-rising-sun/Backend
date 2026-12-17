@@ -13,7 +13,7 @@
 </div></aside><main id="content"><h1>이전 주문·Payment DB를 보존하는 이행 검토</h1><p>상태: 기술적 복제 검증 완료, 기존 금전 처리 재개는 미완이다. 운영·공유 DB에는 실행하지 않았다. 주문 번호나 기한을 새 값으로 덮어 쓰지 않는다.</p>
 <h2 id="왜-자동-업데이트가-막히는가">왜 자동 업데이트가 막히는가</h2>
 <p>보존 ref <code>archive/order331-before-payment-scope-correction</code>(<code>e08b8aea7e5861f7bdbbd84422e2ba3b1aae2fd0</code>)의 Core V104는 현재 V104보다 <code>order_payment_closure</code>, 환불 목적과 종료 요청 ID가 추가된 판본이다. 이미 그 SQL을 적용한 DB는 현재 소스로 시작하면 Flyway 체크섬 검사에서 멈춘다. V107을 새로 추가해도 그 전에 실패하므로 해결되지 않는다. 이미 적용한 SQL을 덮어쓰거나 검사 자체를 끄면 이 차이를 숨기게 된다.</p>
-<p>보존 V104의 Flyway 체크섬은 <code>1274506072</code>, 파일 SHA256은 <code>00c1c1cce03575e7d103e9f124525a1d0b25cde8afe7259cb81a84f0b7cc3991</code>이다. <a href="../../../../../services/commercecore-service/src/integrationTest/resources/order-migration/V104__order_sheets_and_closure.sql">Core 테스트 fixture</a>는 그 원문이며 현재 생산 마이그레이션이 아니다. V1~103 원본은 두 ref에서 동일하다. 다른 체크섬·스키마는 이 검증 결과의 적용 대상이 아니다.</p>
+<p>보존 V104의 Flyway 체크섬은 <code>1274506072</code>, 파일 SHA256은 <code>00c1c1cce03575e7d103e9f124525a1d0b25cde8afe7259cb81a84f0b7cc3991</code>이다. Core 테스트 fixture는 그 원문이며 현재 생산 마이그레이션이 아니다. V1~103 원본은 두 ref에서 동일하다. 다른 체크섬·스키마는 이 검증 결과의 적용 대상이 아니다.</p>
 <h2 id="복제-환경에서-검증하는-순서">복제 환경에서 검증하는 순서</h2>
 <ol>
 <li>기존 Core·Payment를 각각 백업하고 원문 SQL/ref·Flyway 이력·제약·데이터를 함께 보관한다. 미확정 전달을 실행할 worker는 연결하지 않는다.</li>

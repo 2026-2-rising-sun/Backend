@@ -6,7 +6,7 @@
 
 보존 ref `archive/order331-before-payment-scope-correction`(`e08b8aea7e5861f7bdbbd84422e2ba3b1aae2fd0`)의 Core V104는 현재 V104보다 `order_payment_closure`, 환불 목적과 종료 요청 ID가 추가된 판본이다. 이미 그 SQL을 적용한 DB는 현재 소스로 시작하면 Flyway 체크섬 검사에서 멈춘다. V107을 새로 추가해도 그 전에 실패하므로 해결되지 않는다. 이미 적용한 SQL을 덮어쓰거나 검사 자체를 끄면 이 차이를 숨기게 된다.
 
-보존 V104의 Flyway 체크섬은 `1274506072`, 파일 SHA256은 `00c1c1cce03575e7d103e9f124525a1d0b25cde8afe7259cb81a84f0b7cc3991`이다. [Core 테스트 fixture](../../../../../services/commercecore-service/src/integrationTest/resources/order-migration/V104__order_sheets_and_closure.sql)는 그 원문이며 현재 생산 마이그레이션이 아니다. V1~103 원본은 두 ref에서 동일하다. 다른 체크섬·스키마는 이 검증 결과의 적용 대상이 아니다.
+보존 V104의 Flyway 체크섬은 `1274506072`, 파일 SHA256은 `00c1c1cce03575e7d103e9f124525a1d0b25cde8afe7259cb81a84f0b7cc3991`이다. Core 테스트 fixture는 그 원문이며 현재 생산 마이그레이션이 아니다. V1~103 원본은 두 ref에서 동일하다. 다른 체크섬·스키마는 이 검증 결과의 적용 대상이 아니다.
 
 ## 복제 환경에서 검증하는 순서
 

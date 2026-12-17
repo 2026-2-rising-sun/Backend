@@ -1,5 +1,7 @@
 # ADR 0333: Product 표현 정보와 전체 판매 제어
 
+> 2026-12 재설계에서 상품 정보의 원본을 Core에서 Catalog로 옮겼다. 아래 Product 코드와 테이블은 당시 기준이며 지금은 [Catalog](../design-docs/services/catalog/overview.md)에 있다.
+
 결정 상태: 아래 업무 정책과 신규 판매 초기값은 사용자 채택, 호출/이행 세부안은 통합 검토 중.
 
 구현 상태: 2026-11-13 사용자 후속 구현 지시로 착수. Product 독립 구현·회귀를 진행하며 공유 계약/SKU·Order 연결과 외부 검증은 별도로 확인한다. [실행 계획](../worklog/plans/active/333-product-module/README.md) · [실제 포트/통합 대상](../worklog/plans/active/333-product-module/model.md) · [작업 기록](../worklog/2026-11-13.md)
@@ -10,7 +12,7 @@
 
 현행 Product는 이름·설명·대표 이미지·판매자를 보관한다. Sales는 상품당 한 행이며 가격과 상태를, SalesStock은 판매정보당 한 행의 재고를 가진다. Product 대표 이미지는 DB FK로 연결되고 Product 전체 판매 스위치와 소프트 삭제 필드는 없다. 이는 현재 코드이며 아래 채택 모델이 이미 구현됐다는 뜻이 아니다.
 
-근거: [Product.java](../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/product/entity/Product.java), [V100](../../services/commercecore-service/src/main/resources/db/migration/V100__products.sql), [Sales.java](../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/entity/Sales.java), [V1](../../services/commercecore-service/src/main/resources/db/migration/V1__commerce_baseline.sql). 조사 후 `cc91c09b`로 동기화했으며 해당 업무 코드/계약은 초기 `e5a1b66b`와 같다.
+근거: Product.java, V100, Sales.java, V1. 조사 후 `cc91c09b`로 동기화했으며 해당 업무 코드/계약은 초기 `e5a1b66b`와 같다.
 
 ## 채택한 결정과 근거
 
@@ -49,6 +51,6 @@ Product에 전체 판매 스위치와 삭제 사실이 생기고, 주문은 상�
 - [전체 판매 제어 메모](https://www.figma.com/board/1lr73O8XYEhMGHAgWAEeOv/?node-id=465-1315)
 - [옵션 JSON/Catalog 후속 이슈](https://www.figma.com/board/1lr73O8XYEhMGHAgWAEeOv/?node-id=448-1280)
 - [SKU 원본 spec](https://www.figma.com/board/1lr73O8XYEhMGHAgWAEeOv/?node-id=424-1279)
-- [현재 구현 ERD](../design-docs/services/commercecore/erd.md) · [현재 구현 HTML](../design-docs/services/commercecore/erd.html)
+- [현재 구현 ERD](../design-docs/services/commercecore/erd.md) · [현재 구현 HTML](../design-docs/services/commercecore/erd.md)
 
-서비스 ERD/판매 상태 HTML은 레거시 Sales 관계를 보존하면서 Product V101/V2 변경을 반영한다. [Product 모듈 ERD/상태](../design-docs/services/commercecore/product/overview.md)는 MD 원본에서 생성한 HTML과 연결하며 실제 구현·SKU 후속 목표·실행 검증을 구분한다. FigJam 편집은 코디네이터가 인수했으므로 Product 담당은 API·ERD·상태 차이와 근거만 전달한다.
+서비스 ERD/판매 상태 HTML은 레거시 Sales 관계를 보존하면서 Product V101/V2 변경을 반영한다. [Product 모듈 ERD/상태](../design-docs/services/catalog/overview.md)는 MD 원본에서 생성한 HTML과 연결하며 실제 구현·SKU 후속 목표·실행 검증을 구분한다. FigJam 편집은 코디네이터가 인수했으므로 Product 담당은 API·ERD·상태 차이와 근거만 전달한다.

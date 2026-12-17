@@ -16,7 +16,7 @@
 </div>
 </div></aside><main id="content"><h1>#331 Order 구현과 통합 검증</h1><p><strong>역사 기록:</strong> e08b8aea 보존 구현의 당시 범위/실행이다. 2026-11-15 Payment 담당경계 정정으로 현재 PR의 신규 금전·종료/보상·legacy600초 확대는 제외했다. <a href="../../active/331-order-audit-fixes/README.html">현재 보완 계획</a>의 미충족 원래 수용 기준을 따르며 전체설계완료·머지가능으로 읽지 않는다.
 상태: <strong>기존 범위 구현·검증 완료</strong>. 코드 기준 <code>840825635f370960679621a7aa9a8237fe27bffb</code>, Draft PR #343(base Cart). 사용자는 지금 기존 작업을 마무리하고 <a href="https://github.com/2026-2-rising-sun/Backend/issues/345">#345 동시 환불</a>·<a href="https://github.com/2026-2-rising-sun/Backend/issues/346">#346 결제 준비/실행 기한 분리</a>는 나중에 전용 작업 공간에서 진행하도록 요청했다. 두 후속은 사용자 요청으로 보류하며 이 계획의 완료를 정책 전체 승인·운영 검증·후속 구현 완료로 확대하지 않는다.</p>
-<p><a href="https://github.com/2026-2-rising-sun/Backend/issues/331">이슈 #331</a> · <a href="../../../../adr/0331-order-snapshot-lifecycle.html">ADR 0331</a> · <a href="../../../../design-docs/services/commercecore/order/overview.html">상세설계</a> · <a href="../../../../design-docs/services/commercecore/order/erd.html">ERD</a> · <a href="../../../../design-docs/services/commercecore/order/overview.html">상태</a> · <a href="../../../2026-11-13.html">워크로그</a> · <a href="verification.html">실제 검증 보고</a></p>
+<p><a href="https://github.com/2026-2-rising-sun/Backend/issues/331">이슈 #331</a> · <a href="../../../../adr/0331-order-snapshot-lifecycle.html">ADR 0331</a> · <a href="../../../../design-docs/services/commercecore/order/overview.md">상세설계</a> · <a href="../../../../design-docs/services/commercecore/order/erd.html">ERD</a> · <a href="../../../../design-docs/services/commercecore/order/overview.md">상태</a> · <a href="../../../2026-11-13.html">워크로그</a> · <a href="verification.html">실제 검증 보고</a></p>
 <h2 id="범위와-완료-조건">범위와 완료 조건</h2>
 <ul>
 <li>주문서 생성 시 UUID 주문번호·SKU 항목·서버 가격 스냅샷·선점을 같은 DB 트랜잭션으로 저장한다.</li>
@@ -25,7 +25,7 @@
 <li>코드·실제 DTO/API 계약·MD/HTML·마이그레이션·회귀가 일치하고 실행 결과를 기록한 뒤 독립 Order PR 한 개를 작성한다. dev 병합·배포는 범위 밖이다.</li>
 </ul>
 <h2 id="사용자-확정과-기술-연결안">사용자 확정과 기술 연결안</h2>
-<p>U1/U2/U3는 사용자 직접 합의다. 다만 미확정 환불1건·일반 환불off의 보상 예외는 직접 합의로 확인하지 못한 구현 선택이다. <a href="../../../../design-docs/services/commercecore/order/overview.html#9-직접-합의와-구분하는-구현-선택">현재 동작·영향·대안</a>을 숨기지 않으며 정책 전체 승인으로 표시하지 않는다. 변경 검토는 별도 후속 #345/#346에 연결해 사용자 요청으로 보류하며, 현재1건 환불 제한과 일반 환불off 보상 예외는 유지한다.</p>
+<p>U1/U2/U3는 사용자 직접 합의다. 다만 미확정 환불1건·일반 환불off의 보상 예외는 직접 합의로 확인하지 못한 구현 선택이다. <a href="../../../../design-docs/services/commercecore/order/overview.md">현재 동작·영향·대안</a>을 숨기지 않으며 정책 전체 승인으로 표시하지 않는다. 변경 검토는 별도 후속 #345/#346에 연결해 사용자 요청으로 보류하며, 현재1건 환불 제한과 일반 환불off 보상 예외는 유지한다.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>

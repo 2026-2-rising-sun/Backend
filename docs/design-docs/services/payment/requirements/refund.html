@@ -14,7 +14,7 @@
 </div>
 </div></aside><main id="content"><h1>결제 환불 수용 기준</h1><p>상태: 진행 중
 검증: <a href="../../../../worklog/plans/active/337-payment-redesign/README.html">결제 재설계 실행 계획</a></p>
-<p>Payment가 승인된 환불과 시스템 보상을 실행하는 기준이다. 환불해도 되는지는 Commerce가 정한다. 근거: <a href="../design.html">Payment 목표 설계</a> <code>#f7</code>, <code>#f6</code>, <code>#contract</code>, <a href="../../../../adr/0337-3-payment-result-delivery.html">ADR 0337-3</a>. 서비스 사이 흐름은 <a href="../../../flows/refund.html">환불 흐름</a>에 있다.</p>
+<p>Payment가 승인된 환불과 시스템 보상을 실행하는 기준이다. 환불해도 되는지는 Commerce가 정한다. 근거: <a href="../design.html">Payment 목표 설계</a> <code>#f7</code>, <code>#f6</code>, <code>#contract</code>, <a href="../../../../adr/0337-3-payment-result-delivery.html">ADR 0337-3</a>. 서비스 사이 흐름은 <a href="../../../flows/refund.md">환불 흐름</a>에 있다.</p>
 <p>요청과 결과는 HTTP가 아니라 Kafka다. Commerce는 고객 환불(<code>purpose: USER_REFUND</code>)과 시스템 보상(<code>SYSTEM_COMPENSATION</code>)을 모두 <code>commerce.refund.requests.v1</code>의 <code>RefundRequested</code>로 보낸다(<a href="../../../../../contracts/events/commerce-refund-requests.yaml">요청 계약</a>). Payment는 <code>payment.refund.results.v1</code>의 <code>RefundResultRecorded</code>로 답한다(<a href="../../../../../contracts/events/payment-refund-results.yaml">결과 계약</a>). 업무 실패는 HTTP 응답 코드 대신 결과 이벤트의 <code>status: FAILED</code>와 <code>failureCode</code>로 알린다.</p>
 <p>결과에는 요청 원문을 싣지 않는다(#501). Core가 <code>refundRequestId</code>로 보관한 요청을 찾아 대상·수량·금액을 반영한다(#500). 그래서 Payment는 자신이 쓰는 값(총액, 판매자와 판매자별 금액)만 검사한다.</p>
 <p>요청은 주문번호와 판매자 ID로 온다. 이전 Core가 보내는 <code>paymentId</code>·<code>sellerOrderNumber</code>·<code>orderItems</code>도 전환하는 동안 받는다. 판매자 주문 번호로 온 환불도 결제에 저장된 판매자 ID로 바꿔 같은 한도로 계산한다. <code>orderItems</code>는 읽지 않는다.</p>

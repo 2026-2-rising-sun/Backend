@@ -16,7 +16,7 @@
 <p>팀원 <code>feat/#349-payment-recovery</code>의 고정 <code>800b41fde697c63180a9721fd01da71e1e1b32f0</code>에서 CreatePaymentRequest·SellerAmountRequest·ApprovalRequest·PaymentController·ApprovalController와 OpenAPI 2.0.0을 읽고 Core와 대조했다. 새 생성·승인 필드와 경로는 이미 일치한다. 기존 dev의 PaymentCommand는 준비·승인 분리 이전 Mock 실행 계약이다. 따라서 이를 기준으로 새 Core를 되돌리는 수정은 하지 않았다. 앞선 로컬 dev만의 비교에서 팀원 브랜치의 실제 구현을 확인하지 않은 진단을 정정한다.</p>
 <h2 id="변경">변경</h2>
 <p>HttpPaymentRelayClientTest에서 생성 원문 전체와 판매자 2건을 엄격히 비교한다. checkout 재발급·주문 참조 조회·승인200을 추가하고 202·422·트랜잭션 중 HTTP 금지 검증은 유지했다. 조회의 64비트 ID·금액, UNKNOWN·APPROVING·APPROVED·CANCELED와 승인 시각을 확인한다. 구형 Mock의 raw 실행 응답은 새 준비 성공으로 읽지 않는 경계를 보호한다.</p>
-<p><a href="../design-docs/services/commercecore/order/overview.html#새-payment와-기존-mock의-계약-구분">결제 전달 문서</a>에 두 계약의 구분, 필드·경로 대응, 별도 연결 주소와 토큰 설정, 팀원 PR #352–#359 의존성을 추가했다. HTML은 저장소의 scripts/render_design_docs.py로 생성한다. 운영 Java·DB·API/이벤트 원본과 팀원 Payment 구현은 변경하지 않는다. 취소 전달 #360과 일반 환불은 별도다.</p>
+<p><a href="../design-docs/services/commercecore/order/overview.md">결제 전달 문서</a>에 두 계약의 구분, 필드·경로 대응, 별도 연결 주소와 토큰 설정, 팀원 PR #352–#359 의존성을 추가했다. HTML은 저장소의 scripts/render_design_docs.py로 생성한다. 운영 Java·DB·API/이벤트 원본과 팀원 Payment 구현은 변경하지 않는다. 취소 전달 #360과 일반 환불은 별도다.</p>
 <h2 id="실제-검증">실제 검증</h2>
 <ul>
 <li>Java: OpenJDK 21, 독립 worktree의 Gradle --no-daemon. HTTP 클라이언트 계약 테스트 11건 실패0·오류0·스킵0.</li>
