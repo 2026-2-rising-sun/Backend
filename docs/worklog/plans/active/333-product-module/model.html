@@ -11,7 +11,7 @@
 <li><a href="#남은-통합">남은 통합</a></li>
 </ul>
 </div>
-</div></aside><main id="content"><h1>Product 구현 경계와 통합 대상</h1><p>상태: Product #333 구현 중. 물리 모델/상태 원본은 <a href="../../../../design-docs/services/commercecore/product/erd.html">ERD</a>·<a href="../../../../design-docs/services/commercecore/product/overview.html">상태</a>, 채택 이유는 <a href="../../../../adr/0333-product-sku-boundary.html">ADR</a>을 따른다. 아래 signature는 실제 Java와 일치한다. 공유 계약·SKU/Order 연결은 후속 통합 대상이다.</p>
+</div></aside><main id="content"><h1>Product 구현 경계와 통합 대상</h1><p>상태: Product #333 구현 중. 물리 모델/상태 원본은 <a href="../../../../design-docs/services/catalog/overview.md">ERD</a>·<a href="../../../../design-docs/services/catalog/overview.md">상태</a>, 채택 이유는 <a href="../../../../adr/0333-product-sku-boundary.html">ADR</a>을 따른다. 아래 signature는 실제 Java와 일치한다. 공유 계약·SKU/Order 연결은 후속 통합 대상이다.</p>
 <h2 id="거래-포트">거래 포트</h2>
 <p>공급: <code>com.shoppinglive.commercecore.product.service.ProductTradingService</code>. 클래스의 <code>@Transactional(propagation = MANDATORY)</code>로 호출자 트랜잭션이 없으면 거절한다.</p>
 <div class="table-wrap"><table>

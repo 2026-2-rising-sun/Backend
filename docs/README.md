@@ -19,7 +19,7 @@ docs/
 ├── design-docs/
 │   ├── flows/                   # 서비스 간 호출·이벤트·실패·복구
 │   └── services/
-│       ├── commercecore/        # 전체 개요·ERD와 Product/SKU/Cart/Order/Coupon
+│       ├── commercecore/        # 전체 개요·ERD와 SKU/Cart/Order/Coupon
 │       ├── payment/             # 현재 구현과 재설계 목표를 구분
 │       ├── catalog/
 │       ├── member/

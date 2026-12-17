@@ -1,6 +1,6 @@
 # Product 구현 경계와 통합 대상
 
-상태: Product #333 구현 중. 물리 모델/상태 원본은 [ERD](../../../../design-docs/services/commercecore/product/erd.md)·[상태](../../../../design-docs/services/commercecore/product/overview.md), 채택 이유는 [ADR](../../../../adr/0333-product-sku-boundary.md)을 따른다. 아래 signature는 실제 Java와 일치한다. 공유 계약·SKU/Order 연결은 후속 통합 대상이다.
+상태: Product #333 구현 중. 물리 모델/상태 원본은 [ERD](../../../../design-docs/services/catalog/overview.md)·[상태](../../../../design-docs/services/catalog/overview.md), 채택 이유는 [ADR](../../../../adr/0333-product-sku-boundary.md)을 따른다. 아래 signature는 실제 Java와 일치한다. 공유 계약·SKU/Order 연결은 후속 통합 대상이다.
 
 ## 거래 포트
 

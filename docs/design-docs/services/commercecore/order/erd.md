@@ -4,7 +4,7 @@
 
 <!-- visual: relations -->
 
-[결정 이유](../../../../adr/0331-order-snapshot-lifecycle.md) · [쿠폰 ERD](../coupon/erd.md) · [장바구니 ERD](../cart/erd.md) · [이전 구조 설명](overview.md)
+[결정 이유](../../../../adr/0331-order-snapshot-lifecycle.md) · [쿠폰 ERD](../coupon/erd.md) · [장바구니 ERD](../cart/erd.md) · [모듈 설명](overview.md)
 
 주문 한 건이 여러 SKU를 품목으로 가진다. 환불은 주문을 바꾸지 않고 별도 요청으로 저장하며, 성공한 수량만 품목 상태에 반영한다. Payment와는 주문번호로만 연결하고 결제 ID나 결제키는 저장하지 않는다.
 

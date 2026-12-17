@@ -16,7 +16,7 @@
 </div></aside><main id="content"><h1>2026-11-19 Core 공통 Kafka 환불</h1><blockquote>
 <p>과거 실행 이력이다. 아래 즉시 응답유실 보상·진행 상태 유지·완료 FAILED 정책과 타팀 연동 주장은 현재 구현 설명이 아니다. <a href="2026-11-20-core-compensation-state.html">후속 정정</a>의600초/명시적UNKNOWN→COMPENSATION_PENDING→검증완료CANCELLED와 Core-only 검증 경계를 따른다.</p>
 </blockquote>
-<p>기준 <code>3537340c4686fec3b962da8ed02d368829d639af</code>, 작업 브랜치 <code>core-refunds</code>. <a href="2026-11-20-core-compensation-state.html">후속 정정·현재 상태표</a> · <a href="../design-docs/services/commercecore/order/overview.html">현재 설계</a>. 커밋·푸시·PR·병합·배포는 수행하지 않는다.</p>
+<p>기준 <code>3537340c4686fec3b962da8ed02d368829d639af</code>, 작업 브랜치 <code>core-refunds</code>. <a href="2026-11-20-core-compensation-state.html">후속 정정·현재 상태표</a> · <a href="../design-docs/services/commercecore/order/overview.md">현재 설계</a>. 커밋·푸시·PR·병합·배포는 수행하지 않는다.</p>
 <h2 id="구현">구현</h2>
 <p>A 인계의 계약3개 patch와 신규23파일을 SHA256/목록/상대경로/<code>git apply --check</code>로 확인해 상속했다. 해당 계약·A 문서는 C가 수정하지 않는다. C는 신규 주문서 전체·선택·부분수량 환불, 사용자 CANCEL_PENDING·원문·Outbox atomic commit, 동일 결제 미완료 직렬화, 시스템 응답 유실/UNKNOWN의 별도 보상 intent/fence, 결과 원문·버전·멱등성·원자 자원 반영, 조회와 API/문서를 구현한다. V115를 사용하며 기존 SKU release/restock/쿠폰 포트와 기존 승인 HTTP는 보존한다.</p>
 <p>공통 환불 요청/결과는 새 dot 토픽이며 하이픈 legacy 원문과 결과 경로는 이행용으로 보존한다. 정상202 PENDING은 보상 접수가 아니다. 실행 토글은 legacy HTTP 전용이고 신규 Kafka 접수는 원문/Outbox를 항상 기록한다. Frontend는 수정하지 않았고 새 상태·응답 필드 영향은 설계/API에 기록했다.</p>

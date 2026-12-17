@@ -11,7 +11,7 @@
 <li><a href="#최종-소스-검증과-pr">최종 소스 검증과 PR</a></li>
 </ul>
 </div>
-</div></aside><main id="content"><h1>2026-11-14 SKU #334 구현 재개</h1><p>관련: <a href="plans/active/334-sku-module/README.html">실행 계획</a> · <a href="../adr/0334-sku-price-inventory.html">ADR</a> · <a href="../design-docs/services/commercecore/sku/overview.html">목표 ERD·상태</a></p>
+</div></aside><main id="content"><h1>2026-11-14 SKU #334 구현 재개</h1><p>관련: <a href="plans/active/334-sku-module/README.html">실행 계획</a> · <a href="../adr/0334-sku-price-inventory.html">ADR</a> · <a href="../design-docs/services/commercecore/sku/overview.md">목표 ERD·상태</a></p>
 <h2 id="변경">변경</h2>
 <p>0b36ba47·clean에서 시작해 Product729d2d5f를 일반 merge1b9b4d5b로 통합했다. 문서 충돌에서 양쪽 작업을 보존하고 생성 HTML을 재생성했다. 다른 워크트리·FigJam과 기존 적용 SQL은 변경하지 않았다.</p>
 <p>SalesController 등록·가격·재고·상태·재고조회와 배치 판매조회, Product 단일 판매조회는 SKU 원본으로 전환했다. 본인·미삭제 Product 검증/잠금, 기본 등록 중복 경합, 같은 트랜잭션 SKU·Outbox, ID순 잠금·수량 조건부 UPDATE를 사용한다. Product 페이지를 먼저 계산하고 SKU 일괄조회·페이지 전 EXISTS 상태필터를 적용해 상품 건수와 offset을 유지한다. 판매자 내부 listSkus는0..N개를 반환한다.</p>

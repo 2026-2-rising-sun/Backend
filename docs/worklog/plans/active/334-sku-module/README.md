@@ -94,7 +94,7 @@ SKU에는 `id`, `product_id`, `price`, `available`, `reserved`, 동시성 버전
 
 ### 논리 ERD의 원본
 
-목표/추가 모델은 [SKU ERD MD](../../../../design-docs/services/commercecore/sku/erd.md)·[HTML](../../../../design-docs/services/commercecore/sku/erd.html)을 원본으로 관리한다. Product 1→SKU 0..N, SKU→Order 항목의 논리 참조를 표시하고 FK와 구분했다. 기존 서비스 ERD에도 V102 기반을 추가하되 Sales/Stock와 구 API 전환 전 상태를 구분한다. 목표 HTML의 1280/390 화면 검증은 워크로그에 기록했다.
+목표/추가 모델은 [SKU ERD MD](../../../../design-docs/services/commercecore/sku/erd.md)·[HTML](../../../../design-docs/services/commercecore/sku/erd.md)을 원본으로 관리한다. Product 1→SKU 0..N, SKU→Order 항목의 논리 참조를 표시하고 FK와 구분했다. 기존 서비스 ERD에도 V102 기반을 추가하되 Sales/Stock와 구 API 전환 전 상태를 구분한다. 목표 HTML의 1280/390 화면 검증은 워크로그에 기록했다.
 
 ### 판매·수량 상태의 분리
 

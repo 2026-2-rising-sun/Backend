@@ -22,4 +22,4 @@ Catalog V4·새 소비자/조회 코드를 먼저 전체 적용하고 Core V108�
 
 정리 대상은 통합 등록 복구 기록이 소유하고 이미지 메타데이터가 없는 파일뿐이다. 기존 단독 업로드의 미참조 파일을 일괄 삭제하지 않는다. 완료 복구 기록의 보관·삭제 정책과 원격 저장소 도입은 별도 후속 결정이다.
 
-구체적인 현재 동작과 검증은 [Product 설계](../design-docs/services/commercecore/product/overview.md#이미지상품sku-통합-등록-372)와 [작업 기록](../worklog/2026-11-19-product-registration.md)을 따른다.
+구체적인 현재 동작과 검증은 [Product 설계](../design-docs/services/catalog/overview.md)와 [작업 기록](../worklog/2026-11-19-product-registration.md)을 따른다.

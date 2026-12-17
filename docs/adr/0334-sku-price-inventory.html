@@ -69,7 +69,7 @@
 <h2 id="주문서-생성과-가격-확정-시점">주문서 생성과 가격 확정 시점</h2>
 <p>사용자는 주문서 화면을 만들 때 주문 데이터를 생성한다고 답했다. 서버가 주문 생성 시 현재 SKU 가격을 읽고 단가 스냅샷을 저장하며, 주문서는 생성된 주문의 금액을 표시한다. 이후 같은 주문의 결제에는 저장된 주문 금액을 사용한다. 예를 들어 19,000원으로 주문을 생성한 뒤 SKU 가격이 21,000원으로 바뀌어도 해당 주문은 19,000원을 유지한다.</p>
 <p>따라서 주문서 표시 후 결제 전에 현재 SKU 가격을 다시 적용하거나 재확인을 요구하는 선택 질문은 종료한다. 클라이언트가 보낸 금액을 가격 원본으로 삼는다는 뜻은 아니다. 현행 주문 생성의 <code>expectedTotalAmount</code> 비교, 주문서 미리보기와 생성 API의 관계는 Order·Cart 담당과 계약 이행을 검토하며 이번 답변만으로 검사나 필드를 제거하지 않는다.</p>
-<p>현행 <a href="../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/order/service/OrderCreationService.java">OrderCreationService</a>와 <a href="../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/order/service/PaymentGroupCheckoutService.java">PaymentGroupCheckoutService</a>는 주문 저장과 재고 예약을 한 DB 트랜잭션에서 처리한다. 후속 Order 인계에서 사용자도 주문서 생성 시 Pending과 선점을 함께 하기로 확정했음을 확인했다. 같은 주문 생성의 재시도·화면 재진입 식별 규칙은 아직 미결정이다.</p>
+<p>현행 OrderCreationService와 PaymentGroupCheckoutService는 주문 저장과 재고 예약을 한 DB 트랜잭션에서 처리한다. 후속 Order 인계에서 사용자도 주문서 생성 시 Pending과 선점을 함께 하기로 확정했음을 확인했다. 같은 주문 생성의 재시도·화면 재진입 식별 규칙은 아직 미결정이다.</p>
 <h2 id="인계에서-확인한-재고취소-합의">인계에서 확인한 재고·취소 합의</h2>
 <p>Inventory 채팅에서 사용자 직접 답변으로 확정된 내용을 보존한다. 두 수량은 SKU 행에 두며 별도 Inventory 모듈·현재 재고 테이블로 다시 분리하지 않는다.</p>
 <ul>
@@ -117,7 +117,7 @@
 <h2 id="실제-코드-근거와-구현-시-주의점">실제 코드 근거와 구현 시 주의점</h2>
 <p>조사 기준은 <code>cc91c09b753a12a352bda65481210e264d3e88b0</code>이다. 현행 구현은 아직 SKU 통합 모델이 아니다.</p>
 <ul>
-<li><a href="../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/entity/Sales.java">Sales</a>는 상품별 가격·판매 상태를 보관하고, <a href="../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/entity/SalesStock.java">SalesStock</a>은 별도 행에 재고를 보관한다.</li>
+<li>Sales는 상품별 가격·판매 상태를 보관하고, SalesStock은 별도 행에 재고를 보관한다.</li>
 <li><a href="https://github.com/2026-2-rising-sun/Backend/blob/cb17abbf1a5cae3b199cc5fe6cb3ec58ac6edc1d/services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/event/SalesInfoEventTracker.java">전환 전 SalesInfoEventTracker.watch</a>는 가격·상태·재고 변경 전에 재고 행과 판매 행을 순서대로 잠갔다. 이 잠금 순서 때문에 두 테이블의 가격·재고 변경은 독립적으로 실행되지 않았다.</li>
 <li><a href="https://github.com/2026-2-rising-sun/Backend/blob/cb17abbf1a5cae3b199cc5fe6cb3ec58ac6edc1d/services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sales/repository/SalesStockJpaRepository.java">전환 전 SalesStockJpaRepository</a>는 수량 조건과 재고 증감을 하나의 UPDATE로 수행했다. 통합 후에도 수량 검증과 변경 사이에 틈이 생기지 않게 해야 한다.</li>
 <li>가격을 바꾸려고 읽었던 SKU 전체를 나중에 저장하면 그사이 바뀐 재고를 덮어쓸 위험이 있다. 변경 필드만 갱신하는 방식과 버전·잠금·영속성 컨텍스트의 일관성을 구현 전에 정한다.</li>

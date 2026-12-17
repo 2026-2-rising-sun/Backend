@@ -11,7 +11,7 @@
 <li><a href="#최종-회귀와-결과">최종 회귀와 결과</a></li>
 </ul>
 </div>
-</div></aside><main id="content"><h1>2026-11-18 #371 SKU 일반 버전 제거</h1><p><a href="plans/completed/371-sku-version/README.html">실행 계획</a> · <a href="../design-docs/services/commercecore/sku/overview.html">SKU 설계</a></p>
+</div></aside><main id="content"><h1>2026-11-18 #371 SKU 일반 버전 제거</h1><p><a href="plans/completed/371-sku-version/README.html">실행 계획</a> · <a href="../design-docs/services/commercecore/sku/overview.md">SKU 설계</a></p>
 <h2 id="시작과-변경">시작과 변경</h2>
 <p>브랜치 <code>refactor-commercecore-sku-version</code>, clean HEAD <code>0e0eae6dd92989fb70db532b045b349061d9eb31</code>에서 시작했다. fetch 후 origin/dev와 같은 커밋임을 확인했다. 사용자가 구현·푸시·PR·병합과 구간별 리뷰·검증을 요청했다.</p>
 <p>SKU 일반 version의 엔티티·조회 DTO·SQL·최신 fixture 참조와 판매 응답 필드를 제거했다. V107에서 sku.version만 삭제하며 V102 및 과거 단계 마이그레이션 테스트는 보존했다. Product·Cart·기존 Sales·Catalog 사본의 버전과 이벤트 snapshotVersion은 유지한다. 계약 YAML과 API/설계 MD·HTML을 갱신했다.</p>

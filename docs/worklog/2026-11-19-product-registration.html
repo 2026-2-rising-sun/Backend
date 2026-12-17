@@ -13,7 +13,7 @@
 </div>
 </div></aside><main id="content"><h1>2026-11-19 통합 상품 등록 (#372)</h1><p>기준: feat-commercecore-sku-api, dev <code>389e3ae0</code>에서 구현. 기존 미커밋 변경 없음. 프론트 코드는 수정하지 않았다.</p>
 <h2 id="변경">변경</h2>
-<p>통합 multipart 등록, 최초 판매 상태, 요청 기록과 파일 복구, Product initialSkuCount와 Catalog 다중 SKU 부분 수신 차단을 추가했다. 기존 API는 유지한다. 상세는 <a href="plans/completed/372-product-registration/README.html">실행 계획</a>과 <a href="../design-docs/services/commercecore/product/overview.html#이미지상품sku-통합-등록-372">Product 설계</a>를 따른다.</p>
+<p>통합 multipart 등록, 최초 판매 상태, 요청 기록과 파일 복구, Product initialSkuCount와 Catalog 다중 SKU 부분 수신 차단을 추가했다. 기존 API는 유지한다. 상세는 <a href="plans/completed/372-product-registration/README.html">실행 계획</a>과 <a href="../design-docs/services/catalog/overview.md">Product 설계</a>를 따른다.</p>
 <h2 id="검증">검증</h2>
 <p>Java 21과 격리 Docker PostgreSQL 16(55472), 외부 Kafka 4(59092)를 사용했다. Python 계약 도구는 저장소 밖 임시 venv에 설치했다. 운영 DB·브로커·이미지 저장소에 연결하지 않았다.</p>
 <div class="table-wrap"><table>
