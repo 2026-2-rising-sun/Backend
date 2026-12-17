@@ -854,6 +854,18 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
     }
 
     @Test
+    @DisplayName("PostgreSQL이 저장하지 못하는 NUL 문자는 등록과 수정 모두 400으로 거절한다")
+    void rejectsNulCharacter() throws Exception {
+        long productId = registered("key-1", shirt("티셔츠"), WHITE).path("productId").asLong();
+
+        register("key-2", shirt("티\\u0000셔츠"), WHITE, sellerBearer())
+                .andExpect(status().isBadRequest());
+        update(productId, "{\"version\":1,\"description\":\"면\\u0000\"}", null)
+                .andExpect(status().isBadRequest());
+        assertThat(count("product")).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("등록 키와 이미지 파일이 올바르지 않으면 400으로 거절한다")
     void rejectsInvalidKeyAndImage() throws Exception {
         register(" ", shirt("티셔츠"), WHITE, sellerBearer()).andExpect(status().isBadRequest());
