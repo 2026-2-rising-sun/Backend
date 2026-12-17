@@ -145,19 +145,20 @@ class FullIndexerTest {
     private void product(long id, String name, long price, String status) {
         Timestamp createdAt = Timestamp.from(Instant.parse("2026-11-24T00:00:00Z"));
         jdbc.update(
-                "INSERT INTO product(id,name,description,main_image_id,main_image_url,category,version,created_at,updated_at)"
-                        + " VALUES(?,?,'설명',1,'/img','FASHION',0,?,?)",
+                "INSERT INTO product(id,seller_id,registration_key,name,description,image_key,publication_status,category,version,created_at,updated_at)"
+                        + " VALUES(?,'seller',?,?,'설명','key.png',?,'FASHION',1,?,?)",
                 id,
+                "key-" + id,
                 name,
+                status,
                 createdAt,
                 createdAt);
         jdbc.update(
-                "INSERT INTO product_sales(sales_id,product_id,price,status,available,version,updated_at)"
-                        + " VALUES(?,?,?,?,5,0,CURRENT_TIMESTAMP)",
+                "INSERT INTO display_sku(sku_id,product_id,unit_price,available) VALUES(?,?,?,?)",
                 id * 10,
                 id,
                 price,
-                status);
+                status.equals("SOLD_OUT") ? 0 : 5);
     }
 
     private List<Long> search(String query) throws IOException {
@@ -183,11 +184,11 @@ class FullIndexerTest {
     @Test
     @DisplayName("공개 상품만 새 인덱스에 나눠 넣고 alias를 옮겨 문서 수가 공개 상품 수와 같다")
     void rebuildsPublicProducts() throws IOException {
-        product(1, "남성 러닝 운동화", 50000, "ON_SALE");
+        product(1, "남성 러닝 운동화", 50000, "PUBLIC");
         product(2, "겨울 니트", 30000, "SOLD_OUT");
-        product(3, "여름 반팔 티셔츠", 10000, "ON_SALE");
+        product(3, "여름 반팔 티셔츠", 10000, "PUBLIC");
         product(4, "비공개 상품", 1000, "PRIVATE");
-        product(5, "삭제 상품", 1000, "ON_SALE");
+        product(5, "삭제 상품", 1000, "PUBLIC");
         jdbc.update(
                 "UPDATE product SET sale_enabled=FALSE, deleted_at=CURRENT_TIMESTAMP WHERE id=5");
 
@@ -202,11 +203,11 @@ class FullIndexerTest {
     @Test
     @DisplayName("색인 도중 실패하면 새 인덱스를 지우고 alias는 기존 인덱스를 계속 가리킨다")
     void keepsAliasWhenRebuildFails() throws IOException {
-        product(1, "남성 러닝 운동화", 50000, "ON_SALE");
+        product(1, "남성 러닝 운동화", 50000, "PUBLIC");
         indexer().rebuild();
         String before = index.currentIndex().orElseThrow();
-        product(2, "겨울 니트", 30000, "ON_SALE");
-        product(3, "여름 반팔 티셔츠", 10000, "ON_SALE");
+        product(2, "겨울 니트", 30000, "PUBLIC");
+        product(3, "여름 반팔 티셔츠", 10000, "PUBLIC");
         var calls = new AtomicInteger();
         var failing =
                 new ProductSearchSource(named) {
@@ -230,7 +231,7 @@ class FullIndexerTest {
     @Test
     @DisplayName("직전 인덱스 하나만 되돌리기용으로 남기고 더 오래된 인덱스는 지운다")
     void keepsOnlyPreviousIndex() throws IOException {
-        product(1, "남성 러닝 운동화", 50000, "ON_SALE");
+        product(1, "남성 러닝 운동화", 50000, "PUBLIC");
         FullIndexer indexer = indexer();
         indexer.rebuild();
         String first = index.currentIndex().orElseThrow();
@@ -248,7 +249,7 @@ class FullIndexerTest {
     @Test
     @DisplayName("alias가 없거나 지금 인덱스를 만든 뒤 예정 시각이 지났을 때만 다시 만든다")
     void decidesWhenToRebuild() throws IOException {
-        product(1, "남성 러닝 운동화", 50000, "ON_SALE");
+        product(1, "남성 러닝 운동화", 50000, "PUBLIC");
         FullIndexer indexer = indexer();
         assertThat(indexer.due()).isTrue();
 
@@ -272,7 +273,7 @@ class FullIndexerTest {
     @Test
     @DisplayName("지금 인덱스의 매핑 버전이 낮으면 예정 시각 전이라도 새 매핑으로 다시 만든다")
     void rebuildsWhenMappingVersionIsOlder() throws IOException {
-        product(1, "남성 러닝 운동화", 50000, "ON_SALE");
+        product(1, "남성 러닝 운동화", 50000, "PUBLIC");
         // 버전을 넣기 전 매핑으로 만든 인덱스. 한국 시간 오늘 05:00 에 만들어 예정 시각은 아직이다.
         String old = "products_20261124200000000";
         client.indices().create(c -> c.index(old));
@@ -291,7 +292,7 @@ class FullIndexerTest {
     @Test
     @DisplayName("전체 색인 중에는 부분 색인이 돌지 않고, 그 사이 쌓인 작업은 alias를 옮긴 뒤 새 인덱스에 반영된다")
     void partialIndexingWaitsForFullIndexing() throws Exception {
-        product(1, "기본 티셔츠", 10000, "ON_SALE");
+        product(1, "기본 티셔츠", 10000, "PUBLIC");
         var loaded = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var blocking =

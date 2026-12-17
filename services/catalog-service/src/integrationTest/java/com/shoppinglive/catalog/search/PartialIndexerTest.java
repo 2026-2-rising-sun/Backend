@@ -72,26 +72,25 @@ class PartialIndexerTest {
                                 .build()));
     }
 
-    private void product(long id, String name) {
+    private void product(long id, String name, String status) {
         jdbc.update(
-                "INSERT INTO product(id,name,description,main_image_id,main_image_url,category,version,created_at,updated_at)"
-                        + " VALUES(?,?,'설명',1,'/img',?,0,?,?)",
+                "INSERT INTO product(id,seller_id,registration_key,name,description,image_key,publication_status,category,version,created_at,updated_at)"
+                        + " VALUES(?,'seller',?,?,'설명','key.png',?,'FASHION',1,?,?)",
                 id,
+                "key-" + id,
                 name,
-                "FASHION",
+                status,
                 java.sql.Timestamp.from(Instant.parse("2026-11-24T00:00:00Z")),
                 java.sql.Timestamp.from(Instant.parse("2026-11-24T00:00:00Z")));
     }
 
-    private void sku(long skuId, long productId, long price, String status) {
+    private void sku(long skuId, long productId, long price, int available) {
         jdbc.update(
-                "INSERT INTO product_sales(sales_id,product_id,price,status,available,version,updated_at)"
-                        + " VALUES(?,?,?,?,?,0,CURRENT_TIMESTAMP)",
+                "INSERT INTO display_sku(sku_id,product_id,unit_price,available) VALUES(?,?,?,?)",
                 skuId,
                 productId,
                 price,
-                status,
-                status.equals("SOLD_OUT") ? 0 : 5);
+                available);
     }
 
     private void task(long productId) {
@@ -103,12 +102,12 @@ class PartialIndexerTest {
     }
 
     @Test
-    @DisplayName("판매 중 SKU 최저가를 대표 가격으로 색인하고 처리한 작업을 지운다")
+    @DisplayName("재고가 있는 SKU의 최저가를 대표 가격으로 색인하고 처리한 작업을 지운다")
     void indexesRepresentativePriceAndClearsTasks() {
-        product(1, "기본 티셔츠");
-        sku(11, 1, 17000, "ON_SALE");
-        sku(12, 1, 15000, "ON_SALE");
-        sku(13, 1, 9000, "SOLD_OUT");
+        product(1, "기본 티셔츠", "PUBLIC");
+        sku(11, 1, 17000, 5);
+        sku(12, 1, 15000, 5);
+        sku(13, 1, 9000, 0);
         task(1);
         task(1);
 
@@ -122,11 +121,11 @@ class PartialIndexerTest {
     }
 
     @Test
-    @DisplayName("모든 SKU가 품절이면 품절 최저가로 품절 문서를 만든다")
+    @DisplayName("모든 SKU가 품절이면 전체 최저가로 품절 문서를 만든다")
     void indexesSoldOutProduct() {
-        product(2, "품절 상품");
-        sku(21, 2, 8000, "SOLD_OUT");
-        sku(22, 2, 7000, "SOLD_OUT");
+        product(2, "품절 상품", "SOLD_OUT");
+        sku(21, 2, 8000, 0);
+        sku(22, 2, 7000, 0);
         task(2);
 
         indexer.indexOnce();
@@ -136,31 +135,34 @@ class PartialIndexerTest {
     }
 
     @Test
-    @DisplayName("삭제되거나 공개 SKU가 없는 상품은 문서를 지운다")
+    @DisplayName("삭제했거나 숨겼거나 등록 중인 상품은 문서를 지운다")
     void deletesHiddenProducts() {
-        product(3, "삭제 상품");
-        sku(31, 3, 1000, "ON_SALE");
+        product(3, "삭제 상품", "PUBLIC");
+        sku(31, 3, 1000, 5);
         jdbc.update(
                 "UPDATE product SET sale_enabled=FALSE, deleted_at=CURRENT_TIMESTAMP WHERE id=3");
-        product(4, "비공개 상품");
-        sku(41, 4, 1000, "PRIVATE");
+        product(4, "비공개 상품", "PRIVATE");
+        sku(41, 4, 1000, 5);
+        product(5, "등록 중 상품", "PREPARING");
+        sku(51, 5, 1000, 5);
         task(3);
         task(4);
         task(5);
+        task(99);
 
-        assertThat(indexer.indexOnce()).isEqualTo(3);
+        assertThat(indexer.indexOnce()).isEqualTo(4);
 
-        assertThat(index.deleted).containsExactlyInAnyOrder(3L, 4L, 5L);
+        assertThat(index.deleted).containsExactlyInAnyOrder(3L, 4L, 5L, 99L);
         assertThat(tasks()).isZero();
     }
 
     @Test
     @DisplayName("ES가 반영하지 못한 상품과 ES 장애 때의 작업은 남겨 다음 주기에 처리한다")
     void keepsTasksOnFailure() {
-        product(6, "실패 상품");
-        sku(61, 6, 1000, "ON_SALE");
-        product(7, "성공 상품");
-        sku(71, 7, 1000, "ON_SALE");
+        product(6, "실패 상품", "PUBLIC");
+        sku(61, 6, 1000, 5);
+        product(7, "성공 상품", "PUBLIC");
+        sku(71, 7, 1000, 5);
         task(6);
         task(7);
         index.failing.add(6L);
@@ -182,8 +184,8 @@ class PartialIndexerTest {
     @Test
     @DisplayName("색인하는 동안 같은 상품이 다시 바뀌면 새 작업은 지우지 않는다")
     void keepsTaskAddedDuringIndexing() {
-        product(8, "상품");
-        sku(81, 8, 1000, "ON_SALE");
+        product(8, "상품", "PUBLIC");
+        sku(81, 8, 1000, 5);
         task(8);
         index.beforeWrite = () -> task(8);
 

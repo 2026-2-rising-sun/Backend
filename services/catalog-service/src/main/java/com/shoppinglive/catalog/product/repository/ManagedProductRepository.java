@@ -130,7 +130,7 @@ public class ManagedProductRepository {
         return productId;
     }
 
-    /** 이름·설명·사진·카테고리와 버전을 바꾼다. 버전이 올라간 수정은 {@link #saveHistory}도 함께 부른다. */
+    /** 이름·설명·사진·카테고리와 버전을 바꾸고 검색에 반영하도록 한다. 버전이 올라간 수정은 {@link #saveHistory}도 함께 부른다. */
     public void updateProduct(ManagedProduct product) {
         jdbc.update(
                 """
@@ -146,6 +146,12 @@ public class ManagedProductRepository {
                                 "category",
                                 product.category() == null ? null : product.category().name())
                         .addValue("version", product.version()));
+        requestIndexing(product.productId());
+    }
+
+    /** 같은 트랜잭션에서 남겨야 저장과 색인 요청이 함께 확정된다. 부분 색인이 몇 초 안에 검색 문서를 다시 만들거나 지운다. */
+    private void requestIndexing(long productId) {
+        jdbc.update("INSERT INTO index_task (product_id) VALUES (:id)", Map.of("id", productId));
     }
 
     /** 현재 상품의 표시 정보를 현재 버전의 이력으로 남긴다. */
@@ -170,6 +176,7 @@ public class ManagedProductRepository {
         jdbc.update(
                 "UPDATE display_sku SET core_synced = FALSE WHERE product_id = :id",
                 Map.of("id", productId));
+        requestIndexing(productId);
     }
 
     public void insertSkus(long productId, List<InitialSku> skus) {
@@ -416,11 +423,39 @@ public class ManagedProductRepository {
                 .findFirst();
     }
 
-    /** Core에서 이미 바뀐 가격을 화면에 보여줄 값으로 저장한다. 버전과 상태를 바꾸지 않으므로 상품 행을 잠그지 않는다. */
-    public void updatePrice(long skuId, long price) {
+    public Optional<Long> findProductId(long skuId) {
+        return jdbc
+                .queryForList(
+                        "SELECT product_id FROM display_sku WHERE sku_id = :id",
+                        Map.of("id", skuId),
+                        Long.class)
+                .stream()
+                .findFirst();
+    }
+
+    /** Core에서 이미 바뀐 가격을 화면과 검색에 보여줄 값으로 저장한다. 상품 행을 잠근 뒤 호출한다. */
+    public void updatePrice(long productId, long skuId, long price) {
+        int updated =
+                jdbc.update(
+                        "UPDATE display_sku SET unit_price = :price WHERE sku_id = :id AND unit_price <> :price",
+                        Map.of("price", price, "id", skuId));
+        if (updated > 0) requestIndexing(productId);
+    }
+
+    /** Core의 현재 재고를 저장한다. 품절 여부가 바뀔 때만 공개 상태와 대표 가격이 달라지므로 그때만 검색에 반영한다. 상품 행을 잠근 뒤 호출한다. */
+    public void updateAvailable(ManagedProduct product, long skuId, int available) {
+        int previous =
+                jdbc.queryForObject(
+                        "SELECT available FROM display_sku WHERE sku_id = :id",
+                        Map.of("id", skuId),
+                        Integer.class);
+        if (previous == available) return;
         jdbc.update(
-                "UPDATE display_sku SET unit_price = :price WHERE sku_id = :id",
-                Map.of("price", price, "id", skuId));
+                "UPDATE display_sku SET available = :available WHERE sku_id = :id",
+                Map.of("available", available, "id", skuId));
+        if ((previous > 0) == (available > 0)) return;
+        updateStatus(product);
+        requestIndexing(product.productId());
     }
 
     /** SKU를 처리 완료로 표시하고 상품의 공개 상태를 다시 정한다. 상품 행을 잠근 뒤 호출한다. */
@@ -428,6 +463,15 @@ public class ManagedProductRepository {
         jdbc.update(
                 "UPDATE display_sku SET core_synced = TRUE WHERE sku_id = :id",
                 Map.of("id", skuId));
+        if (updateStatus(product)) requestIndexing(product.productId());
+    }
+
+    /**
+     * SKU의 등록 여부와 재고로 공개 상태를 다시 정한다.
+     *
+     * @return 상태가 바뀌었으면 true
+     */
+    private boolean updateStatus(ManagedProduct product) {
         PublicationStatus status =
                 jdbc.queryForObject(
                         """
@@ -440,11 +484,11 @@ public class ManagedProductRepository {
                                         .recalculate(
                                                 rs.getInt("unsynced") == 0,
                                                 rs.getInt("most_available") > 0));
-        if (status != product.status()) {
-            jdbc.update(
-                    "UPDATE product SET publication_status = :status, updated_at = CURRENT_TIMESTAMP WHERE id = :id",
-                    Map.of("status", status.name(), "id", product.productId()));
-        }
+        if (status == product.status()) return false;
+        jdbc.update(
+                "UPDATE product SET publication_status = :status, updated_at = CURRENT_TIMESTAMP WHERE id = :id",
+                Map.of("status", status.name(), "id", product.productId()));
+        return true;
     }
 
     public record DisplayRow(
