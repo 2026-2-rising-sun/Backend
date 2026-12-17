@@ -4,7 +4,7 @@
 
 알림과 조회 사본은 거래 원본이 아니다. 회원 소유권·중복 이벤트·버전 조건을 소비 코드에서 확인한다.
 
-현재 상태: 2026-12 재설계한 CommerceCore는 `commerce.sales-info.v1`과 `commerce.payment-group.v1`을 보내지 않는다. 그래서 아래 판매 사본·주문 조회 상태가 채워지지 않아 재입고 신청은 404가 나고 결제·주문 알림은 오지 않는다([#518](https://github.com/2026-2-rising-sun/Backend/issues/518)). 쿠폰 발급 알림은 동작한다.
+현재 상태: 2026-12 재설계한 CommerceCore는 판매 상태와 `commerce.payment-group.v1`을 보내지 않는다. 판매정보 이벤트(`commerce.sales-info.v1`)의 수신 코드와 재입고 알림 생성은 지웠고(#524), 남은 판매 사본·주문 조회 상태가 채워지지 않아 재입고 신청은 404가 나고 결제·주문 알림은 오지 않는다([#518](https://github.com/2026-2-rising-sun/Backend/issues/518)). 쿠폰 발급 알림은 동작한다.
 
 ## 문서
 
