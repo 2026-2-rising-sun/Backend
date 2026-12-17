@@ -9,71 +9,71 @@
 <text x="48" y="68" font-size="36" fill="#172b45" font-weight="700" text-anchor="start">ShoppingLive · 서비스 간 통신</text>
 <text x="48" y="108" font-size="21" fill="#52657e" font-weight="400" text-anchor="start">현재 코드·설정 기준의 주요 연동 · 화살표는 요청 또는 이벤트 전달 방향</text>
 <rect x="48" y="144" width="1344" height="472" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
-<text x="72" y="184" font-size="27" fill="#172b45" font-weight="700" text-anchor="start">01  HTTP · 실행 접수와 조회</text>
+<text x="72" y="184" font-size="27" fill="#172b45" font-weight="700" text-anchor="start">01  HTTP · 요청과 조회</text>
 <path d="M368 244 H1072" fill="none" stroke="#2563eb" stroke-width="2.5" marker-end="url(#service-communication-http)"/>
 <rect x="392" y="206" width="656" height="28" fill="#fff"/>
-<text x="720" y="226" font-size="21" fill="#2563eb" font-weight="400" text-anchor="middle">결제·환불 접수 / 실행 결과 조회</text>
+<text x="720" y="226" font-size="21" fill="#2563eb" font-weight="400" text-anchor="middle">결제 생성 · 결제창 · 승인 · 결과 조회</text>
 <rect x="72" y="212" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
 <text x="220" y="253" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">CommerceCore</text>
 <rect x="1072" y="212" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
 <text x="1220" y="253" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">Payment</text>
 <path d="M368 328 H1072" fill="none" stroke="#2563eb" stroke-width="2.5" marker-end="url(#service-communication-http)"/>
 <rect x="392" y="290" width="656" height="28" fill="#fff"/>
-<text x="720" y="310" font-size="21" fill="#2563eb" font-weight="400" text-anchor="middle">판매·쿠폰 대조 / 판매 HTTP 조회 선택 가능</text>
+<text x="720" y="310" font-size="21" fill="#2563eb" font-weight="400" text-anchor="middle">SKU 등록 · 가격·재고 변경 · 판매 종료 · 쿠폰 대조</text>
 <rect x="72" y="296" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
 <text x="220" y="337" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">Catalog</text>
 <rect x="1072" y="296" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
 <text x="1220" y="337" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">CommerceCore</text>
 <path d="M368 412 H1072" fill="none" stroke="#2563eb" stroke-width="2.5" marker-end="url(#service-communication-http)"/>
 <rect x="392" y="374" width="656" height="28" fill="#fff"/>
-<text x="720" y="394" font-size="21" fill="#2563eb" font-weight="400" text-anchor="middle">상품·판매 조회</text>
+<text x="720" y="394" font-size="21" fill="#2563eb" font-weight="400" text-anchor="middle">주문 가능 여부 · 주문 당시 이름·사진 조회</text>
 <rect x="72" y="380" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
-<text x="220" y="421" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">Live</text>
+<text x="220" y="421" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">CommerceCore</text>
 <rect x="1072" y="380" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
-<text x="1220" y="421" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">CommerceCore</text>
+<text x="1220" y="421" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">Catalog</text>
 <path d="M368 496 H1072" fill="none" stroke="#2563eb" stroke-width="2.5" marker-end="url(#service-communication-http)"/>
 <rect x="392" y="458" width="656" height="28" fill="#fff"/>
-<text x="720" y="478" font-size="21" fill="#2563eb" font-weight="400" text-anchor="middle">회원 표시 이름 조회</text>
+<text x="720" y="478" font-size="21" fill="#2563eb" font-weight="400" text-anchor="middle">회원 표시 이름 조회 (Live · 범위 제외)</text>
 <rect x="72" y="464" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
 <text x="220" y="505" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">Live</text>
 <rect x="1072" y="464" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
 <text x="1220" y="505" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">Member</text>
 <text x="72" y="576" font-size="22" fill="#52657e" font-weight="400" text-anchor="start">인증된 사용자 요청: Catalog · CommerceCore · Live · Notification → Member 세션 확인</text>
 <rect x="48" y="640" width="1344" height="548" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
-<text x="72" y="680" font-size="27" fill="#172b45" font-weight="700" text-anchor="start">02  Kafka · Outbox에서 발행한 변경 수신</text>
+<text x="72" y="680" font-size="27" fill="#172b45" font-weight="700" text-anchor="start">02  Kafka · Outbox에서 발행한 변경 전달</text>
 <path d="M368 744 H1072" fill="none" stroke="#b45309" stroke-width="2.5" marker-end="url(#service-communication-event)" stroke-dasharray="7 5"/>
 <rect x="392" y="706" width="656" height="28" fill="#fff"/>
-<text x="720" y="726" font-size="21" fill="#b45309" font-weight="400" text-anchor="middle">상품 · 판매 · 쿠폰 사본 갱신</text>
+<text x="720" y="726" font-size="21" fill="#b45309" font-weight="400" text-anchor="middle">SKU 가격·재고 변경 / 쿠폰 표시 정보</text>
 <rect x="72" y="712" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
 <text x="220" y="753" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">CommerceCore</text>
 <rect x="1072" y="712" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
 <text x="1220" y="753" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">Catalog</text>
 <path d="M368 828 H1072" fill="none" stroke="#b45309" stroke-width="2.5" marker-end="url(#service-communication-event)" stroke-dasharray="7 5"/>
 <rect x="392" y="790" width="656" height="28" fill="#fff"/>
-<text x="720" y="810" font-size="21" fill="#b45309" font-weight="400" text-anchor="middle">결제·환불 실행 결과 → 주문·재고 반영</text>
+<text x="720" y="810" font-size="21" fill="#b45309" font-weight="400" text-anchor="middle">환불 · 시스템 보상 요청</text>
 <rect x="72" y="796" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
-<text x="220" y="837" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">Payment</text>
+<text x="220" y="837" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">CommerceCore</text>
 <rect x="1072" y="796" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
-<text x="1220" y="837" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">CommerceCore</text>
+<text x="1220" y="837" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">Payment</text>
 <path d="M368 912 H1072" fill="none" stroke="#b45309" stroke-width="2.5" marker-end="url(#service-communication-event)" stroke-dasharray="7 5"/>
 <rect x="392" y="874" width="656" height="28" fill="#fff"/>
-<text x="720" y="894" font-size="21" fill="#b45309" font-weight="400" text-anchor="middle">주문 묶음 · 쿠폰 · 판매 상태 / 재입고</text>
+<text x="720" y="894" font-size="21" fill="#b45309" font-weight="400" text-anchor="middle">환불 결과 → 주문·재고·쿠폰 반영</text>
 <rect x="72" y="880" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
-<text x="220" y="921" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">CommerceCore</text>
+<text x="220" y="921" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">Payment</text>
 <rect x="1072" y="880" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
-<text x="1220" y="921" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">Notification</text>
+<text x="1220" y="921" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">CommerceCore</text>
 <path d="M368 996 H1072" fill="none" stroke="#b45309" stroke-width="2.5" marker-end="url(#service-communication-event)" stroke-dasharray="7 5"/>
 <rect x="392" y="958" width="656" height="28" fill="#fff"/>
-<text x="720" y="978" font-size="21" fill="#b45309" font-weight="400" text-anchor="middle">방송 이벤트</text>
+<text x="720" y="978" font-size="21" fill="#b45309" font-weight="400" text-anchor="middle">쿠폰 · 방송 이벤트</text>
 <rect x="72" y="964" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
-<text x="220" y="1005" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">Live</text>
+<text x="220" y="1005" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">CommerceCore · Live</text>
 <rect x="1072" y="964" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
 <text x="1220" y="1005" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">Notification</text>
-<text x="72" y="1080" font-size="22" fill="#52657e" font-weight="400" text-anchor="start">Catalog 판매 조회는 replica가 기본이며, 더 큰 버전의 이벤트만 사본에 반영합니다.</text>
-<text x="72" y="1120" font-size="22" fill="#52657e" font-weight="400" text-anchor="start">상품·판매·쿠폰·방송·프로모션·Payment 결과는 상태 변경과 Outbox를 함께 저장합니다.</text>
-<text x="72" y="1156" font-size="20" fill="#52657e" font-weight="400" text-anchor="start">Live 프로모션 이벤트도 발행하며, 위 화살표는 현재 주요 소비 경로를 표시합니다.</text>
+<text x="72" y="1080" font-size="22" fill="#52657e" font-weight="400" text-anchor="start">Catalog의 가격·재고는 표시용이며, 주문할 때 CommerceCore가 실제 값을 확인합니다.</text>
+<text x="72" y="1120" font-size="22" fill="#52657e" font-weight="400" text-anchor="start">상태 변경과 Outbox를 함께 저장합니다. SKU 변경은 로컬에서 relay, 그 밖에서 Debezium이 전달합니다.</text>
+<text x="72" y="1156" font-size="20" fill="#52657e" font-weight="400" text-anchor="start">새 CommerceCore는 판매 상태·주문·결제 이벤트를 보내지 않아 재입고·결제 알림은 아직 연결되지 않았습니다.</text>
 <rect x="48" y="1212" width="1344" height="220" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
-<text x="72" y="1252" font-size="27" fill="#172b45" font-weight="700" text-anchor="start">03  Redis Pub/Sub + SSE · 실시간 참여</text>
+<text x="72" y="1252" font-size="27" fill="#172b45" font-weight="700" text-anchor="start">03  Redis Pub/Sub + SSE · 실시간 참여 (Live · 범위 제외)</text>
 <path d="M368 1312 H572" stroke="#2563eb" stroke-width="2.5" marker-end="url(#service-communication-http)"/>
 <path d="M868 1312 H1072" stroke="#2563eb" stroke-width="2.5" marker-end="url(#service-communication-http)"/>
 <rect x="72" y="1280" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
@@ -83,5 +83,5 @@
 <rect x="1072" y="1280" width="296" height="64" rx="8" fill="#fff" stroke="#dbe3ed" stroke-width="1.5"/>
 <text x="1220" y="1321" font-size="24" fill="#172b45" font-weight="700" text-anchor="middle">Live 인스턴스 B</text>
 <text x="72" y="1392" font-size="22" fill="#52657e" font-weight="400" text-anchor="start">발행 인스턴스도 구독으로 수신하며, 각 인스턴스가 연결된 시청자에게 SSE로 전달합니다.</text>
-<text x="48" y="1484" font-size="21" fill="#52657e" font-weight="400" text-anchor="start">실선: HTTP / 실시간 전달     점선: Kafka 이벤트     Payment: 내부 API · 현재 Mock PG</text>
+<text x="48" y="1484" font-size="21" fill="#52657e" font-weight="400" text-anchor="start">실선: HTTP / 실시간 전달     점선: Kafka 이벤트     Payment: 내부 API · 토스 테스트 키 · 2차 PG는 Mock</text>
 </svg>
