@@ -6,7 +6,7 @@
 
 계약에 선언된 API입니다. 실제 응답·인증·외부 서비스 실행 결과는 워크로그에서 확인합니다.
 
-Catalog는 이전 Core 상품 사본과 판매·쿠폰 사본으로 공개 상품 목록·상세·구매 사전확인·쿠폰 조회를 제공한다. 판매자가 Catalog에 등록한 상품은 이름·설명·사진·옵션과 버전별 이력을 Catalog가 소유하고, 가격·재고의 원본은 CommerceCore다. Catalog에 등록한 상품은 공개 상세에서 조회할 수 있지만 목록과 검색에는 아직 나타나지 않는다. 사본 반영은 비동기이며 가격·재고의 최종 검증은 Core 주문 생성 시 수행한다. 홈 배너와 게시 일정은 Catalog가 직접 소유한다.
+Catalog는 공개 상품 목록·검색·상세·구매 사전확인·쿠폰 조회를 제공한다. 판매자가 Catalog에 등록한 상품은 이름·설명·사진·옵션과 버전별 이력을 Catalog가 소유하고, 가격·재고의 원본은 CommerceCore다. 공개 목록과 검색에는 Catalog에 등록한 상품만 나온다. 이전 Core 상품은 사본으로 상세만 조회한다. 가격·재고의 최종 검증은 Core 주문 생성 시 수행한다. 홈 배너와 게시 일정은 Catalog가 직접 소유한다.
 
 ## 공통 인증과 서버
 
@@ -32,12 +32,12 @@ servers:
 
 공개 상품 목록
 
-검색 인덱스(Elasticsearch)에서 조건에 맞는 상품을 정렬된 순서로 찾고, 가격, 재고, 판매 상태는 응답 때 product_sales 이벤트 사본에서 붙인다. Commerce가 응답하지 않아도 200을 반환한다. 검색 인덱스는 사본 변경 뒤 몇 초 늦게 반영되며, 그 사이 삭제되거나 공개 대상이 아니게 된 상품은 응답에서 뺀다. 상세·주문 가격 확정은 기존 경로를 유지한다.
+검색 인덱스(Elasticsearch)에서 조건에 맞는 상품을 정렬된 순서로 찾고, 이름, 사진, 가격, 재고, 판매 상태는 응답 때 Catalog DB에서 붙인다. 판매자가 Catalog에 등록해 Core 등록까지 마친 상품만 나온다. Core가 응답하지 않아도 200을 반환한다. 검색 인덱스는 상품 변경 뒤 몇 초 늦게 반영되며, 그 사이 삭제되거나 공개 대상이 아니게 된 상품은 응답에서 뺀다. 상세·주문 가격 확정은 기존 경로를 유지한다.
 q는 상품명을 한국어 형태소 단위로 검색한다. 조사나 띄어쓰기가 달라도 찾으며(무선이어폰, 무선 이어폰) 검색어의 단어가 모두 들어간 상품을 반환한다. 자주 쓰는 동의어와 영어 표기도 찾는다(셔츠, shirts). 대소문자를 구분하지 않고 특수문자는 무시한다. 가격 동률은 ID로 정렬한다. cursor는 같은 q/status/category/minPrice/maxPrice/sort 조건에서만 재사용하며 조건 변경 시 생략한다. 조회 도중 가격·상태 변경 시 실시간 목록 특성상 페이지 간 위치가 바뀔 수 있다.
 category는 해당 분류 상품만 반환하며 생략하면 미분류(null)를 포함한 전체다. 미분류만 고르는 값은 없다.
 minPrice, maxPrice는 대표 가격이 양 끝 값을 포함해 범위 안인 상품만 반환한다. 하나만 보내면 그쪽 경계만 적용한다.
 sort=RANKING은 최근 7일 상품 상세 조회수가 많은 순이며 같으면 최신 상품이 먼저다. 순위는 1시간마다 다시 계산한다.
-q/status/category/sort를 모두 생략하면 sort=LATEST와 같은 결과를 반환한다. 이전 형식의 cursor는 400 INVALID_REQUEST다. SKU가 여러 개인 상품은 한 줄로 반환한다. 판매 중 SKU가 하나라도 있으면 ON_SALE이고 price는 판매 중 SKU 최저가, available은 판매 중 SKU 재고의 합이다. 모두 품절이면 SOLD_OUT이고 품절 SKU의 최저가와 재고 합이다. 가격 정렬과 가격 기준도 이 대표 가격이다. 비공개 SKU는 계산에서 뺀다. 검색 인덱스에 연결할 수 없으면 사본으로 대신 검색하지 않고 503 SERVICE_UNAVAILABLE이다.
+q/status/category/sort를 모두 생략하면 sort=LATEST와 같은 결과를 반환한다. 이전 형식의 cursor는 400 INVALID_REQUEST다. SKU가 여러 개인 상품은 한 줄로 반환한다. price는 재고가 있는 SKU의 최저가이고 모두 품절이면 전체 SKU의 최저가다. available은 모든 SKU의 합이다. 가격 정렬과 가격 기준도 이 대표 가격이다. available과 SOLD_OUT은 Core가 주기적으로 알려 주는 재고 기준이라 주문과 재고 변경이 1분 남짓 늦게 보일 수 있다. 검색 인덱스에 연결할 수 없으면 사본으로 대신 검색하지 않고 503 SERVICE_UNAVAILABLE이다.
 
 **인증:** `[]`
 **태그:** Public Product
@@ -127,9 +127,10 @@ tags:
 - Public Product
 summary: 공개 상품 목록
 operationId: listPublicProducts
-description: '검색 인덱스(Elasticsearch)에서 조건에 맞는 상품을 정렬된 순서로 찾고, 가격, 재고, 판매 상태는 응답 때 product_sales
-  이벤트 사본에서 붙인다. Commerce가 응답하지 않아도 200을 반환한다. 검색 인덱스는 사본 변경 뒤 몇 초 늦게 반영되며, 그 사이 삭제되거나
-  공개 대상이 아니게 된 상품은 응답에서 뺀다. 상세·주문 가격 확정은 기존 경로를 유지한다.
+description: '검색 인덱스(Elasticsearch)에서 조건에 맞는 상품을 정렬된 순서로 찾고, 이름, 사진, 가격, 재고, 판매 상태는
+  응답 때 Catalog DB에서 붙인다. 판매자가 Catalog에 등록해 Core 등록까지 마친 상품만 나온다. Core가 응답하지 않아도 200을
+  반환한다. 검색 인덱스는 상품 변경 뒤 몇 초 늦게 반영되며, 그 사이 삭제되거나 공개 대상이 아니게 된 상품은 응답에서 뺀다. 상세·주문 가격
+  확정은 기존 경로를 유지한다.
 
   q는 상품명을 한국어 형태소 단위로 검색한다. 조사나 띄어쓰기가 달라도 찾으며(무선이어폰, 무선 이어폰) 검색어의 단어가 모두 들어간 상품을 반환한다.
   자주 쓰는 동의어와 영어 표기도 찾는다(셔츠, shirts). 대소문자를 구분하지 않고 특수문자는 무시한다. 가격 동률은 ID로 정렬한다. cursor는
@@ -143,9 +144,9 @@ description: '검색 인덱스(Elasticsearch)에서 조건에 맞는 상품을 �
   sort=RANKING은 최근 7일 상품 상세 조회수가 많은 순이며 같으면 최신 상품이 먼저다. 순위는 1시간마다 다시 계산한다.
 
   q/status/category/sort를 모두 생략하면 sort=LATEST와 같은 결과를 반환한다. 이전 형식의 cursor는 400 INVALID_REQUEST다.
-  SKU가 여러 개인 상품은 한 줄로 반환한다. 판매 중 SKU가 하나라도 있으면 ON_SALE이고 price는 판매 중 SKU 최저가, available은
-  판매 중 SKU 재고의 합이다. 모두 품절이면 SOLD_OUT이고 품절 SKU의 최저가와 재고 합이다. 가격 정렬과 가격 기준도 이 대표 가격이다.
-  비공개 SKU는 계산에서 뺀다. 검색 인덱스에 연결할 수 없으면 사본으로 대신 검색하지 않고 503 SERVICE_UNAVAILABLE이다.'
+  SKU가 여러 개인 상품은 한 줄로 반환한다. price는 재고가 있는 SKU의 최저가이고 모두 품절이면 전체 SKU의 최저가다. available은
+  모든 SKU의 합이다. 가격 정렬과 가격 기준도 이 대표 가격이다. available과 SOLD_OUT은 Core가 주기적으로 알려 주는 재고
+  기준이라 주문과 재고 변경이 1분 남짓 늦게 보일 수 있다. 검색 인덱스에 연결할 수 없으면 사본으로 대신 검색하지 않고 503 SERVICE_UNAVAILABLE이다.'
 parameters:
 - name: q
   in: query
@@ -1410,7 +1411,7 @@ responses:
 | data.skus&#91;&#93;.skuId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
 | data.skus&#91;&#93;.options | array | 필수 |  | — |
 | data.skus&#91;&#93;.price | integer | 필수 | 등록하거나 마지막으로 바꾼 가격 | {&quot;format&quot;: &quot;int64&quot;} |
-| data.skus&#91;&#93;.available | integer | 필수 | 등록할 때 입력한 재고. 이후의 주문과 재고 변경은 반영하지 않는다. | {&quot;format&quot;: &quot;int32&quot;} |
+| data.skus&#91;&#93;.available | integer | 필수 | Core가 마지막으로 알려 준 재고. 주문과 재고 변경이 1분 남짓 늦게 보일 수 있다. | {&quot;format&quot;: &quot;int32&quot;} |
 | error | null | 필수 |  | — |
 
 #### 400 · application/json
@@ -1566,7 +1567,7 @@ responses:
 | data.skus&#91;&#93;.skuId | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;} |
 | data.skus&#91;&#93;.options | array | 필수 |  | — |
 | data.skus&#91;&#93;.price | integer | 필수 | 등록하거나 마지막으로 바꾼 가격 | {&quot;format&quot;: &quot;int64&quot;} |
-| data.skus&#91;&#93;.available | integer | 필수 | 등록할 때 입력한 재고. 이후의 주문과 재고 변경은 반영하지 않는다. | {&quot;format&quot;: &quot;int32&quot;} |
+| data.skus&#91;&#93;.available | integer | 필수 | Core가 마지막으로 알려 준 재고. 주문과 재고 변경이 1분 남짓 늦게 보일 수 있다. | {&quot;format&quot;: &quot;int32&quot;} |
 | error | null | 필수 |  | — |
 
 #### 400 · application/json
@@ -1809,7 +1810,7 @@ responses:
 
 SKU 판매 가격 변경
 
-Core의 가격을 바꾼 뒤 상품 상세와 본인 상품 목록에 보이는 가격도 바꾼다. 상품 버전은 그대로다. 같은 가격으로 다시 보내도 결과가 같으므로 5xx를 받으면 같은 요청을 다시 보낸다.
+Core의 가격을 바꾼 뒤 상품 상세와 목록에 보이는 가격도 바꾼다. 상품 버전은 그대로다. 같은 가격으로 다시 보내도 결과가 같으므로 5xx를 받으면 같은 요청을 다시 보낸다.
 
 **인증:** `[{"BearerAuth": []}]`
 **태그:** Seller Product
@@ -1918,8 +1919,8 @@ tags:
 - Seller Product
 summary: SKU 판매 가격 변경
 operationId: changeSkuPrice
-description: Core의 가격을 바꾼 뒤 상품 상세와 본인 상품 목록에 보이는 가격도 바꾼다. 상품 버전은 그대로다. 같은 가격으로 다시
-  보내도 결과가 같으므로 5xx를 받으면 같은 요청을 다시 보낸다.
+description: Core의 가격을 바꾼 뒤 상품 상세와 목록에 보이는 가격도 바꾼다. 상품 버전은 그대로다. 같은 가격으로 다시 보내도 결과가
+  같으므로 5xx를 받으면 같은 요청을 다시 보낸다.
 requestBody:
   required: true
   content:
@@ -1964,7 +1965,7 @@ responses:
 
 SKU 재고 증감
 
-Core의 주문 가능 재고에 수량을 더하거나 뺀다. 재고가 0보다 작아지는 요청은 400이다. 같은 요청을 다시 보내면 두 번 적용되므로 5xx를 받아도 자동으로 다시 보내지 않는다. Catalog의 상세·목록에 보이는 재고와 품절 상태는 아직 바뀌지 않는다.
+Core의 주문 가능 재고에 수량을 더하거나 뺀다. 재고가 0보다 작아지는 요청은 400이다. 같은 요청을 다시 보내면 두 번 적용되므로 5xx를 받아도 자동으로 다시 보내지 않는다. 상세·목록에 보이는 재고와 품절 상태는 Core가 바뀐 재고를 알려 준 뒤(1분 남짓) 바뀐다.
 
 **인증:** `[{"BearerAuth": []}]`
 **태그:** Seller Product
@@ -2074,7 +2075,8 @@ tags:
 summary: SKU 재고 증감
 operationId: adjustSkuStock
 description: Core의 주문 가능 재고에 수량을 더하거나 뺀다. 재고가 0보다 작아지는 요청은 400이다. 같은 요청을 다시 보내면 두
-  번 적용되므로 5xx를 받아도 자동으로 다시 보내지 않는다. Catalog의 상세·목록에 보이는 재고와 품절 상태는 아직 바뀌지 않는다.
+  번 적용되므로 5xx를 받아도 자동으로 다시 보내지 않는다. 상세·목록에 보이는 재고와 품절 상태는 Core가 바뀐 재고를 알려 준 뒤(1분 남짓)
+  바뀐다.
 requestBody:
   required: true
   content:
@@ -3461,7 +3463,7 @@ components:
               available:
                 type: integer
                 format: int32
-                description: 등록할 때 입력한 재고. 이후의 주문과 재고 변경은 반영하지 않는다.
+                description: Core가 마지막으로 알려 준 재고. 주문과 재고 변경이 1분 남짓 늦게 보일 수 있다.
     RegisterProductRequest:
       type: object
       required:
@@ -3689,4 +3691,4 @@ components:
         세션 상태를 무캐시 확인한다. 확인 실패 503, 보안 폐기·탈퇴 401. 쿠키·임의 회원/역할 헤더는 인증 수단이 아니다.
 ```
 
-입력 SHA-256: `d29581d4c38de82ef69640521bf4506cebf928179413d36e4783913e9bcb9323`
+입력 SHA-256: `9eea947b1d30cc867ab4c7e5cc0f50247411e0830b9f2b56da44c0b2da0229a3`
