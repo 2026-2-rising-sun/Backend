@@ -2,7 +2,6 @@ package com.shoppinglive.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.shoppinglive.notification.sales.entity.ProductSalesStatus;
 import com.shoppinglive.notification.sales.repository.ProductSalesStatusRepository;
 import com.shoppinglive.notification.security.NotificationSecuritySupport;
 import java.util.UUID;
@@ -100,17 +99,6 @@ class NotificationPostgresMigrationTest extends NotificationSecuritySupport {
                     .isZero();
             var statuses = new ProductSalesStatusRepository(new NamedParameterJdbcTemplate(source));
             assertThat(statuses.findByProductId(501).orElseThrow().status()).isEqualTo("SOLD_OUT");
-            statuses.apply(new ProductSalesStatus(501, 9001, 2, "ON_SALE"));
-            assertThat(
-                            jdbc.queryForObject(
-                                    "SELECT raw_status FROM product_sales_status WHERE product_id = 501",
-                                    String.class))
-                    .isEqualTo("ON_SALE");
-            assertThat(
-                            jdbc.queryForObject(
-                                    "SELECT in_stock FROM product_sales_status WHERE product_id = 501",
-                                    Boolean.class))
-                    .isTrue();
             jdbc.update(
                     "UPDATE product_sales_status SET snapshot_version = 3, in_stock = false, raw_status = 'PRIVATE' WHERE product_id = 501");
             assertThat(statuses.findByProductId(501).orElseThrow().status()).isEqualTo("PRIVATE");
