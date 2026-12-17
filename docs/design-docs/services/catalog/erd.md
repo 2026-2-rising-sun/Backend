@@ -12,7 +12,7 @@
 
 | 테이블 | 핵심 키·열 | DDL 근거 |
 |---|---|---|
-| product | PK id; name; main_image_id/url; seller_id; category; version; sale_enabled; deleted_at; initial_sku_count; original_price; free_shipping; delivery_type | [V1](../../../../services/catalog-service/src/main/resources/db/migration/V1__catalog_baseline.sql) · [V2](../../../../services/catalog-service/src/main/resources/db/migration/V2__product_sale_control.sql) |
+| product | PK id; name; main_image_id/url; seller_id; category; version; sale_enabled; deleted_at; initial_sku_count; original_price; free_shipping; delivery_type; registration_key; image_key; publication_status | [V1](../../../../services/catalog-service/src/main/resources/db/migration/V1__catalog_baseline.sql) · [V2](../../../../services/catalog-service/src/main/resources/db/migration/V2__product_sale_control.sql) · [V11](../../../../services/catalog-service/src/main/resources/db/migration/V11__managed_product.sql) |
 | product_sales | PK sales_id; product_id 비유일; price; status; available; version | [V3](../../../../services/catalog-service/src/main/resources/db/migration/V3__sku_sales_replica.sql) |
 | catalog_snapshot_state | PK aggregate_id; metadata_version/inventory_version(-1=미수신); 각 payload TEXT; deleted fence | [V5](../../../../services/catalog-service/src/main/resources/db/migration/V5__catalog_snapshot_state.sql) |
 | catalog_snapshot_receipt | PK event_id; 원문 봉투 TEXT. 조회 모델과 동일 TX | [V5](../../../../services/catalog-service/src/main/resources/db/migration/V5__catalog_snapshot_state.sql) |
@@ -25,6 +25,11 @@
 | event_outbox | PK id(증가); event_id UNIQUE; topic; message_key; payload TEXT 봉투. 행동 기록 전용, CDC가 보낸다 | [V9](../../../../services/catalog-service/src/main/resources/db/migration/V9__event_outbox.sql) |
 | banner | PK banner_id(문자열, 행동 로그 키); eyebrow; headline/tags/art(줄바꿈 구분); image_url; link_url; cta_label; tone | [V10](../../../../services/catalog-service/src/main/resources/db/migration/V10__home_banners.sql) |
 | banner_schedule | PK id(증가); banner_id; slot; display_order; [starts_at, ends_at) | [V10](../../../../services/catalog-service/src/main/resources/db/migration/V10__home_banners.sql) |
+| product_display_history | PK (product_id, product_version); name; description; image_key. 지우지 않는다 | [V11](../../../../services/catalog-service/src/main/resources/db/migration/V11__managed_product.sql) |
+| display_sku | PK sku_id(100000부터 증가); product_id; sku_code; unit_price; available; core_synced | [V11](../../../../services/catalog-service/src/main/resources/db/migration/V11__managed_product.sql) |
+| product_option | PK product_option_id; UNIQUE(product_id, option_type) | [V11](../../../../services/catalog-service/src/main/resources/db/migration/V11__managed_product.sql) |
+| product_option_value | PK option_value_id; UNIQUE(product_option_id, display_label); position | [V11](../../../../services/catalog-service/src/main/resources/db/migration/V11__managed_product.sql) |
+| sku_option_value | PK (sku_id, option_value_id) | [V11](../../../../services/catalog-service/src/main/resources/db/migration/V11__managed_product.sql) |
 
 ## 관계
 
@@ -34,7 +39,14 @@
 | banner_schedule.banner_id | banner.banner_id | 물리 FK |
 | product_sales.product_id | product.id | 논리 참조 · 이벤트 도착 순서 차이, FK 없음 |
 | coupon_display_product.product_id | product.id | 논리 참조 · FK 없음 |
-| product.id | Core.product.id | 서비스 간 원본 ID · FK 없음 |
+| product.id | Core.product.id | 서비스 간 원본 ID · FK 없음. registration_key가 있는 상품은 Catalog가 ID를 발급한다 |
+| product_display_history.product_id | product.id | 논리 참조 · FK 없음 |
+| display_sku.product_id | product.id | 논리 참조 · FK 없음 |
+| product_option.product_id | product.id | 논리 참조 · FK 없음 |
+| product_option_value.product_option_id | product_option.product_option_id | 논리 참조 · FK 없음 |
+| sku_option_value.sku_id | display_sku.sku_id | 논리 참조 · FK 없음 |
+| sku_option_value.option_value_id | product_option_value.option_value_id | 논리 참조 · FK 없음 |
+| display_sku.sku_id | Core SKU ID | 서비스 간 같은 ID · FK 없음 |
 
 ## 제약과 이관
 
@@ -42,16 +54,29 @@
 
 V2는 기존 사본의 전체 허용을 true로 보존한다. 새 Product 이벤트는 saleEnabled/deletedAt을 명시하며 구형 생략은 true/null이다. 더 큰 version만 반영하되 삭제 사실은 보존한다. 현재 코드는 전체 중지 중에도 기존 공개 노출을 유지하고 구매 가능 조건만 false로 만든다. 이 노출 선택은 직접 사용자 답변을 기다리는 기존 기술 동작이며 사용자 확정 정책이 아니다. 삭제는 공개 조회에서 제외한다. [Product 원본·사본 상세](../commercecore/product/erd.md)를 따른다.
 
+## Catalog가 등록하는 상품
+
+product 테이블에는 두 종류의 행이 있다. registration_key가 있으면 판매자가 Catalog에 등록한 상품이고, 없으면 이전 Core가 이벤트로 보낸 사본이다. 사본 갱신은 registration_key가 있는 행을 바꾸지 않는다. Catalog가 발급하는 상품·SKU ID는 100000부터 시작해 이전 Core의 ID와 구분한다.
+
+- 같은 판매자가 같은 registration_key로 다시 등록해도 상품은 하나다. UNIQUE(seller_id, registration_key)가 동시 요청도 막는다.
+- product.version은 등록할 때 1이고 이름·설명·사진이 바뀔 때만 1 오른다. 상품 수정과 product_display_history 추가는 한 트랜잭션이며, 상품 행을 잠가 동시 수정을 차례로 처리한다.
+- 상품을 삭제해도 이력과 사진 파일은 남긴다. Core 주문이 (product_id, product_version)으로 당시 이름과 사진을 조회하기 때문이다. 이전 Core 사본에는 이력을 만들지 않는다.
+- display_sku의 가격과 재고는 등록할 때 입력한 값이다. 원본은 Core이며 이후 Core의 변경은 아직 반영하지 않는다.
+- sku_code는 판매자가 쓰는 SKU 코드를 둘 자리이며 아직 값을 넣지 않는다.
+
 ## 원본과 매핑
 
 - [V1__catalog_baseline.sql](../../../../services/catalog-service/src/main/resources/db/migration/V1__catalog_baseline.sql)
 - [V2__product_sale_control.sql](../../../../services/catalog-service/src/main/resources/db/migration/V2__product_sale_control.sql)
+- [V11__managed_product.sql](../../../../services/catalog-service/src/main/resources/db/migration/V11__managed_product.sql)
 
 JPA 매핑: [Product.java](../../../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product/entity/Product.java).
 
 JPA로 매핑하지 않는 테이블은 JDBC 저장 코드와 DDL을 함께 본다. 상태·제약을 변경할 때 이 문서와 HTML을 재생성하고 실제 DB 검증 여부를 별도로 기록한다.
 
 ## 단일 SKU 공개 호환
+
+이 절은 이전 Core 사본에 적용한다. Catalog에 등록한 상품은 SKU가 여러 개여도 상세에서 조회한다([설명](overview.md#상품-등록과-core-sku-연결)).
 
 상세와 구매 사전확인은 SKU를 대표가나 합산 재고로 축약하지 않는다. 상세는 상품의 전체 SKU가 둘 이상이면 503이다.
 
