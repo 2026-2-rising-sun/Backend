@@ -1,6 +1,6 @@
-# 행동 로그 서비스 간 흐름 (초안)
+# 행동 로그 서비스 간 흐름
 
-> 상태: 초안. 팀 합의는 M2(Backend#477)에서 한다(Backend#478, 태스크 L1). 추천값으로 먼저 구현했다(수집 API Backend PR #495, CDC Infra PR #112, 기록 함수 Frontend PR #98, #99). 합의에서 바뀌면 따라 고친다. 지표 계산 규칙(제외 계정, 귀속 시간, 한국 날짜)은 M1·M2 공통 정의를 따른다.
+> 상태: 구현 완료. 추천값으로 구현했고(수집 API Backend PR #495, CDC Infra PR #112, 기록 함수 Frontend PR #98, #99), 합의 이슈 Backend#477·#478은 2026-12-13 별도 합의 없이 닫았다. 지표 계산(제외 계정, 귀속 시간, 한국 날짜)은 Infra ClickHouse 뷰가 맡고, 기록에서 쓰는 기준은 아래 [지표에서 쓰는 법](#지표에서-쓰는-법-f1-참고)에 있다.
 
 방문, 상품 상세 조회, 구매 클릭을 사람 단위로 남겨 운영자 Grafana의 퍼널·배너·문구 비교에 쓴다. 이 문서는 무엇을 어떤 항목으로 기록하는지 정해서, Frontend(L3·L4)와 Backend(L2)와 Infra(L5·L6)가 함께 시작할 수 있게 한다.
 
@@ -10,8 +10,8 @@
 |---|---|---|
 | 화면 | Frontend 기록 함수 | 이벤트 ID를 만들고 메모리 큐에 넣는다. 화면 동작을 막지 않는다 |
 | 기록 함수 | Catalog 수집 API | 묶어서 보낸다. 실패하면 다음 전송에 한 번 더 넣고, 그래도 실패하면 버린다 |
-| 수집 API | Catalog `event_outbox` | 항목마다 검사하고, 통과한 것만 공통 봉투로 저장한다. 같은 이벤트 ID는 한 번만 저장된다. Catalog DB에는 아직 Outbox 테이블이 없어 L2에서 공통 모듈의 테이블을 추가한다 |
-| `event_outbox` | Kafka `catalog.behavior.v1` | Debezium EventRouter(L5). 기존 커넥터는 `commercecore` DB와 Catalog 스냅샷 토픽 전용이라 Catalog DB용 커넥터·slot·publication·권한을 새로 준비한다. 본문은 봉투 JSON 그대로 |
+| 수집 API | Catalog `event_outbox` | 항목마다 검사하고, 통과한 것만 공통 봉투로 저장한다. 같은 이벤트 ID는 한 번만 저장된다. 테이블은 Catalog V9에서 추가했다 |
+| `event_outbox` | Kafka `catalog.behavior.v1` | Debezium EventRouter(L5). Catalog DB 전용 커넥터·slot·publication을 쓴다. 본문은 봉투 JSON 그대로. Catalog의 일반 relay는 `shoppinglive.outbox.relay.excluded-topics`로 이 토픽을 보내지 않는다 |
 | Kafka | ClickHouse `analytics.events_raw` | 기존 적재(I2)에 토픽만 추가한다. 중복은 뷰에서 `event_id`로 한 번만 센다 |
 
 - 실시간이 아니라 배치 지표다. 화면 조작 뒤 5분 안에 raw에 보이면 된다(L6 완료 기준).
@@ -89,13 +89,13 @@ Frontend가 보내는 항목이다.
 - 배너 기록의 `screen`은 `HOME`만 받는다.
 - 문구 기록의 `screen`은 정해진 화면 이름이면 무엇이든 받는다. 상품 카드는 여러 화면에 나온다.
 
-## 수집 API (L2에서 계약 확정)
+## 수집 API
 
-| 항목 | 추천 |
+| 항목 | 값 |
 |---|---|
-| 경로 | `POST /catalog/v1/behavior-events` |
-| 인증 | 비회원도 허용(`security: []`). 지금 Catalog 보안 설정은 GET만 열어 두므로 이 POST를 허용 목록에 넣는다. `Authorization`이 있고 유효하면 `memberId`를 붙인다. 틀리거나 만료된 토큰은 다른 공개 API처럼 `401`이다 |
-| 부하 | 토큰이 붙은 요청은 Member 접근 세션을 동기로 확인한다. 묶음 전송(방문자당 10초에 한 번 정도)이라 상품 조회 요청보다 적지만, L2에서 실제 호출 수를 확인한다 |
+| 경로 | `POST /catalog/v1/behavior-events`(Catalog 안에서는 `/v1/behavior-events`) |
+| 인증 | 비회원도 허용(`security: []`). `Authorization`이 있고 유효하면 `memberId`를 붙인다. 틀리거나 만료된 토큰은 다른 공개 API처럼 `401`이다 |
+| 부하 | 토큰이 붙은 요청은 Member 접근 세션을 동기로 확인한다. 묶음 전송(방문자당 10초에 한 번 정도)이라 상품 조회 요청보다 적다 |
 | 본문 | `{ "events": [ ... ] }`. 한 번에 최대 50건, 64KB |
 | 검사 | 항목마다 한다. 필수 항목 누락, `eventId`·`visitorId`·`sessionId`가 UUID 형식이 아님, 모르는 `eventType`·`screen`, `productId`가 양의 정수가 아님, `quantity`가 1~99 밖, 배너 기록의 `screen`이 `HOME`이 아님, `bannerId` 형식이나 `slot`이 틀림, `position`이 1~99 밖, 문구 기록의 `experimentKey`나 `copyId` 형식이 틀림, `group`이 `A`나 `B`가 아님, `occurredAt`이 받은 시각보다 5분 넘게 미래이거나 24시간 넘게 과거면 그 항목만 버린다. 버린 항목 때문에 묶음 전체가 실패하면 안 된다 |
 | 응답 | `202`, 다른 Catalog API처럼 `ApiResponse`로 감싼다: `{ "success": true, "data": { "accepted": n, "rejected": m }, "error": null }`. 본문 형식이 틀리거나 50건·64KB를 넘으면 `400`, JSON이 아닌 형식은 `415` |
@@ -137,11 +137,11 @@ ClickHouse 적재(I2)는 다른 토픽과 같은 공통 봉투를 기대한다. 
 }
 ```
 
-합의 뒤 L2가 이 내용으로 `contracts/events/`와 `contracts/api/catalog-service.yaml`을 만든다. L5는 토픽을 Infra `local/init/kafka/topics.tsv`와 k8s Kafka 설정에 추가하고(자동 생성에 맡기지 않는다), ClickHouse `topics.txt`에도 넣는다.
+계약 원본은 [이벤트](../../../contracts/events/catalog-behavior.yaml)와 [수집 API](../../../contracts/api/catalog-service.yaml)다. 토픽은 Infra `local/init/kafka/topics.tsv`와 ClickHouse `topics.txt`에 있다(자동 생성에 맡기지 않는다).
 
 ## Frontend 기록 함수 (L3)
 
-| 항목 | 추천 |
+| 항목 | 값 |
 |---|---|
 | 호출 | `track(eventType, screen, properties)` 하나. 배너(B3)·문구(R4)도 같은 함수를 쓴다 |
 | 전송 | 10초마다 또는 20건이 모이면 보낸다. 한 요청은 최대 20건이다. 화면을 숨기거나 닫을 때(`visibilitychange`가 hidden, `pagehide`) 남은 것을 보낸다 |
@@ -174,15 +174,17 @@ ClickHouse 적재(I2)는 다른 토픽과 같은 공통 봉투를 기대한다. 
 | 질문 | 기준 |
 |---|---|
 | 사람 | `visitorId`. 같은 방문자가 로그인한 기록이 있으면 그 `memberId`와 잇는다 |
-| 주문과 연결 | 구매는 로그인해야 하므로 `PaymentSucceeded.memberId`와 `orders[].productId`로 `PURCHASE_CLICK`을 잇는다. 귀속 시간은 공통 정의(24시간 추천). `orders[].productId`는 Backend#485(PR #486)에서 추가하는 필드라 그 PR이 먼저 병합되어야 한다. 그 전 결제는 회원 단위로만 잇는다 |
+| 주문과 연결 | 이전 Core는 `PaymentSucceeded`의 `memberId`·`orders[].productId`로 `PURCHASE_CLICK`을 이었다. 재설계한 Core는 결제 성공 이벤트를 보내지 않아 지금은 주문과 잇지 못한다 |
 | 제외 계정 | `memberId`가 `analytics.excluded_members`에 있으면 그 방문자의 기록 전체를 뺀다 |
 | 날짜 | `occurredAt`을 한국 날짜로 |
-| 늦게 온 기록 | 24시간 안의 늦은 도착은 받는다. 오늘과 어제는 "집계 중"으로 표시(공통 정의) |
+| 늦게 온 기록 | 24시간 안의 늦은 도착은 받는다. 오늘과 어제는 "집계 중"으로 표시 |
 
-## 열린 결정
+## 정한 값
 
-1. 저장: 별도 행동 로그 테이블 없이 Catalog `event_outbox`에만 저장한다(추천). 원본 보관과 조회는 ClickHouse raw가 맡는다. 행을 지우면 UNIQUE로 막는 중복 제거 기간도 줄어들므로 최소 24시간(추천 7일)은 보관한다. CDC는 `published_at`을 채우지 않아 "발행된 행만 삭제"를 쓸 수 없다. 삭제 방법은 L5에서 커넥터 위치(LSN) 확인과 함께 정한다.
-2. 전달: CDC(L5, EventRouter)로 할지, 공통 `OutboxRelay`로 할지. 기록 양이 결제 이벤트보다 훨씬 많아 CDC를 추천한다. CDC로 하면 Catalog의 relay가 같은 행을 또 보내지 않게 `shoppinglive.outbox.relay.excluded-topics`에 이 토픽을 넣는다. 어느 쪽이든 Kafka 본문은 위 봉투다.
-3. `PURCHASE_CLICK`에 장바구니 화면의 `주문하기`(`/checkout/cart`)를 넣을지. 추천은 넣지 않음: 상품 상세 기준 퍼널을 단순하게 둔다.
-4. `sessionId` 30분 기준과 `visitorId` 보관 기간(브라우저가 지우기 전까지).
-5. 비회원 방문을 퍼널 1단계(방문)에 넣을지. 추천은 넣음: 방문율은 비회원을 포함해야 의미가 있다.
+합의 이슈를 닫으면서 아래 추천값을 그대로 쓴다.
+
+1. 저장: 별도 행동 로그 테이블 없이 Catalog `event_outbox`에만 저장한다. 원본 보관과 조회는 ClickHouse raw가 맡는다. 행을 지우면 UNIQUE로 막는 중복 제거 기간도 줄어드므로 지금은 지우지 않는다. CDC는 `published_at`을 채우지 않아 "발행된 행만 삭제"를 쓸 수 없다.
+2. 전달: CDC(EventRouter)로 보낸다. 기록 양이 결제 이벤트보다 훨씬 많아서다. 공통 relay는 `excluded-topics`로 이 토픽을 건너뛴다.
+3. 장바구니 화면의 `주문하기`(`/checkout/cart`)는 `PURCHASE_CLICK`에 넣지 않는다. 상품 상세 기준 퍼널을 단순하게 둔다.
+4. `sessionId`는 30분 동안 기록이 없으면 새로 만든다. `visitorId`는 브라우저가 지우기 전까지 쓴다.
+5. 비회원 방문도 퍼널 1단계(방문)에 넣는다. 방문율은 비회원을 포함해야 의미가 있다.

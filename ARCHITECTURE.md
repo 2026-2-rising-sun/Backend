@@ -30,7 +30,7 @@
 - Catalog/Core/Live/Notification → Member: 접근 세션 활성 상태 확인.
 - Live → Notification: 방송 이벤트. 새 Core는 판매 상태와 주문·결제 이벤트를 보내지 않아 재입고·결제 알림은 아직 연결되지 않았다.
 
-[주문·결제](docs/design-docs/flows/order-payment.md) · [환불](docs/design-docs/flows/refund.md) · [Catalog 동기화](docs/design-docs/flows/catalog-sync.md) · [인증](docs/design-docs/flows/authentication.md) · [방송·알림](docs/design-docs/flows/live-notification.md)
+[주문·결제](docs/design-docs/flows/order-payment.md) · [환불](docs/design-docs/flows/refund.md) · [Catalog 동기화](docs/design-docs/flows/catalog-sync.md) · [인증](docs/design-docs/flows/authentication.md)
 
 ## 외부 환경과 복구
 
