@@ -37,7 +37,12 @@ class OrderApiExceptionHandler {
         return error(ErrorCode.NOT_FOUND, "주문을 찾을 수 없습니다.", exception);
     }
 
-    @ExceptionHandler({InvalidOrderException.class, SkuNotFoundException.class})
+    /** ArithmeticException은 단가와 수량을 곱한 금액이 저장할 수 있는 범위를 넘을 때 나온다. */
+    @ExceptionHandler({
+        InvalidOrderException.class,
+        SkuNotFoundException.class,
+        ArithmeticException.class
+    })
     ResponseEntity<ApiResponse<Void>> invalidOrder(RuntimeException exception) {
         return error(ErrorCode.INVALID_REQUEST, "주문할 상품과 수량을 확인해 주세요.", exception);
     }

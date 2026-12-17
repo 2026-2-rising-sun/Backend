@@ -391,6 +391,8 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
                         "{\"items\":[%s]}".formatted(item(1))),
                 400,
                 invalid);
+        jdbc.update("UPDATE sku SET price = 5000000000 WHERE sku_id = ?", skuId);
+        expectError(create(item(Integer.MAX_VALUE)), 400, invalid);
         expectError(read("/v1/orders?size=51"), 400, invalid);
         expectError(read("/v1/orders?page=-1"), 400, invalid);
         assertThat(
