@@ -71,6 +71,10 @@ spring:
     password: ${POSTGRES_PASSWORD:changeme}
 
 shoppinglive:
+  outbox:
+    relay:
+      # 로컬에는 Debezium이 없어 SKU 가격·재고 이벤트도 일반 relay가 보낸다.
+      excluded-topics: []
   security:
     session:
       base-url: ${MEMBER_SESSION_BASE_URL:http://localhost:8081}
