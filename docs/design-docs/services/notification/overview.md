@@ -4,14 +4,14 @@
 
 알림과 조회 사본은 거래 원본이 아니다. 회원 소유권·중복 이벤트·버전 조건을 소비 코드에서 확인한다.
 
-기준: `e5a1b66bf3b06a971b1242dd02bd623e717c2902`의 계약·마이그레이션·주요 상태 변경 코드. 현재 #330 문서 변경은 미커밋이며 업무 코드는 변경하지 않았다. 운영 환경 검증 자료와 구분한다.
+기준: `e5a1b66b` 시점 코드. 2026-12 재설계한 CommerceCore는 `commerce.sales-info.v1`과 `commerce.payment-group.v1`을 보내지 않는다. 그래서 아래 판매 사본·주문 조회 상태가 채워지지 않아 재입고 신청은 404가 나고 결제·주문 알림은 오지 않는다([#518](https://github.com/2026-2-rising-sun/Backend/issues/518)). 쿠폰 발급 알림은 동작한다.
 
 ## 문서
 
-- [API HTML](api.html) · [계약 YAML](../../../../contracts/api/notification-service.yaml)
-- [DB ERD 설명](erd.md) · [관계도](erd.html)
-- [알림 읽음·보존](overview.md) · [시각 자료](overview.html)
-- [방송·재입고 구독](overview.md) · [시각 자료](overview.html)
+- [API 계약 YAML](../../../../contracts/api/notification-service.yaml)
+- [DB ERD 설명](erd.md)
+- [알림 읽음·보존](overview.md)
+- [방송·재입고 구독](overview.md)
 
 ## 원본·갱신
 
@@ -24,8 +24,6 @@ API 계약 변경 후 HTML을 재생성한다. DB·상태 변경은 MD의 근거
 <!-- visual: relations -->
 
 기준: `e5a1b66bf3b06a971b1242dd02bd623e717c2902`의 코드·계약 조사. #330의 미커밋 문서 변경을 포함하며 업무 코드 변경은 없다. 실제 DB·HTTP·Kafka·PG 실행 검증은 별도다.
-
-[시각 자료](overview.html)
 
 ### 범위와 불변조건
 
@@ -56,8 +54,6 @@ API 계약 변경 후 HTML을 재생성한다. DB·상태 변경은 MD의 근거
 <!-- visual: relations -->
 
 기준: `e5a1b66bf3b06a971b1242dd02bd623e717c2902`의 코드·계약 조사. #330의 미커밋 문서 변경을 포함하며 업무 코드 변경은 없다. 실제 DB·HTTP·Kafka·PG 실행 검증은 별도다.
-
-[시각 자료](overview.html)
 
 ### 범위와 불변조건
 

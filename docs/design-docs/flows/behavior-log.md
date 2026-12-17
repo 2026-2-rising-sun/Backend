@@ -29,7 +29,7 @@
 | `COPY_IMPRESSION` | 상품 카드의 실험 혜택 문구가 절반 이상 1초 넘게 보였을 때. 한 화면 방문 안에서 (`experimentKey`, `productId`)마다 한 번만 보낸다(Frontend가 지킨다) | 문구 비교 |
 | `COPY_CLICK` | 그 문구를 보여 준 상품 카드를 눌렀을 때 | 문구 비교 |
 
-- 주문 완료는 행동 로그로 보내지 않는다. 결제 성공 이벤트(`commerce.payment-group.v1`의 `PaymentSucceeded`)를 쓴다. 완료 화면도 `CHECKOUT`이다.
+- 주문 완료는 행동 로그로 보내지 않는다. 이전 Core는 결제 성공 이벤트(`commerce.payment-group.v1`의 `PaymentSucceeded`)를 썼지만 재설계한 Core는 이 이벤트를 보내지 않아, 지금은 주문 완료를 집계할 이벤트가 없다. 완료 화면도 `CHECKOUT`이다.
 - 판매자 화면(`/seller/*`)과 운영 화면은 기록하지 않는다.
 
 ## 공통 항목

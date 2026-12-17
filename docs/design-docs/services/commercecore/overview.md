@@ -4,10 +4,10 @@
 
 | 모듈 | 하는 일 | 설명 | 데이터 모델 | API |
 |---|---|---|---|---|
-| SKU | 판매 단위의 가격과 재고 | [설명](sku/overview.md) | [ERD](sku/erd.md) | [MD](sku/api.md) · [HTML](sku/api.html) |
-| Cart | 회원별 SKU와 수량 | [설명](cart/overview.md) | [ERD](cart/erd.md) | [MD](cart/api.md) · [HTML](cart/api.html) |
-| Coupon | 쿠폰 등록·받기·사용 | [ERD에서 함께 설명](coupon/erd.md) | [ERD](coupon/erd.md) | [MD](coupon/api.md) · [HTML](coupon/api.html) |
-| Order | 주문서, 결제, 고객 환불 | [설명](order/overview.md) | [ERD](order/erd.md) | [MD](order/api.md) · [HTML](order/api.html) |
+| SKU | 판매 단위의 가격과 재고 | [설명](sku/overview.md) | [ERD](sku/erd.md) | [계약 YAML](../../../../contracts/api/commercecore-service.yaml) |
+| Cart | 회원별 SKU와 수량 | [설명](cart/overview.md) | [ERD](cart/erd.md) | [계약 YAML](../../../../contracts/api/commercecore-service.yaml) |
+| Coupon | 쿠폰 등록·받기·사용 | [ERD에서 함께 설명](coupon/erd.md) | [ERD](coupon/erd.md) | [계약 YAML](../../../../contracts/api/commercecore-service.yaml) |
+| Order | 주문서, 결제, 고객 환불 | [설명](order/overview.md) | [ERD](order/erd.md) | [계약 YAML](../../../../contracts/api/commercecore-service.yaml) |
 
 [전체 테이블 관계](erd.md) · API 원본은 [CommerceCore OpenAPI](../../../../contracts/api/commercecore-service.yaml)다.
 

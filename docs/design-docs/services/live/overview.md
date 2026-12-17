@@ -4,14 +4,14 @@
 
 상품·판매 원본은 Core, 회원 원본은 Member다. 방송 종료가 주문·재고·송출 종료를 직접 처리하는 것은 아니다.
 
-기준: `e5a1b66bf3b06a971b1242dd02bd623e717c2902`의 계약·마이그레이션·주요 상태 변경 코드. 현재 #330 문서 변경은 미커밋이며 업무 코드는 변경하지 않았다. 운영 환경 검증 자료와 구분한다.
+기준: `e5a1b66b` 시점 코드. Live는 현재 범위에서 빠져 로컬 실행 구성에 없다. 2026-12 재설계한 Core에는 Live가 호출하던 상품·판매 API가 없어 연결되지 않는다.
 
 ## 문서
 
-- [API HTML](api.html) · [계약 YAML](../../../../contracts/api/live-service.yaml)
-- [DB ERD 설명](erd.md) · [관계도](erd.html)
-- [방송 상태](overview.md) · [시각 자료](overview.html)
-- [프로모션 상태](overview.md) · [시각 자료](overview.html)
+- [API 계약 YAML](../../../../contracts/api/live-service.yaml)
+- [DB ERD 설명](erd.md)
+- [방송 상태](overview.md)
+- [프로모션 상태](overview.md)
 
 ## 원본·갱신
 
@@ -24,8 +24,6 @@ API 계약 변경 후 HTML을 재생성한다. DB·상태 변경은 MD의 근거
 <!-- visual: relations -->
 
 기준: `e5a1b66bf3b06a971b1242dd02bd623e717c2902`의 코드·계약 조사. #330의 미커밋 문서 변경을 포함하며 업무 코드 변경은 없다. 실제 DB·HTTP·Kafka·PG 실행 검증은 별도다.
-
-[시각 자료](overview.html)
 
 ### 범위와 불변조건
 
@@ -55,8 +53,6 @@ PREPARING에서 종료하거나 ENDED를 다시 시작하면 충돌이다. 준�
 <!-- visual: relations -->
 
 기준: `e5a1b66bf3b06a971b1242dd02bd623e717c2902`의 코드·계약 조사. #330의 미커밋 문서 변경을 포함하며 업무 코드 변경은 없다. 실제 DB·HTTP·Kafka·PG 실행 검증은 별도다.
-
-[시각 자료](overview.html)
 
 ### 범위와 불변조건
 

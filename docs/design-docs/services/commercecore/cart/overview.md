@@ -2,7 +2,7 @@
 
 상태: 장바구니 로직과 공개 API 구현 완료 · 회원 탈퇴 처리 미구현
 
-[ERD](erd.md) · [결정 이유](../../../../adr/0332-cart-sku-boundary.md) · [API](api.md)
+[ERD](erd.md) · [결정 이유](../../../../adr/0332-cart-sku-boundary.md) · [API](../../../../../contracts/api/commercecore-service.yaml)
 
 장바구니는 회원이 SKU별로 사고 싶은 수량을 보관한다. 담거나 수량을 바꿔도 재고를 예약하지 않는다. 재고는 주문에서 결제하기를 누를 때 예약한다.
 
@@ -10,7 +10,7 @@
 
 ## 공개 API
 
-로그인한 일반 회원과 판매자가 본인 장바구니만 다룬다. 항목은 SKU ID로 구분한다. 요청과 응답 형식은 [API](api.md)에 있다.
+로그인한 일반 회원과 판매자가 본인 장바구니만 다룬다. 항목은 SKU ID로 구분한다. 요청과 응답 형식은 [API](../../../../../contracts/api/commercecore-service.yaml)에 있다.
 
 | 요청 | 동작 | 거절 |
 |---|---|---|
@@ -73,4 +73,3 @@
 - 구현: [CartService](../../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/cart/service/CartService.java) · [CartItemRepository](../../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/cart/repository/CartItemRepository.java) · [OrderService](../../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/order/service/OrderService.java) · [OrderPaymentService](../../../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/order/service/OrderPaymentService.java)
 - 장바구니 테스트: [CartServiceTest](../../../../../services/commercecore-service/src/test/java/com/shoppinglive/commercecore/cart/service/CartServiceTest.java) · [CartPostgresTest](../../../../../services/commercecore-service/src/integrationTest/java/com/shoppinglive/commercecore/cart/service/CartPostgresTest.java)
 - 주문 연결 테스트: [OrderPostgresTest](../../../../../services/commercecore-service/src/integrationTest/java/com/shoppinglive/commercecore/order/service/OrderPostgresTest.java) · [CouponPostgresTest](../../../../../services/commercecore-service/src/integrationTest/java/com/shoppinglive/commercecore/coupon/service/CouponPostgresTest.java)
-- 이전 구조의 구현 기록: [#332 계획](../../../../worklog/plans/active/332-cart-module/README.md) · [#340 계획](../../../../worklog/plans/active/340-cart-sku-cleanup/README.md)

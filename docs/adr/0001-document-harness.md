@@ -1,7 +1,7 @@
 # ADR 0001: 행동 기준·현재 지식·실행 기록을 연결한다
 
 결정 상태: 채택
-구현 상태: [요구사항](../worklog/archive/330-document-harness/requirements.md)에서 추적
+구현 상태: 완료(#330). 현재 규칙은 [문서 지도](../README.md)와 [도구 안내](../guides/tooling.md)에 있다.
 관련 작업: [#330](https://github.com/2026-2-rising-sun/Backend/issues/330)
 
 ## 문제와 대안

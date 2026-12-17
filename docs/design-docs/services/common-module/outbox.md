@@ -2,9 +2,7 @@
 
 <!-- visual: relations -->
 
-기준: dev `d42c3b787f12b716789d35c8df37dd63a2b42ddc`에 병합된 #379의 CDC/relay 배타적 전달 변경을 반영한다. 이전 Outbox 동작을 보존하고 Core만 Catalog 토픽을 제외한다. 실제 검사와 미실행 범위는 [최종 검증 기록](../../../worklog/2026-11-20-cdc-refund-status.md)을 따른다. 이전 B 검사 범위는 [당시 기록](../../../worklog/2026-11-19-catalog-cdc-sync.md)에 보존한다.
-
-[시각 자료](outbox.html)
+기준: dev `d42c3b787f12b716789d35c8df37dd63a2b42ddc`에 병합된 #379의 CDC/relay 배타적 전달 변경을 반영한다. 이전 Outbox 동작을 보존하고 Core만 Catalog 토픽을 제외한다.
 
 ## 책임과 조건
 

@@ -1,6 +1,6 @@
 # ADR 0484: 쿠폰 비교군 지정 규칙
 
-결정 상태: 초안, 팀 합의 필요
+결정 상태: 보류
 구현 상태: 비교군 지정과 수령 차단은 [#484](https://github.com/2026-2-rising-sun/Backend/issues/484)에서 commercecore에 넣었고 기본값은 꺼짐(비율 0)이다. 두 그룹의 지표 계산과 표시는 Infra ClickHouse에서 한다.
 재설계한 CommerceCore에는 이 기능을 옮기지 않았다. 기본값이 꺼짐이고 켜기로 합의된 적이 없어, 필요해지면 다시 추가한다.
 

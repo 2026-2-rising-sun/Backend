@@ -2,7 +2,7 @@
 
 SKU는 "블랙 / L"처럼 실제로 사고파는 단위다. Core는 SKU의 가격과 재고 원본만 가진다. 옵션 이름과 상품 정보는 Catalog가 가진다.
 
-[API](api.md) · [ERD](erd.md) · [Catalog로 전달하는 흐름](../../../flows/catalog-sync.md)
+[API](../../../../../contracts/api/commercecore-service.yaml) · [ERD](erd.md) · [Catalog로 전달하는 흐름](../../../flows/catalog-sync.md)
 
 ## 하는 일
 

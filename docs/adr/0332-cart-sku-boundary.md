@@ -2,7 +2,7 @@
 
 결정 상태: 업무 방향 채택 · 2026-11-18 #340 성공 정리 채택 · 2026-12-13 ID·version 유지 결정을 [복합 키 결정](#2026-12-13-후속-결정-회원sku-복합-키)으로 대체
 
-구현 상태: CommerceCore 2단계에서 복합 키 구조와 주문 연결 로직을 구현했다. SKU ID 기준의 공개 API와 Payment 승인 결과도 연결했다. 아래 2026-11 기록은 당시 구조를 설명한다. [실행 계획](../worklog/plans/active/332-cart-module/README.md) · [설계](../design-docs/services/commercecore/cart/overview.md) · [Cart #332](https://github.com/2026-2-rising-sun/Backend/issues/332) · [정리 검토 #340](https://github.com/2026-2-rising-sun/Backend/issues/340)
+구현 상태: CommerceCore 2단계에서 복합 키 구조와 주문 연결 로직을 구현했다. SKU ID 기준의 공개 API와 Payment 승인 결과도 연결했다. 아래 2026-11 기록은 당시 구조를 설명한다. [설계](../design-docs/services/commercecore/cart/overview.md) · [Cart #332](https://github.com/2026-2-rising-sun/Backend/issues/332)
 
 ## 문제
 
@@ -38,7 +38,7 @@ V103은 원본 product_id를 유지하고 sku_id를 nullable로 확장한다. �
 
 ## 최종 통합과 감사 후속
 
-Cart `6f9dda99`는 Order 통합 `5048413b`에 포함됐다. [최종 통합 계획](https://github.com/2026-2-rising-sun/Backend/blob/5048413b26337cbdc84e258347750d1870f763a8/docs/exec-plans/completed/331-order-module/README.md)과 [2026-11-15 후속 기록](../worklog/2026-11-15.md)을 현재 진행의 연결점으로 사용한다. 과거 Cart 브랜치의 33실패는 그 시점의 기록이며 최종 통합 상태를 뜻하지 않는다.
+Cart `6f9dda99`는 Order 통합 `5048413b`에 포함됐다. [최종 통합 계획](https://github.com/2026-2-rising-sun/Backend/blob/5048413b26337cbdc84e258347750d1870f763a8/docs/exec-plans/completed/331-order-module/README.md)과 2026-11-15 후속 기록을 현재 진행의 연결점으로 사용한다. 과거 Cart 브랜치의 33실패는 그 시점의 기록이며 최종 통합 상태를 뜻하지 않는다.
 
 준비/중지/품절 SKU의 담기 허용은 아직 직접 사용자 확정이 없고 현재 구현을 유지한다. 기존 선점 주문의 결제 허용·새 주문 차단은 후속 사용자 답변에 따라 Order/Product 담당이 반영한다. #340/#345/#346 및 공개 다중 SKU·대표가/옵션 보류는 해제하지 않는다. 소비자 어댑터·계약 한도 보완은 기존 합의를 실현하는 호환 수정이며 새 업무 정책이 아니다.
 
@@ -48,7 +48,7 @@ Cart `6f9dda99`는 Order 통합 `5048413b`에 포함됐다. [최종 통합 계�
 
 ID/version은 삭제 조건에서만 제외한다. Order 출처는 기존 선택 환불 계약이 사용하므로 임의 제거하지 않으며 Cart `@Version`과 주문 생성의 엄격한 선택 검증도 유지한다. 구 결과 처리·새 relay의 최초 성공 상태 반영 멱등성과 같은 트랜잭션의 롤백으로 재처리 안전성을 보존한다. 성공 이후 새로 담은 행은 중복 성공에 정리되지 않지만 최초 성공 전 재추가는 정리 대상이다. 직접 구매·실패·취소·만료·늦은 승인은 Cart를 정리하지 않는다. 복수 주문은 기존 회원 guard·활성 주문 제한과 각 주문의 최초 성공 경계를 유지한다.
 
-이 결정은 공개 다중 SKU/옵션 정책이나 #345/#346/#360의 승인이 아니다. [현재 Cart 설계](../design-docs/services/commercecore/cart/overview.md) · [이번 계획](../worklog/plans/active/340-cart-sku-cleanup/README.md). FigJam 반영은 이번 권한 밖이므로 잔여다.
+이 결정은 공개 다중 SKU/옵션 정책이나 #345/#346/#360의 승인이 아니다. [현재 Cart 설계](../design-docs/services/commercecore/cart/overview.md). FigJam 반영은 이번 권한 밖이므로 잔여다.
 
 ## 2026-12-13 후속 결정: 회원·SKU 복합 키
 
