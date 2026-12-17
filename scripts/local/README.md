@@ -12,6 +12,20 @@ docker compose --env-file local/.env -f local/docker-compose.yml up -d --wait
 
 기존 볼륨에 서비스·테스트 DB가 없다면 Infra README의 서비스별 DB 생성 절차를 따른다. DB를 추가하려고 볼륨을 지우지 않는다. 토픽 선언과 가짜 토스는 기본 스택에 포함되며 CDC Connect는 별도 `cdc` 프로필과 등록 절차가 필요하다.
 
+### 이전 Core DB가 있을 때
+
+재설계한 Core는 이전 Core와 테이블 구조가 달라 이전 `commercecore` DB에서는 시작하지 않는다. 이전 앱을 모두 멈춘 뒤 DB 이름을 바꿔 보관하고 빈 DB를 만든다. 처음 설치한 환경에서는 필요 없다.
+
+```sh
+docker exec shoppinglive-postgres psql -U shoppinglive -d postgres \
+  -c 'ALTER DATABASE commercecore RENAME TO commercecore_before_redesign' \
+  -c 'CREATE DATABASE commercecore'
+```
+
+다른 서비스의 DB는 그대로 쓴다. 각 앱이 시작할 때 Flyway가 바뀐 테이블을 적용한다. 이전 상품은 공개 목록에 나오지 않으므로 판매자 화면에서 상품을 새로 등록한다. 이전 Core가 보관하던 주문과 쿠폰은 옮기지 않는다.
+
+## 앱 실행
+
 이후 명령은 Backend 저장소 루트에서 실행한다. 앱 포트는 Member8081, Catalog8082, CommerceCore8083, Live8084, Notification8085, Payment8086이다.
 
 일반 모드는 Member·Catalog·Core·Payment·Notification 5개 앱을 실행한다. 컨테이너는 [공통 Docker 실행 안내](DOCKER.md)의 `compose-apps.cjs`로 관리한다. `up-all`은 일반 모드 전환 때 같은 프로젝트의 기존 Live를 멈추고, 선택 실행용 `up`은 다른 앱을 유지한다. `down`은 활성 프로필과 관계없이 전체 앱을 종료한다.
@@ -41,14 +55,14 @@ Member local 프로필은 `user@local.test / user`, `seller@local.test / seller`
 | 설정 | 기본 연결 |
 |---|---|
 | `COMMERCECORE_PAYMENT_BASE_URL` / `COMMERCECORE_PAYMENT_SERVICE_TOKEN` | Core → Payment `http://localhost:8086`, `X-Service-Token` |
-| `CATALOG_SALES_CLIENT_BASE_URL` / `CATALOG_COMMERCECORE_SERVICE_TOKEN` | Catalog 판매·쿠폰 대조, SKU 등록 → Core `http://localhost:8083` |
+| `CATALOG_SALES_CLIENT_BASE_URL` / `CATALOG_COMMERCECORE_SERVICE_TOKEN` | Catalog의 SKU 등록·가격·재고 변경과 쿠폰 대조, SKU 등록 → Core `http://localhost:8083` |
 | `COMMERCECORE_CATALOG_BASE_URL` / `COMMERCECORE_CATALOG_SERVICE_TOKEN` | Core 주문의 상품 버전별 이름·사진 조회 → Catalog `http://localhost:8082` |
 | `LIVE_PRODUCTS_COMMERCECORE_URL` / `LIVE_COMMERCECORE_SERVICE_TOKEN` | Live 상품·판매 조회 → Core `http://localhost:8083` |
-| `COMMERCECORE_IMAGE_DIR` / `COMMERCECORE_IMAGE_PUBLIC_BASE_URL` | Core 이미지 저장 폴더 / 공개 `/api/commercecore` |
+| `CATALOG_ELASTICSEARCH_URIS` | Catalog 공개 목록·검색 → Elasticsearch `http://localhost:9200` |
 | `CATALOG_IMAGE_DIR` / `CATALOG_IMAGE_PUBLIC_BASE_URL` | Catalog 상품 사진 저장 폴더(기본 `~/.shoppinglive/catalog-images`) / 사진 주소 앞부분(기본 `/api/catalog/v1/product-images`) |
 | `CATALOG_MEMBER_SERVICE_TOKEN`, `COMMERCECORE_MEMBER_SERVICE_TOKEN` | 각 서비스 → Member 세션 확인 |
 
-Payment 내부 API는 결제 생성·결제창·조회·승인만 연다(#348·#338). Core 주문서 결제 중계는 이 API를 쓴다. Core의 옛 결제·환불 호출(`HttpPaymentClient`)과 `/v1/dev/payment-scenarios`(결제 시나리오 지정)는 지운 API를 불러 403을 받는다. Payment local 프로필은 결제 승인을 Infra의 가짜 토스 `toss-mock`(localhost:59080)으로 보낸다. 실제 토스는 `--spring.profiles.active=local,toss-real`로 켠다. 로컬 토스 확인은 [Payment 로컬 도구](../../services/payment-service/local/README.md)를 따른다. 일반 이벤트는 Infra Kafka `localhost:29092`를 사용한다. Catalog 상품·SKU snapshot은 Core Outbox → CDC Connect → 같은 Kafka → Catalog 경로이며 기본 스택 기동만으로 CDC가 활성화되지는 않는다. 기존 판매·쿠폰 토픽은 유지한다. 브라우저의 결제·환불 요청은 Core facade를 거친다.
+Payment 내부 API는 결제 생성·결제창·조회·승인만 연다(#348·#338). Core 주문서 결제 중계는 이 API를 쓴다. Payment local 프로필은 결제 승인을 Infra의 가짜 토스 `toss-mock`(localhost:59080)으로 보낸다. 실제 토스는 `--spring.profiles.active=local,toss-real`로 켠다. 로컬 토스 확인은 [Payment 로컬 도구](../../services/payment-service/local/README.md)를 따른다. 일반 이벤트는 Infra Kafka `localhost:29092`를 사용한다. SKU 가격·재고 이벤트(`commerce.catalog.sku-changes.v1`)는 로컬 프로필에서 Core의 일반 relay가 보내므로 CDC Connect가 필요 없다. 브라우저의 결제·환불 요청은 Core를 거친다.
 
 Infra 저장소 루트에서 회귀 전용 Redis를 띄운다. 앱 Redis6379와 다른 인스턴스다.
 

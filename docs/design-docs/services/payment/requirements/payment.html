@@ -27,7 +27,7 @@
 <p>결제 생성·결제창·승인·결과 불명 복구·만료와 PG 장애 대응(PG 라우팅·서킷 브레이커)을 다룬다. 환불은 <a href="refund.html">환불</a>, 분개는 <a href="ledger.html">원장</a>에 있다.</p>
 <ul>
 <li>설계 근거: <a href="../design.html">Payment 목표 설계</a> — <code>#f1</code>–<code>#f6</code>, <code>#api</code>, <code>#states</code>, <code>#toss</code>, <code>#mapping</code>. <code>EC n</code>은 그 문서 <code>#edge</code> 표의 번호다.</li>
-<li>결제 1차(PR #352–#359)에서 구현했다. 자동 테스트(<code>@DisplayName</code>의 ID)와 실제 토스 테스트 키 확인(#366)이 검증이다. Commerce 쪽 기준은 <a href="../../../flows/requirements/order-payment.html">주문·결제</a>에 있다(<a href="../../../../adr/0337-2-payment-replacement.html">ADR 0337-2</a>).</li>
+<li>결제 1차(PR #352–#359)에서 구현했다. 자동 테스트(<code>@DisplayName</code>의 ID)와 실제 토스 테스트 키 확인(#366)이 검증이다. Commerce 쪽 기준은 <a href="../../../flows/requirements/order-payment.md">주문·결제</a>에 있다(<a href="../../../../adr/0337-2-payment-replacement.html">ADR 0337-2</a>).</li>
 <li>ID는 바꾸지 않는다. 테스트 <code>@DisplayName</code>에 ID를 넣는다. 예: <code>"[PAY-CREATE-03] 같은 orderRef에 금액이 다르면 거절한다"</code>.</li>
 <li><code>(제안)</code> 표시 오류 코드는 원본에 없어 새로 정한 값이다.</li>
 <li><code>PAY-ROUTE-*</code>·<code>PAY-CB-*</code>·<code>PAY-DATA-04</code>는 PG 장애 대응(#400)의 수용 기준이다. 미완료 항목은 체크하지 않았고, 각 ID 끝의 괄호가 구현 이슈다. 결정과 정책 값은 <a href="../../../../adr/0337-6-pg-circuit-breaker-routing.html">ADR 0337-6</a>에 있다.</li>
@@ -45,7 +45,7 @@
 <tbody>
 <tr>
 <td><code>POST /v1/internal/payments</code></td>
-<td><code>orderRef, buyerId(UUID), amount, expiresAt, sellerAmounts[{sellerOrderNumber, sellerId, amount, commissionRate(0–1, 주문 시점 복사)}]</code></td>
+<td><code>orderRef, buyerId(UUID), amount, expiresAt, sellerAmounts[{sellerId, amount}]</code>. 이전 Core는 항목에 <code>sellerOrderNumber</code>와 <code>commissionRate</code>(0–1)도 보낸다</td>
 <td>201·200 <code>{paymentId, status, pgOrderId, pgProvider, amount, expiresAt}</code> · 503 <code>PG_UNAVAILABLE</code>(PAY-ROUTE-02)</td>
 </tr>
 <tr>
@@ -80,7 +80,7 @@
 </ul>
 <h2 id="생성--결제창--조회">생성 · 결제창 · 조회</h2>
 <ul>
-<li>[x] <strong>PAY-CREATE-01</strong> 새 orderRef로 생성하면 CREATED 결제와 판매자별 금액을 저장하고 첫 pgOrderId <code>{orderRef}-1</code>을 준다(201).</li>
+<li>[x] <strong>PAY-CREATE-01</strong> 새 orderRef로 생성하면 CREATED 결제와 판매자별 금액을 저장하고 첫 pgOrderId <code>{orderRef}-1</code>을 준다(201). 한 결제에 같은 판매자는 한 번만 들어간다. 수수료율은 요청에 없으면 <code>payment.default-commission-rate</code>(기본 0.1)를 저장한다.</li>
 <li>[x] <strong>PAY-CREATE-02</strong> 같은 orderRef·금액·구매자로 다시 생성하면 기존 결제가 CREATED(만료 전)·APPROVING·UNKNOWN·APPROVED일 때 그 결제를 현재 상태로 돌려준다(200). 동시 요청도 결제 1건이다. (EC 1, 7)</li>
 <li>[x] <strong>PAY-CREATE-03</strong> 같은 orderRef에 금액이나 구매자가 다르면 409 <code>AMOUNT_CONFLICT</code>. (EC 8)</li>
 <li>[x] <strong>PAY-CREATE-04</strong> 판매자별 금액 합이 amount와 다르면 400 <code>SUM_MISMATCH</code>.</li>
@@ -213,6 +213,6 @@
 <li>[x] <strong>PAY-EVENT-02</strong> 이벤트 계약 YAML에 예시가 있고, 실제 발행 객체로 만든 표본이 계약 검사를 통과한다.</li>
 </ul>
 <h2 id="범위-밖">범위 밖</h2>
-<p>토스 호출 동시 실행 수 제한(벌크헤드)·웹훅, 주문 만료와 재고 반환(Commerce). PG 장애 대응에서는 서킷 상태의 인스턴스 간 공유, Frontend 결제창 PG 분기, 결과 불명 조회 간격·마감 값 변경과 거래 대사가 범위 밖이다(<a href="../../../../adr/0337-6-pg-circuit-breaker-routing.html">ADR 0337-6</a>의 알려진 한계).</p><p class="muted fingerprint">MD SHA-256: <code>4cbc095b82fad8d24ccd98af4f8d9fa83bc2a8cab1c4f8e8eac1da1aa359bd90</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>토스 호출 동시 실행 수 제한(벌크헤드)·웹훅, 주문 만료와 재고 반환(Commerce). PG 장애 대응에서는 서킷 상태의 인스턴스 간 공유, Frontend 결제창 PG 분기, 결과 불명 조회 간격·마감 값 변경과 거래 대사가 범위 밖이다(<a href="../../../../adr/0337-6-pg-circuit-breaker-routing.html">ADR 0337-6</a>의 알려진 한계).</p><p class="muted fingerprint">MD SHA-256: <code>a80c4254213702705196710278ad140749330240373b50a7e8773b6efda33563</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

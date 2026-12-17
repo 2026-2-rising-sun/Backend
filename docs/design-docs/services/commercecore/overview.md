@@ -1,35 +1,27 @@
 # CommerceCore
 
-상품·이미지·판매·재고·쿠폰·장바구니·주문을 소유한다. 결제·환불은 접수와 결과 반영을 담당하고, 실행 원본은 Payment가 소유한다. 서비스 간 식별자는 논리 참조이며 다른 서비스 DB와 FK를 연결하지 않는다.
+가격, 재고, 쿠폰, 장바구니, 주문의 원본을 가진다. 상품 이름·사진·설명과 검색은 [Catalog](../catalog/overview.md)가, 결제와 환불 실행은 [Payment](../payment/overview.md)가 맡는다. 다른 서비스와는 ID만 주고받으며 DB를 공유하거나 FK로 연결하지 않는다.
 
-## 전체 데이터 관계
+| 모듈 | 하는 일 | 설명 | 데이터 모델 | API |
+|---|---|---|---|---|
+| SKU | 판매 단위의 가격과 재고 | [설명](sku/overview.md) | [ERD](sku/erd.md) | [MD](sku/api.md) · [HTML](sku/api.html) |
+| Cart | 회원별 SKU와 수량 | [설명](cart/overview.md) | [ERD](cart/erd.md) | [MD](cart/api.md) · [HTML](cart/api.html) |
+| Coupon | 쿠폰 등록·받기·사용 | [ERD에서 함께 설명](coupon/erd.md) | [ERD](coupon/erd.md) | [MD](coupon/api.md) · [HTML](coupon/api.html) |
+| Order | 주문서, 결제, 고객 환불 | [설명](order/overview.md) | [ERD](order/erd.md) | [MD](order/api.md) · [HTML](order/api.html) |
 
-[서비스 전체 ERD](erd.md)에서 모듈 간 연결과 기존 이행 데이터를 확인한다. 모듈별 상세는 아래 문서가 원본이다.
+[전체 테이블 관계](erd.md) · API 원본은 [CommerceCore OpenAPI](../../../../contracts/api/commercecore-service.yaml)다.
 
-| 모듈 | 업무·상태 설명 | 데이터 모델 |
+## 다른 서비스와 주고받는 것
+
+| 상대 | 방식 | 내용 |
 |---|---|---|
-| Product | [상품 제어·거래 검증](product/overview.md) | [ERD](product/erd.md) |
-| SKU | [가격·재고·판매 의도](sku/overview.md) | [ERD](sku/erd.md) |
-| Cart | [장바구니 선택·성공 정리](cart/overview.md) | [ERD](cart/erd.md) |
-| Order | [주문·결제 접수·환불 결과](order/overview.md) | [ERD](order/erd.md) |
-| Coupon | [쿠폰 정의·발급·사용](coupon/erd.md) | [ERD](coupon/erd.md) |
+| Catalog → Core | HTTP | SKU 등록, 가격·재고 변경, 판매 종료, 쿠폰 표시 정보 조회 |
+| Core → Catalog | HTTP | 주문할 수 있는 상품인지 확인, 주문 당시 버전의 이름·사진 조회 |
+| Core → Catalog | 이벤트 | 바뀐 [가격·재고](../../flows/catalog-sync.md), 쿠폰 표시 정보 |
+| Core → Payment | HTTP | [결제 생성, 결제창, 승인, 결과 조회](../../flows/order-payment.md) |
+| Core ↔ Payment | 이벤트 | [환불 요청과 결과](../../flows/refund.md) |
+| Core → Member | HTTP | 로그인 세션 확인 |
 
-## API 명세
+Notification이 받던 판매 상태와 주문·결제 이벤트는 새 Core가 보내지 않는다. 재입고 알림과 주문·결제 알림은 연결 방법을 따로 정한 뒤 다시 잇는다.
 
-| 모듈 | 명세 |
-|---|---|
-| Product | [MD](product/api.md) · [HTML](product/api.html) |
-| SKU | [MD](sku/api.md) · [HTML](sku/api.html) |
-| Cart | [MD](cart/api.md) · [HTML](cart/api.html) |
-| Order | [MD](order/api.md) · [HTML](order/api.html) |
-| Coupon | [MD](coupon/api.md) · [HTML](coupon/api.html) |
-
-API 원본은 [CommerceCore OpenAPI](../../../../contracts/api/commercecore-service.yaml)이며 모듈별 화면은 같은 계약에서 생성한다.
-
-## 서비스 간 흐름과 실행 범위
-
-[주문·결제](../../flows/order-payment.md) · [환불](../../flows/refund.md) · [Catalog 동기화](../../flows/catalog-sync.md).
-
-현재 구현·재설계 목표와 미검증 범위는 각 흐름에서 구분한다. 공개 다중 SKU·대표가·옵션 정책을 이 문서 정리에서 새로 확정하지 않는다. 최신 실행 결과와 남은 통합 작업은 [워크로그](../../../worklog/README.md)에서 확인한다.
-
-[Java 구현](../../../../services/commercecore-service/src/main/java) · [마이그레이션](../../../../services/commercecore-service/src/main/resources/db).
+[Java 구현](../../../../services/commercecore-service/src/main/java) · [마이그레이션](../../../../services/commercecore-service/src/main/resources/db)

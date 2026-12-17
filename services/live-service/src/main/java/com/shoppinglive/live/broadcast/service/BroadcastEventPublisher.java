@@ -69,7 +69,7 @@ public class BroadcastEventPublisher {
             final Broadcast broadcast,
             final Instant occurredAt,
             final Object payload) {
-        outbox.append(
+        outbox.storeEvent(
                 LiveBroadcastEventContract.TOPIC_NAME,
                 EventEnvelope.create(
                         type.name(),

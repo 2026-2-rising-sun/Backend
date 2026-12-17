@@ -129,12 +129,12 @@ class RefundKafkaPostgresTest extends RefundPostgresTestSupport {
     }
 
     @Test
-    @DisplayName("[REF-ACCEPT-07] paymentId가 없는 요청은 결과 없이 재시도 없이 DLT로 가고 뒤 메시지는 계속 처리된다")
-    void missingPaymentIdIsDeadLetteredWithoutRetry() throws Exception {
+    @DisplayName("[REF-ACCEPT-07] paymentId가 양의 정수가 아닌 요청은 결과 없이 재시도 없이 DLT로 가고 뒤 메시지는 계속 처리된다")
+    void invalidPaymentIdIsDeadLetteredWithoutRetry() throws Exception {
         String invalid = newOrderRef();
         String next = newOrderRef();
         ObjectNode request = request(invalid, 7001L, "USER_REFUND");
-        request.remove("paymentId");
+        request.put("paymentId", 0);
 
         send(invalid, envelope(invalid, request));
         send(next, envelope(next, request(next, 7001L, "USER_REFUND")));
@@ -163,7 +163,7 @@ class RefundKafkaPostgresTest extends RefundPostgresTestSupport {
     /** 이 주문의 결과 발행을 처음 {@code failures}번 실패시키고, 시도 횟수를 센다. 접수 트랜잭션 안의 실패다. */
     private AtomicInteger failResults(String orderRef, int failures, RuntimeException failure) {
         AtomicInteger attempts = new AtomicInteger();
-        // EventOutbox.append는 MANDATORY라 스텁 호출도 트랜잭션 안에서 한다
+        // EventOutbox.storeEvent는 MANDATORY라 스텁 호출도 트랜잭션 안에서 한다
         tx.executeWithoutResult(
                 status ->
                         doAnswer(
@@ -176,7 +176,7 @@ class RefundKafkaPostgresTest extends RefundPostgresTestSupport {
                                             return call.callRealMethod();
                                         })
                                 .when(outbox)
-                                .append(eq(RESULTS), any()));
+                                .storeEvent(eq(RESULTS), any()));
         return attempts;
     }
 

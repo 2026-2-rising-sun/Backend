@@ -4,7 +4,7 @@
 
 ## 변경
 
-통합 multipart 등록, 최초 판매 상태, 요청 기록과 파일 복구, Product initialSkuCount와 Catalog 다중 SKU 부분 수신 차단을 추가했다. 기존 API는 유지한다. 상세는 [실행 계획](plans/completed/372-product-registration/README.md)과 [Product 설계](../design-docs/services/commercecore/product/overview.md#이미지상품sku-통합-등록-372)를 따른다.
+통합 multipart 등록, 최초 판매 상태, 요청 기록과 파일 복구, Product initialSkuCount와 Catalog 다중 SKU 부분 수신 차단을 추가했다. 기존 API는 유지한다. 상세는 [실행 계획](plans/completed/372-product-registration/README.md)과 [Product 설계](../design-docs/services/catalog/overview.md)를 따른다.
 
 ## 검증
 

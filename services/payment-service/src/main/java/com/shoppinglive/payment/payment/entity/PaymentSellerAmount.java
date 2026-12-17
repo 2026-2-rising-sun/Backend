@@ -19,12 +19,8 @@ public class PaymentSellerAmount {
     @Column(name = "payment_id", nullable = false, updatable = false)
     private Long paymentId;
 
-    @Column(
-            name = "seller_order_number",
-            nullable = false,
-            unique = true,
-            updatable = false,
-            length = 64)
+    /** 이전 형식으로 만든 결제에만 있다. 새 결제는 null이다. */
+    @Column(name = "seller_order_number", unique = true, updatable = false, length = 64)
     private String sellerOrderNumber;
 
     @Column(name = "seller_id", nullable = false, updatable = false, length = 36)

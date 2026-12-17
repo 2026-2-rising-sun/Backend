@@ -419,12 +419,12 @@ class ApprovalOutcomePostgresTest extends ApprovalPostgresTestSupport {
         ApproveCommand c = newPayment();
         when(toss.confirm(anyString(), anyString(), anyLong(), anyString()))
                 .thenReturn(new TossResult.Success(done(c)));
-        // EventOutbox.append는 MANDATORY라 스텁 호출도 트랜잭션 안에서 한다
+        // EventOutbox.storeEvent는 MANDATORY라 스텁 호출도 트랜잭션 안에서 한다
         tx.executeWithoutResult(
                 s ->
                         doThrow(new IllegalStateException("outbox 실패"))
                                 .when(outbox)
-                                .append(anyString(), any()));
+                                .storeEvent(anyString(), any()));
 
         assertThatThrownBy(() -> approvals.approve(c)).hasMessageContaining("outbox 실패");
 

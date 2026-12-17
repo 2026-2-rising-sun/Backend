@@ -1,36 +1,40 @@
 package com.shoppinglive.commercecore.cart.repository;
 
+import com.shoppinglive.commercecore.cart.dto.CartItemView;
 import com.shoppinglive.commercecore.cart.entity.CartItem;
-import jakarta.persistence.LockModeType;
+import com.shoppinglive.commercecore.cart.entity.CartItemKey;
+import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface CartItemRepository extends JpaRepository<CartItem, Long> {
-    List<CartItem> findByMemberIdOrderByIdDesc(String memberId);
-
-    List<CartItem> findByMemberIdAndIdIn(String memberId, List<Long> ids);
-
-    Optional<CartItem> findByIdAndMemberId(Long id, String memberId);
-
-    boolean existsByMemberIdAndSkuId(String memberId, Long skuId);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select c from CartItem c where c.id = :id and c.memberId = :memberId")
-    Optional<CartItem> lockOwned(@Param("id") Long id, @Param("memberId") String memberId);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
+public interface CartItemRepository extends JpaRepository<CartItem, CartItemKey> {
+    @Modifying
     @Query(
-            "select c from CartItem c where c.memberId = :memberId and c.skuId in :skuIds order by c.id")
-    List<CartItem> lockCartItemsBySkuIds(
-            @Param("memberId") String memberId, @Param("skuIds") List<Long> skuIds);
+            value =
+                    """
+            INSERT INTO cart_item (member_id, sku_id, quantity, created_at, updated_at)
+            VALUES (:#{#item.memberId.toString()}, :#{#item.skuId}, :#{#item.quantity},
+                    :#{#item.createdAt}, :#{#item.updatedAt})
+            ON CONFLICT (member_id, sku_id) DO NOTHING
+            """,
+            nativeQuery = true)
+    int insertIfAbsent(@Param("item") CartItem item);
+
+    List<CartItemView> findByMemberIdOrderByCreatedAtDescSkuIdAsc(UUID memberId);
 
     @Modifying(flushAutomatically = true)
-    @Query("delete from CartItem c where c.memberId = :memberId and c.skuId in :skuIds")
-    int deleteCartItemsBySkuIds(
-            @Param("memberId") String memberId, @Param("skuIds") List<Long> skuIds);
+    @Query(
+            """
+            UPDATE CartItem item SET item.quantity = :quantity, item.updatedAt = :updatedAt
+            WHERE item.memberId = :memberId AND item.skuId = :skuId
+            """)
+    int updateQuantity(UUID memberId, long skuId, int quantity, Instant updatedAt);
+
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM CartItem item WHERE item.memberId = :memberId AND item.skuId IN :skuIds")
+    int deleteOwnedItems(UUID memberId, List<Long> skuIds);
 }

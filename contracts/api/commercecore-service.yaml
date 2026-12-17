@@ -4,15 +4,13 @@ info:
   version: 2.0.0
   license: { name: UNLICENSED }
   description: |-
-    상품 원본·이미지·판매자 관리와 회원 전용 주문·결제 접수·장바구니·판매·재고 API. 모든 거래 소유자는 검증된 JWT sub에서 얻는다.
-    USER와 SELLER의 타인 주문·결제·장바구니 접근은 404.
-    주문·결제·장바구니·판매정보의 JSON 성공 응답은 봉투 없는 DTO/배열이고, 쿠폰·환불은 ApiResponse 봉투이다. 오류는 공통 ApiResponse 봉투이며 204는 본문이 없다.
-    현재 결제 연동은 독립 Payment 서비스의 토스페이먼츠 연동(테스트 키)이며 서비스가 JWT를 직접 검증한다.
-    공개 결제/환불 facade는 Core가 유지한다. 결제 생성·승인은 Core 영속 전달 요청 커밋 뒤 내부 HTTP로 Payment를 호출하고 결과를 멱등 적용한다. 조회는 승인 전달 처리(커밋 직후 1회와 1초 복구 루프)가 하고, 재결제용 결제창 발급은 payment_id가 있으면 전달 행·복구 없이 사용자 요청 안에서 호출하고, 없으면 결제 생성(PREPARE) 전달로 대신한다. 환불은 Kafka 요청(commerce.refund.requests.v1)·결과(payment.refund.results.v1)로 오간다.
-    정책0(legacy) 주문의 0원·Payment 호출 경로는 #390에서 삭제됐고, 새 주문서는 실결제액이 양수여야 한다. Payment 불가용·응답 유실은 같은 requestId로 복구하며 UNKNOWN을 실패로 확정하지 않는다.
+    SKU 가격·재고, 장바구니, 쿠폰, 주문, 환불 API. 상품 등록과 상품 정보는 Catalog API가 제공한다. 회원 요청의 소유자는 검증된 JWT sub에서 얻는다.
+    다른 회원의 주문과 장바구니는 없는 것과 같게 404로 응답한다.
+    모든 JSON 응답은 ApiResponse 봉투이며 204는 본문이 없다.
 
-    단건 구매를 포함해 회원당 활성 주문 묶음/결제는 하나이다. 새 주문 생성 기한은 기본600초다. 기존 PAYMENT_CONFIRMING 상태명을 PROCESSING 의미로 유지하고 승인 시도마다 그 접수부터 별도600초 처리 기한을 저장한다. 신규 order-sheets는 처리 기한까지 PROCESSING을 유지하며 1초마다 Payment를 조회하고, 기한에 닿을 때만 COMPENSATION_PENDING과 SYSTEM_COMPENSATION Outbox로 전환하며 같은 TX에서 예약을 해제한다. 명시적 UNKNOWN·단순 통신오류는 즉시 보상하지 않으며 정상202는 UNKNOWN이 아니다. 보상 완료(SUCCEEDED·NO_CHARGE) 후 CANCELLED로 확정한다. 결제 전 미결제 주문의 EXPIRED는 기존대로 유지한다. Kafka 환불 요청은 Payment가 소비·실행하고 결과를 돌려준다(#385·#370·#386). 운영 PG 환불은 검증하지 않았다(토스 테스트 환경 확인은 #367). 기존 저장기한·번호·금액·참조는 바꾸지 않는다.
-    장바구니는 주문 생성 뒤에도 편집할 수 있으며 결제 성공 때 원본 ID·version 일치 항목만 삭제한다.
+    주문은 DRAFT(주문서) → PENDING(결제 대기, 10분) → PROCESSING(승인 결과 확인, 최대 5분) → PAID 또는 EXPIRED로 바뀐다. 재고와 쿠폰은 결제하기에서 선점하고 품목 변경이나 만료 때 푼다.
+    결제는 주문 API만 호출하면 되며 Core가 Payment를 호출한다. 승인 결과를 5분 안에 확인하지 못하면 주문을 만료하고 Payment에 보상을 요청한다.
+    환불은 접수 후 Payment와 Kafka로 처리한다. 고객이 다르게 행동해야 하는 409는 오류 코드로 구분한다.
 
     JWT가 있으면 로컬 서명 검증 후 Member 세션을 매번 확인한다. 상태 확인 실패는 SERVICE_UNAVAILABLE 503이며 캐시로 우회하지 않는다. 서비스 토큰 전용 요청은 Member 세션 확인과 독립이다.
 security: [{ BearerAuth: [] }]
@@ -24,670 +22,176 @@ servers:
 tags:
   - name: Orders
     description: 회원 본인 주문
-  - name: Payments
-    description: 삭제된 legacy 회원 결제 시도(이 태그를 쓰는 operation 없음)
-  - name: Payment Groups
-    description: 상품별 주문을 연결한 회원 본인 통합 결제
   - name: Cart
     description: CommerceCore 소유 장바구니
-  - name: Seller Sales
-    description: SELLER 판매·재고 관리
+  - name: Seller Coupons
+    description: 판매자 쿠폰 등록·조회
   - name: Coupons
     description: 회원 쿠폰 수령·보유 조회
-  - name: Internal Sales
-    description: Catalog/Live 서비스 호출
-  - name: Local Test
-    description: 명시 활성화한 로컬 테스트 전용
-  - name: Seller Product
-    description: 판매자 상품 등록, 수정, 조회
-  - name: Product Image
-    description: 상품 이미지 업로드와 공개 파일 조회
-  - name: Internal Product
-    description: Live가 호출하는 CommerceCore 상품 원본 스냅샷
+  - name: Internal Coupons
+    description: Catalog에서 호출하는 쿠폰 표시 정보 조회
+  - name: Internal SKU
+    description: Catalog에서 호출하는 SKU 관리
 paths:
-  /v1/seller/products/registrations:
-    post:
-      x-required-roles: [SELLER]
-      tags: [Seller Product]
-      summary: 이미지·상품·초기 SKU 통합 등록
-      operationId: registerProductBundle
-      description: >-
-        대표 이미지 1개와 상품·1~100개 SKU를 한 번에 등록한다. Product는 saleEnabled=true,
-        SKU는 ON_SALE·입력 가용 재고·예약 재고 0으로 최초 저장한다. 재고 0은 SOLD_OUT으로 응답한다.
-        이미지 메타데이터·상품·모든 SKU·Outbox·완료 응답은 같은 DB 트랜잭션으로 커밋한다.
-        판매자+멱등키 범위에서 정규화한 JSON, SKU 배열 순서, 이미지 바이트와 표시 파일명이 같은 재요청은
-        최초 201 결과를 재응답하고 다른 내용은 409이다. 동시 요청은 직렬화한다. 완료 기록은 만료시키지 않는다.
-        파일 저장은 DB와 원자적이지 않으며 실패 시 삭제를 시도한다. 중단·삭제 실패 파일은 복구 기록으로 정리한다.
-        다중 SKU의 optionLabel은 옵션 표시명이며 구조화된 옵션 조합·자동 생성은 지원하지 않는다.
-        기존 Catalog 단일 판매 조회는 다중 SKU를 503으로 거절하며 고객 다중 옵션 구매 UI는 별도 연계 범위다.
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              required: [request, file]
-              properties:
-                request:
-                  $ref: '#/components/schemas/RegisterProductBundleRequest'
-                file:
-                  type: string
-                  format: binary
-                  description: 대표 이미지. 기존 이미지 업로드와 동일한 JPEG/PNG·크기 검증을 적용한다.
-            encoding:
-              request:
-                contentType: application/json
-      responses:
-        '201':
-          description: 최초 등록 결과. 재전송에도 동일한 최초 결과를 반환한다.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [success, data, error]
-                properties:
-                  success:
-                    const: true
-                  data:
-                    $ref: '#/components/schemas/ProductBundleResponse'
-                  error:
-                    type: 'null'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          description: 같은 판매자·멱등키에 다른 등록 내용을 사용함
-        '500':
-          description: 저장 또는 DB 처리 실패. 같은 요청과 키로 재시도하며 새 키로 중복 등록하지 않는다.
-  /v1/seller/products:
-    post:
-      x-required-roles:
-      - SELLER
-      tags:
-      - Seller Product
-      summary: 상품 기본정보 등록
-      operationId: registerProduct
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RegisterProductRequest'
-            example:
-              name: 가을 니트
-              description: 울 혼방 니트
-              mainImageId: 10
-              category: FASHION
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '201':
-          description: 등록됨. 인증 주체가 등록 판매자로 저장된다. 같은 판매자의 멱등 키 재전송은 최초 상품을 반환하고 다른 판매자가 같은 키를 사용하면 409이다.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProductEnvelope'
-              example:
-                success: true
-                data:
-                  productId: 1
-                  name: 가을 니트
-                  description: 울 혼방 니트
-                  mainImageId: 10
-                  mainImageUrl: /api/commercecore/v1/product-images/10
-                  version: 0
-                  createdAt: '2026-09-30T03:00:00Z'
-                  sellerId: 00000000-0000-0000-0000-000000000003
-                  category: FASHION
-                  saleEnabled: false
-                  deletedAt: null
-                error: null
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '409':
-          $ref: '#/components/responses/ProductConflict'
-        '503':
-          $ref: '#/components/responses/AuthUnavailable'
-    get:
-      x-required-roles:
-      - SELLER
-      tags:
-      - Seller Product
-      summary: 판매자 상품 목록
-      operationId: listSellerProducts
-      description: "Product와 SKU 원본을 같은 Core DB에서 조회한다. SKU 존재·파생 상태 필터는 페이지 계산 전에 적용하고 total/offset은 Product 단위다. SKU가 여러 개면 기존 단일 판매 필드로 축약하지 않고409. 본인 미삭제 상품만 조회하며 Catalog/HTTP fallback은 없다."
-      parameters:
-      - name: status
-        in: query
-        description: 생략하면 전체. NOT_REGISTERED는 원본 판매정보가 없는 상품이다. UNKNOWN은 조회 조건으로 받지 않는다.
-        schema:
-          type: string
-          enum:
-          - NOT_REGISTERED
-          - READY
-          - ON_SALE
-          - SOLD_OUT
-          - PRIVATE
-      - name: page
-        in: query
-        schema:
-          type: integer
-          minimum: 0
-          default: 0
-      - name: size
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 100
-          default: 20
-      responses:
-        "409": {"$ref": "#/components/responses/Conflict"}
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '200':
-          description: 원본 조회 결과
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SellerProductPageEnvelope'
-              examples:
-                normal:
-                  value:
-                    success: true
-                    data:
-                      items:
-                      - productId: 1
-                        name: 가을 니트
-                        mainImageUrl: /api/commercecore/v1/product-images/10
-                        createdAt: '2026-09-30T03:00:00Z'
-                        salesStatus: ON_SALE
-                        price: 39000
-                        available: 5
-                        saleEnabled: true
-                      page: 0
-                      size: 20
-                      totalElements: 1
-                      totalPages: 1
-                    error: null
-                empty:
-                  value:
-                    success: true
-                    data:
-                      items: []
-                      page: 0
-                      size: 20
-                      totalElements: 0
-                      totalPages: 0
-                    error: null
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '503':
-          $ref: '#/components/responses/AuthUnavailable'
-  /v1/seller/products/{productId}:
+  /v1/internal/skus/{skuId}:
     parameters:
-    - $ref: '#/components/parameters/ProductId'
-    get:
-      x-required-roles:
-      - SELLER
-      tags:
-      - Seller Product
-      summary: 판매자 상품 상세
-      operationId: getSellerProduct
-      responses:
-        "409": {"$ref": "#/components/responses/Conflict"}
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '200':
-          description: 원본 조회 결과
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SellerProductDetailEnvelope'
-              examples:
-                normal:
-                  value:
-                    success: true
-                    data:
-                      productId: 1
-                      name: 가을 니트
-                      description: 울 혼방 니트
-                      mainImageId: 10
-                      mainImageUrl: /api/commercecore/v1/product-images/10
-                      version: 0
-                      createdAt: '2026-09-30T03:00:00Z'
-                      updatedAt: '2026-09-30T03:00:00Z'
-                      salesStatus: ON_SALE
-                      price: 39000
-                      available: 5
-                      category: FASHION
-                      saleEnabled: true
-                    error: null
-                notRegistered:
-                  value:
-                    success: true
-                    data:
-                      productId: 1
-                      name: 가을 니트
-                      description: 울 혼방 니트
-                      mainImageId: 10
-                      mainImageUrl: /api/commercecore/v1/product-images/10
-                      version: 0
-                      createdAt: '2026-09-30T03:00:00Z'
-                      updatedAt: '2026-09-30T03:00:00Z'
-                      salesStatus: NOT_REGISTERED
-                      price: null
-                      available: null
-                      category: null
-                      saleEnabled: false
-                    error: null
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          description: 상품이 없거나 본인 상품이 아니다. 다른 판매자 상품의 존재 여부를 드러내지 않는다.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
-        '503':
-          $ref: '#/components/responses/AuthUnavailable'
-      description: "본인 미삭제 Product와 SKU 원본을 조회한다. 다른 판매자 또는 소유자 없는 상품404. 여러 SKU는 임의 대표값 없이409."
-    patch:
-      x-required-roles:
-      - SELLER
-      tags:
-      - Seller Product
-      summary: 상품 기본정보 부분 수정
-      operationId: updateProduct
+      - $ref: '#/components/parameters/InternalSkuId'
+    put:
+      operationId: registerInternalSku
+      tags: [Internal SKU]
+      summary: SKU 최초 등록
+      description: 같은 SKU ID와 소속으로 재요청하면 최초 등록 시각과 현재 가격·재고를 보존한다.
+      security:
+        - ServiceToken: []
+      x-allowed-callers: [catalog]
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/UpdateProductRequest'
-            example:
-              name: 가을 니트 수정
-              version: 0
+              $ref: '#/components/schemas/SkuRegistrationRequest'
       responses:
+        '201':
+          description: 최초 등록 완료. 본문 없음.
+        '204':
+          description: 동일 소속 SKU가 이미 등록되어 있음. 본문 없음.
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      operationId: getInternalSku
+      tags: [Internal SKU]
+      summary: 판매자 SKU 조회
+      description: Core가 보유한 SKU 가격, 가용·예약 재고, 판매 종료 여부를 조회한다.
+      security:
+        - ServiceToken: []
+      x-allowed-callers: [catalog]
+      parameters:
+        - name: sellerId
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
         '200':
-          description: 수정됨
+          description: 판매자 SKU 조회 성공
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProductEnvelope'
-              example:
-                success: true
-                data:
-                  productId: 1
-                  name: 가을 니트 수정
-                  description: 울 혼방 니트
-                  mainImageId: 10
-                  mainImageUrl: /api/commercecore/v1/product-images/10
-                  version: 1
-                  createdAt: '2026-09-30T03:00:00Z'
-                  sellerId: 00000000-0000-0000-0000-000000000003
-                  category: FASHION
-                  saleEnabled: false
-                  deletedAt: null
-                error: null
+                $ref: '#/components/schemas/InternalSellerSkuEnvelope'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/ProductConflict'
-        '503':
-          $ref: '#/components/responses/AuthUnavailable'
-    delete:
-      summary: 상품 소프트 삭제
-      description: version은 필수 쿼리이며 첫 삭제에서 낙관적 버전을 검사한다. 본인 상품의 완료된 삭제 재전송은 원래 version으로도 204이며 추가 변경·이벤트가
-        없다. 상품/SKU/이미지 행과 기존 주문 snapshot을 물리 삭제하지 않는다.
-      operationId: deleteProduct
-      parameters:
-      - name: version
-        in: query
+          $ref: '#/components/responses/Conflict'
+  /v1/internal/skus/{skuId}/price:
+    parameters:
+      - $ref: '#/components/parameters/InternalSkuId'
+    put:
+      operationId: changeInternalSkuPrice
+      tags: [Internal SKU]
+      summary: SKU 판매 가격 변경
+      description: 새 판매 가격을 지정한다. 가격이 이미 같으면 변경 이벤트를 추가하지 않는다.
+      security:
+        - ServiceToken: []
+      x-allowed-callers: [catalog]
+      requestBody:
         required: true
-        schema:
-          type: integer
-          format: int64
-          minimum: 0
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkuPriceChangeRequest'
       responses:
         '204':
-          description: 삭제 완료 또는 본인의 완료된 삭제 재요청
+          description: 처리 완료. 본문 없음.
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '400':
-          $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/ProductConflict'
-        '503':
-          $ref: '#/components/responses/AuthUnavailable'
-      x-required-roles:
-      - SELLER
-  /v1/seller/product-images:
+          $ref: '#/components/responses/Conflict'
+  /v1/internal/skus/{skuId}/stock-adjustments:
+    parameters:
+      - $ref: '#/components/parameters/InternalSkuId'
     post:
-      x-required-roles:
-      - SELLER
-      tags:
-      - Product Image
-      summary: 상품 이미지 업로드
-      operationId: uploadProductImage
-      description: JPEG 또는 PNG 파일을 받고 최대 5MB, 가로와 세로는 각각 최대 8000px이다.
+      operationId: adjustInternalSkuStock
+      tags: [Internal SKU]
+      summary: SKU 가용 재고 조정
+      description: 부호 있는 증감량을 가용 재고에 적용한다. 동일한 요청을 다시 보내면 증감량을 다시 적용한다.
+      security:
+        - ServiceToken: []
+      x-allowed-callers: [catalog]
       requestBody:
         required: true
         content:
-          multipart/form-data:
+          application/json:
             schema:
-              type: object
-              required:
-              - file
-              properties:
-                file:
-                  type: string
-                  format: binary
+              $ref: '#/components/schemas/SkuStockAdjustmentRequest'
       responses:
+        '204':
+          description: 처리 완료. 본문 없음.
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '201':
-          description: 업로드됨
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ImageUploadEnvelope'
-              example:
-                success: true
-                data:
-                  imageId: 10
-                  url: /api/commercecore/v1/product-images/10
-                  contentType: image/png
-                  sizeBytes: 12345
-                  width: 800
-                  height: 600
-                error: null
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '503':
-          $ref: '#/components/responses/AuthUnavailable'
-  /v1/product-images/{imageId}:
-    parameters:
-    - name: imageId
-      in: path
-      required: true
-      schema:
-        type: integer
-        format: int64
-        minimum: 1
-    get:
-      security: []
-      tags:
-      - Product Image
-      summary: 공개 이미지 파일 조회
-      operationId: getProductImage
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '200':
-          description: 저장된 원본 파일. 1년 immutable cache와 nosniff 헤더를 포함한다.
-          content:
-            image/png:
-              schema:
-                type: string
-                format: binary
-            image/jpeg:
-              schema:
-                type: string
-                format: binary
-        '400':
-          $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
-        '503':
-          $ref: '#/components/responses/AuthUnavailable'
-  /v1/internal/products:
-    get:
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/internal/skus/{skuId}/sale-end:
+    parameters:
+      - $ref: '#/components/parameters/InternalSkuId'
+    put:
+      operationId: endInternalSkuSale
+      tags: [Internal SKU]
+      summary: SKU 판매 종료
+      description: 판매 종료 상태를 기록한다. 이미 종료된 SKU에도 같은 응답을 반환한다.
       security:
-      - ServiceToken: []
-      x-allowed-callers:
-      - live
-      tags:
-      - Internal Product
-      summary: 내부 상품 스냅샷 벌크 조회
-      operationId: getInternalProducts
-      parameters:
-      - name: ids
-        in: query
+        - ServiceToken: []
+      x-allowed-callers: [catalog]
+      requestBody:
         required: true
-        description: '표준 전송은 ids=1&ids=2 (form, explode=true)다. 기존 ids=1,2도 호환 수용한다.
-
-          중복 제거 후 1~100개여야 하며 없는 상품은 결과에서 제외한다. #104 통합 기준 계약이다.
-
-          '
-        schema:
-          type: array
-          minItems: 1
-          items:
-            type: integer
-            format: int64
-        style: form
-        explode: true
-        example:
-        - 1
-        - 2
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkuSaleEndRequest'
       responses:
+        '204':
+          description: 처리 완료. 본문 없음.
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '200':
-          description: 판매 상태와 무관한 기본정보 스냅샷 목록
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProductSnapshotListEnvelope'
-              examples:
-                normal:
-                  value:
-                    success: true
-                    data:
-                    - id: 1
-                      name: 가을 니트
-                      mainImageUrl: /api/commercecore/v1/product-images/10
-                      saleEnabled: true
-                    error: null
-                missing:
-                  value:
-                    success: true
-                    data: []
-                    error: null
-        '400':
-          $ref: '#/components/responses/BadRequest'
-      description: Live 서비스 토큰으로 상품 원본을 조회한다. 판매·공개 상태와 무관하며 SERVICE_live만 허용한다.
-  /v1/internal/products/{productId}:
-    parameters:
-    - $ref: '#/components/parameters/ProductId'
-    get:
-      security:
-      - ServiceToken: []
-      x-allowed-callers:
-      - live
-      tags:
-      - Internal Product
-      summary: 내부 상품 스냅샷 단건 조회
-      operationId: getInternalProduct
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '200':
-          description: 판매 상태와 무관한 기본정보 스냅샷
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProductSnapshotEnvelope'
-              example:
-                success: true
-                data:
-                  id: 1
-                  name: 가을 니트
-                  mainImageUrl: /api/commercecore/v1/product-images/10
-                  saleEnabled: true
-                error: null
-        '400':
-          $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
-      description: Live 서비스 토큰으로 상품 원본을 조회한다. 판매·공개 상태와 무관하며 SERVICE_live만 허용한다.
-  /v1/dev/product-images:
-    delete:
-      tags:
-      - Product Image
-      summary: 미참조 상품 이미지 정리 (로컬 테스트 전용)
-      operationId: deleteLocalUnreferencedImages
-      description: local 또는 test 프로필 AND dev/prod 비활성 AND commercecore.dev-api.enabled=true에서만 제공. 외부 dev/prod는
-        금지한다.
-      x-required-roles:
-      - SELLER
-      x-availability: opt-in local/test only
-      responses:
-        '200':
-          description: 삭제 수. 참조 중인 이미지는 유지한다.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DevImageResetEnvelope'
-              examples:
-                normal:
-                  value:
-                    success: true
-                    data:
-                      deletedCount: 2
-                    error: null
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '503':
-          $ref: '#/components/responses/AuthUnavailable'
-  /v1/seller/products/:
-    get:
-      operationId: missingSellerProductIdOnGet
-      summary: 누락된 ID 요청 거절
-      description: 끝의 /는 목록 경로와 별도 매핑이다. ID가 비어 있는 요청에 400 INVALID_REQUEST를 반환한다.
-      tags:
-      - Seller Product
-      x-required-roles:
-      - SELLER
-      responses:
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '503':
-          $ref: '#/components/responses/AuthUnavailable'
-    patch:
-      operationId: missingSellerProductIdOnPatch
-      summary: 누락된 ID 요청 거절
-      description: 끝의 /는 목록 경로와 별도 매핑이다. ID가 비어 있는 요청에 400 INVALID_REQUEST를 반환한다.
-      tags:
-      - Seller Product
-      x-required-roles:
-      - SELLER
-      responses:
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '503':
-          $ref: '#/components/responses/AuthUnavailable'
-    delete:
-      operationId: missingProductIdOnDelete
-      summary: 삭제 대상 상품 ID 누락
-      description: 끝의 /는 목록 경로와 별도 매핑이다. ID가 비어 있는 요청에 400 INVALID_REQUEST를 반환한다.
-      tags:
-      - Seller Product
-      x-required-roles:
-      - SELLER
-      responses:
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '503':
-          $ref: '#/components/responses/AuthUnavailable'
-  /v1/internal/products/:
-    get:
-      operationId: missingInternalProductId
-      summary: 누락된 ID 요청 거절
-      description: Live 서비스 토큰으로 상품 원본을 조회한다. 판매·공개 상태와 무관하며 SERVICE_live만 허용한다.
-      tags:
-      - Internal Product
-      security:
-      - ServiceToken: []
-      x-allowed-callers:
-      - live
-      responses:
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-  /v1/product-images/:
-    get:
-      operationId: missingProductImageId
-      summary: 누락된 ID 요청 거절
-      description: 끝의 /는 목록 경로와 별도 매핑이다. ID가 비어 있는 요청에 400 INVALID_REQUEST를 반환한다.
-      tags:
-      - Product Image
-      security: []
-      responses:
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '503':
-          $ref: '#/components/responses/AuthUnavailable'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/seller/coupons:
     get:
-      tags: [Seller Sales]
+      tags: [Seller Coupons]
       operationId: listSellerCoupons
       summary: 본인 쿠폰 목록
-      description: 본인 쿠폰만 조회한다. page × size가 2147483647을 초과하면 400이다.
+      description: 본인 쿠폰만 최근 등록한 순서로 조회한다.
       x-required-roles: [SELLER]
       parameters:
-        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
         - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
         '200':
@@ -714,36 +218,37 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/AuthUnavailable' }
     post:
-      tags: [Seller Sales]
+      tags: [Seller Coupons]
       operationId: createSellerCoupon
       summary: 판매자 정액 쿠폰 생성
       x-required-roles: [SELLER]
-      description: 인증된 판매자 소유 상품만 대상으로 지정한다. 수량은 종류별 최대 10000장, 이벤트는 시작 포함·종료 제외 최대 720시간이다. 별도 만료 시각은 이벤트 종료 이상이다. 설정은 이벤트 시작 이후 변경할 수 없다.
+      description: 본인이 판매하는 SKU만 대상으로 지정한다. 다른 판매자의 SKU는 403, 없는 SKU는 404, 판매 종료된 SKU는 400이다. 수량은 최대 10000장, 발급 기간은 시작 포함·종료 제외 최대 720시간이고 사용 만료는 발급 종료 이후여야 한다. 등록한 쿠폰은 수정할 수 없다.
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/CreateCoupon' }
-            example: { name: 가을 쿠폰, fixedDiscount: 1000, issuanceLimit: 10000, startsAt: '2026-10-10T00:00:00Z', endsAt: '2026-11-09T00:00:00Z', expiresAt: '2026-11-10T00:00:00Z', productIds: [1] }
+            example: { name: 가을 쿠폰, fixedDiscount: 1000, issuanceLimit: 10000, startsAt: '2026-10-10T00:00:00Z', endsAt: '2026-11-09T00:00:00Z', expiresAt: '2026-11-10T00:00:00Z', skuIds: [501, 502] }
       responses:
         '201':
-          description: 쿠폰과 대상 상품 저장 완료
+          description: 쿠폰과 대상 SKU 저장 완료
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CouponEnvelope' }
-              example: { success: true, data: { id: '33333333-3333-4333-8333-333333333334', sellerId: '33333333-3333-4333-8333-333333333333', name: 가을 쿠폰, fixedDiscount: 1000, issuanceLimit: 10000, issuedCount: 0, startsAt: '2026-10-10T00:00:00Z', endsAt: '2026-11-09T00:00:00Z', expiresAt: '2026-11-10T00:00:00Z', version: 0, productIds: [1] }, error: null }
+              example: { success: true, data: { id: '33333333-3333-4333-8333-333333333334', name: 가을 쿠폰, fixedDiscount: 1000, issuanceLimit: 10000, issuedCount: 0, startsAt: '2026-10-10T00:00:00Z', endsAt: '2026-11-09T00:00:00Z', expiresAt: '2026-11-10T00:00:00Z', skuIds: [501, 502] }, error: null }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '503': { $ref: '#/components/responses/ShoppingUnavailable' }
-  /v1/seller/coupons/{id}:
+        '503': { $ref: '#/components/responses/AuthUnavailable' }
+  /v1/seller/coupons/{couponId}:
     parameters:
-      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: couponId, in: path, required: true, schema: { type: string, format: uuid } }
     get:
-      tags: [Seller Sales]
+      tags: [Seller Coupons]
       operationId: getSellerCoupon
       summary: 본인 쿠폰 상세
+      description: 다른 판매자의 쿠폰은 403, 없는 쿠폰은 404이다.
       x-required-roles: [SELLER]
       responses:
         '200':
@@ -755,43 +260,15 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/AuthUnavailable' }
-    patch:
-      tags: [Seller Sales]
-      operationId: updateSellerCoupon
-      summary: 발급 이벤트 시작 전 쿠폰 설정 수정
-      x-required-roles: [SELLER]
-      description: 현재 version과 전체 settings를 전달한다. 행 잠금 이후 서버 시각을 확인하며 기존 이벤트 시작 시각 이상이거나 version이 다르면 409이다.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [version, settings]
-              properties:
-                version: { type: integer, format: int64, minimum: 0 }
-                settings: { $ref: '#/components/schemas/CreateCoupon' }
-      responses:
-        '200':
-          description: 변경된 쿠폰 설정
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/CouponEnvelope' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '503': { $ref: '#/components/responses/ShoppingUnavailable' }
   /v1/coupons:
     get:
       tags: [Coupons]
       operationId: listClaimableCoupons
       summary: 회원이 수령할 수 있는 쿠폰 조회
       x-required-roles: [USER, SELLER]
-      description: 현재 이벤트 중이고 수량이 남은 쿠폰. 같은 종류를 이미 수령한 회원에게는 노출하지 않는다. 이벤트 종료와 쿠폰 사용 만료는 별도다. 쿠폰 비교군 회원(ADR 0484, 기본 꺼짐)에게는 페이지 검증 뒤 항상 빈 목록을 200으로 돌려준다.
+      description: 현재 이벤트 중이고 수량이 남은 쿠폰. 같은 종류를 이미 수령한 회원에게는 노출하지 않는다. 이벤트 종료와 쿠폰 사용 만료는 별도다. 발급 종료가 빠른 순서로 조회한다. 쿠폰을 받으면 목록에서 빠져 순서가 당겨지므로 page=0부터 다시 조회한다.
       parameters:
-        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
         - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
         '200':
@@ -803,15 +280,15 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/AuthUnavailable' }
-  /v1/coupons/{id}/claims:
+  /v1/coupons/{couponId}/claims:
     post:
       tags: [Coupons]
       operationId: claimCoupon
       summary: 쿠폰 수령
       x-required-roles: [USER, SELLER]
-      description: 같은 회원·쿠폰의 재요청은 기존 수령 결과를 반환하며 추가 발급하지 않는다. 회원은 같은 종류를 한 번만 수령할 수 있고 환불 후에도 재수령할 수 없다. 이벤트 시작은 포함, 종료는 제외한다. 쿠폰 비교군 회원(ADR 0484, 기본 꺼짐)은 쿠폰 존재 여부나 이전 수령과 관계없이 403 COUPON_NOT_ELIGIBLE이다. 이미 받은 쿠폰의 조회와 결제 사용은 막지 않는다.
+      description: 같은 회원·쿠폰의 재요청은 기존 수령 결과를 반환하며 추가 발급하지 않는다. 회원은 같은 종류를 한 번만 수령할 수 있고 환불 후에도 재수령할 수 없다. 이벤트 시작은 포함, 종료는 제외한다.
       parameters:
-        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: couponId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '201':
           description: 새 쿠폰 수령 완료
@@ -825,25 +302,24 @@ paths:
               schema: { $ref: '#/components/schemas/MemberCouponEnvelope' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403':
-          description: FORBIDDEN은 권한 부족이다. COUPON_NOT_ELIGIBLE은 쿠폰 비교군 회원이라 새 쿠폰을 받을 수 없다는 뜻이며 다시 요청해도 같은 결과다.
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: COUPON_NOT_CLAIMABLE. 발급 기간이 아니거나 수량이 모두 소진됐다.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-              examples:
-                forbidden: { value: { success: false, data: null, error: { code: FORBIDDEN, message: 권한이 없습니다., requestId: request-001 } } }
-                notEligible: { value: { success: false, data: null, error: { code: COUPON_NOT_ELIGIBLE, message: 지금은 쿠폰을 받을 수 없습니다., requestId: request-001 } } }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+              example: { success: false, data: null, error: { code: COUPON_NOT_CLAIMABLE, message: 발급 기간이 지났거나 발급 가능한 쿠폰이 없습니다., requestId: request-001 } }
         '503': { $ref: '#/components/responses/AuthUnavailable' }
   /v1/me/coupons:
     get:
       tags: [Coupons]
       operationId: listMyCoupons
       summary: 내 쿠폰과 상태 조회
+      description: 최근 받은 순서로 조회한다. 주문서에서는 skuIds로 적용할 수 있는 쿠폰을 고르고 id를 memberCouponId로 보낸다.
       x-required-roles: [USER, SELLER]
       parameters:
-        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
         - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
         '200':
@@ -855,675 +331,447 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/AuthUnavailable' }
-  /v1/orders/checkout:
-    get:
-      tags: ["Orders"]
-      summary: "주문 가능 여부와 최신 금액 확인"
-      operationId: "previewOrder"
-      description: "구 productId 호환 API이며 SKU가 하나인 상품만 지원한다. Sales 이력 없는 SKU도 허용하고 SKU 없음404·복수SKU409이며 응답 skuId는 LegacyOrderSkuService가 단일 SKU를 실제 조회한 식별자다. 기존 salesId 호환 필드는 유지하며 상품/판매정보 ID와의 동일성을 추정하지 않는다. 이 skuId와 할인후 payableAmount를 새 order-sheets 입력에 사용한다. 재고·쿠폰 예약 없음. couponId가 있으면 회원 보유·사용 가능 기간 및 상품 대상 여부를 서버에서 검증한다. 쿠폰 적용 대상 상품을 주문할 수 없는 경우도 409. 주문 생성 때 가격·판매·재고를 다시 검사한다. 곱셈 overflow는 400."
-      parameters: [{"name": "productId", "in": "query", "required": true, "schema": {"type": "integer", "format": "int64", "minimum": 1}}, {"name": "quantity", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,8}$"}}, {"name": "couponId", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 64}}]
-      x-required-roles: ["USER", "SELLER"]
-      responses:
-        "200":
-          description: "성공"
-          content:
-            application/json:
-              schema: {"$ref": "#/components/schemas/OrderCheckout"}
-              examples:
-                normal: {"value": {"productId": 1, "salesId": 501, "skuId": 501, "productName": "가을 니트", "unitPrice": 15000, "quantity": 2, "totalAmount": 30000, "available": 10, "salesStatus": "ON_SALE", "orderable": true, "reason": null, "couponId": null, "discountAmount": 0, "payableAmount": 30000}}
-                couponApplied: {"value": {"productId": 1, "salesId": 501, "skuId": 501, "productName": "가을 니트", "unitPrice": 15000, "quantity": 2, "totalAmount": 30000, "available": 10, "salesStatus": "ON_SALE", "orderable": true, "reason": null, "couponId": "33333333-3333-4333-8333-333333333334", "discountAmount": 5000, "payableAmount": 25000}}
-                soldOut: {"value": {"productId": 1, "salesId": 501, "skuId": 501, "productName": "가을 니트", "unitPrice": 15000, "quantity": 2, "totalAmount": 30000, "available": 0, "salesStatus": "SOLD_OUT", "orderable": false, "reason": "SOLD_OUT", "couponId": null, "discountAmount": 0, "payableAmount": 30000}}
-        "400": {"$ref": "#/components/responses/BadRequest"}
-        "401": {"$ref": "#/components/responses/Unauthorized"}
-        "403": {"$ref": "#/components/responses/Forbidden"}
-        "404": {"$ref": "#/components/responses/NotFound"}
-        "409": {"$ref": "#/components/responses/Conflict"}
-        "503": {"$ref": "#/components/responses/ShoppingUnavailable"}
   /v1/orders:
     post:
-      tags: ["Orders"]
-      summary: "회원 단건 주문 생성"
-      operationId: "createOrder"
-      description: "구 productId 호환 API이며 SKU가 하나인 상품만 지원한다. Sales 이력 없는 SKU도 허용하고 SKU 없음404·복수SKU409이며 신규 SKU 주문서 공개 경로는 후속이다. couponId는 선택이며 지정 시 보유 쿠폰과 대상 상품을 검증해 할인액·실부담액을 저장하고 결제 묶음에서 예약한다. expectedTotalAmount는 할인 전 주문 총액이다. 서로 다른 회원은 같은 키를 독립 사용한다. 같은 회원의 키 재사용은 상품·수량·구매자 정보·expectedTotalAmount·couponId를 비교한다. 단건도 주문 하나를 가진 결제 묶음으로 생성하고 groupNumber를 반환한다. 회원당 활성 묶음은 하나이며 PENDING_PAYMENT/PAYMENT_CONFIRMING 중 다른 새 주문은 409, 동일 입력 재전송은 허용한다. 새 주문 저장·재고 예약·쿠폰 예약은 원자적이며 새 주문 생성 기한은 기본600초다. 승인 실행 접수는 별도600초 기한과 영속 HTTP 전달 요청을 함께 저장한다. 저장된 기한은 변경하지 않는다."
-      parameters: [{"$ref": "#/components/parameters/OptionalIdempotencyKey"}]
+      tags: [Orders]
+      operationId: createOrder
+      summary: 주문서 생성
+      description: |-
+        상품 화면과 장바구니 모두 이 API로 주문서(DRAFT)를 만든다. 재고와 쿠폰은 결제하기에서 선점한다.
+        Catalog에서 현재 주문할 수 있는 상품인지 확인한다. 같은 키로 다시 보내면 품목이 달라도 기존 주문을 반환하므로 새 주문에는 새 키를 쓴다.
+      x-required-roles: [USER, SELLER]
+      parameters:
+        - {$ref: '#/components/parameters/OrderRequestKey'}
       requestBody:
         required: true
         content:
           application/json:
-            schema: {"$ref": "#/components/schemas/CreateOrderRequest"}
-            example: {"productId": 1, "quantity": 2, "buyerName": "구매자", "buyerPhone": "010-1234-5678", "expectedTotalAmount": 30000, "couponId": "coupon-uuid"}
-      x-required-roles: ["USER", "SELLER"]
+            schema: {$ref: '#/components/schemas/CreateOrderRequest'}
+            examples:
+              request: {value: {cartOrder: false, items: [{skuId: 101, productVersion: 3, quantity: 2, memberCouponId: 55555555-5555-4555-8555-555555555555}]}}
       responses:
-        "201":
-          description: "성공"
+        '200':
+          description: 성공
           content:
             application/json:
-              schema: {"$ref": "#/components/schemas/Order"}
+              schema: {$ref: '#/components/schemas/OrderEnvelope'}
               examples:
-                created: {"value": {"orderNumber": "20261001-000001", "productName": "가을 니트", "quantity": 2, "unitPrice": 15000, "totalAmount": 30000, "discountAmount": 0, "payableAmount": 30000, "status": "PENDING_PAYMENT", "buyerName": "구매자", "createdAt": "2026-10-01T00:00:00Z", "expiresAt": "2026-10-01T00:10:00Z", "cancelledAt": null, "groupNumber": "PG-00000000-0000-0000-0000-000000000149"}}
-        "400": {"$ref": "#/components/responses/BadRequest"}
-        "401": {"$ref": "#/components/responses/Unauthorized"}
-        "403": {"$ref": "#/components/responses/Forbidden"}
-        "404": {"$ref": "#/components/responses/NotFound"}
-        "409": {"$ref": "#/components/responses/Conflict"}
-        "503": {"$ref": "#/components/responses/ShoppingUnavailable"}
-        "200":
-          description: "동일 회원·멱등키·입력 재전송"
+                success: {value: {success: true, data: {orderNumber: PG-22222222-2222-4222-8222-222222222222, status: DRAFT, totalAmount: 20000, discountAmount: 2000, paymentAmount: 18000, createdAt: "2026-12-17T01:00:00Z", expiresAt: null, paymentUnconfirmed: false, items: [{orderItemId: 71, skuId: 101, productId: 8, productVersion: 3, quantity: 2, unitPrice: 10000, discountAmount: 2000, memberCouponId: 55555555-5555-4555-8555-555555555555, status: PENDING, refundedQuantity: 0, refundableQuantity: 0, product: {name: 반팔 티셔츠, imageUrl: "https://cdn.example.com/shirt.png", options: [{type: COLOR, value: 흰색}, {type: SIZE, value: M}]}}]}, error: null}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: 고객이 다시 확인해야 하는 주문 상태. 오류 코드로 구분한다.
           content:
             application/json:
-              schema: {"$ref": "#/components/schemas/Order"}
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
               examples:
-                replay: {"value": {"orderNumber": "20261001-000001", "productName": "가을 니트", "quantity": 2, "unitPrice": 15000, "totalAmount": 30000, "discountAmount": 0, "payableAmount": 30000, "status": "PENDING_PAYMENT", "buyerName": "구매자", "createdAt": "2026-10-01T00:00:00Z", "expiresAt": "2026-10-01T00:10:00Z", "cancelledAt": null, "groupNumber": "PG-00000000-0000-0000-0000-000000000149"}}
+                PRODUCT_NOT_ORDERABLE: {value: {success: false, data: null, error: {code: PRODUCT_NOT_ORDERABLE, message: "지금 주문할 수 없는 상품이 있습니다.", requestId: request-001}}}
+                COUPON_UNAVAILABLE: {value: {success: false, data: null, error: {code: COUPON_UNAVAILABLE, message: "사용할 수 없는 쿠폰입니다. 쿠폰을 다시 선택해 주세요.", requestId: request-001}}}
+                CONFLICT: {value: {success: false, data: null, error: {code: CONFLICT, message: "장바구니가 변경되었습니다. 다시 확인해 주세요.", requestId: request-001}}}
+        '503':
+          description: 회원 로그인 상태 또는 상품 정보를 확인할 수 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
     get:
-      tags: ["Orders"]
-      summary: "본인 주문 내역"
-      operationId: "listMyOrders"
-      description: "createdAt 및 id 내림차순. SELLER도 본인 거래만 조회한다."
-      parameters: [{"name": "page", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "default": 0}}, {"name": "size", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}}]
-      x-required-roles: ["USER", "SELLER"]
+      tags: [Orders]
+      operationId: listOrders
+      summary: 주문 내역
+      description: |-
+        최근 주문부터 반환한다. 주문서(DRAFT), 결제되지 않은 것이 확인된 만료 주문, 이전 CANCELLED 주문은 뺀다.
+        결제 결과를 확인하지 못하고 만료된 주문은 paymentUnconfirmed=true로 포함한다.
+      x-required-roles: [USER, SELLER]
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 0, maximum: 1000000, default: 0}}
+        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
       responses:
-        "200":
-          description: "성공"
+        '200':
+          description: 성공
           content:
             application/json:
-              schema: {"$ref": "#/components/schemas/OrderHistory"}
+              schema: {$ref: '#/components/schemas/OrderPageEnvelope'}
               examples:
-                normal: {"value": {"items": [{"orderNumber": "20261001-000001", "productName": "가을 니트", "quantity": 2, "unitPrice": 15000, "totalAmount": 30000, "discountAmount": 0, "payableAmount": 30000, "status": "PENDING_PAYMENT", "buyerName": "구매자", "createdAt": "2026-10-01T00:00:00Z", "expiresAt": "2026-10-01T00:10:00Z", "cancelledAt": null, "groupNumber": "PG-00000000-0000-0000-0000-000000000149"}], "page": 0, "size": 20, "totalElements": 1, "totalPages": 1}}
-                empty: {"value": {"items": [], "page": 0, "size": 20, "totalElements": 0, "totalPages": 0}}
-        "400": {"$ref": "#/components/responses/BadRequest"}
-        "401": {"$ref": "#/components/responses/Unauthorized"}
-        "403": {"$ref": "#/components/responses/Forbidden"}
-        "503":
-          $ref: "#/components/responses/AuthUnavailable"
+                success: {value: {success: true, data: {items: [{orderNumber: PG-22222222-2222-4222-8222-222222222222, status: PAID, totalAmount: 20000, discountAmount: 2000, paymentAmount: 18000, createdAt: "2026-12-17T01:00:00Z", expiresAt: "2026-12-17T01:10:00Z", paymentUnconfirmed: false, items: [{orderItemId: 71, skuId: 101, productId: 8, productVersion: 3, quantity: 2, unitPrice: 10000, discountAmount: 2000, memberCouponId: 55555555-5555-4555-8555-555555555555, status: PAID, refundedQuantity: 0, refundableQuantity: 2, product: {name: 반팔 티셔츠, imageUrl: "https://cdn.example.com/shirt.png", options: [{type: COLOR, value: 흰색}, {type: SIZE, value: M}]}}]}], page: 0, size: 20, totalElements: 1, totalPages: 1}, error: null}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503':
+          description: 회원 로그인 상태를 확인할 수 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
   /v1/orders/{orderNumber}:
-    parameters: [{"$ref": "#/components/parameters/OrderNumber"}]
+    parameters:
+      - {$ref: '#/components/parameters/OrderNumber'}
     get:
-      tags: ["Orders"]
-      summary: "본인 주문 조회"
-      operationId: "getMyOrder"
-      x-required-roles: ["USER", "SELLER"]
+      tags: [Orders]
+      operationId: getOrder
+      summary: 주문 조회
+      description: |-
+        주문서, 결제 결과, 주문 상세 화면에서 함께 쓴다. Catalog에서 상품 정보를 불러오지 못해도 주문은 반환하고 product만 null이다.
+      x-required-roles: [USER, SELLER]
       responses:
-        "200":
-          description: "성공"
+        '200':
+          description: 성공
           content:
             application/json:
-              schema: {"$ref": "#/components/schemas/Order"}
+              schema: {$ref: '#/components/schemas/OrderEnvelope'}
               examples:
-                normal: {"value": {"orderNumber": "20261001-000001", "productName": "가을 니트", "quantity": 2, "unitPrice": 15000, "totalAmount": 30000, "discountAmount": 0, "payableAmount": 30000, "status": "PENDING_PAYMENT", "buyerName": "구매자", "createdAt": "2026-10-01T00:00:00Z", "expiresAt": "2026-10-01T00:10:00Z", "cancelledAt": null, "groupNumber": "PG-00000000-0000-0000-0000-000000000149"}}
-        "401": {"$ref": "#/components/responses/Unauthorized"}
-        "403": {"$ref": "#/components/responses/Forbidden"}
-        "404": {"$ref": "#/components/responses/NotFound"}
-        "503":
-          $ref: "#/components/responses/AuthUnavailable"
-  /v1/orders/{orderNumber}/cancel:
-    parameters: [{"$ref": "#/components/parameters/OrderNumber"}]
-    post:
-      tags: ["Orders"]
-      summary: "결제 전 본인 주문 취소"
-      operationId: "cancelMyOrder"
-      description: "여러 주문이 연결된 묶음의 개별 주문 취소는 409이며 묶음 전체 취소 API를 사용한다. 단건 묶음은 기존 주문 경로로 전체 취소하고 CANCELLED 재전송은 204. 그룹 없는 기존 주문의 반복 취소와 결제 진행·완료·실패·만료는 409."
-      x-required-roles: ["USER", "SELLER"]
+                success: {value: {success: true, data: {orderNumber: PG-22222222-2222-4222-8222-222222222222, status: PAID, totalAmount: 20000, discountAmount: 2000, paymentAmount: 18000, createdAt: "2026-12-17T01:00:00Z", expiresAt: "2026-12-17T01:10:00Z", paymentUnconfirmed: false, items: [{orderItemId: 71, skuId: 101, productId: 8, productVersion: 3, quantity: 2, unitPrice: 10000, discountAmount: 2000, memberCouponId: 55555555-5555-4555-8555-555555555555, status: PAID, refundedQuantity: 0, refundableQuantity: 2, product: {name: 반팔 티셔츠, imageUrl: "https://cdn.example.com/shirt.png", options: [{type: COLOR, value: 흰색}, {type: SIZE, value: M}]}}]}, error: null}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503':
+          description: 회원 로그인 상태를 확인할 수 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
+  /v1/orders/{orderNumber}/items:
+    parameters:
+      - {$ref: '#/components/parameters/OrderNumber'}
+    put:
+      tags: [Orders]
+      operationId: changeOrderItems
+      summary: 주문 품목 변경
+      description: |-
+        수량과 쿠폰을 포함해 품목 전체를 교체한다. 가격은 다시 계산한다.
+        결제 대기(PENDING) 주문을 바꾸면 재고와 쿠폰 선점을 풀고 DRAFT로 돌아가며 주문번호가 새로 발급된다. 이후에는 응답의 주문번호를 사용한다.
+      x-required-roles: [USER, SELLER]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangeOrderItemsRequest'}
+            examples:
+              request: {value: {items: [{skuId: 101, productVersion: 3, quantity: 2, memberCouponId: 55555555-5555-4555-8555-555555555555}]}}
       responses:
-        "204": {"description": "취소 및 예약 재고 복구, 본문 없음"}
-        "401": {"$ref": "#/components/responses/Unauthorized"}
-        "403": {"$ref": "#/components/responses/Forbidden"}
-        "404": {"$ref": "#/components/responses/NotFound"}
-        "409": {"$ref": "#/components/responses/Conflict"}
-        "503":
-          $ref: "#/components/responses/AuthUnavailable"
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrderEnvelope'}
+              examples:
+                success: {value: {success: true, data: {orderNumber: PG-22222222-2222-4222-8222-222222222222, status: DRAFT, totalAmount: 20000, discountAmount: 2000, paymentAmount: 18000, createdAt: "2026-12-17T01:00:00Z", expiresAt: null, paymentUnconfirmed: false, items: [{orderItemId: 71, skuId: 101, productId: 8, productVersion: 3, quantity: 2, unitPrice: 10000, discountAmount: 2000, memberCouponId: 55555555-5555-4555-8555-555555555555, status: PENDING, refundedQuantity: 0, refundableQuantity: 0, product: {name: 반팔 티셔츠, imageUrl: "https://cdn.example.com/shirt.png", options: [{type: COLOR, value: 흰색}, {type: SIZE, value: M}]}}]}, error: null}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 고객이 다시 확인해야 하는 주문 상태. 오류 코드로 구분한다.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                PRODUCT_NOT_ORDERABLE: {value: {success: false, data: null, error: {code: PRODUCT_NOT_ORDERABLE, message: "지금 주문할 수 없는 상품이 있습니다.", requestId: request-001}}}
+                COUPON_UNAVAILABLE: {value: {success: false, data: null, error: {code: COUPON_UNAVAILABLE, message: "사용할 수 없는 쿠폰입니다. 쿠폰을 다시 선택해 주세요.", requestId: request-001}}}
+                ORDER_NOT_EDITABLE: {value: {success: false, data: null, error: {code: ORDER_NOT_EDITABLE, message: "지금은 바꿀 수 없는 주문입니다. 주문 상태를 확인해 주세요.", requestId: request-001}}}
+        '503':
+          description: 회원 로그인 상태 또는 상품 정보를 확인할 수 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
+  /v1/orders/{orderNumber}/checkout:
+    parameters:
+      - {$ref: '#/components/parameters/OrderNumber'}
+    post:
+      tags: [Orders]
+      operationId: checkoutOrder
+      summary: 결제하기
+      description: |-
+        재고와 쿠폰을 10분 동안 선점하고 결제창 정보를 반환한다. amount는 고객이 화면에서 확인한 결제 금액이며 현재 금액과 다르면 AMOUNT_CHANGED다.
+        결제 대기 중 다시 호출하면 기한은 그대로 두고 결제창 정보만 다시 받는다. status가 PENDING이 아니면 paymentWindow는 null이므로 결제창을 열지 않고 주문 상태를 보여준다.
+      x-required-roles: [USER, SELLER]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CheckoutRequest'}
+            examples:
+              request: {value: {amount: 18000}}
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrderCheckoutEnvelope'}
+              examples:
+                success: {value: {success: true, data: {status: PENDING, paymentWindow: {pgOrderId: pg-order-1, pgProvider: TOSS, amount: 18000}}, error: null}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 고객이 다시 확인해야 하는 주문 상태. 오류 코드로 구분한다.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                AMOUNT_CHANGED: {value: {success: false, data: null, error: {code: AMOUNT_CHANGED, message: "결제 금액이 변경되었습니다. 바뀐 금액을 확인해 주세요.", requestId: request-001}}}
+                OUT_OF_STOCK: {value: {success: false, data: null, error: {code: OUT_OF_STOCK, message: "재고가 부족합니다. 수량을 확인해 주세요.", requestId: request-001}}}
+                PRODUCT_NOT_ORDERABLE: {value: {success: false, data: null, error: {code: PRODUCT_NOT_ORDERABLE, message: "지금 주문할 수 없는 상품이 있습니다.", requestId: request-001}}}
+                COUPON_UNAVAILABLE: {value: {success: false, data: null, error: {code: COUPON_UNAVAILABLE, message: "사용할 수 없는 쿠폰입니다. 쿠폰을 다시 선택해 주세요.", requestId: request-001}}}
+        '503':
+          description: 회원 로그인 상태를 확인할 수 없거나 Payment에 연결할 수 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
+  /v1/orders/{orderNumber}/approval:
+    parameters:
+      - {$ref: '#/components/parameters/OrderNumber'}
+    post:
+      tags: [Orders]
+      operationId: approveOrder
+      summary: 결제 승인
+      description: |-
+        결제창에서 받은 값으로 승인을 요청한다. PAID는 결제 완료, PENDING은 거절되어 다시 결제할 수 있는 상태, PROCESSING은 결과 확인 중, EXPIRED는 만료다.
+        PROCESSING이면 GET /v1/orders/{orderNumber}로 최대 5분 동안 결과를 확인한다. 승인 결과를 모르는 것은 오류가 아니므로 200이다.
+        결제 대기(PENDING)가 아닌 주문이면 승인을 요청하지 않고 현재 상태만 반환한다.
+      x-required-roles: [USER, SELLER]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApproveOrderRequest'}
+            examples:
+              request: {value: {paymentKey: test-payment-key, pgOrderId: pg-order-1}}
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrderApprovalEnvelope'}
+              examples:
+                success: {value: {success: true, data: {status: PAID, declineMessage: null}, error: null}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503':
+          description: 회원 로그인 상태를 확인할 수 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
+  /v1/orders/{orderNumber}/refunds:
+    parameters:
+      - {$ref: '#/components/parameters/OrderNumber'}
+    post:
+      tags: [Orders]
+      operationId: requestRefund
+      summary: 환불 신청
+      description: |-
+        결제 후 168시간 안에 품목과 수량을 골라 신청한다. 접수만 하고 PENDING을 반환하며 결과는 환불 내역 조회로 확인한다.
+        같은 키와 같은 입력으로 다시 보내면 기존 신청을 반환한다. 실패한 환불을 다시 신청하려면 새 키를 사용한다.
+      x-required-roles: [USER, SELLER]
+      parameters:
+        - {$ref: '#/components/parameters/OrderRequestKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateRefundRequest'}
+            examples:
+              request: {value: {items: [{orderItemId: 71, quantity: 1}]}}
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RefundReceiptEnvelope'}
+              examples:
+                success: {value: {success: true, data: {requestId: 51, status: PENDING, amount: 9000}, error: null}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 환불 기간, 남은 수량, 결제 상태가 맞지 않거나 같은 키로 다른 내용을 신청함
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                REFUND_NOT_ALLOWED: {value: {success: false, data: null, error: {code: REFUND_NOT_ALLOWED, message: "환불할 수 없습니다. 환불 기간과 수량을 확인해 주세요.", requestId: request-001}}}
+        '503':
+          description: 회원 로그인 상태를 확인할 수 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
+    get:
+      tags: [Orders]
+      operationId: listRefunds
+      summary: 환불 내역
+      description: |-
+        최근 신청부터 반환한다. 신청이 없으면 빈 배열이다.
+      x-required-roles: [USER, SELLER]
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RefundListEnvelope'}
+              examples:
+                success: {value: {success: true, data: [{requestId: 51, status: SUCCEEDED, amount: 9000, requestedAt: "2026-12-18T01:00:00Z", completedAt: "2026-12-18T01:00:03Z", items: [{orderItemId: 71, quantity: 1, amount: 9000}]}], error: null}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503':
+          description: 회원 로그인 상태를 확인할 수 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
   /v1/cart/items:
     get:
-      tags:
-      - Cart
+      tags: [Cart]
       operationId: listMyCart
-      summary: 본인 장바구니를 상품별 SKU 항목으로 조회
-      description: 담긴 SKU만 상품별로 묶는다. 가격·재고는 현재 조회값이며 예약하지 않는다. 미매핑·삭제된 항목은 보존하고 purchasable=false로 표시한다.
-        purchasable은 표시용이며 주문서 생성 시 원본을 다시 검증한다.
-      x-required-roles:
-      - USER
-      - SELLER
+      summary: 장바구니 조회
+      description: |-
+        최근 담은 상품부터 반환한다. 가격과 재고는 현재 값이며 담아도 재고를 선점하지 않는다.
+        Catalog에서 상품 정보를 조회하지 못하면 장바구니를 보여주지 않고 503을 반환한다. 담은 상품은 그대로 남는다.
+        주문할 때는 product.version을 POST /v1/orders의 productVersion으로 보내고 cartOrder를 true로 지정한다.
+      x-required-roles: [USER, SELLER]
       responses:
         '200':
-          description: 상품별 묶음, 없으면 빈 배열
+          description: 성공
           content:
             application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/CartProductGroup'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+              schema: {$ref: '#/components/schemas/CartEnvelope'}
+              examples:
+                success: {value: {success: true, data: {items: [{skuId: 101, productId: 8, quantity: 2, unitPrice: 10000, available: 5, status: ORDERABLE, product: {version: 3, name: 반팔 티셔츠, imageUrl: "https://cdn.example.com/shirt.png", options: [{type: COLOR, value: 흰색}]}}]}, error: null}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '503':
-          $ref: '#/components/responses/AuthUnavailable'
+          description: 회원 로그인 상태 또는 상품 정보를 확인할 수 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
     post:
-      tags:
-      - Cart
+      tags: [Cart]
       operationId: addMyCartItem
-      summary: 본인 장바구니에 SKU 추가
-      description: skuId 또는 기존 productId 중 하나만 지정한다. productId는 SKU가 정확히 하나일 때만 호환하고 0개/여러 개이면 409다. 같은
-        회원의 같은 SKU 중복도 409이며 수량을 누적하지 않는다. 판매 준비·중지·품절 여부로 담기 자체를 예약으로 바꾸지 않는다.
-      x-required-roles:
-      - USER
-      - SELLER
+      summary: 장바구니 담기
+      description: |-
+        이미 담은 SKU면 ALREADY_IN_CART로 거절하고 기존 수량을 유지한다. 수량은 PATCH로 바꾼다.
+      x-required-roles: [USER, SELLER]
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AddCartItemRequest'
+            schema: {$ref: '#/components/schemas/AddCartItemRequest'}
+            examples:
+              request: {value: {skuId: 101, quantity: 2}}
       responses:
         '201':
-          description: SKU 항목 생성
+          description: 담음
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/CartItem'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+              schema: {$ref: '#/components/schemas/CartItemEnvelope'}
+              examples:
+                success: {value: {success: true, data: {skuId: 101, quantity: 2}, error: null}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: 이미 담은 SKU
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                ALREADY_IN_CART: {value: {success: false, data: null, error: {code: ALREADY_IN_CART, message: "이미 장바구니에 담은 상품입니다.", requestId: request-001}}}
         '503':
-          $ref: '#/components/responses/ShoppingUnavailable'
-  /v1/cart/items/{itemId}:
+          description: 회원 로그인 상태를 확인할 수 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
+  /v1/cart/items/{skuId}:
     parameters:
-    - $ref: '#/components/parameters/ItemId'
+      - {name: skuId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
     patch:
-      tags:
-      - Cart
+      tags: [Cart]
       operationId: updateMyCartQuantity
-      summary: 본인 SKU 항목의 절대 수량 변경
-      x-required-roles:
-      - USER
-      - SELLER
+      summary: 장바구니 수량 변경
+      description: |-
+        quantity는 바꾼 뒤의 수량이다. 재고보다 많아도 저장하며 조회할 때 OUT_OF_STOCK으로 표시한다.
+      x-required-roles: [USER, SELLER]
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/QuantityRequest'
+            schema: {$ref: '#/components/schemas/QuantityRequest'}
+            examples:
+              request: {value: {quantity: 3}}
       responses:
         '200':
-          description: 변경한 항목
+          description: 성공
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/CartItem'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+              schema: {$ref: '#/components/schemas/CartItemEnvelope'}
+              examples:
+                success: {value: {success: true, data: {skuId: 101, quantity: 3}, error: null}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '503':
-          $ref: '#/components/responses/AuthUnavailable'
+          description: 회원 로그인 상태를 확인할 수 없음
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              examples:
+                unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
     delete:
-      tags:
-      - Cart
+      tags: [Cart]
       operationId: deleteMyCartItem
-      summary: 본인 SKU 항목 삭제
-      x-required-roles:
-      - USER
-      - SELLER
+      summary: 장바구니 상품 삭제
+      description: |-
+        장바구니에 없는 SKU면 404다.
+      x-required-roles: [USER, SELLER]
       responses:
         '204':
-          description: 삭제, 응답 본문 없음
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '503':
-          $ref: '#/components/responses/AuthUnavailable'
-  /v1/cart/items/{itemId}/orders:
-    parameters: [{"$ref": "#/components/parameters/ItemId"}]
-    post:
-      tags: ["Cart"]
-      summary: "장바구니 한 항목 주문"
-      operationId: "orderMyCartItem"
-      description: "기존 한 항목 주문 경로를 유지하며 주문 하나를 가진 결제 묶음으로 생성한다. 회원당 활성 묶음 하나 제한은 단건에도 적용한다. 선택 항목의 상품·수량 변경과 현재 가격·판매·재고를 재검증하며 주문 저장·예약은 원자적이다. 생성 시 카트를 유지하고 최초 결제 성공 때 본인 장바구니의 구매 SKU 행 전체를 삭제한다. 수량 변경·삭제 후 재추가도 같은 SKU이면 삭제하며 다른 SKU·회원은 보존한다. 중복 성공 이후 재담기는 보존한다. 대기 중 수량 변경·삭제는 허용하며 주문 스냅샷은 바뀌지 않는다. 동일 키·입력 재전송은 카트 삭제 뒤에도 원래 주문을 반환한다. 여러 항목은 POST /v1/cart/orders를 사용한다."
-      parameters: [{"$ref": "#/components/parameters/RequiredIdempotencyKey"}]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"$ref": "#/components/schemas/CartOrderRequest"}
-            example: {"buyerName": "구매자", "buyerPhone": "010-1234-5678", "expectedTotalAmount": 30000}
-      x-required-roles: ["USER", "SELLER"]
-      responses:
-        "201":
-          description: "성공"
-          content:
-            application/json:
-              schema: {"$ref": "#/components/schemas/Order"}
-              examples:
-                created: {"value": {"orderNumber": "20261001-000001", "productName": "가을 니트", "quantity": 2, "unitPrice": 15000, "totalAmount": 30000, "discountAmount": 0, "payableAmount": 30000, "status": "PENDING_PAYMENT", "buyerName": "구매자", "createdAt": "2026-10-01T00:00:00Z", "expiresAt": "2026-10-01T00:10:00Z", "cancelledAt": null, "groupNumber": "PG-00000000-0000-0000-0000-000000000149"}}
-        "400": {"$ref": "#/components/responses/BadRequest"}
-        "401": {"$ref": "#/components/responses/Unauthorized"}
-        "403": {"$ref": "#/components/responses/Forbidden"}
-        "404": {"$ref": "#/components/responses/NotFound"}
-        "409": {"$ref": "#/components/responses/Conflict"}
-        "503": {"$ref": "#/components/responses/ShoppingUnavailable"}
-        "200":
-          description: "동일 회원·멱등키·입력 재전송"
-          content:
-            application/json:
-              schema: {"$ref": "#/components/schemas/Order"}
-              examples:
-                replay: {"value": {"orderNumber": "20261001-000001", "productName": "가을 니트", "quantity": 2, "unitPrice": 15000, "totalAmount": 30000, "discountAmount": 0, "payableAmount": 30000, "status": "PENDING_PAYMENT", "buyerName": "구매자", "createdAt": "2026-10-01T00:00:00Z", "expiresAt": "2026-10-01T00:10:00Z", "cancelledAt": null, "groupNumber": "PG-00000000-0000-0000-0000-000000000149"}}
-  /v1/cart/checkout:
-    post:
-      tags: ["Cart"]
-      summary: "선택 상품 통합 주문서 확인"
-      operationId: "previewMyCartGroup"
-      description: "1~100개 항목의 소유권·버전·판매 상태·재고와 최신 가격을 확인한다. couponId가 있으면 회원 보유·사용 가능 기간과 대상 상품을 서버에서 확인하고 대상 주문에만 정액 할인을 비례 배분한다. 중복 ID는 400, 변경된 버전·판매 불가·재고 부족·사용할 수 없는 쿠폰은 409. 조회 단계는 쿠폰·재고를 예약하거나 주문을 만들지 않는다."
-      x-required-roles: ["USER","SELLER"]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"$ref":"#/components/schemas/CartCheckoutRequest"}
-            example: {"items":[{"itemId":1,"version":0},{"itemId":2,"version":0}],"couponId":"33333333-3333-4333-8333-333333333334"}
-      responses:
-        '200':
-          description: "성공"
-          content:
-            application/json:
-              schema: {"$ref":"#/components/schemas/CartCheckout"}
-              example: {"items":[{"itemId":1,"version":0,"productId":1,"productName":"상품 1","quantity":2,"unitPrice":10000,"totalAmount":20000,"discountAmount":2000,"payableAmount":18000},{"itemId":2,"version":0,"productId":2,"productName":"상품 2","quantity":1,"unitPrice":5000,"totalAmount":5000,"discountAmount":0,"payableAmount":5000}],"totalAmount":25000,"couponId":"33333333-3333-4333-8333-333333333334","discountAmount":2000,"payableAmount":23000}
-        '400': {"$ref":"#/components/responses/BadRequest"}
-        '401': {"$ref":"#/components/responses/Unauthorized"}
-        '403': {"$ref":"#/components/responses/Forbidden"}
-        '404': {"$ref":"#/components/responses/NotFound"}
-        '409': {"$ref":"#/components/responses/Conflict"}
-        '503': {"$ref":"#/components/responses/ShoppingUnavailable"}
-  /v1/cart/orders:
-    post:
-      tags: ["Cart"]
-      summary: "상품별 주문과 결제 묶음 생성"
-      operationId: "createMyCartGroup"
-      description: "선택 상품별 주문을 생성하고 하나의 결제 묶음에 연결한다. couponId는 선택이며 지정 시 회원 쿠폰을 주문 생성 트랜잭션에서 예약하고, 할인액·대상 주문별 배분·결제 실부담액을 스냅샷으로 저장한다. expectedTotalAmount는 할인 전 총액이다. 회원당 활성 묶음은 단건 구매를 포함해 하나이며 PENDING_PAYMENT/PAYMENT_CONFIRMING 중 새로운 구매는 409. 회원별 동일 키·정렬된 항목 ID/버전·구매자·기대 총액·쿠폰 ID가 같은 요청은 기존 묶음을 200으로 반환하고 다른 입력은 409. 카트 잠금·버전/가격/상태 재검증·쿠폰 예약·전체 주문 저장·재고 예약은 한 트랜잭션이며 하나라도 실패하면 전부 롤백한다. 카트는 생성 시 삭제하지 않으며 편집할 수 있다. 최초 성공 때 본인 장바구니의 구매 SKU 행 전체를 삭제하며 결제 중 수량 변경·삭제 후 재등록도 정리한다. 다른 SKU·회원과 성공 이후 재담기는 보존한다. 새 주문 생성 기한은 기본600초다. 이 legacy 경로의 주문은 #390 뒤 Payment 호출이 없어 결제되지 않고 기한에 만료된다(Frontend #89 전환 전까지 유지). 취소/만료 뒤에는 새 묶음을 만들어야 한다."
-      x-required-roles: ["USER","SELLER"]
-      parameters: [{"$ref":"#/components/parameters/RequiredIdempotencyKey"}]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"$ref":"#/components/schemas/CreateCartGroupRequest"}
-            example: {"items":[{"itemId":1,"version":0},{"itemId":2,"version":0}],"buyerName":"구매자","buyerPhone":"01012345678","expectedTotalAmount":25000}
-      responses:
-        '200':
-          description: "동일 입력 재전송, 현재 묶음 결과"
-          content:
-            application/json:
-              schema: {"$ref":"#/components/schemas/PaymentGroup"}
-              example: {"groupNumber":"PG-00000000-0000-0000-0000-000000000149","status":"PENDING_PAYMENT","totalAmount":25000, "discountAmount": 0, "payableAmount": 25000,"couponId":null,"expiresAt":"2026-10-08T00:10:00Z","processingExpiresAt":null,"orders":[{"orderNumber":"OD-20261008-000001","productName":"상품 1","quantity":2,"unitPrice":10000,"totalAmount":20000, "discountAmount": 0, "payableAmount": 20000,"status":"PENDING_PAYMENT","buyerName":"구매자","createdAt":"2026-10-08T00:00:00Z","expiresAt":"2026-10-08T00:10:00Z","cancelledAt":null,"groupNumber":"PG-00000000-0000-0000-0000-000000000149"},{"orderNumber":"OD-20261008-000002","productName":"상품 2","quantity":1,"unitPrice":5000,"totalAmount":5000, "discountAmount": 0, "payableAmount": 5000,"status":"PENDING_PAYMENT","buyerName":"구매자","createdAt":"2026-10-08T00:00:00Z","expiresAt":"2026-10-08T00:10:00Z","cancelledAt":null,"groupNumber":"PG-00000000-0000-0000-0000-000000000149"}],"paymentId":null}
-        '201':
-          description: "새 묶음과 상품별 주문 생성"
-          content:
-            application/json:
-              schema: {"$ref":"#/components/schemas/PaymentGroup"}
-              example: {"groupNumber":"PG-00000000-0000-0000-0000-000000000149","status":"PENDING_PAYMENT","totalAmount":25000, "discountAmount": 0, "payableAmount": 25000,"couponId":null,"expiresAt":"2026-10-08T00:10:00Z","processingExpiresAt":null,"orders":[{"orderNumber":"OD-20261008-000001","productName":"상품 1","quantity":2,"unitPrice":10000,"totalAmount":20000, "discountAmount": 0, "payableAmount": 20000,"status":"PENDING_PAYMENT","buyerName":"구매자","createdAt":"2026-10-08T00:00:00Z","expiresAt":"2026-10-08T00:10:00Z","cancelledAt":null,"groupNumber":"PG-00000000-0000-0000-0000-000000000149"},{"orderNumber":"OD-20261008-000002","productName":"상품 2","quantity":1,"unitPrice":5000,"totalAmount":5000, "discountAmount": 0, "payableAmount": 5000,"status":"PENDING_PAYMENT","buyerName":"구매자","createdAt":"2026-10-08T00:00:00Z","expiresAt":"2026-10-08T00:10:00Z","cancelledAt":null,"groupNumber":"PG-00000000-0000-0000-0000-000000000149"}],"paymentId":null}
-        '400': {"$ref":"#/components/responses/BadRequest"}
-        '401': {"$ref":"#/components/responses/Unauthorized"}
-        '403': {"$ref":"#/components/responses/Forbidden"}
-        '404': {"$ref":"#/components/responses/NotFound"}
-        '409': {"$ref":"#/components/responses/Conflict"}
-        '503': {"$ref":"#/components/responses/ShoppingUnavailable"}
-  /v1/payment-groups/active:
-    get:
-      tags: ["Payment Groups"]
-      summary: "본인의 활성 결제 묶음 조회"
-      operationId: "getMyActivePaymentGroup"
-      description: "회원의 PENDING_PAYMENT, PAYMENT_CONFIRMING 또는 COMPENSATION_PENDING 묶음 하나를 반환한다. 생성·결제 응답 유실 또는 새로고침 후 결과 복구에 사용한다. 활성 묶음이 없으면 204이며 보상 대기는 계속 노출하고 실패·취소·만료·완료 묶음은 활성 조회에서 제외한다."
-      x-required-roles: ["USER","SELLER"]
-      responses:
-        '200':
-          description: "성공"
-          content:
-            application/json:
-              schema: {"$ref":"#/components/schemas/PaymentGroup"}
-              example: {"groupNumber":"PG-00000000-0000-0000-0000-000000000149","status":"PENDING_PAYMENT","totalAmount":25000, "discountAmount": 0, "payableAmount": 25000,"couponId":null,"expiresAt":"2026-10-08T00:10:00Z","processingExpiresAt":null,"orders":[{"orderNumber":"OD-20261008-000001","productName":"상품 1","quantity":2,"unitPrice":10000,"totalAmount":20000, "discountAmount": 0, "payableAmount": 20000,"status":"PENDING_PAYMENT","buyerName":"구매자","createdAt":"2026-10-08T00:00:00Z","expiresAt":"2026-10-08T00:10:00Z","cancelledAt":null,"groupNumber":"PG-00000000-0000-0000-0000-000000000149"},{"orderNumber":"OD-20261008-000002","productName":"상품 2","quantity":1,"unitPrice":5000,"totalAmount":5000, "discountAmount": 0, "payableAmount": 5000,"status":"PENDING_PAYMENT","buyerName":"구매자","createdAt":"2026-10-08T00:00:00Z","expiresAt":"2026-10-08T00:10:00Z","cancelledAt":null,"groupNumber":"PG-00000000-0000-0000-0000-000000000149"}],"paymentId":null}
-        '204': {"description":"활성 묶음 없음, 본문 없음"}
-        '401': {"$ref":"#/components/responses/Unauthorized"}
-        '403': {"$ref":"#/components/responses/Forbidden"}
-        '503': {"$ref":"#/components/responses/AuthUnavailable"}
-  /v1/payment-groups/{number}:
-    parameters: [{"$ref":"#/components/parameters/GroupNumber"}]
-    get:
-      tags: ["Payment Groups"]
-      summary: "본인 결제 묶음과 상품별 주문 조회"
-      operationId: "getMyPaymentGroup"
-      description: "다른 회원 묶음과 없는 묶음은 동일 404. 합계와 상품별 주문 목록 및 결제 시도 ID를 반환한다. 각 주문은 내 주문 목록·상세에서 별도로 조회된다."
-      x-required-roles: ["USER","SELLER"]
-      responses:
-        '200':
-          description: "성공"
-          content:
-            application/json:
-              schema: {"$ref":"#/components/schemas/PaymentGroup"}
-              example: {"groupNumber":"PG-00000000-0000-0000-0000-000000000149","status":"PENDING_PAYMENT","totalAmount":25000, "discountAmount": 0, "payableAmount": 25000,"couponId":null,"expiresAt":"2026-10-08T00:10:00Z","processingExpiresAt":null,"orders":[{"orderNumber":"OD-20261008-000001","productName":"상품 1","quantity":2,"unitPrice":10000,"totalAmount":20000, "discountAmount": 0, "payableAmount": 20000,"status":"PENDING_PAYMENT","buyerName":"구매자","createdAt":"2026-10-08T00:00:00Z","expiresAt":"2026-10-08T00:10:00Z","cancelledAt":null,"groupNumber":"PG-00000000-0000-0000-0000-000000000149"},{"orderNumber":"OD-20261008-000002","productName":"상품 2","quantity":1,"unitPrice":5000,"totalAmount":5000, "discountAmount": 0, "payableAmount": 5000,"status":"PENDING_PAYMENT","buyerName":"구매자","createdAt":"2026-10-08T00:00:00Z","expiresAt":"2026-10-08T00:10:00Z","cancelledAt":null,"groupNumber":"PG-00000000-0000-0000-0000-000000000149"}],"paymentId":null}
-        '401': {"$ref":"#/components/responses/Unauthorized"}
-        '403': {"$ref":"#/components/responses/Forbidden"}
-        '404': {"$ref":"#/components/responses/NotFound"}
-        '503': {"$ref":"#/components/responses/AuthUnavailable"}
-  /v1/payment-groups/{number}/cancel:
-    parameters: [{"$ref":"#/components/parameters/GroupNumber"}]
-    post:
-      tags: ["Payment Groups"]
-      summary: "결제 전 전체 주문 취소"
-      operationId: "cancelMyPaymentGroup"
-      description: "PENDING_PAYMENT 묶음의 상품별 주문 전체를 취소하고 예약 재고를 함께 반환한다. CANCELLED 재전송은 204. 결제 확인 중·완료·실패·만료는 409. 이 경로는 묶음 전체 취소만 지원하며 결제 후 환불은 별도 환불 API를 사용한다. 카트는 삭제하지 않는다."
-      x-required-roles: ["USER","SELLER"]
-      responses:
-        '204': {"description":"전체 취소 및 예약 재고 복구, 본문 없음"}
-        '401': {"$ref":"#/components/responses/Unauthorized"}
-        '403': {"$ref":"#/components/responses/Forbidden"}
-        '404': {"$ref":"#/components/responses/NotFound"}
-        '409': {"$ref":"#/components/responses/Conflict"}
-        '503': {"$ref":"#/components/responses/AuthUnavailable"}
-  /v1/payment-groups/{number}/refundable-targets:
-    get:
-      tags: [Payment Groups]
-      operationId: listRefundableTargets
-      summary: 결제 묶음의 선택 환불 대상 조회
-      description: >-
-        commercecore.refunds.api-enabled=true일 때만 제공한다. 본인 결제 묶음의 주문별 할인 반영 환불액과 선택 가능 여부를 반환한다.
-        cartItemId가 없는 직접 주문·레거시 주문 및 연결이 모호한 주문은 선택 환불에서 제외된다. 전체 환불 정책은 변경하지 않는다.
-        조회 결과는 예약이 아니므로 접수 시 소유권·168시간 기한·결제 상태·중복 대상을 다시 검증한다.
-      x-required-roles: [USER, SELLER]
-      parameters:
-        - {name: number, in: path, required: true, schema: {type: string}}
-      responses:
-        '200':
-          description: 주문별 환불 대상과 불가 이유
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [success, data, error]
-                properties:
-                  success: {const: true}
-                  data: {type: array, items: {$ref: '#/components/schemas/RefundableTarget'}}
-                  error: {type: 'null'}
+          description: 삭제함. 응답 본문 없음
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
-        '404': {description: 본인 결제 묶음이 없거나 API가 비활성화됨}
-  /v1/payment-groups/{number}/refunds:
-    parameters: [{"$ref":"#/components/parameters/GroupNumber"}]
-    post:
-      tags: [Payment Groups]
-      operationId: requestMyRefund
-      summary: 본인 주문의 전체·선택 항목·부분 수량 환불 접수
-      description: |-
-        commercecore.refunds.api-enabled=true일 때 제공한다. 신규 주문서는 Kafka 환불이다. execution-enabled 설정값은 남아 있지만 코드는 읽지 않는다. 신규 접수는 이 옵션과 무관하게 원문·수량 및 금액 예약·commerce.refund.requests.v1 Outbox를 함께 저장한다. 주문 항목과 결제 묶음의 상태는 바꾸지 않는다. 공용 Outbox relay가 중지되면 접수는 보존되지만 전달은 지연된다.
-        본문 생략은 전체 잔여 항목·수량이다. items는 orderId와 선택적 quantity로 일부 항목·수량을 지정한다. quantity 생략은 해당 항목 잔여 전량이다. cartItemIds는 저장된 유일한 출처와 연결된 항목 잔여 전량이다. 두 입력 방식을 혼용할 수 없으며 빈 객체·빈 배열·null·중복 ID·소수·알 수 없는 필드는 400이다. expectedAmount는 서버 계산 합계와 다르면 409이다.
-        신규 주문서는 저장 승인시각부터 168시간 미만에 접수한다. 시스템 보상 fence와 CANCEL_PENDING(이전 정책 미완료 데이터)만 신규 접수 409다. 같은 결제의 다른 미완료 환불은 접수를 막지 않는다. 잔여 수량은 구매 수량에서 성공·PROCESSING·UNKNOWN을 뺀 값이고, 금액은 항목 실결제액에서 같은 기준의 금액을 뺀 잔액이다. 단가×수량과 잔여 실결제액 중 작은 값을 서버가 계산한다. 요청 수량은 성공 시에만 재고로 복원하며 쿠폰은 전수량 성공 때 원래 만료를 유지하여 한 번 복원한다.
-        같은 회원·키와 정렬된 입력 형태·지정 수량·expectedAmount가 같으면 기존 요청을 200으로 반환한다. 완료·기간 경과 후에도 재조회하며 다른 원문은 409다. 최초 201은 접수이며 완료가 아니다. UNKNOWN은 수량·금액 예약을 유지한다. 확정 실패만 예약을 해제해 다시 환불할 수 있게 한다. 주문 상태는 성공으로 확정된 사실(PAID, PARTIALLY_REFUNDED, REFUNDED)만 가진다.
-        policyVersion=0 주문의 환불 요청은 409로 거절한다(기존 원문 데이터만 보존). 자동 Kafka 재발행하지 않는다.
-      x-required-roles: [USER, SELLER]
-      parameters: [{"$ref":"#/components/parameters/RequiredRefundIdempotencyKey"}]
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema: {"$ref":"#/components/schemas/RefundRequest"}
-            example: {cartItemIds: [101]}
-      responses:
-        '201':
-          description: 환불 접수 및 대상·실부담액 스냅샷 저장
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503':
+          description: 회원 로그인 상태를 확인할 수 없음
           content:
             application/json:
-              schema: {"$ref":"#/components/schemas/RefundViewEnvelope"}
-              example: {success: true, data: {id: 51, refundRequestId: null, paymentGroupNumber: PG-EXAMPLE, refundAmount: 1900, cumulativeRefundAmount: 0, status: PROCESSING, requestedAt: '2026-10-09T00:00:00Z', resolvedAt: null, targets: [{cartItemId: 101, orderId: 301, productId: 1, productName: A, quantity: 2, refundAmount: 1900}], recovery: {retryCount: 0, retryExhausted: false, nextActionAt: '2026-10-09T00:00:00Z'}}, error: null}
-        '200':
-          description: 동일 멱등 키·동일 입력 재요청, 기존 요청 반환
-          content:
-            application/json:
-              schema: {"$ref":"#/components/schemas/RefundViewEnvelope"}
-        '400': {"$ref":"#/components/responses/BadRequest"}
-        '401': {"$ref":"#/components/responses/Unauthorized"}
-        '403': {"$ref":"#/components/responses/Forbidden"}
-        '404': {"$ref":"#/components/responses/NotFound"}
-        '409': {"$ref":"#/components/responses/Conflict"}
-        '503': {"$ref":"#/components/responses/AuthUnavailable"}
-    get:
-      tags: [Payment Groups]
-      operationId: listMyRefunds
-      summary: 본인 결제 묶음 환불 이력
-      x-required-roles: [USER, SELLER]
-      responses:
-        '200':
-          description: 회원 본인 결제 묶음의 환불 요청 목록
-          content:
-            application/json:
-              schema: {type: object, required: [success, data, error], properties: {success: {const: true}, data: {type: array, items: {$ref: '#/components/schemas/RefundView'}}, error: {type: 'null'}}}
-        '401': {"$ref":"#/components/responses/Unauthorized"}
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': {"$ref":"#/components/responses/NotFound"}
-        '503': {"$ref":"#/components/responses/AuthUnavailable"}
-  /v1/payment-groups/{number}/refunds/{id}:
-    parameters: [{"$ref":"#/components/parameters/GroupNumber"},{"$ref":"#/components/parameters/RefundId"}]
-    get:
-      tags: [Payment Groups]
-      operationId: getMyRefund
-      summary: 본인 환불 요청 상세
-      x-required-roles: [USER, SELLER]
-      responses:
-        '200': {description: 환불 요청과 전체 대상 상세, content: {application/json: {schema: {$ref: '#/components/schemas/RefundViewEnvelope'}}}}
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': {"$ref":"#/components/responses/Unauthorized"}
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': {"$ref":"#/components/responses/NotFound"}
-        '503': {"$ref":"#/components/responses/AuthUnavailable"}
-  /v1/seller/refunds:
-    get:
-      tags: [Seller Sales]
-      operationId: listMySellerRefunds
-      summary: 본인 대상 주문의 환불 상태 목록
-      description: 혼합 판매자 요청에서 본인 대상 주문·실부담액만 반환한다. 결제 묶음 총액·다른 판매자 주문과 대상은 반환하지 않는다.
-      x-required-roles: [SELLER]
-      parameters:
-        - {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
-        - {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
-      responses:
-        '200': {description: 판매자 본인 대상 환불만 조회, content: {application/json: {schema: {type: object, required: [success, data, error], properties: {success: {const: true}, data: {type: array, items: {$ref: '#/components/schemas/SellerRefundView'}}, error: {type: 'null'}}}}}}
-        '400': {"$ref":"#/components/responses/BadRequest"}
-        '401': {"$ref":"#/components/responses/Unauthorized"}
-        '403': {"$ref":"#/components/responses/Forbidden"}
-        '503': {"$ref":"#/components/responses/AuthUnavailable"}
-  /v1/seller/refunds/{id}:
-    parameters: [{"$ref":"#/components/parameters/RefundId"}]
-    get:
-      tags: [Seller Sales]
-      operationId: getMySellerRefund
-      summary: 본인 대상 주문의 환불 상세
-      description: 요청의 판매자별 대상 금액과 주문만 반환하며 타 판매자 정보와 결제 묶음 총액은 숨긴다.
-      x-required-roles: [SELLER]
-      responses:
-        '200': {description: 판매자 본인 환불 대상만 조회, content: {application/json: {schema: {$ref: '#/components/schemas/SellerRefundViewEnvelope'}}}}
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': {"$ref":"#/components/responses/Unauthorized"}
-        '403': {"$ref":"#/components/responses/Forbidden"}
-        '404': {"$ref":"#/components/responses/NotFound"}
-        '503': {"$ref":"#/components/responses/AuthUnavailable"}
-  /v1/sales:
-    get:
-      tags: ["Internal Sales"]
-      summary: "서비스용 판매정보 배치 조회"
-      operationId: "getSalesForServices"
-      description: "Shopping/Live 전용 봉투 없는 단일 SKU 배열이다. 미등록 제외·순서 미보장·중복 제거 후 최대100개. SKU가 여러 개인 상품은409이며 임의 대표가·합산재고를 만들지 않는다. 누락400/빈 값 빈 배열, 반복 목록 또는 단일 쉼표 목록 지원. 반복·쉼표 혼합은 보장하지 않는다."
-      security: [{"ServiceToken": []}]
-      parameters: [{"name": "productIds", "in": "query", "required": true, "schema": {"type": "array", "items": {"type": "integer", "format": "int64"}}, "style": "form", "explode": true, "description": "정규 형식 productIds=1&productIds=2. 단일 productIds=1,2도 지원. uniqueItems/maxItems는 중복 제거 전 요청 배열에 적용하지 않는다."}]
-      x-allowed-callers: ["shopping", "live"]
-      responses:
-        "409": {"$ref": "#/components/responses/Conflict"}
-        "200":
-          description: "성공"
-          content:
-            application/json:
-              schema: {"type": "array", "items": {"$ref": "#/components/schemas/SalesLookup"}}
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
               examples:
-                normal: {"value": [{"productId": 1, "salesId": 1, "price": 15000, "status": "ON_SALE", "available": 10}]}
-                empty: {"value": []}
-        "400": {"$ref": "#/components/responses/BadRequest"}
-        "401": {"$ref": "#/components/responses/Unauthorized"}
-        "403": {"$ref": "#/components/responses/Forbidden"}
-    post:
-      tags: ["Seller Sales"]
-      summary: "판매·초기 재고 등록"
-      operationId: "registerSales"
-      description: "SELLER 본인의 미삭제 Product를 잠금·검증하고 SKU를 READY/예약0으로 생성한다. 전체 판매 중지 중에도 준비 가능하다. id는 SKU ID이며 신규 Sales 이력 행은 만들지 않는다. 타인403, 없음·삭제404, 이미 SKU가 있으면409."
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"$ref": "#/components/schemas/RegisterSalesRequest"}
-            example: {"productId": 1, "price": 15000, "initialStock": 10}
-      x-required-roles: ["SELLER"]
-      responses:
-        "201":
-          description: "성공"
-          content:
-            application/json:
-              schema: {"$ref": "#/components/schemas/Sales"}
-              examples:
-                created: {"value": {"id": 1, "productId": 1, "price": 15000, "status": "READY"}}
-        "400": {"$ref": "#/components/responses/BadRequest"}
-        "401": {"$ref": "#/components/responses/Unauthorized"}
-        "403": {"$ref": "#/components/responses/Forbidden"}
-        "404": {"$ref": "#/components/responses/NotFound"}
-        "409": {"$ref": "#/components/responses/Conflict"}
-        "503": {"$ref": "#/components/responses/AuthUnavailable"}
-  /v1/sales/{id}/price:
-    parameters: [{"$ref": "#/components/parameters/SalesId"}]
-    patch:
-      tags: ["Seller Sales"]
-      summary: "판매가 변경"
-      operationId: "changeSalesPrice"
-      description: "본인·미삭제 검사 뒤 SKU 행 잠금으로 가격 변경을 직렬화한다. 양의 KRW 가격이며 클라이언트 expected version은 없다. 기존 주문 단가 유지. 타인403, 없음·삭제404."
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"$ref": "#/components/schemas/ChangePriceRequest"}
-            example: {"price": 16000}
-      x-required-roles: ["SELLER"]
-      responses:
-        "200":
-          description: "성공"
-          content:
-            application/json:
-              schema: {"$ref": "#/components/schemas/Sales"}
-              examples:
-                updated: {"value": {"id": 1, "productId": 1, "price": 16000, "status": "READY"}}
-        "400": {"$ref": "#/components/responses/BadRequest"}
-        "401": {"$ref": "#/components/responses/Unauthorized"}
-        "403": {"$ref": "#/components/responses/Forbidden"}
-        "404": {"$ref": "#/components/responses/NotFound"}
-        "409": {"$ref": "#/components/responses/Conflict"}
-        "503":
-          $ref: "#/components/responses/AuthUnavailable"
-  /v1/sales/{id}/stock:
-    parameters: [{"$ref": "#/components/parameters/SalesId"}]
-    get:
-      tags: ["Seller Sales"]
-      summary: "판매 재고 조회"
-      operationId: "getSalesStock"
-      description: "SELLER 본인의 미삭제 상품 SKU 재고를 조회한다. salesInfoId는 SKU ID의 호환 필드명이다. 타인403, 상품 없음·삭제 또는 SKU 없음404."
-      x-required-roles: ["SELLER"]
-      responses:
-        "200":
-          description: "성공"
-          content:
-            application/json:
-              schema: {"$ref": "#/components/schemas/SalesStock"}
-              examples:
-                normal: {"value": {"salesInfoId": 1, "available": 10, "reserved": 0}}
-        '400': { $ref: '#/components/responses/BadRequest' }
-        "401": {"$ref": "#/components/responses/Unauthorized"}
-        "403": {"$ref": "#/components/responses/Forbidden"}
-        "404": {"$ref": "#/components/responses/NotFound"}
-        "503":
-          $ref: "#/components/responses/AuthUnavailable"
-    patch:
-      tags: ["Seller Sales"]
-      summary: "판매 가능 재고 증감"
-      operationId: "adjustSalesStock"
-      description: "본인·미삭제 검사와 SKU 행 잠금 뒤 available만 증감하고 reserved는 유지한다. 결과 음수·INTEGER 초과409, 타인403, 없음·삭제404."
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"$ref": "#/components/schemas/AdjustStockRequest"}
-            example: {"delta": 5}
-      x-required-roles: ["SELLER"]
-      responses:
-        "200":
-          description: "성공"
-          content:
-            application/json:
-              schema: {"$ref": "#/components/schemas/SalesStock"}
-              examples:
-                updated: {"value": {"salesInfoId": 1, "available": 15, "reserved": 0}}
-        "400": {"$ref": "#/components/responses/BadRequest"}
-        "401": {"$ref": "#/components/responses/Unauthorized"}
-        "403": {"$ref": "#/components/responses/Forbidden"}
-        "404": {"$ref": "#/components/responses/NotFound"}
-        "409": {"$ref": "#/components/responses/Conflict"}
-        "503":
-          $ref: "#/components/responses/AuthUnavailable"
-  /v1/sales/{id}/status:
-    parameters: [{"$ref": "#/components/parameters/SalesId"}]
-    patch:
-      tags: ["Seller Sales"]
-      summary: "판매 상태 변경"
-      operationId: "changeSalesStatus"
-      description: "본인·미삭제 검사 뒤 ON_SALE/PRIVATE만 수동 지정한다. READY 복귀·SOLD_OUT 직접 요청400. READY의0재고도 판매 시작 가능하며 SOLD_OUT 응답을 파생한다. 같은 의도는 no-op, 타인403, 없음·삭제404."
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {"$ref": "#/components/schemas/ChangeStatusRequest"}
-            example: {"status": "ON_SALE"}
-      x-required-roles: ["SELLER"]
-      responses:
-        "200":
-          description: "성공"
-          content:
-            application/json:
-              schema: {"$ref": "#/components/schemas/Sales"}
-              examples:
-                updated: {"value": {"id": 1, "productId": 1, "price": 15000, "status": "ON_SALE"}}
-        "400": {"$ref": "#/components/responses/BadRequest"}
-        "401": {"$ref": "#/components/responses/Unauthorized"}
-        "403": {"$ref": "#/components/responses/Forbidden"}
-        "404": {"$ref": "#/components/responses/NotFound"}
-        "409": {"$ref": "#/components/responses/Conflict"}
-        "503":
-          $ref: "#/components/responses/AuthUnavailable"
+                unavailable: {value: {success: false, data: null, error: {code: SERVICE_UNAVAILABLE, message: "잠시 후 다시 시도해 주세요.", requestId: request-001}}}
   /v1/internal/coupon-snapshots:
     get:
       security: &id001
       - ServiceToken: []
       x-allowed-callers: &id002
-      - shopping
+      - catalog
       tags: &id003
       - Internal Coupons
       operationId: listCouponDisplaySnapshots
       summary: 쿠폰 표시 사본 초기 적재·주기적 동기화
-      description: Shopping 전용. endsAt > 서버 현재 시각인 미래·진행 쿠폰을 ID 오름차순으로 반환하며 소진 쿠폰도 포함한다.
+      description: Catalog 전용. endsAt > 서버 현재 시각인 미래·진행 쿠폰을 ID 오름차순으로 반환하며 소진 쿠폰도 포함한다.
         afterId는 마지막 ID를 그대로 전달한다. 페이지 전체는 단일 시점이 아니므로 이벤트 소비를 먼저 시작하고 API와 이벤트의 snapshotVersion
         중 더 큰 값을 적용한다. 재동기화 중 누락될 수 있는 동시 생성은 이벤트 소비와 다음 전체 순회로 복구한다. 일반 상품 조회마다 호출하지
         않는다.
@@ -1537,7 +785,7 @@ paths:
           maxLength: 36
           pattern: \S
           description: 기존 ID를 유지하는 opaque 문자열. UUID 형식으로 한정하지 않는다.
-        description: 미지정은 첫 페이지. 빈 문자열은 400. 반환한 nextCursor를 그대로 전달한다.
+        description: 미지정은 첫 페이지. 반환한 nextCursor를 그대로 전달한다.
       - name: size
         in: query
         required: false
@@ -1577,7 +825,7 @@ paths:
       tags: *id003
       operationId: getCouponDisplaySnapshot
       summary: 쿠폰 표시 사본 단건 복구
-      description: Shopping 전용. 종료된 쿠폰도 현재 전체 상태를 반환한다. 미존재 ID는 404이며 기존 opaque ID를
+      description: Catalog 전용. 종료된 쿠폰도 현재 전체 상태를 반환한다. 미존재 ID는 404이며 기존 opaque ID를
         유지한다. 사용자 JWT로는 접근할 수 없다. 회원 쿠폰 상태는 반환하지 않는다.
       parameters:
       - name: couponId
@@ -1611,282 +859,19 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /v1/seller/products/{productId}/sale-state:
-    parameters:
-    - $ref: '#/components/parameters/ProductId'
-    patch:
-      summary: 상품 전체 판매허용 변경
-      operationId: changeProductSaleState
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ChangeProductSaleStateRequest'
-            example:
-              saleEnabled: true
-              version: 0
-      responses:
-        '200':
-          description: 상품 전체 판매허용 변경 결과
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProductEnvelope'
-              example:
-                success: true
-                data:
-                  productId: 1
-                  name: 가을 니트
-                  description: 울 혼방 니트
-                  mainImageId: 10
-                  mainImageUrl: /api/commercecore/v1/product-images/10
-                  version: 1
-                  createdAt: '2026-09-30T03:00:00Z'
-                  sellerId: 00000000-0000-0000-0000-000000000003
-                  category: FASHION
-                  saleEnabled: true
-                  deletedAt: null
-                error: null
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/ProductConflict'
-        '503':
-          $ref: '#/components/responses/AuthUnavailable'
-      x-required-roles:
-      - SELLER
-      tags:
-      - Seller Product
-  /v1/order-sheets:
-    post:
-      tags: [Orders]
-      operationId: createRelayOrderSheet
-      summary: 새 Payment 계약의 주문 생성과 결제 준비
-      description: SKU 또는 장바구니 선택으로 주문과 재고·쿠폰 선점, 판매자별 할인후 금액·설정 수수료 스냅샷, Payment 생성 전달 원문을 같은 Core 트랜잭션에 저장한다. 커밋 뒤 Payment 생성을 시도하며 준비 성공도 PENDING을 유지한다. 준비 응답 유실은 같은 orderRef·저장 원문으로 복구한다. 설정 commerce.commission-rate가 필요하며 임의 기본 요율은 없다. 이 새 경로의 결제액과 각 판매자 금액은 Payment 서비스 계약대로 양수다. 기존 legacy 0원 경로는 삭제됐다(#390). 같은 키·같은 입력은 원래 주문·금액·기한을 돌려준다.
-      x-required-roles: [USER, SELLER]
-      parameters: [{$ref: '#/components/parameters/RequiredIdempotencyKey'}]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/RelayOrderRequest'}
-      responses:
-        '201': {description: 새 주문 저장. paymentId가 null이고 paymentStatus가 PREPARING이면 준비 지연이며 결제 준비 성공이 아니다., content: {application/json: {schema: {$ref: '#/components/schemas/RelayOrderView'}}}}
-        '200': {description: 동일 입력 재요청, content: {application/json: {schema: {$ref: '#/components/schemas/RelayOrderView'}}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '409': {$ref: '#/components/responses/Conflict'}
-    get:
-      tags: [Orders]
-      operationId: listRelayOrderSheets
-      summary: 본인 주문서 목록
-      description: 본인 주문서를 createdAt·id 내림차순으로 페이지 조회한다. 각 원소는 GET /v1/order-sheets/{number} 응답과 같은 모양이다. 결제 연동 행이 있는 새 주문서(policy1)만 대상이며 예전 결제 묶음은 GET /v1/orders로 본다. FAILED·EXPIRED·CANCELLED이면서 시스템 보상(늦은 승인 포함)이나 예전 늦은 승인 환불 이력이 없는 주문서는 결제 시도나 결제 전 취소로 보고 빼며 totalElements·totalPages에도 세지 않는다. 흔적이 있으면 주문 상태가 FAILED·EXPIRED·CANCELLED여도 넣고 compensation·refundStatus로 자동 취소를 알린다. 결제 전 취소 뒤 늦은 승인이 오거나 처리 기한 보상이 완료되어 CANCELLED가 된 주문서는 보상 이력이 있으므로 보인다. 읽기 전용이라 결제 기한 처리·잠금을 하지 않으므로 기한이 지난 PENDING은 만료 작업이나 단건 조회 전까지 PENDING으로 보일 수 있다. page × size가 2147483647을 초과하면 400이다.
-      x-required-roles: [USER, SELLER]
-      parameters:
-      - {name: page, in: query, required: false, schema: {type: integer, minimum: 0, default: 0}}
-      - {name: size, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
-      responses:
-        '200':
-          description: 본인 주문서 페이지
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/RelayOrderSheetPage'}
-              example:
-                items:
-                - order: {orderNumber: PG-00000000-0000-0000-0000-000000000510, status: PAID, failureReason: null, totalAmount: 8000, discountAmount: 0, payableAmount: 8000, createdAt: '2026-12-14T01:00:00Z', expiresAt: '2026-12-14T01:10:00Z', processingExpiresAt: null, paymentId: 7001, couponId: null, couponOrderItemId: null, items: [{orderItemId: 1, skuId: 501, productId: 101, productName: 가을 니트, sellerId: 33333333-3333-4333-8333-333333333333, mainImageUrl: null, selectedOptions: null, quantity: 2, unitPrice: 4000, totalAmount: 8000, discountAmount: 0, payableAmount: 8000, sourceCartItemId: null, sourceCartVersion: null, status: PAID}]}
-                  payment: {orderNumber: PG-00000000-0000-0000-0000-000000000510, orderStatus: PAID, paymentId: 7001, paymentStatus: APPROVED, pgOrderId: PG-00000000-0000-0000-0000-000000000510-1, pgProvider: TOSS, amount: 8000, expiresAt: '2026-12-14T01:10:00Z', processingExpiresAt: null, refundStatus: null, compensation: null}
-                page: 0
-                size: 20
-                totalElements: 1
-                totalPages: 1
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-  /v1/order-sheets/active:
-    get:
-      tags: [Orders]
-      operationId: getActiveRelayOrderSheet
-      summary: 본인의 유효한 새 활성 주문서 복구
-      description: 새 Payment 연결이 있는 PENDING/PROCESSING 주문을 반환한다. 기한 도달은 같은 잠금 경로에서 만료·해제한 뒤 없으면204다. legacy 활성 조회는 별도다. 이전 policy1/2 미연결 진행중 주문은 없음으로 숨기지 않고409로 보고하며 새 주문 자동 생성·재승인하지 않는다. 조회는 Payment HTTP를 실행하지 않고 기한을 연장하지 않는다.
-      x-required-roles: [USER, SELLER]
-      responses:
-        '200': {description: 본인 새 활성 주문서, content: {application/json: {schema: {$ref: '#/components/schemas/RelayOrderView'}}}}
-        '204': {description: 새 활성 주문서 없음. legacy active도 별도로 확인해야 한다.}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '409': {$ref: '#/components/responses/Conflict'}
-  /v1/order-sheets/{number}:
-    get:
-      tags: [Orders]
-      operationId: getRelayOrderSheet
-      summary: 본인 주문과 결제·늦은 승인 환불 상태
-      x-required-roles: [USER, SELLER]
-      parameters: [{name: number, in: path, required: true, schema: {type: string}}]
-      responses:
-        '200': {description: 현재 주문·결제 상태. 저장 기한 도달 시 만료를 반영한다., content: {application/json: {schema: {$ref: '#/components/schemas/RelayOrderView'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-  /v1/order-sheets/{number}/payment:
-    post:
-      tags: [Orders]
-      operationId: prepareRelayPayment
-      summary: 저장된 결제 생성 원문 재전달
-      description: 유효한 PENDING에서만 준비한다. 성공해도 승인 실행이 아니므로 처리 기한을 시작하지 않는다. 이미 준비된 결제창을 새로 열 때는 checkouts를 사용한다.
-      x-required-roles: [USER, SELLER]
-      parameters: [{name: number, in: path, required: true, schema: {type: string}}]
-      responses:
-        '200': {description: 현재 준비 상태, content: {application/json: {schema: {$ref: '#/components/schemas/RelayPaymentState'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '409': {$ref: '#/components/responses/Conflict'}
-  /v1/order-sheets/{number}/payment/checkouts:
-    post:
-      tags: [Orders]
-      operationId: openRelayCheckout
-      summary: PENDING 주문의 새 결제창 요청
-      description: Payment의 비멱등 checkout 계약을 사용하므로 호출마다 pgOrderId가 바뀔 수 있다. 미준비 상태면 저장된 생성을 재전달한다. 인증 후 승인에는 가장 최근 pgOrderId를 사용한다. PENDING 생성 기한은 연장하지 않는다. Payment가 결제창마다 PG를 다시 고를 수 있으므로 pgProvider도 함께 바뀔 수 있고, Core는 pgOrderId와 pgProvider를 같은 UPDATE로 저장한다. 프론트는 응답의 pgProvider가 가리키는 PG의 결제창을 연다.
-      x-required-roles: [USER, SELLER]
-      parameters: [{name: number, in: path, required: true, schema: {type: string}}]
-      responses:
-        '200': {description: 현재 결제창·준비 상태, content: {application/json: {schema: {$ref: '#/components/schemas/RelayPaymentState'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '409': {$ref: '#/components/responses/Conflict'}
-        '503':
-          description: PG_UNAVAILABLE. 이미 준비된 결제의 결제창을 다시 열 때 Payment가 새 결제를 받을 수 있는 PG가 없다고 답했다. 409로 바꾸지 않고 그대로 전달하며 저장한 결제창 정보는 바꾸지 않는다. 잠시 뒤 다시 요청한다.
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
-              example: {success: false, data: null, error: {code: PG_UNAVAILABLE, message: 지금 결제를 받을 수 있는 PG가 없습니다., requestId: request-001}}
-  /v1/order-sheets/{number}/payment/approval:
-    post:
-      tags: [Orders]
-      operationId: approveRelayPayment
-      summary: 인증 완료 후 승인 실행 접수
-      description: JWT 구매자와 저장 금액·현재 결제창을 확인한다. 유효 PENDING을 PROCESSING으로 바꾸며 이 시도의 접수+600초 처리 기한과 승인 HTTP 전달 원문을 같은 Core 트랜잭션에 저장한다. 같은 키·원문은 같은 시도이며 기한을 연장하지 않는다. 202와 UNKNOWN은 실패가 아니고 처리 기한까지 PROCESSING을 유지한다. 처리 기한에 닿으면 시스템 보상 intent·fence·공통 환불 Outbox를 저장하고 예약을 해제한다. 승인 거절이면 200으로 orderStatus PENDING·paymentStatus DECLINED·pgOrderId null을 돌려주고 예약을 유지한다. 202 뒤 거절과 Payment 503 PG_UNAVAILABLE은 처음에 202 PROCESSING이고, 1초 폴링 뒤 GET이 같은 모양을 보여 준다. Payment 503은 Payment가 결제창(pgOrderId)을 비운 경우라 다음 전달에서 결제창이 바뀐 것을 보고 거절과 같이 결제 대기(PENDING·DECLINED, pgOrderId·pgProvider null)로 되돌린다. 결제창을 다시 열면 Payment가 PG 호출 기록 판정에 따라 PG를 다시 고르거나 기존 PG를 유지한다. 재결제는 새 결제창을 열고 새 X-Idempotency-Key로 요청한다. 거절된 시도의 키를 다른 본문으로 보내면 409(거절된 승인 시도의 키)다. 보상 fence 뒤 신규 승인·재전달을 차단하며 늦은 승인 사실은 기존 보상에 연결한다. 처리 기한에 닿아 보상 대기가 되면 이 시도의 승인 전달을 TIMEOUT(ORDER_CLOSED)으로 닫아 더 이상 조회하지 않고 새 승인도 보내지 않는다. 이후 도착한 승인 사실(PaymentApproved)은 이미 보상 중이면 기존 보상에 연결하고, 보상 없이 닫힌 주문이면 주문을 복구하지 않고 LATE_APPROVAL RefundRequested를 기록한다. Payment 실패를 확정할 수 없는 조회 상태는 실패로 추정하지 않는다.
-      x-required-roles: [USER, SELLER]
-      parameters:
-      - {name: number, in: path, required: true, schema: {type: string}}
-      - {$ref: '#/components/parameters/RequiredIdempotencyKey'}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [paymentKey, pgOrderId, amount]
-              properties:
-                paymentKey: {type: string, minLength: 1, maxLength: 200}
-                pgOrderId: {type: string, minLength: 1, maxLength: 64}
-                amount: {type: integer, format: int64, minimum: 1}
-      responses:
-        '200': {description: 현재 완료·실패·종료 상태 또는 승인 거절로 결제 대기(PENDING·DECLINED)로 돌아간 상태. orderStatus와 refundStatus를 확인하며 HTTP 200 자체는 결제 성공을 뜻하지 않는다., content: {application/json: {schema: {$ref: '#/components/schemas/RelayPaymentState'}}}}
-        '202':
-          description: 승인 결과 미확정
-          headers: {Location: {schema: {type: string}, description: 본인 주문 상태 조회 경로}}
-          content: {application/json: {schema: {$ref: '#/components/schemas/RelayPaymentState'}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '409': {$ref: '#/components/responses/Conflict'}
-  /v1/order-sheets/{number}/cancel:
-    post:
-      tags: [Orders]
-      operationId: cancelRelayOrderSheet
-      summary: 결제 준비 전후 PENDING 주문 취소
-      description: 준비된 paymentId가 있어도 아직 PENDING이면 취소·선점해제한다. PROCESSING은 즉시 취소하지 않는다. Payment에 주문 종료 API나 취소 이벤트를 보내지 않는다.
-      x-required-roles: [USER, SELLER]
-      parameters: [{name: number, in: path, required: true, schema: {type: string}}]
-      responses:
-        '204': {description: 취소 또는 이미 취소된 상태}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '409': {$ref: '#/components/responses/Conflict'}
 components:
   securitySchemes:
     BearerAuth: {$ref: './common.yaml#/components/securitySchemes/BearerAuth'}
     ServiceToken: {"type": "apiKey", "in": "header", "name": "X-Service-Token", "description": "대상 서비스가 설정한 opaque token으로 호출 서비스 신원을 판정한다. 사용자 JWT와 분리한다."}
   parameters:
-    ProductId:
-      name: productId
+    InternalSkuId:
+      name: skuId
       in: path
       required: true
-      schema:
-        type: integer
-        format: int64
-        minimum: 1
-    IdempotencyKey:
-      name: X-Idempotency-Key
-      in: header
-      required: true
-      schema:
-        type: string
-        minLength: 1
-        maxLength: 64
-    GroupNumber:
-      name: "number"
-      in: "path"
-      required: true
-      schema: {"type":"string"}
-      description: "본인 결제 묶음 번호"
-    GroupPaymentId:
-      name: "id"
-      in: "path"
-      required: true
-      schema: {"type":"integer","format":"int64","minimum":1}
-    RefundId: {name: id, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      schema: {type: integer, format: int64, minimum: 1}
     OrderNumber: {"name": "orderNumber", "in": "path", "required": true, "schema": {"type": "string"}}
-    PaymentId: {"name": "paymentId", "in": "path", "required": true, "schema": {"type": "integer", "format": "int64", "minimum": 1}}
-    ItemId: {"name": "itemId", "in": "path", "required": true, "schema": {"type": "integer", "format": "int64", "minimum": 1}}
-    SalesId: {"name": "id", "in": "path", "required": true, "schema": {"type": "integer", "format": "int64", "minimum": 1}}
-    OptionalIdempotencyKey: {"name": "X-Idempotency-Key", "in": "header", "required": false, "schema": {"type": "string", "minLength": 1, "maxLength": 64}, "description": "회원별 멱등키. 공백만 허용하지 않으며 동일 키의 입력 변경은 409."}
-    RequiredIdempotencyKey: {"name": "X-Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 64}, "description": "회원별 요청 식별자. 동일 키·입력 재전송은 카트 변경·삭제 뒤에도 기존 결과로 연결한다. 다른 입력은 409이며 재전송 HTTP 상태는 각 API의 응답 정의를 따른다."}
-    RequiredRefundIdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 64}, description: 환불 요청 멱등 키. 회원별 같은 입력은 기존 요청을 반환하며 다른 결제 묶음/장바구니 ID 입력은 409.}
+    OrderRequestKey: {name: X-Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 128}, description: 회원별 요청 식별자. 공백만 넣을 수 없다.}
   responses:
-    InternalError:
-      description: 서버 내부 오류
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorEnvelope'
-          examples:
-            internalError:
-              value:
-                success: false
-                data: null
-                error:
-                  code: INTERNAL_ERROR
-                  message: 서버 내부 오류가 발생했습니다.
-                  requestId: request-001
-    ProductConflict:
-      description: 요청 version 불일치 또는 저장 시점의 낙관적 락 충돌
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorEnvelope'
-          examples:
-            conflict:
-              value:
-                success: false
-                data: null
-                error:
-                  code: CONFLICT
-                  message: 다른 수정이 먼저 반영되었습니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.
-                  requestId: request-001
     BadRequest:
       description: "요청 값·형식 또는 금액 범위 오류"
       content:
@@ -1923,16 +908,6 @@ components:
           examples:
             conflict: {"value": {"success": false, "data": null, "error": {"code": "CONFLICT", "message": "요청이 현재 상태와 충돌합니다.", "requestId": "request-001"}}}
             insufficientStock: {"value": {"success": false, "data": null, "error": {"code": "CONFLICT", "message": "재고가 부족합니다.", "requestId": "request-001"}}}
-            amountChanged: {"value": {"success": false, "data": null, "error": {"code": "CONFLICT", "message": "주문 금액이 변경되었습니다.", "requestId": "request-001"}}}
-            duplicateCartItem: {"value": {"success": false, "data": null, "error": {"code": "CONFLICT", "message": "이미 장바구니에 있는 상품입니다. 수량을 변경해 주세요.", "requestId": "request-001"}}}
-    ShoppingUnavailable:
-      description: "Shopping HTTP 오류·타임아웃·응답 계약 위반은 SHOPPING_UNAVAILABLE. Member 세션 인증 상태 확인 장애는 SERVICE_UNAVAILABLE. 확인된 상품 미존재 404와 구분한다."
-      content:
-        application/json:
-          schema: {"$ref": "#/components/schemas/ErrorEnvelope"}
-          examples:
-            shoppingUnavailable: {"value": {"success": false, "data": null, "error": {"code": "SHOPPING_UNAVAILABLE", "message": "상품 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.", "requestId": "request-001"}}}
-            authUnavailable: {"value": {"success": false, "data": null, "error": {"code": "SERVICE_UNAVAILABLE", "message": "인증 상태를 확인할 수 없습니다.", "requestId": "request-001"}}}
     AuthUnavailable:
       description: JWT 세션 상태를 확인할 Member 또는 회원 저장소가 일시적으로 불가하여 요청을 허용하지 않음.
       content:
@@ -1949,566 +924,47 @@ components:
                   message: 인증 상태를 확인할 수 없습니다.
                   requestId: request-001
   schemas:
-    CartSkuView:
+    SkuRegistrationRequest:
       type: object
-      required:
-      - id
-      - skuId
-      - quantity
-      - version
-      - unitPrice
-      - available
-      - skuStatus
-      - purchasable
+      required: [productId, sellerId, price, available]
       properties:
-        id:
-          type: integer
-          format: int64
-          minimum: 1
-        skuId:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          minimum: 1
-        quantity:
-          type: integer
-          format: int32
-          minimum: 1
-          maximum: 2147483647
-        version:
-          type: integer
-          format: int64
-          minimum: 0
-        unitPrice:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          minimum: 1
-        available:
-          type:
-          - integer
-          - 'null'
-          format: int32
-          minimum: 0
-        skuStatus:
-          type:
-          - string
-          - 'null'
-          enum:
-          - READY
-          - ON_SALE
-          - SOLD_OUT
-          - PRIVATE
-          - null
-        purchasable:
-          type: boolean
-    CartProductGroup:
+        productId: {type: integer, format: int64, minimum: 1}
+        sellerId: {type: string, format: uuid}
+        price: {type: integer, format: int64, minimum: 1}
+        available: {type: integer, format: int32, minimum: 0}
+    SkuPriceChangeRequest:
       type: object
-      required:
-      - productId
-      - productName
-      - mainImageUrl
-      - saleEnabled
-      - items
+      required: [sellerId, price]
       properties:
-        productId:
-          type: integer
-          format: int64
-          minimum: 1
-        productName:
-          type:
-          - string
-          - 'null'
-        mainImageUrl:
-          type:
-          - string
-          - 'null'
-        saleEnabled:
-          type: boolean
-        items:
-          type: array
-          minItems: 1
-          items:
-            $ref: '#/components/schemas/CartSkuView'
-    DevImageResetEnvelope:
+        sellerId: {type: string, format: uuid}
+        price: {type: integer, format: int64, minimum: 1}
+    SkuStockAdjustmentRequest:
       type: object
-      required:
-      - success
-      - data
-      - error
+      required: [sellerId, quantityDelta]
       properties:
-        success:
-          type: boolean
-          const: true
+        sellerId: {type: string, format: uuid}
+        quantityDelta: {type: integer, format: int32}
+    SkuSaleEndRequest:
+      type: object
+      required: [sellerId]
+      properties:
+        sellerId: {type: string, format: uuid}
+    InternalSellerSkuEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: {type: boolean, const: true}
+        error: {type: 'null'}
         data:
           type: object
-          required:
-          - deletedCount
+          required: [skuId, productId, price, available, reserved, saleEnded]
           properties:
-            deletedCount:
-              type: integer
-              minimum: 0
-        error:
-          type: 'null'
-    RegisterProductBundleRequest:
-      type: object
-      required: [name, description, skus]
-      properties:
-        name:
-          type: string
-          description: 앞뒤 공백 제거 후 1~100자
-        description:
-          type: string
-          description: 앞뒤 공백 제거 후 1~2000자
-        category:
-          $ref: '#/components/schemas/ProductCategory'
-        skus:
-          type: array
-          minItems: 1
-          maxItems: 100
-          items:
-            type: object
-            required: [price, initialStock]
-            properties:
-              optionLabel:
-                type: [string, 'null']
-                maxLength: 255
-                description: 단일 SKU는 생략 가능. 다중 SKU는 앞뒤 공백 제거 후 서로 다른 비어 있지 않은 표시명이 필수다.
-              price:
-                type: integer
-                format: int64
-                minimum: 1
-              initialStock:
-                type: integer
-                format: int32
-                minimum: 0
-                maximum: 2147483647
-    ProductBundleResponse:
-      type: object
-      required: [productId, mainImageId, mainImageUrl, saleEnabled, skus]
-      properties:
-        productId:
-          type: integer
-          format: int64
-        mainImageId:
-          type: integer
-          format: int64
-        mainImageUrl:
-          type: string
-        saleEnabled:
-          const: true
-        skus:
-          type: array
-          minItems: 1
-          maxItems: 100
-          description: 요청 SKU 배열 순서와 동일한 최초 등록 스냅샷. 후속 가격·재고 변경과 무관하게 재응답한다.
-          items:
-            type: object
-            required: [skuId, optionLabel, price, available, reserved, status]
-            properties:
-              skuId:
-                type: integer
-                format: int64
-              optionLabel:
-                type: [string, 'null']
-              price:
-                type: integer
-                format: int64
-              available:
-                type: integer
-                format: int32
-                minimum: 0
-              reserved:
-                const: 0
-              status:
-                type: string
-                enum: [ON_SALE, SOLD_OUT]
-    RegisterProductRequest:
-      type: object
-      required:
-      - name
-      - description
-      - mainImageId
-      properties:
-        name:
-          type: string
-          minLength: 1
-          description: 앞뒤 공백 제거 후 1~100자
-        description:
-          type: string
-          minLength: 1
-          description: 앞뒤 공백 제거 후 1~2000자
-        mainImageId:
-          type: integer
-          format: int64
-          minimum: 1
-        category:
-          $ref: '#/components/schemas/ProductCategory'
-    UpdateProductRequest:
-      type: object
-      required:
-      - version
-      description: 생략하거나 null인 기본정보 필드는 유지한다. category도 null이면 기존 값을 유지하므로 미분류로 되돌릴 수 없다. 빈 문자열은 허용하지 않는다.
-      properties:
-        name:
-          type:
-          - string
-          - 'null'
-        description:
-          type:
-          - string
-          - 'null'
-        mainImageId:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          minimum: 1
-        category:
-          $ref: '#/components/schemas/ProductCategory'
-        version:
-          type: integer
-          format: int64
-          minimum: 0
-    Product:
-      type: object
-      required:
-      - productId
-      - name
-      - description
-      - mainImageId
-      - mainImageUrl
-      - version
-      - createdAt
-      - sellerId
-      - category
-      - saleEnabled
-      - deletedAt
-      properties:
-        productId:
-          type: integer
-          format: int64
-        name:
-          type: string
-        description:
-          type: string
-        mainImageId:
-          type: integer
-          format: int64
-        mainImageUrl:
-          type: string
-          format: uri-reference
-        version:
-          type: integer
-          format: int64
-        createdAt:
-          type: string
-          format: date-time
-        sellerId:
-          type:
-          - string
-          - 'null'
-          description: 등록 판매자 회원 ID. 기존 소유자 미지정 상품은 null.
-          maxLength: 36
-        category:
-          $ref: '#/components/schemas/ProductCategory'
-        saleEnabled:
-          type: boolean
-          description: Product 전체 판매허용. SKU 개별 상태·재고와 독립이다.
-        deletedAt:
-          type:
-          - string
-          - 'null'
-          format: date-time
-    ProductSnapshot:
-      type: object
-      required:
-      - id
-      - name
-      - mainImageUrl
-      - saleEnabled
-      properties:
-        id:
-          type: integer
-          format: int64
-        name:
-          type: string
-        mainImageUrl:
-          type: string
-          format: uri-reference
-        sellerId:
-          type:
-          - string
-          - 'null'
-          maxLength: 36
-          description: 등록 판매자 회원 ID. 기존 상품은 null이며 이전 소비자 계약과 호환되는 추가 필드.
-        saleEnabled:
-          type: boolean
-          description: Product 전체 판매허용. SKU 개별 상태·재고와 독립이다.
-    ImageUpload:
-      type: object
-      required:
-      - imageId
-      - url
-      - contentType
-      - sizeBytes
-      - width
-      - height
-      properties:
-        imageId:
-          type: integer
-          format: int64
-        url:
-          type: string
-          format: uri-reference
-        contentType:
-          type: string
-          enum:
-          - image/jpeg
-          - image/png
-        sizeBytes:
-          type: integer
-          format: int64
-        width:
-          type: integer
-        height:
-          type: integer
-    SellerProductPage:
-      type: object
-      required:
-      - items
-      - page
-      - size
-      - totalElements
-      - totalPages
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/SellerProductSummary'
-        page:
-          type: integer
-          minimum: 0
-        size:
-          type: integer
-          minimum: 1
-          maximum: 100
-        totalElements:
-          type: integer
-          format: int64
-          minimum: 0
-        totalPages:
-          type: integer
-          minimum: 0
-    SellerProductSummary:
-      type: object
-      required:
-      - productId
-      - name
-      - mainImageUrl
-      - createdAt
-      - salesStatus
-      - price
-      - available
-      - saleEnabled
-      properties:
-        productId:
-          type: integer
-          format: int64
-        name:
-          type: string
-        mainImageUrl:
-          type: string
-          format: uri-reference
-        createdAt:
-          type: string
-          format: date-time
-        salesStatus:
-          $ref: '#/components/schemas/SellerSalesStatus'
-        price:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          minimum: 0
-        available:
-          type:
-          - integer
-          - 'null'
-          minimum: 0
-        saleEnabled:
-          type: boolean
-          description: Product 전체 판매허용. SKU 개별 상태·재고와 독립이다.
-    SellerSalesStatus:
-      type: string
-      enum:
-      - NOT_REGISTERED
-      - READY
-      - ON_SALE
-      - SOLD_OUT
-      - PRIVATE
-      - UNKNOWN
-      description: NOT_REGISTERED는 판매정보 미등록, UNKNOWN은 조회 실패다. 둘 다 price와 available이 null이다.
-    SellerProductDetail:
-      type: object
-      required:
-      - productId
-      - name
-      - description
-      - mainImageId
-      - mainImageUrl
-      - version
-      - createdAt
-      - updatedAt
-      - salesStatus
-      - price
-      - available
-      - category
-      - saleEnabled
-      properties:
-        productId:
-          type: integer
-          format: int64
-        name:
-          type: string
-        description:
-          type: string
-        mainImageId:
-          type: integer
-          format: int64
-        mainImageUrl:
-          type: string
-          format: uri-reference
-        version:
-          type: integer
-          format: int64
-          minimum: 0
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-        salesStatus:
-          $ref: '#/components/schemas/SellerSalesStatus'
-        price:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          minimum: 0
-        available:
-          type:
-          - integer
-          - 'null'
-          minimum: 0
-        category:
-          $ref: '#/components/schemas/ProductCategory'
-        saleEnabled:
-          type: boolean
-          description: Product 전체 판매허용. SKU 개별 상태·재고와 독립이다.
-    ProductCategory:
-      type:
-      - string
-      - 'null'
-      enum:
-      - FASHION
-      - BEAUTY
-      - FOOD
-      - LIVING
-      - DIGITAL
-      - KIDS
-      - ETC
-      - null
-      description: 1단계 상품 분류. null은 미분류(기존 상품 포함)다. 요청에서 목록에 없는 값은 400 INVALID_REQUEST.
-    ProductEnvelope:
-      type: object
-      required:
-      - success
-      - data
-      - error
-      properties:
-        success:
-          type: boolean
-          const: true
-        data:
-          $ref: '#/components/schemas/Product'
-        error:
-          type: 'null'
-    ProductSnapshotEnvelope:
-      type: object
-      required:
-      - success
-      - data
-      - error
-      properties:
-        success:
-          type: boolean
-          const: true
-        data:
-          $ref: '#/components/schemas/ProductSnapshot'
-        error:
-          type: 'null'
-    ProductSnapshotListEnvelope:
-      type: object
-      required:
-      - success
-      - data
-      - error
-      properties:
-        success:
-          type: boolean
-          const: true
-        data:
-          type: array
-          items:
-            $ref: '#/components/schemas/ProductSnapshot'
-        error:
-          type: 'null'
-    ImageUploadEnvelope:
-      type: object
-      required:
-      - success
-      - data
-      - error
-      properties:
-        success:
-          type: boolean
-          const: true
-        data:
-          $ref: '#/components/schemas/ImageUpload'
-        error:
-          type: 'null'
-    SellerProductPageEnvelope:
-      type: object
-      required:
-      - success
-      - data
-      - error
-      properties:
-        success:
-          type: boolean
-          const: true
-        data:
-          $ref: '#/components/schemas/SellerProductPage'
-        error:
-          type: 'null'
-    SellerProductDetailEnvelope:
-      type: object
-      required:
-      - success
-      - data
-      - error
-      properties:
-        success:
-          type: boolean
-          const: true
-        data:
-          $ref: '#/components/schemas/SellerProductDetail'
-        error:
-          type: 'null'
+            skuId: {type: integer, format: int64, minimum: 1}
+            productId: {type: integer, format: int64, minimum: 1}
+            price: {type: integer, format: int64, minimum: 1}
+            available: {type: integer, format: int32, minimum: 0}
+            reserved: {type: integer, format: int32, minimum: 0}
+            saleEnded: {type: boolean}
     CouponDisplaySnapshot:
       type: object
       required:
@@ -2532,7 +988,7 @@ components:
           type: integer
           format: int64
           minimum: 1
-          description: 표시 스냅샷의 쿠폰별 버전. 판매자 설정 version과 독립적이다.
+          description: 수량이 남아 있으면 1, 모두 소진되면 2. 큰 값만 반영한다.
         name:
           type: string
           minLength: 1
@@ -2586,107 +1042,6 @@ components:
         hasNext:
           type: boolean
 
-    RefundStatus:
-      type: string
-      enum: [PROCESSING, UNKNOWN, SUCCESS, FAILED]
-    RefundableTarget:
-      type: object
-      required: [orderId, cartItemId, productName, quantity, refundAmount, refundable, unavailableReason, unitPrice, succeededQuantity, heldQuantity, refundableQuantity, remainingRefundableAmount]
-      properties:
-        orderId: {type: integer, format: int64}
-        cartItemId: {type: [integer, 'null'], format: int64}
-        productName: {type: string}
-        quantity: {type: integer, minimum: 1}
-        refundAmount: {type: integer, format: int64, minimum: 0, description: 현재 환불 가능한 할인 반영 금액. 항목 실결제액에서 성공·처리 중·미확정 금액을 뺀 값이며 remainingRefundableAmount와 같다}
-        unitPrice: {type: integer, format: int64, minimum: 0}
-        succeededQuantity: {type: integer, minimum: 0}
-        heldQuantity: {type: integer, minimum: 0}
-        refundableQuantity: {type: integer, minimum: 0}
-        remainingRefundableAmount: {type: integer, format: int64, minimum: 0}
-        refundable: {type: boolean}
-        unavailableReason:
-          type: [string, 'null']
-          enum: [null, PAYMENT_NOT_COMPLETED, REFUND_WINDOW_EXPIRED, ALREADY_REQUESTED, CART_ITEM_UNAVAILABLE, CART_ITEM_AMBIGUOUS, SYSTEM_COMPENSATION, LEGACY_REFUND_UNAVAILABLE]
-          description: 선택 가능하면 null. ALREADY_REQUESTED는 처리 중·결과 확인 중·완료 대상을 포함한다.
-    RefundRequest:
-      type: object
-      additionalProperties: false
-      oneOf:
-        - required: [items]
-        - required: [cartItemIds]
-      properties:
-        items:
-          type: array
-          minItems: 1
-          maxItems: 100
-          description: orderId 중복 금지. quantity 생략은 최초 접수 시점의 잔여 전량이다.
-          items:
-            type: object
-            additionalProperties: false
-            required: [orderId]
-            properties:
-              orderId: {type: integer, format: int64, minimum: 1}
-              quantity: {type: integer, format: int32, minimum: 1, maximum: 2147483647}
-        cartItemIds: {type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: {type: integer, format: int64, minimum: 1}, description: 저장 출처와 유일하게 연결된 주문의 잔여 전량}
-        expectedAmount: {type: integer, format: int64, minimum: 0, description: 서버 계산 총액 대조용이며 금액 원본이 아님}
-    RefundTarget:
-      type: object
-      required: [cartItemId, orderId, productId, productName, quantity, refundAmount]
-      properties:
-        cartItemId: {type: [integer, 'null'], format: int64, minimum: 1, description: 레거시 주문에 원본 cart item ID가 없으면 null}
-        orderId: {type: integer, format: int64, minimum: 1}
-        productId: {type: integer, format: int64, minimum: 1}
-        productName: {type: string}
-        quantity: {type: integer, minimum: 1}
-        refundAmount: {type: integer, format: int64, minimum: 0}
-    RefundRecovery:
-      type: [object, 'null']
-      description: legacy PROCESSING/UNKNOWN의 복구 상태. 신규 Kafka 요청과 SUCCESS/FAILED는 null. 최초 실행을 제외한 추가 재시도 횟수와 소진 여부를 표시한다. 소진 뒤에도 기존 결과를 조회하며 자동 실패 종료하지 않는다. nextActionAt은 다음 처리 대상 시각이며 완료 시각을 보장하지 않는다.
-      required: [retryCount, retryExhausted, nextActionAt]
-      properties:
-        retryCount: {type: integer, minimum: 0, maximum: 3}
-        retryExhausted: {type: boolean}
-        nextActionAt: {type: string, format: date-time}
-    RefundView:
-      type: object
-      required: [id, refundRequestId, paymentGroupNumber, refundAmount, cumulativeRefundAmount, status, requestedAt, resolvedAt, targets, recovery]
-      properties:
-        id: {type: integer, format: int64, minimum: 1}
-        refundRequestId: {type: [string, 'null'], pattern: '^[A-Za-z0-9_-]{1,64}$', description: 신규 Kafka 고정 요청 ID. 현재 생성은 UUID이며 계약상 영숫자·밑줄·하이픈1~64자를 허용한다. legacy는 null}
-        paymentGroupNumber: {type: string}
-        refundAmount: {type: integer, format: int64, minimum: 0}
-        cumulativeRefundAmount: {type: integer, format: int64, minimum: 0, description: 결제 묶음에서 SUCCESS 확정된 환불 요청의 누적 금액}
-        status: {$ref: '#/components/schemas/RefundStatus'}
-        requestedAt: {type: string, format: date-time}
-        resolvedAt: {type: [string, 'null'], format: date-time}
-        targets: {type: array, items: {$ref: '#/components/schemas/RefundTarget'}}
-        recovery: {$ref: '#/components/schemas/RefundRecovery'}
-    SellerRefundView:
-      type: object
-      required: [id, refundAmount, cumulativeRefundAmount, status, requestedAt, resolvedAt, targets, recovery]
-      properties:
-        id: {type: integer, format: int64, minimum: 1}
-        refundAmount: {type: integer, format: int64, minimum: 0, description: 해당 판매자 대상 주문만의 실부담액 합계}
-        cumulativeRefundAmount: {type: integer, format: int64, minimum: 0, description: 해당 판매자 주문에서 SUCCESS 확정된 환불의 누적 금액}
-        status: {$ref: '#/components/schemas/RefundStatus'}
-        requestedAt: {type: string, format: date-time}
-        resolvedAt: {type: [string, 'null'], format: date-time}
-        targets: {type: array, items: {$ref: '#/components/schemas/RefundTarget'}}
-        recovery: {$ref: '#/components/schemas/RefundRecovery'}
-    RefundViewEnvelope:
-      type: object
-      required: [success, data, error]
-      properties:
-        success: {const: true}
-        data: {$ref: '#/components/schemas/RefundView'}
-        error: {type: 'null'}
-    SellerRefundViewEnvelope:
-      type: object
-      required: [success, data, error]
-      properties:
-        success: {const: true}
-        data: {$ref: '#/components/schemas/SellerRefundView'}
-        error: {type: 'null'}
     AvailableCoupon:
       type: object
       required: [id, name, fixedDiscount, remaining, endsAt, expiresAt]
@@ -2699,7 +1054,7 @@ components:
         expiresAt: { type: string, format: date-time }
     MemberCoupon:
       type: object
-      required: [id, couponId, name, fixedDiscount, status, claimedAt, expiresAt]
+      required: [id, couponId, name, fixedDiscount, status, claimedAt, expiresAt, skuIds]
       properties:
         id: { type: string, format: uuid }
         couponId: { type: string, format: uuid }
@@ -2708,6 +1063,7 @@ components:
         status: { type: string, enum: [AVAILABLE, RESERVED, USED, EXPIRED] }
         claimedAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
+        skuIds: { type: array, items: { type: integer, format: int64, minimum: 1 }, description: 이 쿠폰을 적용할 수 있는 SKU }
     AvailableCouponsEnvelope:
       type: object
       required: [success, data, error]
@@ -2731,7 +1087,7 @@ components:
         error: { type: 'null' }
     CreateCoupon:
       type: object
-      required: [name, fixedDiscount, issuanceLimit, startsAt, endsAt, expiresAt, productIds]
+      required: [name, fixedDiscount, issuanceLimit, startsAt, endsAt, expiresAt, skuIds]
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
         fixedDiscount: { type: integer, format: int64, minimum: 1, maximum: 9223372036854775807 }
@@ -2739,17 +1095,15 @@ components:
         startsAt: { type: string, format: date-time, description: '0001~9999년 범위. 원본 기간 검증 후 마이크로초로 절삭·재검증하여 저장과 응답에 사용.' }
         endsAt: { type: string, format: date-time, description: '시작보다 늦고 원본·저장 시각 모두 최대 720시간. 정밀도 절삭 후 기간이 0이면 400.' }
         expiresAt: { type: string, format: date-time, description: '종료 이상, 9999년 이하. 마이크로초 정밀도로 저장·응답.' }
-        productIds: { type: array, minItems: 1, uniqueItems: true, items: { type: integer, format: int64, minimum: 1 } }
+        skuIds: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { type: integer, format: int64, minimum: 1 } }
     Coupon:
       allOf:
         - { $ref: '#/components/schemas/CreateCoupon' }
         - type: object
-          required: [id, sellerId, issuedCount, version]
+          required: [id, issuedCount]
           properties:
             id: { type: string, format: uuid }
-            sellerId: { type: string, format: uuid }
             issuedCount: { type: integer, minimum: 0, maximum: 10000 }
-            version: { type: integer, format: int64, minimum: 0 }
     CouponEnvelope:
       type: object
       required: [success, data, error]
@@ -2757,275 +1111,12 @@ components:
         success: { const: true }
         data: { $ref: '#/components/schemas/Coupon' }
         error: { type: 'null' }
-    CartSelection:
-      type: "object"
-      required: ["itemId","version"]
-      properties:
-        itemId: {"type":"integer","format":"int64","minimum":1}
-        version: {"type":"integer","format":"int64","minimum":0}
-    CartCheckoutRequest:
-      type: "object"
-      required: ["items"]
-      properties:
-        items: {"type":"array","minItems":1,"maxItems":100,"items":{"$ref":"#/components/schemas/CartSelection"}}
-        couponId: {"type":["string","null"],"maxLength":64}
-      description: "항목별 현재 버전이 필수이며 항목 ID 중복은 허용하지 않는다. 배열 순서는 멱등성 비교에 영향을 주지 않는다."
-    CreateCartGroupRequest:
-      type: "object"
-      required: ["items","buyerName","buyerPhone","expectedTotalAmount"]
-      properties:
-        items: {"type":"array","minItems":1,"maxItems":100,"items":{"$ref":"#/components/schemas/CartSelection"}}
-        buyerName: {"type":"string","minLength":1,"maxLength":64}
-        buyerPhone: {"type":"string","pattern":"^[0-9-]{9,32}$","writeOnly":true}
-        expectedTotalAmount: {"type":"integer","format":"int64","minimum":1}
-        couponId: {"type":["string","null"],"maxLength":64}
-    CartCheckoutItem:
-      type: "object"
-      required: ["itemId","version","productId","productName","quantity","unitPrice","totalAmount","discountAmount","payableAmount"]
-      properties:
-        itemId: {"type":"integer","format":"int64","minimum":1}
-        version: {"type":"integer","format":"int64","minimum":0}
-        productId: {"type":"integer","format":"int64","minimum":1}
-        productName: {"type":"string"}
-        quantity: {"type":"integer","format":"int32","minimum":1,"maximum":2147483647}
-        unitPrice: {"type":"integer","format":"int64","minimum":1}
-        totalAmount: {"type":"integer","format":"int64","minimum":1}
-        discountAmount: {"type":"integer","format":"int64","minimum":0}
-        payableAmount: {"type":"integer","format":"int64","minimum":0}
-    CartCheckout:
-      type: "object"
-      required: ["items","totalAmount","discountAmount","payableAmount"]
-      properties:
-        items: {"type":"array","minItems":1,"maxItems":100,"items":{"$ref":"#/components/schemas/CartCheckoutItem"}}
-        totalAmount: {"type":"integer","format":"int64","minimum":1}
-        couponId: {"type":["string","null"],"maxLength":64}
-        discountAmount: {"type":"integer","format":"int64","minimum":0}
-        payableAmount: {"type":"integer","format":"int64","minimum":0}
-    RelayOrderRequest:
-      type: object
-      required: [buyerName, buyerPhone, expectedAmount]
-      oneOf:
-      - required: [items]
-        properties: {items: {type: array, minItems: 1}}
-      - required: [cartItems]
-        properties: {cartItems: {type: array, minItems: 1}}
-      properties:
-        items:
-          type: [array, 'null']
-          items:
-            type: object
-            required: [skuId, quantity]
-            properties:
-              skuId: {type: integer, format: int64, minimum: 1}
-              quantity: {type: integer, minimum: 1}
-        cartItems: {type: [array, 'null'], maxItems: 100, items: {$ref: '#/components/schemas/CartSelection'}}
-        buyerName: {type: string, minLength: 1, maxLength: 64}
-        buyerPhone: {type: string, minLength: 1, maxLength: 32}
-        expectedAmount: {type: integer, format: int64, minimum: 1, description: 쿠폰 적용 후 예상 실결제액}
-        couponId: {type: [string, 'null'], maxLength: 64}
-        couponSkuId: {type: [integer, 'null'], format: int64, minimum: 1, description: 쿠폰을 선택한 경우 적용할 주문 항목의 SKU}
-    RelayPaymentState:
-      type: object
-      required: [orderNumber, orderStatus, paymentId, paymentStatus, pgOrderId, pgProvider, amount, expiresAt, processingExpiresAt, refundStatus]
-      properties:
-        orderNumber: {type: string}
-        orderStatus: {type: string, enum: [PENDING, PROCESSING, PAID, FAILED, EXPIRED, CANCELLED, REFUNDED, PARTIALLY_REFUNDED, CANCEL_PENDING, COMPENSATION_PENDING]}
-        paymentId: {type: [integer, 'null'], format: int64, minimum: 1}
-        paymentStatus: {type: string, description: PREPARING·PREPARATION_FAILED 또는 Payment에서 마지막으로 확인한 CREATED·APPROVING·PENDING·UNKNOWN·APPROVED·DECLINED 등. 주문 상태와 구분한다.}
-        pgOrderId: {type: [string, 'null']}
-        pgProvider: {type: [string, 'null'], enum: [null, TOSS, MOCK_2], description: Payment가 이 결제창에 고른 PG. 프론트는 이 PG의 결제창을 연다. pgOrderId와 함께 저장·변경·비움되며 pgOrderId가 null이면(준비 전·승인 거절 뒤) null이다. Core는 PG를 고르지 않고 Payment 응답 값을 그대로 전달하며 모르는 값은 계약 위반으로 거부한다.}
-        amount: {type: integer, format: int64, minimum: 1}
-        expiresAt: {type: string, format: date-time, description: 변경하지 않는 PENDING 생성 기한}
-        processingExpiresAt: {type: [string, 'null'], format: date-time, description: 승인 시도 접수+600초. 준비 단계와 거절로 PENDING에 돌아온 동안은 null이며 같은 시도의 재요청으로 연장하지 않는다.}
-        refundStatus: {type: [string, 'null'], enum: [null, REQUESTED, UNKNOWN, COMPLETED, SUCCEEDED, FAILED], description: 시스템 보상 상태. 구 late 승인 이력 SUCCEEDED는 호환 보존한다.}
-        compensation:
-          type: [object, 'null']
-          description: 시스템 보상은 사용자 환불 예약과 별도다. 주문 상태 CANCEL_PENDING은 이전 정책 데이터의 결과 대기에만 남는다. 승인 시도의 600초 처리 기한에 닿을 때만 COMPENSATION_PENDING과 보상 요청(UUID)·Outbox를 함께 저장하고 같은 트랜잭션에서 재고·쿠폰 예약을 한 번 해제한다. 명시적 UNKNOWN·통신 오류·정상202는 기한까지 PROCESSING을 유지한다. REQUESTED/UNKNOWN/FAILED는 보상대기를 유지하고 검증된 SUCCEEDED/NO_CHARGE에서 CANCELLED로 확정하며, 전환 때 해제하지 못한 예약만 이때 해제한다. 보상 없이 닫힌 주문(EXPIRED·CANCELLED·FAILED)의 LATE_APPROVAL 보상은 결과가 와도 주문 상태와 예약을 바꾸지 않는다. FAILED 뒤에도 같은 요청·실행의 더 높은 버전 완료 결과는 재검증한다. 이미 종료한 과거 주문은 유지한다.
-          required: [requestId, status, outcome, completedAt]
-          properties:
-            requestId: {type: string, pattern: '^[A-Za-z0-9_-]{1,64}$'}
-            status: {type: string, enum: [REQUESTED, UNKNOWN, COMPLETED, FAILED]}
-            outcome: {type: [string, 'null'], enum: [null, UNKNOWN, SUCCEEDED, FAILED, NO_CHARGE]}
-            completedAt: {type: [string, 'null'], format: date-time}
-    RelayOrderView:
-      type: object
-      required: [order, payment]
-      properties:
-        order: {$ref: '#/components/schemas/RelayOrderSheet'}
-        payment: {$ref: '#/components/schemas/RelayPaymentState'}
-    RelayOrderSheetPage:
-      type: object
-      required: [items, page, size, totalElements, totalPages]
-      properties:
-        items: {type: array, items: {$ref: '#/components/schemas/RelayOrderView'}}
-        page: {type: integer, minimum: 0}
-        size: {type: integer, minimum: 1, maximum: 100}
-        totalElements: {type: integer, format: int64, minimum: 0}
-        totalPages: {type: integer, minimum: 0}
-    RelayOrderSheet:
-      type: object
-      required: [orderNumber, status, failureReason, totalAmount, discountAmount, payableAmount, createdAt, expiresAt, processingExpiresAt, paymentId, couponId, couponOrderItemId, items]
-      properties:
-        orderNumber: {type: string}
-        status: {type: string, enum: [PENDING, PROCESSING, PAID, FAILED, EXPIRED, CANCELLED, REFUNDED, PARTIALLY_REFUNDED, CANCEL_PENDING, COMPENSATION_PENDING]}
-        failureReason: {type: [string, 'null']}
-        totalAmount: {type: integer, format: int64, minimum: 1}
-        discountAmount: {type: integer, format: int64, minimum: 0}
-        payableAmount: {type: integer, format: int64, minimum: 1}
-        createdAt: {type: string, format: date-time, description: 주문서를 만든 시각(UTC)}
-        expiresAt: {type: string, format: date-time}
-        processingExpiresAt: {type: [string, 'null'], format: date-time}
-        paymentId: {type: [integer, 'null'], format: int64, minimum: 1}
-        couponId: {type: [string, 'null']}
-        couponOrderItemId: {type: [integer, 'null'], format: int64, minimum: 1}
-        items:
-          type: array
-          minItems: 1
-          items:
-            type: object
-            required: [orderItemId, skuId, productId, productName, sellerId, mainImageUrl, selectedOptions, quantity, unitPrice, totalAmount, discountAmount, payableAmount, sourceCartItemId, sourceCartVersion, status]
-            properties:
-              orderItemId: {type: integer, format: int64, minimum: 1}
-              skuId: {type: integer, format: int64, minimum: 1}
-              productId: {type: integer, format: int64, minimum: 1}
-              productName: {type: string}
-              sellerId: {type: string, format: uuid}
-              mainImageUrl: {type: [string, 'null']}
-              selectedOptions: {type: [string, 'null']}
-              quantity: {type: integer, minimum: 1}
-              unitPrice: {type: integer, format: int64, minimum: 0}
-              totalAmount: {type: integer, format: int64, minimum: 0}
-              discountAmount: {type: integer, format: int64, minimum: 0}
-              payableAmount: {type: integer, format: int64, minimum: 0}
-              sourceCartItemId: {type: [integer, 'null'], format: int64, minimum: 1}
-              sourceCartVersion: {type: [integer, 'null'], format: int64, minimum: 0}
-              status: {type: string, enum: [PENDING_PAYMENT, PAYMENT_CONFIRMING, PAID, CANCEL_PENDING, PARTIALLY_REFUNDED, REFUNDED, FAILED, EXPIRED, CANCELLED, COMPENSATION_PENDING]}
-    PaymentGroup:
-      type: object
-      required:
-      - groupNumber
-      - status
-      - totalAmount
-      - discountAmount
-      - payableAmount
-      - couponId
-      - expiresAt
-      - processingExpiresAt
-      - orders
-      - paymentId
-      properties:
-        groupNumber:
-          type: string
-        status:
-          type: string
-          enum:
-          - PENDING_PAYMENT
-          - PAYMENT_CONFIRMING
-          - PAID
-          - FAILED
-          - CANCELLED
-          - EXPIRED
-          - REFUNDED
-          - PARTIALLY_REFUNDED
-          - CANCEL_PENDING
-          - COMPENSATION_PENDING
-        totalAmount:
-          type: integer
-          format: int64
-          minimum: 1
-        discountAmount:
-          type: integer
-          format: int64
-          minimum: 0
-        payableAmount:
-          type: integer
-          format: int64
-          minimum: 0
-        couponId:
-          type:
-          - string
-          - 'null'
-          maxLength: 64
-        expiresAt:
-          type: string
-          format: date-time
-        processingExpiresAt:
-          type: [string, 'null']
-          format: date-time
-          description: 승인 시도 접수+600초. 같은 시도의 재전송으로 연장하지 않는다. 준비 단계·거절로 PENDING에 돌아온 동안·V105 이전 확인중 주문은 null.
-        orders:
-          type: array
-          minItems: 1
-          maxItems: 100
-          items:
-            $ref: '#/components/schemas/Order'
-        paymentId:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          minimum: 1
-      description: 기존 productId API는 SKU가 하나인 상품만 지원한다. Sales 이력 없는 신규 SKU도 지원하며 SKU가 없으면404, 여러 개면409이고 신규 SKU 공개 주문은 후속이다. Cart 옵션 SKU를 임의 기본 SKU로 바꾸지 않는다. 이미 생성된 버전0은 원래 가격과 TTL로 완료·해제한다.  totalAmount는 할인 전 주문 원금 합계, discountAmount는 할인 합계, payableAmount는 결제 실부담액이다. 결제 시작 전 paymentId는
-        null. 0원 묶음의 결제 시작과 policy0 환불 경로는 삭제됐다(#390. 새 주문서는 실결제액이 양수여야 하고, policy0 환불은 409). legacy 실행은 processingExpiresAt 기한에 만료하고 선점을 해제한다(새 주문서는 처리 기한에 COMPENSATION_PENDING으로 바꾼다). V105 이전 확인중 주문은 기한을 임의 역산하지 않아 processingExpiresAt이 null이다. 
-    CreateOrderRequest:
-      type: "object"
-      required: ["productId", "quantity", "buyerName", "buyerPhone"]
-      properties:
-        productId: {"type": "integer", "format": "int64", "minimum": 1}
-        quantity: {"type": "integer", "format": "int32", "minimum": 1, "maximum": 2147483647}
-        buyerName: {"type": "string", "minLength": 1, "maxLength": 64}
-        buyerPhone: {"type": "string", "pattern": "^[0-9-]{9,32}$", "writeOnly": true}
-        expectedTotalAmount: {"type": ["integer", "null"], "format": "int64", "minimum": 1}
-        couponId: {"type": ["string", "null"], "maxLength": 64}
-      description: "소유자는 JWT sub이다. 비회원 조회 비밀번호는 지원하지 않는다. expectedTotalAmount는 직접 주문에서 선택이며 할인 전 금액을 보내면 최신 상품 합계와 일치해야 한다. couponId는 선택이며 같은 멱등키 재요청에서 쿠폰 ID가 달라지면 409다."
-    CartOrderRequest:
-      type: "object"
-      required: ["buyerName", "buyerPhone", "expectedTotalAmount"]
-      properties:
-        buyerName: {"type": "string", "minLength": 1, "maxLength": 64}
-        buyerPhone: {"type": "string", "pattern": "^[0-9-]{9,32}$", "writeOnly": true}
-        expectedTotalAmount: {"type": "integer", "format": "int64", "minimum": 1}
-      description: "선택 항목 하나를 단건 주문으로 전환한다. expectedTotalAmount 필수."
     AddCartItemRequest:
       type: object
-      required:
-      - quantity
+      required: [skuId, quantity]
       properties:
-        skuId:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          minimum: 1
-        productId:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          minimum: 1
-          deprecated: true
-        quantity:
-          type: integer
-          format: int32
-          minimum: 1
-          maximum: 2147483647
-      oneOf:
-      - required:
-        - skuId
-        properties:
-          skuId:
-            type: integer
-            minimum: 1
-          productId:
-            type: 'null'
-      - required:
-        - productId
-        properties:
-          productId:
-            type: integer
-            minimum: 1
-          skuId:
-            type: 'null'
+        skuId: {type: integer, format: int64, minimum: 1}
+        quantity: {type: integer, format: int32, minimum: 1}
     QuantityRequest:
       type: "object"
       required: ["quantity"]
@@ -3034,229 +1125,62 @@ components:
       description: "증감량이 아닌 최종 절대 수량."
     CartItem:
       type: object
-      required:
-      - id
-      - productId
-      - skuId
-      - quantity
-      - version
+      required: [skuId, quantity]
       properties:
-        id:
-          type: integer
-          format: int64
-          minimum: 1
-        productId:
-          type: integer
-          format: int64
-          minimum: 1
-        skuId:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          minimum: 1
-        quantity:
-          type: integer
-          format: int32
-          minimum: 1
-          maximum: 2147483647
-        version:
-          type: integer
-          format: int64
-          minimum: 0
-    Order:
+        skuId: {type: integer, format: int64, minimum: 1}
+        quantity: {type: integer, format: int32, minimum: 1}
+    CartItemEnvelope:
       type: object
-      required:
-      - orderNumber
-      - productName
-      - quantity
-      - unitPrice
-      - totalAmount
-      - discountAmount
-      - payableAmount
-      - status
-      - buyerName
-      - createdAt
-      - expiresAt
-      - cancelledAt
-      - groupNumber
+      required: [success, data, error]
       properties:
-        orderNumber:
-          type: string
-        groupNumber:
-          type:
-          - string
-          - 'null'
-          description: 연결된 결제 묶음 번호. 기존 그룹 없는 주문은 null.
-        productName:
-          type: string
-        quantity:
-          type: integer
-          format: int32
-          minimum: 1
-          maximum: 2147483647
-        unitPrice:
-          type: integer
-          format: int64
-          minimum: 1
-        totalAmount:
-          type: integer
-          format: int64
-          minimum: 1
-        discountAmount:
-          type: integer
-          format: int64
-          minimum: 0
-        payableAmount:
-          type: integer
-          format: int64
-          minimum: 0
+        success: {type: boolean, const: true}
+        data: {$ref: '#/components/schemas/CartItem'}
+        error: {type: 'null'}
+    Cart:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/CartItemDetail'}}
+    CartItemDetail:
+      type: object
+      required: [skuId, productId, quantity, unitPrice, available, status, product]
+      properties:
+        skuId: {type: integer, format: int64, minimum: 1}
+        productId: {type: integer, format: int64, minimum: 1}
+        quantity: {type: integer, format: int32, minimum: 1}
+        unitPrice: {type: integer, format: int64, minimum: 1}
+        available: {type: integer, format: int32, minimum: 0, description: 현재 주문할 수 있는 재고}
         status:
           type: string
-          enum:
-          - PENDING_PAYMENT
-          - PAYMENT_CONFIRMING
-          - PAID
-          - FAILED
-          - CANCELLED
-          - EXPIRED
-          - REFUNDED
-          - PARTIALLY_REFUNDED
-          - CANCEL_PENDING
-          - COMPENSATION_PENDING
-        buyerName:
-          type: string
-        createdAt:
-          type: string
-          format: date-time
-        expiresAt:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        cancelledAt:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        salesInfoId:
-          anyOf:
-          - type: integer
-            format: int64
-            minimum: 1
-          - type: 'null'
-          description: 기존 Sales 식별자 보존. 별도 Sales가 없는 신규 SKU 항목은 null이며 내부 주문서 도메인의 skuId를 사용한다.
-    OrderHistory:
-      type: "object"
-      required: ["items", "page", "size", "totalElements", "totalPages"]
+          enum: [ORDERABLE, OUT_OF_STOCK, NOT_ORDERABLE]
+          description: OUT_OF_STOCK은 재고가 담은 수량보다 적은 상태, NOT_ORDERABLE은 숨김·삭제·판매 종료 상태다. 표시용이며 주문할 때 다시 확인한다.
+        product:
+          description: Catalog에 없는 SKU일 때만 null이며 이때 status는 NOT_ORDERABLE이다.
+          oneOf:
+            - {$ref: '#/components/schemas/CartProduct'}
+            - {type: 'null'}
+    CartProduct:
+      type: object
+      required: [version, name, imageUrl, options]
       properties:
-        items: {"type": "array", "items": {"$ref": "#/components/schemas/Order"}}
-        page: {"type": "integer", "format": "int64", "minimum": 0}
-        size: {"type": "integer", "minimum": 1, "maximum": 100}
-        totalElements: {"type": "integer", "format": "int64", "minimum": 0}
-        totalPages: {"type": "integer", "format": "int64", "minimum": 0}
-    OrderCheckout:
-      type: "object"
-      required: ["productId", "salesId", "skuId", "productName", "unitPrice", "quantity", "totalAmount", "available", "salesStatus", "orderable", "reason", "discountAmount", "payableAmount"]
+        version: {type: integer, format: int32, minimum: 1, description: 현재 상품 버전}
+        name: {type: string}
+        imageUrl: {type: [string, 'null']}
+        options:
+          type: array
+          items:
+            type: object
+            required: [type, value]
+            properties:
+              type: {type: string}
+              value: {type: string}
+    CartEnvelope:
+      type: object
+      required: [success, data, error]
       properties:
-        productId: {"type": "integer", "format": "int64", "minimum": 1}
-        salesId: {"type": "integer", "format": "int64", "minimum": 1, "description": "기존 호환 이름. 신규 호출자는 명시적 skuId 사용"}
-        skuId: {"type": "integer", "format": "int64", "minimum": 1, "description": "단일 SKU 실제 조회 결과. productId/과거 Sales ID에서 추정하지 않음"}
-        productName: {"type": "string"}
-        unitPrice: {"type": "integer", "format": "int64", "minimum": 1}
-        quantity: {"type": "integer", "format": "int32", "minimum": 1, "maximum": 2147483647}
-        totalAmount: {"type": "integer", "format": "int64", "minimum": 1}
-        available: {"type": "integer", "format": "int64", "minimum": 0}
-        salesStatus: {"$ref": "#/components/schemas/SalesStatus"}
-        orderable: {"type": "boolean"}
-        reason: {"type": ["string", "null"], "enum": ["NOT_ON_SALE", "SOLD_OUT", "EXCEEDS_STOCK", null]}
-        couponId: {"type": ["string", "null"], "maxLength": 64}
-        discountAmount: {"type": "integer", "format": "int64", "minimum": 0}
-        payableAmount: {"type": "integer", "format": "int64", "minimum": 0}
-    PaymentAttempt:
-      type: "object"
-      required: ["paymentId", "orderId", "scenario", "status", "requestedAt", "resolvedAt", "scheduledResolveAt"]
-      properties:
-        paymentId: {"type": "integer", "format": "int64", "minimum": 1}
-        orderId: {"type": "integer", "format": "int64", "minimum": 1}
-        scenario: {"$ref": "#/components/schemas/PaymentScenario", "readOnly": true}
-        status:
-          type: string
-          enum: [PENDING, PROCESSING, UNKNOWN, SUCCESS, FAILED, TIMEOUT]
-          description: "삭제된 legacy 결제 시도 상태다(어떤 operation도 참조하지 않음). 당시 신규 결제는 PROCESSING으로 시작했다. UNKNOWN은 승인 결과 미확정이다. Order의 PAYMENT_CONFIRMING은 승인 시도 접수부터600초 기한이다. UNKNOWN은 기한 전 실패로 확정하지 않으며 주문 만료 뒤 승인은 환불 필요 사실로 기록한다. 이 스키마는 기존 legacy 경로다. 새 Payment 조회·환불 전달은 별도 order-sheets 중계를 사용한다. 서버가 기존 결제 결과를 재확인하며 재시도 소진만으로 실패 종료하지 않는다. PENDING·TIMEOUT은 기존 데이터 호환용 값이며 새 시간 초과 결과는 UNKNOWN으로 처리한다."
-        requestedAt: {"type": "string", "format": "date-time"}
-        resolvedAt: {"type": ["string", "null"], "format": "date-time"}
-        scheduledResolveAt:
-          type: [string, 'null']
-          format: date-time
-          description: "미확정 결제의 다음 자동 처리 대상 시각이며 완료 시각을 보장하지 않는다. 확정 결제에서도 마지막 예약 시각은 남는다."
-      description: "삭제된 legacy Mock 결제 스키마다(어떤 operation도 참조하지 않음). scenario는 서버 결과이며 일반 결제 요청에서 선택할 수 없다."
-    PaymentScenario:
-      type: "string"
-      enum: ["INSTANT_SUCCESS", "INSTANT_FAIL", "DELAYED_SUCCESS", "DELAYED_FAIL", "SUCCESS_RESPONSE_LOST", "FAILURE_RESPONSE_LOST", "UNAVAILABLE_BEFORE_RESULT"]
-      description: "삭제된 legacy Mock 결과 시나리오다(어떤 operation도 참조하지 않음). 일반 결제 요청에서 선택할 수 없었다. local/test의 서버 시나리오 설정으로만 제어한다. SUCCESS_RESPONSE_LOST와 FAILURE_RESPONSE_LOST는 각각 승인 성공·확정 실패 결과를 저장한 뒤 최초 응답을 유실하고 같은 결제 시도 ID의 저장 결과는 보존한다. UNAVAILABLE_BEFORE_RESULT는 결과 저장 전 일시 장애로 승인·확정 실패 결과를 만들지 않는다. 결과 조회는 저장 결과만 확인하며 새 승인을 만들지 않는다. 자동 재실행 횟수·조회 주기는 별도 복구 정책이다."
-    SetPaymentScenarioRequest:
-      description: "삭제된 legacy Mock 시나리오 요청이다(어떤 operation도 참조하지 않음)."
-      type: "object"
-      required: ["scenario"]
-      properties:
-        scenario: {"$ref": "#/components/schemas/PaymentScenario"}
-    StartPaymentRequest:
-      type: [object, 'null']
-      maxProperties: 0
-      additionalProperties: false
-      description: "본문 생략, JSON null 또는 빈 객체만 허용. scenario 등 필드가 하나라도 있으면 400."
-    RegisterSalesRequest:
-      type: "object"
-      required: ["productId", "price", "initialStock"]
-      properties:
-        productId: {"type": "integer", "format": "int64"}
-        price: {"type": "integer", "format": "int64", "minimum": 1}
-        initialStock: {"type": "integer", "format": "int32", "minimum": 0, "maximum": 2147483647}
-    ChangePriceRequest:
-      type: "object"
-      required: ["price"]
-      properties:
-        price: {"type": "integer", "format": "int64", "minimum": 1}
-    AdjustStockRequest:
-      type: "object"
-      required: ["delta"]
-      properties:
-        delta: {"type": "integer", "format": "int32", "minimum": -2147483648, "maximum": 2147483647}
-      description: "양수 추가·음수 감소·0 허용. 결과 available이 음수가 되면 409."
-    ChangeStatusRequest:
-      type: "object"
-      required: ["status"]
-      properties:
-        status: {"type": "string", "enum": ["ON_SALE", "PRIVATE"]}
-      description: "READY/SOLD_OUT은 판매자 입력 불가(400); 재고에 따른 SOLD_OUT은 시스템이 결정한다."
-    SalesStatus:
-      type: "string"
-      enum: ["READY", "ON_SALE", "SOLD_OUT", "PRIVATE"]
-    Sales:
-      type: "object"
-      required: ["id", "productId", "price", "status"]
-      properties:
-        id: {"type": "integer", "format": "int64", "minimum": 1}
-        productId: {"type": "integer", "format": "int64", "minimum": 1}
-        price: {"type": "integer", "format": "int64", "minimum": 1}
-        status: {"$ref": "#/components/schemas/SalesStatus"}
-    SalesStock:
-      type: "object"
-      required: ["salesInfoId", "available", "reserved"]
-      properties:
-        salesInfoId: {"type": "integer", "format": "int64", "minimum": 1}
-        available: {"type": "integer", "format": "int64", "minimum": 0}
-        reserved: {"type": "integer", "format": "int64", "minimum": 0}
-    SalesLookup:
-      type: "object"
-      required: ["productId", "salesId", "price", "status", "available"]
-      properties:
-        productId: {"type": "integer", "format": "int64", "minimum": 1}
-        salesId: {"type": "integer", "format": "int64", "minimum": 1}
-        price: {"type": "integer", "format": "int64", "minimum": 1}
-        status: {"$ref": "#/components/schemas/SalesStatus"}
-        available: {"type": "integer", "format": "int64", "minimum": 0}
+        success: {type: boolean, const: true}
+        data: {$ref: '#/components/schemas/Cart'}
+        error: {type: 'null'}
     ApiError:
       $ref: './common.yaml#/components/schemas/ApiError'
     ErrorEnvelope:
@@ -3266,15 +1190,202 @@ components:
         success: {"type": "boolean", "const": false}
         data: {"type": "null"}
         error: {"$ref": "#/components/schemas/ApiError"}
-    ChangeProductSaleStateRequest:
+    OrderItemRequest:
       type: object
-      required:
-      - saleEnabled
-      - version
+      required: [skuId, productVersion, quantity]
       properties:
-        saleEnabled:
-          type: boolean
-        version:
-          type: integer
-          format: int64
-          minimum: 0
+        skuId: {type: integer, format: int64, minimum: 1}
+        productVersion: {type: integer, format: int32, minimum: 1, description: 고객이 본 상품 버전}
+        quantity: {type: integer, format: int32, minimum: 1}
+        memberCouponId: {type: [string, 'null'], format: uuid, description: 이 품목에 적용할 회원 보유 쿠폰}
+    CreateOrderRequest:
+      type: object
+      required: [cartOrder, items]
+      properties:
+        cartOrder: {type: boolean, description: true이면 결제가 끝났을 때 주문한 SKU를 장바구니에서 지운다.}
+        items: {type: array, minItems: 1, maxItems: 100, description: 같은 SKU를 두 번 넣을 수 없다., items: {$ref: '#/components/schemas/OrderItemRequest'}}
+    ChangeOrderItemsRequest:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, minItems: 1, maxItems: 100, description: 같은 SKU를 두 번 넣을 수 없다., items: {$ref: '#/components/schemas/OrderItemRequest'}}
+    CheckoutRequest:
+      type: object
+      required: [amount]
+      properties:
+        amount: {type: integer, format: int64, minimum: 1}
+    ApproveOrderRequest:
+      type: object
+      required: [paymentKey, pgOrderId]
+      properties:
+        paymentKey: {type: string, minLength: 1, maxLength: 200}
+        pgOrderId: {type: string, minLength: 1, maxLength: 64}
+    OrderStatus:
+      type: string
+      enum: [DRAFT, PENDING, PROCESSING, PAID, EXPIRED, CANCELLED]
+      description: CANCELLED는 이전 주문에만 있다.
+    Order:
+      type: object
+      required: [orderNumber, status, totalAmount, discountAmount, paymentAmount, createdAt, expiresAt, paymentUnconfirmed, items]
+      properties:
+        orderNumber: {type: string}
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        totalAmount: {type: integer, format: int64, minimum: 0, description: 할인 전 상품 금액 합계}
+        discountAmount: {type: integer, format: int64, minimum: 0}
+        paymentAmount: {type: integer, format: int64, minimum: 0, description: totalAmount에서 discountAmount를 뺀 금액}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: [string, 'null'], format: date-time, description: 결제 대기 기한. 결제하기 전에는 null이다.}
+        paymentUnconfirmed: {type: boolean, description: 결제 결과를 확인하지 못하고 만료됐으면 true다. 실제로 결제됐다면 자동으로 환불된다.}
+        items: {type: array, items: {$ref: '#/components/schemas/OrderItem'}}
+    OrderItem:
+      type: object
+      required: [orderItemId, skuId, productId, productVersion, quantity, unitPrice, discountAmount, memberCouponId, status, refundedQuantity, refundableQuantity, product]
+      properties:
+        orderItemId: {type: integer, format: int64, minimum: 1}
+        skuId: {type: integer, format: int64, minimum: 1}
+        productId: {type: integer, format: int64, minimum: 1}
+        productVersion: {type: integer, format: int32, minimum: 1}
+        quantity: {type: integer, format: int32, minimum: 1}
+        unitPrice: {type: integer, format: int64, minimum: 0}
+        discountAmount: {type: integer, format: int64, minimum: 0}
+        memberCouponId: {type: [string, 'null']}
+        status: {type: string, enum: [PENDING, PAID, CANCELLED, PARTIALLY_REFUNDED, REFUNDED]}
+        refundedQuantity: {type: integer, format: int32, minimum: 0, description: 환불이 끝난 수량}
+        refundableQuantity: {type: integer, format: int32, minimum: 0, description: 지금 신청할 수 있는 수량. 처리 중인 환불 수량은 빠지고 환불 기간이 지나면 0이다.}
+        product:
+          description: Catalog에서 불러오지 못하면 null이다.
+          oneOf:
+            - {$ref: '#/components/schemas/OrderProduct'}
+            - {type: 'null'}
+    OrderProduct:
+      type: object
+      description: 이름과 사진은 주문한 상품 버전의 값이고 옵션은 현재 값이다.
+      required: [name, imageUrl, options]
+      properties:
+        name: {type: string}
+        imageUrl: {type: [string, 'null']}
+        options:
+          type: array
+          items:
+            type: object
+            required: [type, value]
+            properties:
+              type: {type: string}
+              value: {type: string}
+    OrderPage:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Order'}}
+        page: {type: integer, format: int32, minimum: 0}
+        size: {type: integer, format: int32, minimum: 1}
+        totalElements: {type: integer, format: int64, minimum: 0}
+        totalPages: {type: integer, format: int32, minimum: 0}
+    OrderCheckout:
+      type: object
+      required: [status, paymentWindow]
+      properties:
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        paymentWindow:
+          description: status가 PENDING일 때만 있다.
+          oneOf:
+            - {$ref: '#/components/schemas/PaymentWindow'}
+            - {type: 'null'}
+    PaymentWindow:
+      type: object
+      required: [pgOrderId, pgProvider, amount]
+      properties:
+        pgOrderId: {type: string}
+        pgProvider: {type: string}
+        amount: {type: integer, format: int64, minimum: 1}
+    OrderApproval:
+      type: object
+      required: [status, declineMessage]
+      properties:
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        declineMessage: {type: [string, 'null'], description: 이번 승인이 거절됐고 사유를 받았을 때만 있다.}
+    CreateRefundRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: 같은 품목을 두 번 넣을 수 없다.
+          items:
+            type: object
+            required: [orderItemId, quantity]
+            properties:
+              orderItemId: {type: integer, format: int64, minimum: 1}
+              quantity: {type: integer, format: int32, minimum: 1}
+    OrderRefundRequestStatus:
+      type: string
+      enum: [PENDING, SUCCEEDED, FAILED]
+    RefundReceipt:
+      type: object
+      required: [requestId, status, amount]
+      properties:
+        requestId: {type: integer, format: int64, minimum: 1}
+        status: {$ref: '#/components/schemas/OrderRefundRequestStatus'}
+        amount: {type: integer, format: int64, minimum: 0}
+    OrderRefund:
+      type: object
+      required: [requestId, status, amount, requestedAt, completedAt, items]
+      properties:
+        requestId: {type: integer, format: int64, minimum: 1}
+        status: {$ref: '#/components/schemas/OrderRefundRequestStatus'}
+        amount: {type: integer, format: int64, minimum: 0}
+        requestedAt: {type: string, format: date-time}
+        completedAt: {type: [string, 'null'], format: date-time, description: 처리 중이면 null이다.}
+        items:
+          type: array
+          items:
+            type: object
+            required: [orderItemId, quantity, amount]
+            properties:
+              orderItemId: {type: integer, format: int64, minimum: 1}
+              quantity: {type: integer, format: int32, minimum: 1}
+              amount: {type: integer, format: int64, minimum: 0}
+    OrderEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: {type: boolean, const: true}
+        data: {$ref: '#/components/schemas/Order'}
+        error: {type: 'null'}
+    OrderPageEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: {type: boolean, const: true}
+        data: {$ref: '#/components/schemas/OrderPage'}
+        error: {type: 'null'}
+    OrderCheckoutEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: {type: boolean, const: true}
+        data: {$ref: '#/components/schemas/OrderCheckout'}
+        error: {type: 'null'}
+    OrderApprovalEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: {type: boolean, const: true}
+        data: {$ref: '#/components/schemas/OrderApproval'}
+        error: {type: 'null'}
+    RefundReceiptEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: {type: boolean, const: true}
+        data: {$ref: '#/components/schemas/RefundReceipt'}
+        error: {type: 'null'}
+    RefundListEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: {type: boolean, const: true}
+        data: {type: array, items: {$ref: '#/components/schemas/OrderRefund'}}
+        error: {type: 'null'}

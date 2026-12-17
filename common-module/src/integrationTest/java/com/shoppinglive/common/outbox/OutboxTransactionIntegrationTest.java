@@ -95,7 +95,7 @@ class OutboxTransactionIntegrationTest {
     }
 
     private void append() {
-        outbox.append(
+        outbox.storeEvent(
                 "test.events",
                 EventEnvelope.create(
                         "TestChanged", 1, "test-service", "1", Instant.now(), Map.of("id", 1)));

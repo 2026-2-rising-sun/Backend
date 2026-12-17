@@ -92,15 +92,8 @@ services:
       COMMERCECORE_CATALOG_SERVICE_TOKEN: ${COMMERCECORE_CATALOG_SERVICE_TOKEN:-}
       COMMERCECORE_MEMBER_SERVICE_TOKEN: ${COMMERCECORE_MEMBER_SERVICE_TOKEN:-}
       CATALOG_COMMERCECORE_SERVICE_TOKEN: ${CATALOG_COMMERCECORE_SERVICE_TOKEN:-}
-      SPRING_PROFILES_INCLUDE: ${BACKEND_LOCAL_LIVE_PROFILE:-}
-      LIVE_COMMERCECORE_SERVICE_TOKEN:
       COMMERCECORE_PAYMENT_SERVICE_TOKEN: ${COMMERCECORE_PAYMENT_SERVICE_TOKEN:-}
-      COMMERCECORE_IMAGE_DIR: /app/data/images
-      COMMERCECORE_IMAGE_PUBLIC_BASE_URL: ${COMMERCECORE_IMAGE_PUBLIC_BASE_URL:-http://localhost:${COMMERCECORE_DOCKER_PORT:-8083}}
-      COMMERCE_COMMISSION_RATE: ${COMMERCE_COMMISSION_RATE:-0.1}
-    volumes:
-      - *public-key
-      - commercecore-images:/app/data/images
+    volumes: [*public-key]
 
   live:
     profiles: [live]
@@ -154,9 +147,6 @@ services:
 
 volumes:
   catalog-images:
-  commercecore-images:
-    external: true
-    name: ${COMMERCECORE_DOCKER_IMAGE_VOLUME:-shoppinglive-commercecore_images}
 
 networks:
   middleware:

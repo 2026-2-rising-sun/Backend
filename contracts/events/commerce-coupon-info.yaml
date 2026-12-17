@@ -2,7 +2,7 @@ asyncapi: 3.1.0
 info:
   title: Commerce 쿠폰 표시 이벤트 계약
   version: 1.1.0
-  description: 쿠폰 생성·설정 변경·수량 소진 시 전달하는 전체 표시 스냅샷.
+  description: 쿠폰 생성·발급·수량 소진 시 전달하는 전체 표시 스냅샷.
 defaultContentType: application/json
 channels:
   couponInfo:
@@ -10,7 +10,7 @@ channels:
     description: |-
       쿠폰의 전체 표시 상태를 Catalog·Notification에 전달한다.
 
-      - **발행:** 생성·설정 변경·수량 소진과 회원별 최초 발급(`CouponIssued`). 재요청·예약·사용·해제·환불은 제외한다.
+      - **발행:** 생성·수량 소진과 회원별 최초 발급(`CouponIssued`). 쿠폰은 수정할 수 없어 `CouponUpdated`는 더 이상 발행하지 않으며, 이전에 발행한 메시지를 읽기 위해 형식만 남긴다. 재요청·예약·사용·해제·환불은 제외한다.
       - **반영:** Catalog는 더 큰 `snapshotVersion`만 원자적으로 반영하고 상품 목록 전체를 교체한다. Notification은 `eventId/memberId`로 중복을 제거한다.
       - **전달:** 변경과 같은 트랜잭션의 Outbox에 기록한다. 중복·역순 전달이 가능하며 `occurredAt`·`eventId`로 순서를 판단하지 않는다.
       - **기간:** 별도 경계 이벤트 없이 `startsAt <= now < endsAt`로 판단한다.
@@ -81,7 +81,7 @@ components:
             soldOut: false
     CouponUpdated:
       name: CouponUpdated
-      title: 쿠폰 설정 변경
+      title: 쿠폰 설정 변경 (발행 종료)
       traits:
       - $ref: '#/components/messageTraits/couponInfo'
       payload:
@@ -133,7 +133,7 @@ components:
           occurredAt: '2026-10-15T10:00:00Z'
           payload:
             couponId: coupon-opaque-id
-            snapshotVersion: 3
+            snapshotVersion: 2
             name: 상품 할인 쿠폰
             fixedDiscount: 1000
             productIds: [501, 502]
@@ -238,7 +238,7 @@ components:
           type: integer
           format: int64
           minimum: 1
-          description: 생성 시 1. 성공한 설정 변경과 마지막 발급으로 수량이 소진될 때 증가한다. 판매자 설정 version과 독립적이다.
+          description: 수량이 남아 있으면 1, 마지막 한 장을 발급해 소진되면 2.
         name:
           type: string
           minLength: 1

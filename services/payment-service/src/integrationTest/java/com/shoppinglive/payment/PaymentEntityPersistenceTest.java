@@ -112,7 +112,7 @@ class PaymentEntityPersistenceTest {
                 new PaymentSellerAmount(
                         paymentId,
                         "OD-20261110-CHILD001-S2",
-                        SELLER,
+                        "7a1c0000-0000-4000-8000-000000000002",
                         10000L,
                         new BigDecimal("0.0550")));
         pgCalls.save(

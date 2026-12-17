@@ -5,7 +5,7 @@
 - 작업 경로: `/Users/junje/orca/workspaces/Backend/commercecore-product`, 브랜치 `refactor/#333-product-module`.
 - 시작 기준: `cc91c09b753a12a352bda65481210e264d3e88b0`. 기존 설계 변경을 보존하고 fetch·ff-only 동기화를 확인했다. 로컬 pull.rebase 설정 때문에 첫 pull이 dirty로 거절되어 해당 명령에서만 rebase=false로 재실행했다. reset/stash 없음.
 - 동일 세션 gpt-6.1-sol / medium으로 진행하며 다른 워크트리·FigJam은 수정하지 않는다. FigJam 편집은 코디네이터가 맡는다.
-- [ADR](../../../../adr/0333-product-sku-boundary.md) · [실제 포트/공유 경계](model.md) · [Product ERD·상태](../../../../design-docs/services/commercecore/product/overview.md) · [API 조각](api-changes.md).
+- [ADR](../../../../adr/0333-product-sku-boundary.md) · [실제 포트/공유 경계](model.md) · [Product ERD·상태](../../../../design-docs/services/catalog/overview.md) · [API 조각](api-changes.md).
 
 ## 1. 확정 정책
 

@@ -21,6 +21,6 @@
 <h2 id="영향과-적용-순서">영향과 적용 순서</h2>
 <p>Catalog V4·새 소비자/조회 코드를 먼저 전체 적용하고 Core V108·새 생산자를 전체 적용한 뒤 통합 API를 연다. 구형 소비자와 혼재한 동안의 통합 등록 노출을 허용하지 않는다.</p>
 <p>정리 대상은 통합 등록 복구 기록이 소유하고 이미지 메타데이터가 없는 파일뿐이다. 기존 단독 업로드의 미참조 파일을 일괄 삭제하지 않는다. 완료 복구 기록의 보관·삭제 정책과 원격 저장소 도입은 별도 후속 결정이다.</p>
-<p>구체적인 현재 동작과 검증은 <a href="../design-docs/services/commercecore/product/overview.html#이미지상품sku-통합-등록-372">Product 설계</a>와 <a href="../worklog/2026-11-19-product-registration.html">작업 기록</a>을 따른다.</p><p class="muted fingerprint">MD SHA-256: <code>e1761491ee587957e8f640e299f0a479237049436687e7296e6736b5ebfa5c3d</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
+<p>구체적인 현재 동작과 검증은 <a href="../design-docs/services/catalog/overview.md">Product 설계</a>와 <a href="../worklog/2026-11-19-product-registration.html">작업 기록</a>을 따른다.</p><p class="muted fingerprint">MD SHA-256: <code>e1761491ee587957e8f640e299f0a479237049436687e7296e6736b5ebfa5c3d</code></p><footer>설명과 실행 근거는 구분합니다. 실제 검증 결과는 연결된 워크로그에서 확인하세요.</footer></main></div><script>
 document.querySelectorAll('.graph').forEach(graph=>{let scale=1;const svg=graph.querySelector('svg');graph.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{scale=button.dataset.zoom==='fit'?1:Math.max(.5,Math.min(3,scale+(button.dataset.zoom==='in'?.25:-.25)));svg.style.width=`${scale*100}%`;}));});
 </script></body></html>

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -28,10 +29,9 @@ public final class RefundRequestParser {
                     "aggregateId",
                     "occurredAt",
                     "payload");
-    // 요청 계약의 필드만 허용한다. #384 계약: paymentId는 필수다.
+    // 요청 계약의 필드만 허용한다.
     private static final Set<String> REQUIRED =
             Set.of(
-                    "paymentId",
                     "refundRequestId",
                     "orderRef",
                     "purpose",
@@ -40,6 +40,10 @@ public final class RefundRequestParser {
                     "amount",
                     "items",
                     "requestedAt");
+
+    /** 이전 형식의 요청에만 있다. 없으면 주문번호로 결제를 찾는다. */
+    private static final String PAYMENT_ID = "paymentId";
+
     private static final Pattern ORDER_REF = Pattern.compile("[A-Za-z0-9_-]{6,50}");
     private static final Pattern REFUND_REQUEST_ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
     private static final Set<String> PURPOSES = Set.of("USER_REFUND", "SYSTEM_COMPENSATION");
@@ -66,7 +70,11 @@ public final class RefundRequestParser {
         JsonNode payload = event.path("payload");
         require(payload.isObject(), "payload가 객체가 아닙니다.");
         payload.fieldNames()
-                .forEachRemaining(f -> require(REQUIRED.contains(f), "모르는 payload 필드: " + f));
+                .forEachRemaining(
+                        f ->
+                                require(
+                                        REQUIRED.contains(f) || PAYMENT_ID.equals(f),
+                                        "모르는 payload 필드: " + f));
         REQUIRED.forEach(f -> require(payload.has(f), "필수 payload 필드가 없습니다: " + f));
 
         String orderRef = payload.path("orderRef").asText();
@@ -95,27 +103,31 @@ public final class RefundRequestParser {
         require("KRW".equals(payload.path("currency").asText()), "currency가 KRW가 아닙니다.");
         require(isTimestamp(payload.path("requestedAt")), "requestedAt이 시각이 아닙니다.");
         require(isMoney(payload.path("amount")), "amount가 0 이상 정수가 아닙니다.");
-        require(isPositiveId(payload.path("paymentId")), "paymentId가 양의 정수가 아닙니다.");
+        require(
+                !payload.has(PAYMENT_ID) || isPositiveId(payload.path(PAYMENT_ID)),
+                "paymentId가 양의 정수가 아닙니다.");
         requireItems(payload.path("items"), payload.path("amount").longValue());
         return payload;
     }
 
     /**
-     * 정산에 쓰는 판매자 주문 번호와 판매자별 금액, 그 합계만 본다. {@code orderItems}(주문 항목 ID·수량·항목 금액)는 Payment가 쓰지 않아 읽지
-     * 않는다. 0원 항목은 정상이다.
+     * 정산에 쓰는 판매자와 판매자별 금액, 그 합계만 본다. 판매자는 모든 항목이 {@code sellerId}로 오거나, 이전 형식처럼 모두 {@code
+     * sellerOrderNumber}로 온다. {@code orderItems}는 Payment가 쓰지 않아 읽지 않는다. 0원 항목은 정상이다.
      */
     private static void requireItems(JsonNode items, long amount) {
         require(items.isArray() && !items.isEmpty() && items.size() <= 100, "items 개수가 다릅니다.");
-        Set<String> sellerNumbers = new HashSet<>();
+        boolean usesSellerId = items.get(0).has("sellerId");
+        String sellerField = usesSellerId ? "sellerId" : "sellerOrderNumber";
+        String otherField = usesSellerId ? "sellerOrderNumber" : "sellerId";
+        Set<String> sellers = new HashSet<>();
         long total = 0;
         for (JsonNode seller : items) {
-            String number = seller.path("sellerOrderNumber").asText();
+            require(!seller.has(otherField), "sellerId와 sellerOrderNumber를 섞을 수 없습니다.");
+            JsonNode identifier = seller.path(sellerField);
             require(
-                    seller.path("sellerOrderNumber").isTextual()
-                            && !number.isEmpty()
-                            && number.length() <= 64,
-                    "sellerOrderNumber 형식이 다릅니다.");
-            require(sellerNumbers.add(number), "sellerOrderNumber가 중복됩니다.");
+                    usesSellerId ? isSellerId(identifier) : isSellerOrderNumber(identifier),
+                    sellerField + " 형식이 다릅니다.");
+            require(sellers.add(identifier.textValue()), sellerField + "가 중복됩니다.");
             require(isMoney(seller.path("amount")), "판매자 항목 금액이 다릅니다.");
             total = add(total, seller.path("amount").longValue());
         }
@@ -156,6 +168,15 @@ public final class RefundRequestParser {
             }
         }
         return true;
+    }
+
+    /** 저장된 판매자 ID와 문자열로 비교하므로 소문자 UUID만 받는다. */
+    private static boolean isSellerId(JsonNode node) {
+        return isUuid(node) && node.textValue().equals(node.textValue().toLowerCase(Locale.ROOT));
+    }
+
+    private static boolean isSellerOrderNumber(JsonNode node) {
+        return node.isTextual() && !node.textValue().isEmpty() && node.textValue().length() <= 64;
     }
 
     private static boolean isUuid(JsonNode node) {

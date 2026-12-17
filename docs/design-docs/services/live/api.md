@@ -5815,49 +5815,6 @@ responses:
 
 공통·순환 참조는 계약의 components 정의를 따릅니다.
 
-### commercecore-service.yaml
-
-```yaml
-components:
-  schemas:
-    MemberCoupon:
-      type: object
-      required:
-      - id
-      - couponId
-      - name
-      - fixedDiscount
-      - status
-      - claimedAt
-      - expiresAt
-      properties:
-        id:
-          type: string
-          format: uuid
-        couponId:
-          type: string
-          format: uuid
-        name:
-          type: string
-        fixedDiscount:
-          type: integer
-          format: int64
-          minimum: 1
-        status:
-          type: string
-          enum:
-          - AVAILABLE
-          - RESERVED
-          - USED
-          - EXPIRED
-        claimedAt:
-          type: string
-          format: date-time
-        expiresAt:
-          type: string
-          format: date-time
-```
-
 ### common.yaml
 
 ```yaml
@@ -6796,7 +6753,41 @@ components:
         success:
           const: true
         data:
-          $ref: ./commercecore-service.yaml#/components/schemas/MemberCoupon
+          type: object
+          required:
+          - id
+          - couponId
+          - name
+          - fixedDiscount
+          - status
+          - claimedAt
+          - expiresAt
+          properties:
+            id:
+              type: string
+              format: uuid
+            couponId:
+              type: string
+              format: uuid
+            name:
+              type: string
+            fixedDiscount:
+              type: integer
+              format: int64
+              minimum: 1
+            status:
+              type: string
+              enum:
+              - AVAILABLE
+              - RESERVED
+              - USED
+              - EXPIRED
+            claimedAt:
+              type: string
+              format: date-time
+            expiresAt:
+              type: string
+              format: date-time
         error:
           type: 'null'
     PublicPromotionListEnvelope:
@@ -6962,4 +6953,4 @@ components:
       $ref: ./common.yaml#/components/securitySchemes/BearerAuth
 ```
 
-입력 SHA-256: `699c7e023e2077bff6819b450c4e5b43eb3f9666707692559573792c304aaf90`
+입력 SHA-256: `129a7dd6bfbc7e1d1657e4a8a33ffa9978e4315d34ccf218f1edaf777c15ac54`

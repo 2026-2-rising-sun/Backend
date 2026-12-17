@@ -1,5 +1,6 @@
 # 작업 기록
 
+- [2026-12-17 CommerceCore·Catalog 재설계 로컬 검증](2026-12-17-core-redesign.md)
 - [2026-12-02 PG 포트와 MOCK_2 연결](2026-12-02-pg-port.md)
 - [2026-12-01 Backend 6개 앱 Docker 실행 통합](2026-12-01-backend-docker.md)
 

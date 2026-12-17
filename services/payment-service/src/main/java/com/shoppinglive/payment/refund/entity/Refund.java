@@ -20,7 +20,7 @@ import lombok.NoArgsConstructor;
  * 바꾼다.
  *
  * <p>{@code requestPayload}는 받은 요청 payload 문자열 그대로다. 같은 요청 재수신과 다른 본문 충돌을 가리고, 판매자별 금액({@code
- * items[].sellerOrderNumber}·{@code amount})을 읽는 데 쓴다. 결과에는 싣지 않는다(#501).
+ * items[].sellerId} 또는 {@code sellerOrderNumber}와 {@code amount})을 읽는 데 쓴다. 결과에는 싣지 않는다(#501).
  */
 @Entity
 @Table(name = "refund")

@@ -1,141 +1,164 @@
 package com.shoppinglive.commercecore.sku.service;
 
-import com.shoppinglive.commercecore.sales.exception.SalesNotFoundException;
-import com.shoppinglive.commercecore.sku.dto.SkuView;
+import com.shoppinglive.commercecore.sku.dto.SellerSkuView;
+import com.shoppinglive.commercecore.sku.dto.SkuInfo;
 import com.shoppinglive.commercecore.sku.entity.Sku;
-import com.shoppinglive.commercecore.sku.entity.SkuSaleStatus;
-import com.shoppinglive.commercecore.sku.event.SkuEventTracker;
+import com.shoppinglive.commercecore.sku.event.SkuSnapshotOutbox;
+import com.shoppinglive.commercecore.sku.exception.SkuNotFoundException;
+import com.shoppinglive.commercecore.sku.exception.SkuOwnershipConflictException;
+import com.shoppinglive.commercecore.sku.exception.SkuSaleEndedException;
 import com.shoppinglive.commercecore.sku.repository.SkuRepository;
-import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class SkuService {
-    private final SkuRepository repository;
-    private final SkuEventTracker events;
-
-    public SkuService(SkuRepository repository, SkuEventTracker events) {
-        this.repository = repository;
-        this.events = events;
-    }
+    private final SkuRepository skuRepository;
+    private final SkuSnapshotOutbox snapshotOutbox;
 
     @Transactional(readOnly = true)
-    public List<SkuView> findBySkuIds(Collection<Long> skuIds) {
-        return repository.findBySkuIdInOrderBySkuIdAsc(sortedIds(skuIds));
-    }
-
-    @Transactional(readOnly = true)
-    public List<SkuView> findByProductId(Long productId) {
-        requireId(productId);
-        return repository.findByProductIdInOrderByProductIdAscSkuIdAsc(List.of(productId));
-    }
-
-    @Transactional(readOnly = true)
-    public List<SkuView> findByProductIds(Collection<Long> productIds) {
-        return repository.findByProductIdInOrderByProductIdAscSkuIdAsc(sortedIds(productIds));
-    }
-
-    /** 호출자가 Product를 ID순 공유 잠금·검증한 뒤 SKU를 ID순으로 잠근다. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public List<SkuView> lockForOrder(Collection<Long> skuIds) {
-        List<Long> sortedSkuIds = sortedIds(skuIds);
-        var lockedSkus = repository.lockInIdOrder(sortedSkuIds);
-        List<SkuView> views = lockedSkus.stream().map(SkuView::from).toList();
-        if (views.size() != sortedSkuIds.size())
-            throw new SalesNotFoundException("요청한 SKU를 모두 찾을 수 없습니다.");
-        return views;
-    }
-
-    /** Product 존재·소유·미삭제 확인과 같은 트랜잭션으로 호출하는 내부 생성 포트다. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public SkuView create(Long productId, long price, int initialAvailable, String productName) {
-        requireId(productId);
-        return register(Sku.create(productId, price, initialAvailable, productName));
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    public SkuView createOnSale(
-            Long productId, long price, int available, String productName, String optionLabel) {
-        requireId(productId);
-        return register(Sku.createOnSale(productId, price, available, productName, optionLabel));
-    }
-
-    private SkuView register(Sku sku) {
-        repository.save(sku);
-        events.registered(sku.getSkuId());
-        return SkuView.from(sku);
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    public SkuView changePrice(Long skuId, long price) {
-        Sku sku = lockSkuForChange(skuId);
-        boolean priceChanged = sku.changePrice(price);
-        if (priceChanged) {
-            events.recordMetadataChange(skuId);
+    public void requireExistingSku(final long skuId) {
+        if (!skuRepository.existsById(skuId)) {
+            throw new SkuNotFoundException(skuId);
         }
-        return SkuView.from(sku);
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    public SkuView changeSaleStatus(Long skuId, SkuSaleStatus status) {
-        Sku sku = lockSkuForChange(skuId);
-        boolean saleStatusChanged = sku.changeSaleStatus(status);
-        if (saleStatusChanged) {
-            events.recordMetadataChange(skuId);
+    /** 최초 저장이면 true, 동일 소속의 기존 SKU이면 false를 반환한다. */
+    @Transactional
+    public boolean registerSku(
+            final long skuId,
+            final long productId,
+            final UUID sellerId,
+            final long price,
+            final int available) {
+        final Sku sku = Sku.create(skuId, productId, sellerId, price, available);
+        if (skuRepository.insertIfAbsent(sku) == 1) {
+            return true;
         }
-        return SkuView.from(sku);
+
+        final Sku existing = skuRepository.findById(skuId).orElseThrow();
+        final boolean sameOwner =
+                existing.getProductId() == productId && existing.getSellerId().equals(sellerId);
+        if (!sameOwner) {
+            throw new SkuOwnershipConflictException(skuId);
+        }
+        return false;
+    }
+
+    @Transactional(readOnly = true)
+    public SellerSkuView getSellerSku(final long skuId, final UUID sellerId) {
+        final Sku sku =
+                skuRepository.findById(skuId).orElseThrow(() -> new SkuNotFoundException(skuId));
+        verifySeller(sku, sellerId);
+        return new SellerSkuView(
+                sku.getSkuId(),
+                sku.getProductId(),
+                sku.getPrice(),
+                sku.getAvailable(),
+                sku.getReserved(),
+                sku.isSaleEnded());
+    }
+
+    @Transactional
+    public void changePrice(final long skuId, final UUID sellerId, final long newPrice) {
+        final Sku sku = findSellerSkuForUpdate(skuId, sellerId);
+        if (sku.changePrice(newPrice)) {
+            snapshotOutbox.recordPriceChange(sku);
+        }
+    }
+
+    @Transactional
+    public void adjustAvailableStock(
+            final long skuId, final UUID sellerId, final int quantityDelta) {
+        findSellerSkuForUpdate(skuId, sellerId).adjustAvailableStock(quantityDelta);
+    }
+
+    @Transactional
+    public void endSale(final long skuId, final UUID sellerId) {
+        findSellerSkuForUpdate(skuId, sellerId).endSale();
+    }
+
+    /** SKU ID별 상품 ID를 반환한다. 없는 SKU가 하나라도 있으면 거절한다. */
+    @Transactional(readOnly = true)
+    public Map<Long, Long> getProductIds(final List<Long> skuIds) {
+        final Map<Long, Long> productIdsBySkuId =
+                skuRepository.findAllById(skuIds).stream()
+                        .collect(Collectors.toMap(Sku::getSkuId, Sku::getProductId));
+        for (final long skuId : skuIds) {
+            if (!productIdsBySkuId.containsKey(skuId)) {
+                throw new SkuNotFoundException(skuId);
+            }
+        }
+        return productIdsBySkuId;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, SkuInfo> getSkuInfos(List<Long> skuIds) {
+        return skuRepository.findAllById(skuIds).stream()
+                .collect(Collectors.toMap(Sku::getSkuId, SkuInfo::from));
+    }
+
+    /** 예약하지 않고 현재 판매가를 조회한다. 판매가 종료됐으면 주문할 수 없으므로 거절한다. */
+    @Transactional(readOnly = true)
+    public long getOrderPrice(final long skuId) {
+        final Sku sku =
+                skuRepository.findById(skuId).orElseThrow(() -> new SkuNotFoundException(skuId));
+        if (sku.isSaleEnded()) {
+            throw new SkuSaleEndedException(skuId);
+        }
+        return sku.getPrice();
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, UUID> getSellerIds(final List<Long> skuIds) {
+        return skuRepository.findAllById(skuIds).stream()
+                .collect(Collectors.toMap(Sku::getSkuId, Sku::getSellerId));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public SkuView adjustAvailable(Long skuId, int delta) {
-        Sku sku = lockSkuForChange(skuId);
-        sku.adjustAvailable(delta);
-        return SkuView.from(sku);
+    public long reserveForOrder(final long skuId, final int quantity) {
+        final Sku sku = findSkuForUpdate(skuId);
+        sku.reserve(quantity);
+        return sku.getPrice();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void reserve(Long skuId, int quantity) {
-        lockSkuForChange(skuId).reserve(quantity);
+    public void consume(final long skuId, final int quantity) {
+        findSkuForUpdate(skuId).consume(quantity);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void consume(Long skuId, int quantity) {
-        lockSkuForChange(skuId).consume(quantity);
+    public void release(final long skuId, final int quantity) {
+        findSkuForUpdate(skuId).release(quantity);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void release(Long skuId, int quantity) {
-        lockSkuForChange(skuId).release(quantity);
+    public void restock(final long skuId, final int quantity) {
+        findSkuForUpdate(skuId).restock(quantity);
     }
 
-    /** 호출 트랜잭션이 예약을 해제할 때까지 SKU 행을 잠근다. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean lockAndCheckReleaseQuantity(Long skuId, long quantity) {
-        return lockSkuForChange(skuId).canRelease(quantity);
+    private Sku findSellerSkuForUpdate(final long skuId, final UUID sellerId) {
+        final Sku sku = findSkuForUpdate(skuId);
+        verifySeller(sku, sellerId);
+        return sku;
     }
 
-    /** Order가 판매된 항목에 환불 성공을 처음 적용할 때 호출한다. 만료 후 보상 환불은 제외한다. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void restock(Long skuId, int quantity) {
-        lockSkuForChange(skuId).restock(quantity);
+    private Sku findSkuForUpdate(final long skuId) {
+        return skuRepository
+                .findLockedBySkuId(skuId)
+                .orElseThrow(() -> new SkuNotFoundException(skuId));
     }
 
-    private Sku lockSkuForChange(Long skuId) {
-        requireId(skuId);
-        return events.lockAndTrack(skuId);
-    }
-
-    private static List<Long> sortedIds(Collection<Long> ids) {
-        Objects.requireNonNull(ids, "skuIds는 필수입니다.");
-        ids.forEach(SkuService::requireId);
-        return ids.stream().distinct().sorted().toList();
-    }
-
-    private static void requireId(Long id) {
-        if (id == null || id <= 0) throw new IllegalArgumentException("ID는 양수여야 합니다.");
+    private void verifySeller(final Sku sku, final UUID sellerId) {
+        if (!sku.getSellerId().equals(sellerId)) {
+            throw new SkuOwnershipConflictException(sku.getSkuId());
+        }
     }
 }

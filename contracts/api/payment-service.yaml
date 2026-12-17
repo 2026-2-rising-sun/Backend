@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Payment Service 내부 API
-  version: 2.0.0
+  version: 2.1.0
   license:
     name: UNLICENSED
   description: >-
@@ -460,22 +460,21 @@ components:
         sellerAmounts:
           type: array
           minItems: 1
-          description: 금액 합은 amount와 같아야 한다(다르면 400 SUM_MISMATCH). sellerOrderNumber는 요청 안에서 겹치지
-            않는다.
+          description: 금액 합은 amount와 같아야 한다(다르면 400 SUM_MISMATCH). sellerId와 sellerOrderNumber는 각각
+            요청 안에서 겹치지 않는다.
           items:
             $ref: '#/components/schemas/SellerAmount'
     SellerAmount:
       type: object
       required:
-      - sellerOrderNumber
       - sellerId
       - amount
-      - commissionRate
       properties:
         sellerOrderNumber:
           type: string
           maxLength: 64
-          description: Commerce 판매자 주문 번호. 모든 결제에서 유일하다.
+          deprecated: true
+          description: 이전 Core의 판매자 주문 번호. 보내면 모든 결제에서 유일해야 한다.
         sellerId:
           type: string
           format: uuid
@@ -487,7 +486,8 @@ components:
           type: number
           minimum: 0
           maximum: 1
-          description: 주문 시점 수수료율. 소수 4자리 이하.
+          deprecated: true
+          description: 이전 Core가 보내던 주문 시점 수수료율. 소수 4자리 이하. 없으면 Payment의 설정값을 저장한다.
     CreatePayment:
       type: object
       required:

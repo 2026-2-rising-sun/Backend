@@ -2,7 +2,7 @@
 
 <!-- generated: OpenAPI -->
 
-[계약 YAML](../../../../contracts/api/payment-service.yaml) · OpenAPI 3.1.0 · 계약 2.0.0
+[계약 YAML](../../../../contracts/api/payment-service.yaml) · OpenAPI 3.1.0 · 계약 2.1.0
 
 계약에 선언된 API입니다. 실제 응답·인증·외부 서비스 실행 결과는 워크로그에서 확인합니다.
 
@@ -45,11 +45,11 @@ servers:
 | buyerId | string | 필수 |  | {&quot;format&quot;: &quot;uuid&quot;} |
 | amount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
 | expiresAt | string | 필수 | 오프셋을 포함한 결제 만료 시각. 새 결제를 만들 때 현재 이하면 400 INVALID_EXPIRES_AT(같은 orderRef가 있으면 검사하지 않는다). | {&quot;format&quot;: &quot;date-time&quot;} |
-| sellerAmounts | array | 필수 | 금액 합은 amount와 같아야 한다(다르면 400 SUM_MISMATCH). sellerOrderNumber는 요청 안에서 겹치지 않는다. | {&quot;minItems&quot;: 1} |
-| sellerAmounts&#91;&#93;.sellerOrderNumber | string | 필수 | Commerce 판매자 주문 번호. 모든 결제에서 유일하다. | {&quot;maxLength&quot;: 64} |
+| sellerAmounts | array | 필수 | 금액 합은 amount와 같아야 한다(다르면 400 SUM_MISMATCH). sellerId와 sellerOrderNumber는 각각 요청 안에서 겹치지 않는다. | {&quot;minItems&quot;: 1} |
+| sellerAmounts&#91;&#93;.sellerOrderNumber | string | 선택 | 이전 Core의 판매자 주문 번호. 보내면 모든 결제에서 유일해야 한다. | {&quot;maxLength&quot;: 64} |
 | sellerAmounts&#91;&#93;.sellerId | string | 필수 |  | {&quot;format&quot;: &quot;uuid&quot;} |
 | sellerAmounts&#91;&#93;.amount | integer | 필수 |  | {&quot;format&quot;: &quot;int64&quot;, &quot;minimum&quot;: 1} |
-| sellerAmounts&#91;&#93;.commissionRate | number | 필수 | 주문 시점 수수료율. 소수 4자리 이하. | {&quot;minimum&quot;: 0, &quot;maximum&quot;: 1} |
+| sellerAmounts&#91;&#93;.commissionRate | number | 선택 | 이전 Core가 보내던 주문 시점 수수료율. 소수 4자리 이하. 없으면 Payment의 설정값을 저장한다. | {&quot;minimum&quot;: 0, &quot;maximum&quot;: 1} |
 
 ```json
 {
@@ -1210,22 +1210,21 @@ components:
         sellerAmounts:
           type: array
           minItems: 1
-          description: 금액 합은 amount와 같아야 한다(다르면 400 SUM_MISMATCH). sellerOrderNumber는
-            요청 안에서 겹치지 않는다.
+          description: 금액 합은 amount와 같아야 한다(다르면 400 SUM_MISMATCH). sellerId와 sellerOrderNumber는
+            각각 요청 안에서 겹치지 않는다.
           items:
             $ref: '#/components/schemas/SellerAmount'
     SellerAmount:
       type: object
       required:
-      - sellerOrderNumber
       - sellerId
       - amount
-      - commissionRate
       properties:
         sellerOrderNumber:
           type: string
           maxLength: 64
-          description: Commerce 판매자 주문 번호. 모든 결제에서 유일하다.
+          deprecated: true
+          description: 이전 Core의 판매자 주문 번호. 보내면 모든 결제에서 유일해야 한다.
         sellerId:
           type: string
           format: uuid
@@ -1237,7 +1236,8 @@ components:
           type: number
           minimum: 0
           maximum: 1
-          description: 주문 시점 수수료율. 소수 4자리 이하.
+          deprecated: true
+          description: 이전 Core가 보내던 주문 시점 수수료율. 소수 4자리 이하. 없으면 Payment의 설정값을 저장한다.
     CreatePaymentEnvelope:
       type: object
       required:
@@ -1569,4 +1569,4 @@ components:
         허용 목록 밖의 /v1/internal 경로는 토큰이 맞아도 403이다.
 ```
 
-입력 SHA-256: `9e5ecc7d6b1d57e8bb331dce3e828eda2bdb80f1287230a7bc14d73372901d28`
+입력 SHA-256: `9543311c390838bbad0acdd00daed263a420775d962c76eb4b04f980d787af1d`
