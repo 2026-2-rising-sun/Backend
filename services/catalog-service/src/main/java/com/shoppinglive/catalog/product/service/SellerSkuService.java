@@ -8,6 +8,8 @@ import com.shoppinglive.common.core.ErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 판매자의 가격·재고 변경을 원본을 가진 Core에 전달한다. Core를 호출하는 동안에는 DB 트랜잭션을 열지 않는다. */
 @Service
@@ -16,10 +18,15 @@ public class SellerSkuService {
 
     private final ManagedProductRepository products;
     private final CoreSkuClient core;
+    private final TransactionTemplate transactions;
 
-    public SellerSkuService(ManagedProductRepository products, CoreSkuClient core) {
+    public SellerSkuService(
+            ManagedProductRepository products,
+            CoreSkuClient core,
+            PlatformTransactionManager transactionManager) {
         this.products = products;
         this.core = core;
+        this.transactions = new TransactionTemplate(transactionManager);
     }
 
     /** Core를 먼저 바꾼다. 그 뒤 Catalog 저장에 실패하면 같은 가격으로 다시 요청해 맞춘다. */
@@ -30,10 +37,14 @@ public class SellerSkuService {
         } catch (CoreSkuRequestException failure) {
             throw toBusinessException(failure, skuId, "가격 변경 결과를 확인하지 못했습니다. 같은 가격으로 다시 시도해 주세요.");
         }
-        products.updatePrice(skuId, price);
+        transactions.executeWithoutResult(
+                status -> {
+                    products.lock(productId);
+                    products.updatePrice(productId, skuId, price);
+                });
     }
 
-    /** 같은 요청을 다시 보내면 두 번 적용되므로 실패해도 재시도하지 않는다. 화면의 재고는 바꾸지 않는다. */
+    /** 같은 요청을 다시 보내면 두 번 적용되므로 실패해도 재시도하지 않는다. 화면의 재고는 Core의 이벤트를 받아 바꾼다. */
     public void adjustStock(String sellerId, long productId, long skuId, int quantityDelta) {
         requireEditableSku(sellerId, productId, skuId);
         try {
