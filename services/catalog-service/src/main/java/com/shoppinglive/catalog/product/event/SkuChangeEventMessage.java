@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.common.events.EventEnvelope;
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.util.Optional;
 
 /**
  * Core가 보낸 SKU의 현재 가격 또는 주문 가능 재고.
@@ -15,6 +16,8 @@ import java.time.Instant;
 public record SkuChangeEventMessage(long skuId, Type type, long value) {
     public static final String TOPIC = "commerce.catalog.sku-changes.v1";
     private static final String SOURCE = "commercecore-service";
+    private static final String PRICE_CHANGED = "SkuPriceChanged";
+    private static final String STOCK_CHANGED = "SkuInventorySnapshotChanged";
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     public enum Type {
@@ -22,15 +25,23 @@ public record SkuChangeEventMessage(long skuId, Type type, long value) {
         STOCK
     }
 
-    static SkuChangeEventMessage parse(String key, String raw) {
+    /** 재입고처럼 Catalog가 쓰지 않는 이벤트면 비어 있다. */
+    static Optional<SkuChangeEventMessage> parse(String key, String raw) {
         if (raw == null) throw new InvalidMessageException("메시지 값이 비어 있습니다.", null);
         try {
             JsonNode root = MAPPER.readTree(raw);
+            String eventType = root.path("eventType").asText();
+            if (eventType.isBlank()) {
+                throw new IllegalArgumentException("이벤트 종류가 없습니다.");
+            }
+            if (!eventType.equals(PRICE_CHANGED) && !eventType.equals(STOCK_CHANGED)) {
+                return Optional.empty();
+            }
             JsonNode payload = root.path("payload");
             var envelope =
                     new EventEnvelope<>(
                             root.path("eventId").asText(),
-                            root.path("eventType").asText(),
+                            eventType,
                             (int) number(root, "schemaVersion", 1, 1),
                             root.path("source").asText(),
                             root.path("aggregateId").asText(),
@@ -43,19 +54,16 @@ public record SkuChangeEventMessage(long skuId, Type type, long value) {
                     || !expectedKey.equals(key)) {
                 throw new IllegalArgumentException("발행 서비스나 SKU 키가 계약과 다릅니다.");
             }
-            return switch (envelope.eventType()) {
-                case "SkuPriceChanged" -> {
-                    number(payload, "priceVersion", 1, Long.MAX_VALUE);
-                    yield new SkuChangeEventMessage(
-                            skuId, Type.PRICE, number(payload, "price", 1, Long.MAX_VALUE));
-                }
-                case "SkuInventorySnapshotChanged" -> {
-                    number(payload, "inventoryVersion", 1, Long.MAX_VALUE);
-                    yield new SkuChangeEventMessage(
-                            skuId, Type.STOCK, number(payload, "available", 0, Integer.MAX_VALUE));
-                }
-                default -> throw new IllegalArgumentException("지원하지 않는 이벤트입니다.");
-            };
+            if (eventType.equals(PRICE_CHANGED)) {
+                number(payload, "priceVersion", 1, Long.MAX_VALUE);
+                return Optional.of(
+                        new SkuChangeEventMessage(
+                                skuId, Type.PRICE, number(payload, "price", 1, Long.MAX_VALUE)));
+            }
+            number(payload, "inventoryVersion", 1, Long.MAX_VALUE);
+            return Optional.of(
+                    new SkuChangeEventMessage(
+                            skuId, Type.STOCK, number(payload, "available", 0, Integer.MAX_VALUE)));
         } catch (JsonProcessingException | IllegalArgumentException | DateTimeException failure) {
             throw new InvalidMessageException("SKU 변경 이벤트가 계약과 다릅니다.", failure);
         }

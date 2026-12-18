@@ -26,7 +26,8 @@ public class CouponInfoOutbox {
                 "CouponCreated",
                 definition.getCouponId(),
                 definition.getCreatedAt(),
-                couponSnapshotService.toSnapshot(definition));
+                new CouponInfo(
+                        couponSnapshotService.toSnapshot(definition), definition.getSellerId()));
     }
 
     /** 마지막 한 장을 발급했으면 소진 이벤트도 함께 저장한다. */
@@ -37,9 +38,17 @@ public class CouponInfoOutbox {
                 definition.getCouponId(),
                 coupon.getCreatedAt(),
                 new IssuedCoupon(
-                        snapshot, coupon.getMemberId(), coupon.getId(), coupon.getCreatedAt()));
+                        snapshot,
+                        definition.getSellerId(),
+                        coupon.getMemberId(),
+                        coupon.getId(),
+                        coupon.getCreatedAt()));
         if (definition.isSoldOut()) {
-            record("CouponSoldOut", definition.getCouponId(), coupon.getCreatedAt(), snapshot);
+            record(
+                    "CouponSoldOut",
+                    definition.getCouponId(),
+                    coupon.getCreatedAt(),
+                    new CouponInfo(snapshot, definition.getSellerId()));
         }
     }
 
@@ -50,8 +59,11 @@ public class CouponInfoOutbox {
                         eventType, 1, "commercecore-service", couponId, occurredAt, payload));
     }
 
+    private record CouponInfo(@JsonUnwrapped CouponDisplaySnapshot snapshot, UUID sellerId) {}
+
     private record IssuedCoupon(
             @JsonUnwrapped CouponDisplaySnapshot snapshot,
+            UUID sellerId,
             UUID memberId,
             String memberCouponId,
             Instant claimedAt) {}

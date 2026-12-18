@@ -6,6 +6,7 @@ import com.shoppinglive.commercecore.order.dto.OrderPayment;
 import com.shoppinglive.commercecore.order.dto.SellerAmount;
 import com.shoppinglive.commercecore.order.entity.Order;
 import com.shoppinglive.commercecore.order.entity.OrderItem;
+import com.shoppinglive.commercecore.order.event.OrderEventOutbox;
 import com.shoppinglive.commercecore.order.event.PaymentCompensationOutbox;
 import com.shoppinglive.commercecore.order.exception.OrderAmountChangedException;
 import com.shoppinglive.commercecore.order.exception.OrderNotFoundException;
@@ -37,6 +38,7 @@ public class OrderPaymentService {
     private final SkuService skuService;
     private final CartService cartService;
     private final PaymentCompensationOutbox paymentCompensationOutbox;
+    private final OrderEventOutbox orderEventOutbox;
 
     /**
      * 주문서의 재고와 쿠폰을 예약하고 결제 기한을 정한다. 이미 결제 대기 중이면 예약과 기한을 유지한다.
@@ -77,6 +79,7 @@ public class OrderPaymentService {
         boolean started = order.getStatus() == Order.Status.PENDING;
         if (started) {
             order.startApproval(now, now.plus(APPROVAL_RESULT_LIMIT));
+            orderEventOutbox.recordPaymentStarted(order, findItems(order), now);
         }
         return new ApprovalStart(
                 order.getId(),
@@ -97,8 +100,12 @@ public class OrderPaymentService {
         return order.getStatus();
     }
 
-    /** 결제되지 않은 것이 확실할 때만 호출한다. 다른 시도의 늦은 응답이면 현재 상태를 바꾸지 않는다. */
-    public Order.Status declineApproval(long orderId, Instant resultDeadline) {
+    /**
+     * 결제되지 않은 것이 확실할 때만 호출한다. 다른 시도의 늦은 응답이면 현재 상태를 바꾸지 않는다.
+     *
+     * @param reason 고객에게 보여 줄 거절 사유. Payment가 사유를 주지 않았으면 null이다.
+     */
+    public Order.Status declineApproval(long orderId, Instant resultDeadline, String reason) {
         Order order = findOrderForUpdate(orderId);
         boolean currentAttempt =
                 order.getStatus() == Order.Status.PROCESSING
@@ -106,8 +113,10 @@ public class OrderPaymentService {
         if (currentAttempt) {
             Instant now = orderRepository.databaseTime();
             order.declineApproval(now);
+            List<OrderItem> orderItems = findItems(order);
+            orderEventOutbox.recordPaymentDeclined(order, orderItems, reason, now);
             if (order.getStatus() == Order.Status.EXPIRED) {
-                cancelItems(order, findItems(order), now);
+                cancelItems(order, orderItems, now);
             }
         }
         return order.getStatus();
@@ -123,6 +132,7 @@ public class OrderPaymentService {
             return;
         }
         List<OrderItem> orderItems = findItems(order);
+        orderEventOutbox.recordExpired(order, orderItems, now);
         cancelItems(order, orderItems, now);
         // 응답만 유실되고 결제됐을 수 있으므로 실제 결제 여부 확인과 환불을 Payment에 맡긴다.
         if (approvalRequested) {
@@ -144,6 +154,7 @@ public class OrderPaymentService {
         }
         orderReservationService.confirm(order.getMemberId(), orderItems);
         orderItems.forEach(item -> item.markPaid(now));
+        orderEventOutbox.recordPaid(order, orderItems, now);
     }
 
     private List<SellerAmount> sellerAmounts(List<OrderItem> orderItems) {

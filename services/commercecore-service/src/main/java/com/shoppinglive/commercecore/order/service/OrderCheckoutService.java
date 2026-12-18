@@ -64,7 +64,8 @@ public class OrderCheckoutService {
     Order.Status applyApprovalResult(long orderId, Instant resultDeadline, ApprovalResult result) {
         return switch (result.outcome()) {
             case APPROVED -> orderPaymentService.confirmApproval(orderId);
-            case DECLINED -> orderPaymentService.declineApproval(orderId, resultDeadline);
+            case DECLINED ->
+                    orderPaymentService.declineApproval(orderId, resultDeadline, result.message());
             case UNKNOWN -> Order.Status.PROCESSING;
         };
     }

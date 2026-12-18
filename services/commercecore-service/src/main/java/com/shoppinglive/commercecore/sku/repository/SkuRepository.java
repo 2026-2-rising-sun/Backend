@@ -1,5 +1,6 @@
 package com.shoppinglive.commercecore.sku.repository;
 
+import com.shoppinglive.commercecore.sku.dto.SkuOwner;
 import com.shoppinglive.commercecore.sku.entity.Sku;
 import jakarta.persistence.LockModeType;
 import java.util.List;
@@ -25,6 +26,13 @@ public interface SkuRepository extends JpaRepository<Sku, Long> {
             """,
             nativeQuery = true)
     List<Sku> findInventoryChangesForUpdate(@Param("batchSize") final int batchSize);
+
+    @Query(
+            """
+            select new com.shoppinglive.commercecore.sku.dto.SkuOwner(s.skuId, s.productId, s.sellerId)
+            from Sku s where s.skuId in :skuIds
+            """)
+    List<SkuOwner> findOwners(@Param("skuIds") final List<Long> skuIds);
 
     @Modifying
     @Query(

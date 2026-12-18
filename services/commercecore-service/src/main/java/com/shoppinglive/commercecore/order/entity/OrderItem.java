@@ -40,6 +40,14 @@ public class OrderItem {
     @Column(name = "product_version", nullable = false, updatable = false)
     private int productVersion;
 
+    /** 주문 당시 상품 이름. 저장을 시작하기 전의 주문에는 없다. */
+    @Column(name = "product_name", updatable = false, length = 100)
+    private String productName;
+
+    /** 주문 당시 옵션 이름. 옵션이 없는 상품에도 없다. */
+    @Column(name = "option_name", updatable = false)
+    private String optionName;
+
     @Column(name = "quantity", nullable = false, updatable = false)
     private int quantity;
 
@@ -67,6 +75,8 @@ public class OrderItem {
             long orderId,
             long skuId,
             int productVersion,
+            String productName,
+            String optionName,
             int quantity,
             String memberCouponId,
             Instant now) {
@@ -77,6 +87,8 @@ public class OrderItem {
         item.orderId = orderId;
         item.skuId = skuId;
         item.productVersion = productVersion;
+        item.productName = productName;
+        item.optionName = optionName;
         item.quantity = quantity;
         item.memberCouponId = memberCouponId;
         item.createdAt = item.updatedAt = now;
