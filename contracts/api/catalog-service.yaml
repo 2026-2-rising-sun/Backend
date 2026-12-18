@@ -228,10 +228,12 @@ paths:
                         options:
                         - {type: COLOR, value: 흰색}
                         price: 19000
+                        available: 5
                       - skuId: 100001
                         options:
                         - {type: COLOR, value: 검정}
                         price: 21000
+                        available: 0
                     error: null
                 normal:
                   value:
@@ -1617,7 +1619,7 @@ components:
           description: 고른 옵션으로 SKU ID를 찾는 목록. 옵션이 없는 상품도 options가 빈 SKU 하나가 있다. 이전 Core 상품은 빈 목록이다.
           items:
             type: object
-            required: [skuId, options, price]
+            required: [skuId, options, price, available]
             properties:
               skuId: {type: integer, format: int64}
               options:
@@ -1628,6 +1630,10 @@ components:
                 type: integer
                 format: int64
                 description: 표시용 가격. 주문 금액은 Core가 계산한다.
+              available:
+                type: integer
+                minimum: 0
+                description: 표시용 재고. 0이면 화면이 품절로 보고 재입고 알림 신청을 받는다. 주문과 재고 변경이 1분 남짓 늦게 보일 수 있다.
     ProductCoupon:
       type: object
       required:

@@ -36,8 +36,11 @@ public record PublicProductDetailResponse(
         DeliveryType deliveryType,
         List<Sku> skus) {
 
-    /** 옵션이 없는 상품도 options 가 빈 SKU 하나가 있다. price 는 표시용이며 주문 금액은 Core 가 계산한다. */
-    public record Sku(long skuId, List<SkuOption> options, long price) {}
+    /**
+     * 옵션이 없는 상품도 options 가 빈 SKU 하나가 있다. price 는 표시용이며 주문 금액은 Core 가 계산한다. available 이 0이면 화면이 품절로
+     * 보고 재입고 알림 신청을 받는다.
+     */
+    public record Sku(long skuId, List<SkuOption> options, long price, int available) {}
 
     public static PublicProductDetailResponse from(PublicProductDetail detail) {
         return new PublicProductDetailResponse(
@@ -56,7 +59,13 @@ public record PublicProductDetailResponse(
                 detail.freeShipping(),
                 detail.deliveryType(),
                 detail.skus().stream()
-                        .map(sku -> new Sku(sku.skuId(), sku.options(), sku.price()))
+                        .map(
+                                sku ->
+                                        new Sku(
+                                                sku.skuId(),
+                                                sku.options(),
+                                                sku.price(),
+                                                sku.available()))
                         .toList());
     }
 }

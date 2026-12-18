@@ -356,9 +356,9 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
                 .isEqualTo(
                         mapper.readTree(
                                 """
-                                [{"skuId":%d,"options":[{"type":"COLOR","value":"흰색"}],"price":15000},
-                                 {"skuId":%d,"options":[{"type":"COLOR","value":"검정"}],"price":21000},
-                                 {"skuId":%d,"options":[{"type":"COLOR","value":"빨강"}],"price":19000}]
+                                [{"skuId":%d,"options":[{"type":"COLOR","value":"흰색"}],"price":15000,"available":0},
+                                 {"skuId":%d,"options":[{"type":"COLOR","value":"검정"}],"price":21000,"available":2},
+                                 {"skuId":%d,"options":[{"type":"COLOR","value":"빨강"}],"price":19000,"available":3}]
                                 """
                                         .formatted(firstSku, firstSku + 1, firstSku + 2)));
         assertThat(detail.path("price").asLong()).isEqualTo(19000);
@@ -382,7 +382,7 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
         assertThat(detail.path("skus"))
                 .isEqualTo(
                         mapper.readTree(
-                                "[{\"skuId\":%d,\"options\":[],\"price\":1000}]"
+                                "[{\"skuId\":%d,\"options\":[],\"price\":1000,\"available\":0}]"
                                         .formatted(created.at("/skus/0/skuId").asLong())));
         assertThat(detail.path("salesStatus").asText()).isEqualTo("SOLD_OUT");
         assertThat(detail.path("price").asLong()).isEqualTo(1000);
