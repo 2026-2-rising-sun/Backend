@@ -25,9 +25,9 @@
 
 ## 서비스 간 이벤트
 
-![전체 토픽과 이벤트 목표 설계](docs/assets/diagrams/svg/event-topics-target.svg)
+![전체 토픽과 이벤트](docs/assets/diagrams/svg/event-topics-target.svg)
 
-앞으로 구현할 목표 설계입니다. 왼쪽 서비스가 이벤트를 발행하고 오른쪽 서비스가 받습니다.
+왼쪽 서비스가 이벤트를 발행하고 오른쪽 서비스가 받습니다.
 [주문 알림 spec](docs/specs/529-order-notifications/spec.md) · [분석 서버 spec](docs/specs/530-analytics-service/spec.md)
 
 ## 핵심 흐름
