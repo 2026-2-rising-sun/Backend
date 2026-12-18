@@ -1,7 +1,7 @@
 # ADR 0478: 행동 로그는 Catalog outbox에 남기고 CDC로 보낸다
 
-결정 상태: 채택. 별도 팀 합의 없이 아래 추천값으로 구현하고 #477·#478을 닫았다(2026-12-13).
-구현 상태: 완료. 수집은 Catalog [behavior](../../services/catalog-service/src/main/java/com/shoppinglive/catalog/behavior) 패키지(#479, PR #495), 전달은 Infra CDC(Infra PR #112), 화면 기록 함수는 Frontend(PR #98, #99)에서 했다. 형식은 [수집 API](../../contracts/api/catalog-service.yaml)와 [행동 이벤트](../../contracts/events/catalog-behavior.yaml) 계약이 원본이다.
+결정 상태: 대체됨([ADR 0530-1](0530-1-behavior-direct-kafka.md)). 저장 위치와 전달 방식이 바뀌었다. 기록 범위와 방문 규칙은 그대로 쓴다.
+구현 상태: 완료한 뒤 #530에서 바꿨다. 수집은 Catalog behavior 패키지(#479, PR #495), 전달은 Infra CDC(Infra PR #112), 화면 기록 함수는 Frontend(PR #98, #99)에서 했다. 지금 코드와 계약은 ADR 0530-1을 따른다.
 
 ## 문제
 

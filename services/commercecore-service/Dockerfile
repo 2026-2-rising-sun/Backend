@@ -19,6 +19,7 @@ COPY services/commercecore-service/build.gradle.kts services/commercecore-servic
 COPY services/live-service/build.gradle.kts services/live-service/
 COPY services/notification-service/build.gradle.kts services/notification-service/
 COPY services/payment-service/build.gradle.kts services/payment-service/
+COPY services/analytics-service/build.gradle.kts services/analytics-service/
 RUN --mount=type=cache,target=/root/.gradle \
     ./gradlew --no-daemon :services:commercecore-service:dependencies --configuration runtimeClasspath
 

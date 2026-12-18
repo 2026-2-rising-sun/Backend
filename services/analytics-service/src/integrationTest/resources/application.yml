@@ -1,0 +1,18 @@
+# 테스트 classpath 에서 main 의 application.yml 을 통째로 가린다(병합되지 않음).
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+shoppinglive:
+  analytics:
+    clickhouse:
+      # 연결하지 않는다. 연결 풀을 만들 때 필요한 값만 채운다.
+      url: jdbc:clickhouse://localhost:1/analytics
+      username: test
+      password: test

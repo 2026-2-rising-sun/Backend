@@ -10,11 +10,12 @@ const serviceKeys = {
     'MEMBER_JWT_PRIVATE_KEY_LOCATION', 'MEMBER_JWT_KEY_ID',
     'MEMBER_ACCESS_TOKEN_TTL', 'MEMBER_REFRESH_TOKEN_TTL',
     'CATALOG_MEMBER_SERVICE_TOKEN', 'COMMERCECORE_MEMBER_SERVICE_TOKEN',
-    'NOTIFICATION_MEMBER_SERVICE_TOKEN',
+    'NOTIFICATION_MEMBER_SERVICE_TOKEN', 'ANALYTICS_MEMBER_SERVICE_TOKEN',
   ],
   catalog: [
     'MEMBER_SESSION_BASE_URL', 'CATALOG_MEMBER_SERVICE_TOKEN',
     'CATALOG_COMMERCECORE_SERVICE_TOKEN', 'COMMERCECORE_CATALOG_SERVICE_TOKEN',
+    'ANALYTICS_CATALOG_SERVICE_TOKEN',
   ],
   commercecore: [
     'MEMBER_SESSION_BASE_URL', 'COMMERCECORE_MEMBER_SERVICE_TOKEN',
@@ -23,6 +24,7 @@ const serviceKeys = {
   ],
   payment: ['COMMERCECORE_PAYMENT_SERVICE_TOKEN'],
   notification: ['MEMBER_SESSION_BASE_URL', 'NOTIFICATION_MEMBER_SERVICE_TOKEN'],
+  analytics: ['MEMBER_SESSION_BASE_URL', 'ANALYTICS_MEMBER_SERVICE_TOKEN'],
 };
 const appKeys = [...new Set(Object.values(serviceKeys).flat())];
 
@@ -117,7 +119,7 @@ function execute(args) {
   const keys = service === 'apps' ? appKeys : serviceKeys[service];
   if (!keys || option !== '--env' || !envPath || separator !== '--' || !command) {
     throw new Error(
-      '사용법: auth-env.cjs exec <member|catalog|commercecore|payment|notification|apps> --env <env.json> -- <command> [args]',
+      '사용법: auth-env.cjs exec <member|catalog|commercecore|payment|notification|analytics|apps> --env <env.json> -- <command> [args]',
     );
   }
   let record;

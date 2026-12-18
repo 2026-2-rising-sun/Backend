@@ -29,7 +29,8 @@ class LocalServiceCallersTest {
                                                     ServiceCallerProperties.class)
                                             .get();
                             assertThat(callers.serviceTokens())
-                                    .containsOnlyKeys("catalog", "commercecore", "notification");
+                                    .containsOnlyKeys(
+                                            "catalog", "commercecore", "notification", "analytics");
                         });
     }
 

@@ -17,6 +17,7 @@ shoppinglive:
       catalog: ${CATALOG_MEMBER_SERVICE_TOKEN}
       commercecore: ${COMMERCECORE_MEMBER_SERVICE_TOKEN}
       notification: ${NOTIFICATION_MEMBER_SERVICE_TOKEN}
+      analytics: ${ANALYTICS_MEMBER_SERVICE_TOKEN}
 
 member:
   auth:

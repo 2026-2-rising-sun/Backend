@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   license:
     name: UNLICENSED
-  description: 구매자 행동 기록을 받아 Kafka로 보낸다. 지표 정의와 저장은 ClickHouse가 맡고, 이 서비스는 DB를 두지 않는다.
+  description: 구매자 행동 기록을 받아 Kafka로 보내고, 판매자에게 자기 상품의 매출 지표를 보여 준다. 지표 정의와 저장은 ClickHouse가 맡고, 이 서비스는 DB를 두지 않는다.
 servers:
 - url: http://localhost:8087
   description: Analytics 서비스 로컬 실행 주소 (port 8087)
@@ -13,6 +13,8 @@ security:
 tags:
 - name: Behavior Event
   description: 구매자 행동 기록 수집
+- name: Seller Metrics
+  description: 판매자 본인 상품의 매출, SKU 순위, 쿠폰 성과. 판매자는 토큰으로만 정하고, 결제한 주문과 환불 완료를 기준으로 센다.
 paths:
   /v1/behavior-events:
     post:
@@ -109,7 +111,103 @@ paths:
                       code: SERVICE_UNAVAILABLE
                       message: 잠시 후 다시 시도해 주세요.
                       requestId: request-001
+  /v1/seller/sales-summary:
+    get:
+      tags: [Seller Metrics]
+      operationId: getSellerSalesSummary
+      summary: 기간 매출 요약
+      description: 기간 안에 결제된 본인 품목의 주문 수, 판매 수량, 매출과 같은 기간에 환불이 끝난 금액을 준다. 여러 판매자의 품목이 섞인 주문에서는 본인 품목만 센다. 매출은 품목 금액에서 쿠폰 할인을 뺀 값이고, 환불은 환불이 끝난 날짜로 센다. 기록이 없으면 모두 0이다.
+      x-required-roles: [SELLER]
+      parameters:
+        - { $ref: '#/components/parameters/From' }
+        - { $ref: '#/components/parameters/To' }
+      responses:
+        '200':
+          description: 매출 요약
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, error]
+                properties:
+                  success: { const: true }
+                  error: { type: 'null' }
+                  data: { $ref: '#/components/schemas/SalesSummary' }
+              example: { success: true, data: { orderCount: 2, quantity: 3, salesAmount: 70000, refundAmount: 45000, netSalesAmount: 25000 }, error: null }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/seller/sku-rankings:
+    get:
+      tags: [Seller Metrics]
+      operationId: getSellerSkuRankings
+      summary: SKU 판매 순위
+      description: 기간 매출이 큰 순서로 본인 SKU를 최대 20개 준다. 매출이 같으면 SKU ID 순이다. 상품명과 옵션명은 기간 안의 마지막 주문에 적힌 값이다.
+      x-required-roles: [SELLER]
+      parameters:
+        - { $ref: '#/components/parameters/From' }
+        - { $ref: '#/components/parameters/To' }
+      responses:
+        '200':
+          description: SKU 순위
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, error]
+                properties:
+                  success: { const: true }
+                  error: { type: 'null' }
+                  data: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/SkuRanking' } }
+              example: { success: true, data: [{ skuId: 505, productId: 501, productName: 가을 니트, optionName: 아이보리 / M, quantity: 3, salesAmount: 70000, refundAmount: 45000 }], error: null }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/seller/coupon-performance:
+    get:
+      tags: [Seller Metrics]
+      operationId: getSellerCouponPerformance
+      summary: 쿠폰 성과
+      description: 본인이 만든 쿠폰마다 기간 안의 발급 수, 그 발급분 중 사용된 수, 쿠폰을 쓴 주문 수와 할인액, 쿠폰을 쓴 본인 품목의 매출을 준다. 매출이 큰 순서다. 발급은 발급일, 주문·할인·매출은 결제일 기준이다. 환불로 쿠폰을 돌려받아도 사용으로 남는다.
+      x-required-roles: [SELLER]
+      parameters:
+        - { $ref: '#/components/parameters/From' }
+        - { $ref: '#/components/parameters/To' }
+      responses:
+        '200':
+          description: 쿠폰별 성과
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, error]
+                properties:
+                  success: { const: true }
+                  error: { type: 'null' }
+                  data: { type: array, items: { $ref: '#/components/schemas/CouponPerformance' } }
+              example: { success: true, data: [{ couponId: 33333333-3333-4333-8333-333333333334, name: 가을 쿠폰, issuedCount: 120, usedCount: 45, orderCount: 44, discountAmount: 44000, salesAmount: 1280000 }], error: null }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 components:
+  parameters:
+    From:
+      name: from
+      in: query
+      required: true
+      description: 조회 시작일(한국 날짜, 포함).
+      schema: { type: string, format: date }
+      example: '2026-12-01'
+    To:
+      name: to
+      in: query
+      required: true
+      description: 조회 종료일(한국 날짜, 포함). from보다 빠르거나 기간이 92일을 넘으면 400이다.
+      schema: { type: string, format: date }
+      example: '2026-12-18'
   securitySchemes:
     BearerAuth:
       $ref: ./common.yaml#/components/securitySchemes/BearerAuth
@@ -128,6 +226,36 @@ components:
                 error:
                   code: UNAUTHORIZED
                   message: 인증이 필요합니다.
+                  requestId: request-001
+    Forbidden:
+      description: 판매자가 아님
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            forbidden:
+              value:
+                success: false
+                data: null
+                error:
+                  code: FORBIDDEN
+                  message: 권한이 없습니다.
+                  requestId: request-001
+    Unavailable:
+      description: ClickHouse에서 지표를 읽지 못했거나 Member 세션을 확인하지 못함
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            unavailable:
+              value:
+                success: false
+                data: null
+                error:
+                  code: SERVICE_UNAVAILABLE
+                  message: 잠시 후 다시 시도해 주세요.
                   requestId: request-001
     BadRequest:
       description: 요청 형식 또는 값이 올바르지 않음
@@ -204,11 +332,11 @@ components:
         visitorId:
           type: string
           format: uuid
-          description: 브라우저마다 하나인 방문자 ID.
+          description: 브라우저마다 하나인 방문자 ID. localStorage에 두고 브라우저가 지우기 전까지 쓴다. 로그인과 관계없다.
         sessionId:
           type: string
           format: uuid
-          description: 방문 한 번의 ID.
+          description: 방문 한 번의 ID. 30분 동안 기록이 없으면 새로 만든다. 탭이 여러 개여도 한 방문이 되도록 localStorage에 마지막 기록 시각과 함께 둔다.
         screen:
           $ref: '#/components/schemas/BehaviorScreen'
         referrerScreen:
@@ -325,3 +453,34 @@ components:
           $ref: '#/components/schemas/BehaviorEventResult'
         error:
           type: 'null'
+    SalesSummary:
+      type: object
+      required: [orderCount, quantity, salesAmount, refundAmount, netSalesAmount]
+      properties:
+        orderCount: { type: integer, minimum: 0, description: 본인 품목이 든 결제 주문 수. }
+        quantity: { type: integer, minimum: 0, description: 판매 수량. }
+        salesAmount: { type: integer, format: int64, minimum: 0, description: 매출(원). 품목 금액에서 쿠폰 할인을 뺀 값. }
+        refundAmount: { type: integer, format: int64, minimum: 0, description: 기간 안에 환불이 끝난 금액(원). }
+        netSalesAmount: { type: integer, format: int64, description: 매출에서 환불을 뺀 값(원). 이전 기간 주문의 환불이 몰리면 음수일 수 있다. }
+    SkuRanking:
+      type: object
+      required: [skuId, productId, productName, optionName, quantity, salesAmount, refundAmount]
+      properties:
+        skuId: { type: integer, format: int64 }
+        productId: { type: integer, format: int64 }
+        productName: { type: string }
+        optionName: { type: string, description: 옵션이 없는 상품은 빈 문자열. }
+        quantity: { type: integer, minimum: 0 }
+        salesAmount: { type: integer, format: int64, minimum: 0 }
+        refundAmount: { type: integer, format: int64, minimum: 0 }
+    CouponPerformance:
+      type: object
+      required: [couponId, name, issuedCount, usedCount, orderCount, discountAmount, salesAmount]
+      properties:
+        couponId: { type: string }
+        name: { type: string }
+        issuedCount: { type: integer, minimum: 0, description: 기간 안에 발급된 수. }
+        usedCount: { type: integer, minimum: 0, description: 기간 안에 발급된 쿠폰 중 지금까지 사용된 수. }
+        orderCount: { type: integer, minimum: 0, description: 기간 안에 이 쿠폰을 쓴 결제 주문 수. }
+        discountAmount: { type: integer, format: int64, minimum: 0, description: 쿠폰 할인액(원). }
+        salesAmount: { type: integer, format: int64, minimum: 0, description: 쿠폰을 쓴 본인 품목의 매출(원). }

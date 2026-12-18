@@ -1,6 +1,6 @@
 # Backend 앱을 Docker로 실행하기
 
-Member·Catalog·CommerceCore·Notification·Payment 5개 앱을 각 서비스의 Dockerfile로 빌드하고 [Compose 파일](docker-compose.yml)로 실행한다. PostgreSQL·Kafka·가짜 토스는 Infra 스택을 사용한다. 명령은 Backend 저장소 루트에서 실행하며 Docker Compose v2와 Node.js가 필요하다.
+Member·Catalog·CommerceCore·Notification·Payment·Analytics 6개 앱을 각 서비스의 Dockerfile로 빌드하고 [Compose 파일](docker-compose.yml)로 실행한다. PostgreSQL·Kafka·가짜 토스는 Infra 스택을 사용한다. 명령은 Backend 저장소 루트에서 실행하며 Docker Compose v2와 Node.js가 필요하다.
 
 ## 사전 준비
 
@@ -49,7 +49,7 @@ for (const [source, target] of [
 
 ```sh
 (
-  for service in member catalog commercecore notification payment; do
+  for service in member catalog commercecore notification payment analytics; do
     docker compose build "$service" || exit 1
   done
 ) &&
@@ -60,7 +60,7 @@ node scripts/local/auth-env.cjs exec apps --env "$AUTH_ENV" -- \
 컨테이너가 떴다고 앱이 준비된 것은 아니다. readiness가 `UP`인지 확인한다.
 
 ```sh
-for port in 8081 8082 8083 8085 8086; do
+for port in 8081 8082 8083 8085 8086 8087; do
   curl --fail --max-time 5 --retry 60 --retry-delay 5 --retry-all-errors \
     "http://localhost:${port}/actuator/health/readiness"
 done
@@ -93,6 +93,7 @@ docker compose down
 | commercecore | 8083 | commercecore | Member·Payment·Catalog |
 | notification | 8085 | notification | Member |
 | payment | 8086 | payment | Kafka·가짜 토스 |
+| analytics | 8087 | 없음 | Member, Kafka, ClickHouse(판매자 지표만) |
 
 모든 앱은 `local` 프로필과 컨테이너 포트 `8080`을 쓰고 `127.0.0.1`에만 공개한다. 미들웨어 주소는 `postgres:5432`, `kafka:9092`다.
 
@@ -101,13 +102,14 @@ docker compose down
 | `BACKEND_DOCKER_PROJECT` | `shoppinglive-apps` |
 | `BACKEND_DOCKER_NETWORK` | `shoppinglive-local_default` |
 | `<서비스>_DOCKER_PORT` | 위 표의 포트. 예: `COMMERCECORE_DOCKER_PORT=18083` |
-| `<서비스>_DOCKER_DATABASE_URL` | `jdbc:postgresql://postgres:5432/<서비스 DB>` |
+| `<서비스>_DOCKER_DATABASE_URL` | `jdbc:postgresql://postgres:5432/<서비스 DB>` (Analytics 제외) |
 | `<서비스>_DOCKER_IMAGE` | `shoppinglive-<서비스>:local` |
 | `<호출자>_DOCKER_MEMBER_BASE_URL` | `http://member:8080` |
 | `CATALOG_DOCKER_COMMERCECORE_BASE_URL` | `http://commercecore:8080` |
 | `COMMERCECORE_DOCKER_PAYMENT_BASE_URL` | `http://payment:8080` |
 | `COMMERCECORE_DOCKER_CATALOG_BASE_URL` | `http://catalog:8080` |
 | `PAYMENT_DOCKER_TOSS_BASE_URL` | `http://toss-mock:8080` (가짜 토스) |
+| `ANALYTICS_DOCKER_CLICKHOUSE_URL` / `CLICKHOUSE_API_PASSWORD` | `jdbc:clickhouse://clickhouse:8123/analytics` / Infra `local/.env`의 같은 이름 값 |
 | `CATALOG_ELASTICSEARCH_URIS` | `http://host.docker.internal:9200` |
 | `CATALOG_IMAGE_PUBLIC_BASE_URL` | `http://localhost:<Catalog 포트>/v1/product-images` |
 

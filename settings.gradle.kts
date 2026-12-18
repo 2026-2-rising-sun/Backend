@@ -17,4 +17,5 @@ include(
     "services:payment-service",
     "services:live-service",
     "services:notification-service",
+    "services:analytics-service",
 )

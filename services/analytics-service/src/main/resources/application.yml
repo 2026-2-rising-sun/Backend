@@ -1,0 +1,87 @@
+spring:
+  application:
+    name: analytics-service
+  kafka:
+    producer:
+      # 브로커가 저장을 확인해야 화면에 202로 답한다. 화면을 오래 붙잡지 않도록 브로커 정보 조회와 전송을 합쳐 5초 안에 끝낸다.
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 2000
+        request.timeout.ms: 2000
+        delivery.timeout.ms: 3000
+
+shoppinglive:
+  analytics:
+    clickhouse:
+      # 읽기 전용 계정이다. Infra 의 analytics/clickhouse/apply.py 가 만든다.
+      url: ${CLICKHOUSE_URL}
+      username: ${CLICKHOUSE_API_USER:analytics_api_reader}
+      password: ${CLICKHOUSE_API_PASSWORD}
+  security:
+    session:
+      base-url: ${MEMBER_SESSION_BASE_URL:}
+      service-token: ${ANALYTICS_MEMBER_SERVICE_TOKEN:}
+      connect-timeout: 1s
+      read-timeout: 1s
+    jwt:
+      issuer: shoppinglive-member
+      audience: shoppinglive-api
+      public-key-set-location: ${MEMBER_JWT_PUBLIC_KEY_SET_LOCATION}
+
+server:
+  port: 8087
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name},%X{requestId:-}]"
+
+---
+# 접속 정보는 Infra 레포 local/docker-compose.yml 과 같은 환경변수·기본값을 쓴다.
+# 값을 바꾸려면 Infra 의 local/.env 와 여기를 함께 고쳐야 한다.
+spring:
+  config:
+    activate:
+      on-profile: local
+  kafka:
+    # 호스트에서는 EXTERNAL 리스너로 붙는다 (컨테이너 내부용 9092 아님).
+    bootstrap-servers: localhost:${KAFKA_PORT:29092}
+
+shoppinglive:
+  analytics:
+    clickhouse:
+      url: ${CLICKHOUSE_URL:jdbc:clickhouse://localhost:${CLICKHOUSE_PORT:8123}/analytics}
+      # Infra 의 analytics 프로필을 띄우지 않았으면 비워 둔다. 판매자 지표만 503 이고 행동 기록 수집은 동작한다.
+      password: ${CLICKHOUSE_API_PASSWORD:}
+  security:
+    session:
+      base-url: ${MEMBER_SESSION_BASE_URL:http://localhost:8081}
+
+---
+# k8s dev 네임스페이스. 클러스터 안에서는 브로커의 PLAINTEXT 리스너로 바로 붙는다.
+spring:
+  config:
+    activate:
+      on-profile: dev
+  kafka:
+    bootstrap-servers: kafka:9092
+
+shoppinglive:
+  analytics:
+    clickhouse:
+      url: ${CLICKHOUSE_URL:jdbc:clickhouse://clickhouse:8123/analytics}
+  security:
+    session:
+      base-url: ${MEMBER_SESSION_BASE_URL:http://dev-member-service:8080}

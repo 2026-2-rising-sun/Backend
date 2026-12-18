@@ -43,7 +43,8 @@ public class MemberSecurityConfiguration {
                                                 "SERVICE_catalog",
                                                 "SERVICE_commercecore",
                                                 "SERVICE_live",
-                                                "SERVICE_notification")
+                                                "SERVICE_notification",
+                                                "SERVICE_analytics")
                                         .anyRequest()
                                         .denyAll())
                 .exceptionHandling(

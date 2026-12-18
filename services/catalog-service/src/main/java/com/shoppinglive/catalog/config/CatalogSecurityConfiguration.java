@@ -32,6 +32,9 @@ public class CatalogSecurityConfiguration {
                                                 "/v1/internal/product-displays",
                                                 "/v1/internal/product-displays/current")
                                         .hasAuthority("SERVICE_commercecore")
+                                        .requestMatchers(
+                                                HttpMethod.GET, "/v1/internal/product-categories")
+                                        .hasAuthority("SERVICE_analytics")
                                         .anyRequest()
                                         .denyAll())
                 .addFilterBefore(
@@ -66,8 +69,6 @@ public class CatalogSecurityConfiguration {
                                             "/v1/product-images/{imageKey}",
                                             "/v1/experiments/{experimentKey}/assignment",
                                             "/v1/banners")
-                                    .permitAll()
-                                    .requestMatchers(HttpMethod.POST, "/v1/behavior-events")
                                     .permitAll()
                                     .requestMatchers("/v1/seller/products/**")
                                     .hasRole("SELLER");

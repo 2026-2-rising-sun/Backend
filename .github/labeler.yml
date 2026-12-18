@@ -18,6 +18,10 @@ service:notification:
   - changed-files:
       - any-glob-to-any-file: "services/notification-service/**"
 
+service:analytics:
+  - changed-files:
+      - any-glob-to-any-file: "services/analytics-service/**"
+
 common-module:
   - changed-files:
       - any-glob-to-any-file: "common-module/**"

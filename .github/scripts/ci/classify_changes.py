@@ -12,12 +12,13 @@ import sys
 ROOT = Path(__file__).resolve().parents[3]
 
 SERVICES = ("member-service", "catalog-service", "commercecore-service", "payment-service", "live-service",
-            "notification-service")
+            "notification-service", "analytics-service")
 SPEC = importlib.util.spec_from_file_location(
     "api_structure", Path(__file__).resolve().parents[1] / "api/check_structure.py")
 API = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(API)
-MIGRATION_SERVICES = SERVICES
+# Analytics 는 DB 가 없어 마이그레이션 테스트도 없다.
+MIGRATION_SERVICES = tuple(service for service in SERVICES if service != "analytics-service")
 POSTGRES_SERVICES = {"catalog-service", "commercecore-service", "payment-service", "live-service"}
 # Nori 분석기가 있는 ES 로 검색 색인과 검색을 확인한다.
 ELASTICSEARCH_SERVICES = {"catalog-service"}
@@ -301,8 +302,8 @@ def classify(changes, full_reason=None):
     redis_tasks = [":services:" + service + ":redisTest" for service in sorted(redis)]
     elasticsearch = ELASTICSEARCH_SERVICES if full else {m.removeprefix("services:") for m in builds} & ELASTICSEARCH_SERVICES
     elasticsearch_tasks = [":services:" + service + ":elasticsearchTest" for service in sorted(elasticsearch)]
-    # 표본은 이벤트를 발행하는 서비스의 테스트만 만든다. Catalog 는 행동 기록(catalog.behavior.v1) 표본을 만든다.
-    event_samples = full or bool(builds & {"services:catalog-service", "services:commercecore-service", "services:payment-service", "services:live-service"})
+    # 표본은 이벤트를 발행하는 서비스의 테스트만 만든다.
+    event_samples = full or bool(builds & {"services:analytics-service", "services:commercecore-service", "services:payment-service", "services:live-service"})
     return {"gradle_tasks": tasks, "run_tests": full or bool(builds), "api": api,
             "events": event_samples or tools["api_tests"], "event_samples": event_samples,
             "migration_services": sorted(migrations),
