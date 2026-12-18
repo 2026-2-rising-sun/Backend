@@ -44,8 +44,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * 운영 문서({@code docs/design-docs/services/payment/operations/stuck-refund.md})의 SQL을 그대로 실행해 멈춘 고객
- * 환불을 다시 잇는지 확인한다(#369). 토스는 가짜다. 실제 토스를 부르지 않는다.
+ * 운영 문서({@code docs/runbooks/payment-stuck-refund.md})의 SQL을 그대로 실행해 멈춘 고객 환불을 다시 잇는지 확인한다(#369).
+ * 토스는 가짜다. 실제 토스를 부르지 않는다.
  */
 @SpringBootTest(
         properties = {"spring.profiles.active=test", "shoppinglive.outbox.relay.enabled=false"})
@@ -54,7 +54,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 class StuckRefundRunbookPostgresTest extends RefundPostgresTestSupport {
     static final String SCHEMA = "payment_runbook_" + UUID.randomUUID().toString().replace("-", "");
     static final String COMPENSATION_REASON = PaymentOutcomeService.COMPENSATION_REASON;
-    static final String RUNBOOK = "docs/design-docs/services/payment/operations/stuck-refund.md";
+    static final String RUNBOOK = "docs/runbooks/payment-stuck-refund.md";
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry p) {

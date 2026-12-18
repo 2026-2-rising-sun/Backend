@@ -254,7 +254,7 @@ components:
       - COUPONS
       - LIVE
       - OTHER
-      description: 라우터가 고른 경로 패턴으로 정한 화면 이름. 경로 대응은 docs/design-docs/flows/behavior-log.md를 따른다.
+      description: 라우터가 고른 경로 패턴으로 정한 화면 이름. 경로 대응은 contracts/api/catalog-service.yaml의 BehaviorScreen을 따른다.
     ProductId:
       type: integer
       format: int64

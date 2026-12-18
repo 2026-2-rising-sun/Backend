@@ -125,8 +125,9 @@ def main(argv=None):
         output = subprocess.check_output(
             ["git", "-C", str(root), "ls-files", "--cached", "--others", "--exclude-standard", "-z"])
         tracked = {path for path in output.decode().split("\0") if path and (root / path).is_file()}
+        # Spec Kit 템플릿의 상대 링크는 docs/specs/<기능>/에 복사된 뒤에야 맞으므로 검사하지 않는다.
         paths = {path for path in tracked if Path(path).suffix.lower() in {".md", ".html"}
-                 and "/src/" not in path}
+                 and "/src/" not in path and not path.startswith(".specify/templates/")}
         errors = check_documents(root, paths, tracked)
     except (OSError, subprocess.CalledProcessError, UnicodeError) as error:
         print(f"문서 점검 준비 실패: {error}")

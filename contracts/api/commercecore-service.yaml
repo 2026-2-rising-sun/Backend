@@ -222,7 +222,7 @@ paths:
       operationId: createSellerCoupon
       summary: 판매자 정액 쿠폰 생성
       x-required-roles: [SELLER]
-      description: 본인이 판매하는 SKU만 대상으로 지정한다. 다른 판매자의 SKU는 403, 없는 SKU는 404, 판매 종료된 SKU는 400이다. 수량은 최대 10000장, 발급 기간은 시작 포함·종료 제외 최대 720시간이고 사용 만료는 발급 종료 이후여야 한다. 등록한 쿠폰은 수정할 수 없다.
+      description: 본인이 판매하는 SKU만 대상으로 지정한다. 다른 판매자의 SKU는 403, 없는 SKU는 404, 판매 종료된 SKU는 400이다. 수량은 최대 10000장, 발급 기간은 시작 포함·종료 제외 최대 720시간이고 사용 만료는 발급 종료 이후여야 한다. 이미 받은 회원의 조건이 바뀌지 않도록 등록한 쿠폰은 수정할 수 없다.
       requestBody:
         required: true
         content:

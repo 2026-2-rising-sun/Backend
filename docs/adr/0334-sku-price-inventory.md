@@ -1,7 +1,7 @@
 # ADR 0334: SKU 한 테이블에서 현재 가격과 재고를 함께 관리한다
 
 결정 상태: 채택. 2026-12 재설계 뒤에도 유지한다.
-구현 상태: 완료. 현재 구조는 [SKU 설명](../design-docs/services/commercecore/sku/overview.md)과 [SKU ERD](../design-docs/services/commercecore/sku/erd.md)에 있다.
+구현 상태: 완료. 적용 코드는 Core [SKU](../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sku) 패키지, 외부 약속은 [Core API](../../contracts/api/commercecore-service.yaml)와 [SKU 변경 이벤트](../../contracts/events/commerce-catalog-sku-changes.yaml)다.
 관련 작업: [#334](https://github.com/2026-2-rising-sun/Backend/issues/334)
 
 ## 문제
@@ -14,19 +14,22 @@
 - 재고는 주문할 수 있는 수량 `available`과 결제를 기다리는 주문이 잡아 둔 수량 `reserved` 두 값이다. 별도 예약 테이블은 두지 않는다.
 - 주문 상태 전이에 성공한 트랜잭션만 SKU 수량을 바꾼다. 두 변경을 같은 DB 트랜잭션에 커밋해, 같은 주문의 만료나 환불 결과가 두 번 와도 수량이 두 번 바뀌지 않게 한다. `reserved >= n` 같은 수량 조건만으로는 어느 주문의 예약인지 구분할 수 없기 때문이다.
 - 판매가는 KRW 1원 단위 정수이고 1원 이상이다. 현재가만 관리하고 가격 이력과 예약 가격은 두지 않는다. 바뀐 가격은 커밋 뒤 새 주문에만 적용하고, 기존 주문은 저장한 단가를 유지한다([ADR 0331](0331-order-snapshot-lifecycle.md)).
-- 2026-12 재설계로 상품 정보와 옵션 이름은 Catalog가 갖고, Core는 Catalog가 발급한 SKU ID로 가격·재고 원본만 가진다. 가격·판매 상태 변경은 이벤트로 Catalog에 알린다([Catalog 동기화](../design-docs/flows/catalog-sync.md)).
+- 2026-12 재설계로 상품 정보와 옵션 이름은 Catalog가 갖고, Core는 Catalog가 발급한 SKU ID로 가격·재고 원본만 가진다. 가격·판매 상태 변경은 이벤트로 Catalog에 알린다.
+- 가격은 바뀔 때마다 이벤트를 남기고, 가용 재고는 60초마다 바뀐 SKU의 최신 수량만 한 번에 최대 500개씩 남긴다(`InventorySnapshotBatch`). 인기 상품은 1분에도 재고가 여러 번 바뀌기 때문이다.
 
 ## 대안
 
 | 대안 | 택하지 않은 이유 |
 |---|---|
 | SKU·Price·Inventory를 별도 테이블·모듈로 | 현재가와 재고의 초기화·조회·주문 검증을 여러 경계에서 조율해야 한다. 테이블을 나눠도 주문 처리에서 둘을 함께 잠가야 해 잠금이 독립되지 않는다. 가격 이력·창고별 재고 같은 분리할 이유가 아직 없다 |
+| 재고가 바뀔 때마다 Catalog에 이벤트 전송 | 인기 상품은 1분에도 재고가 여러 번 바뀐다. 화면 재고는 표시용이고 주문할 때 Core가 다시 확인한다 |
 | SKU 모듈에 주문별 예약 기록 추가 | 예약 상태와 수량 일치를 따로 관리해야 한다. 주문 상태가 이미 예약의 근거다 |
 
 ## 영향
 
 - 같은 SKU의 가격 변경과 재고 변경이 같은 행에서 경합한다. 잠그지 않고 읽은 행을 저장하면 그사이 바뀐 재고를 덮어쓸 수 있으므로, 가격과 재고 모두 SKU 행을 비관적 잠금으로 읽은 뒤 바꾼다.
 - 한 주문에 SKU가 여러 개면 ID 순서로 잠가 교착을 막는다.
+- 화면의 재고와 품절 표시는 1분 남짓 늦을 수 있다. 보장값이 아니며 Kafka나 CDC가 멈추면 더 늦어진다. 화면에 재고가 남아 보여도 실제로 없으면 결제하기에서 거절된다.
 - 성능 개선을 측정하거나 보장한 결정은 아니다.
 
 ## 경과

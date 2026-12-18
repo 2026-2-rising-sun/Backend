@@ -1,8 +1,8 @@
 # ADR 0337-2: 기존 결제 구현을 호환 없이 교체한다
 
 결정 상태: 채택
-구현 상태: 완료(#347). 검증은 [Payment 실행 검증 요약](../worklog/payment-verification.md)에 있다.
-관련 자료: [현재 Payment 모듈 문서](../design-docs/services/payment/overview.md)
+구현 상태: 완료(#347). 수용 기준은 Payment 테스트 이름의 `PAY-*`·`LED-*`·`REF-*` ID로 찾는다.
+관련 자료: [Payment API](../../contracts/api/payment-service.yaml)
 
 ## 문제
 
@@ -20,4 +20,4 @@
 
 - 교체하는 동안 CommerceCore 결제 연동이 새 계약으로 바뀔 때까지 통합 개발 환경의 결제가 동작하지 않았다. 지금은 재설계한 Core가 새 계약으로 연결돼 있다.
 - 로컬 Kafka에 옛 형식 메시지가 남아 있으면 토픽을 비운다.
-- 현재 동작은 [Payment 개요](../design-docs/services/payment/overview.md), [주문·결제 흐름](../design-docs/flows/order-payment.md), [환불 흐름](../design-docs/flows/refund.md)을 따른다.
+- 현재 동작은 Payment [결제](../../services/payment-service/src/main/java/com/shoppinglive/payment/payment)·[환불](../../services/payment-service/src/main/java/com/shoppinglive/payment/refund)·[원장](../../services/payment-service/src/main/java/com/shoppinglive/payment/ledger) 패키지와 [Payment API](../../contracts/api/payment-service.yaml)에 있다.

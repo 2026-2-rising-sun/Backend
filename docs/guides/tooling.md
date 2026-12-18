@@ -84,7 +84,7 @@ Catalog·CommerceCore·Payment·Live의 `postgresTest`가 `postgres` 단독 업�
 
 공통 로컬 미들웨어와 테스트 DB·Redis 준비는 [Infra local](https://github.com/2026-2-rising-sun/Infra/blob/main/local/README.md)이 원본이다. [Backend 실행 안내](../../scripts/local/README.md)에 저장소별 실행 위치와 환경변수 예시가 있다. 기본 PostgreSQL은 5432, 앱 Redis는 6379, `tests` 프로필의 테스트 Redis는 56379다. 사용자 지정 포트·계정은 Infra `local/.env`와 맞춘다. 기존 DB에 필요한 이름만 추가하는 방법도 Infra 안내를 따른다.
 
-외부 테스트는 데이터를 삭제·초기화할 수 있으므로 해당 작업 전용의 격리된 DB·Redis를 준비한다. 실제 연결 설정과 테스트의 실행 조건을 읽고 사용한다.
+외부 테스트는 데이터를 삭제·초기화할 수 있으므로 해당 작업 전용의 격리된 DB·Redis를 준비한다. 업무 DB 주소를 넘기지 않고 `*_test` DB를 지정한다. 같은 DB를 쓰는 테스트 실행을 동시에 시작하지 않고, 병렬 작업에는 별도 테스트 DB를 지정한다. 실제 연결 설정과 테스트의 실행 조건을 읽고 사용한다.
 
 | 서비스 | PostgreSQL 선택과 연결 설정 |
 |---|---|
@@ -110,6 +110,8 @@ Member·Notification의 일반 통합 테스트도 환경변수로 DB가 바뀔 
 ## Kafka와 이벤트 표본
 
 Kafka 테스트는 모두 같은 JVM의 EmbeddedKafka를 사용하고 일반 `integrationTest`에 포함된다. CommerceCore는 `RefundResultKafkaTest`, Catalog는 SKU·쿠폰 이벤트 소비 테스트가 있다. 전용 `kafka` 태그나 `kafkaTest` 작업은 없다. EmbeddedKafka 통과를 외부 브로커 전달 검증으로 확대하지 않는다.
+
+외부 브로커로 회귀를 돌리면 업무 토픽에 메시지가 나갈 수 있다. 공용 로컬 앱이 쓰는 브로커 대신 Infra 구성을 바탕으로 준비한 독립 project·브로커를 지정한다. [CDC 독립 검증](https://github.com/2026-2-rising-sun/Infra/blob/main/local/cdc/README.md)의 테스트용 DB와 fixture 브로커도 실제 서비스 종단 검증 환경과 구분한다. 로컬 프로필의 Core relay는 SKU 가격·재고 이벤트까지 보내므로 CDC Connect와 함께 켜면 같은 이벤트가 두 번 전달된다.
 
 ## API·이벤트 계약 검사
 

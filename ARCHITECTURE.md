@@ -1,8 +1,8 @@
 # Backend 아키텍처
 
-기준: 2026-12-17 CommerceCore·Catalog 재설계 코드. 로컬에서 서비스를 함께 실행해 확인했고 운영 배포와 실제 토스는 확인하지 않았다([기록](docs/worklog/2026-12-17-core-redesign.md)).
+기준: 2026-12-17 CommerceCore·Catalog 재설계 코드. 로컬에서 서비스를 함께 실행해 확인했고 운영 배포와 실제 토스는 확인하지 않았다([기술부채](docs/tech-debt.md)).
 
-[프로젝트 소개](README.md) · [모듈 문서](docs/design-docs/README.md) · [업무 흐름](docs/design-docs/README.md)
+[프로젝트 소개](README.md) · [결정 기록](docs/adr/README.md) · [용어](docs/glossary.md) · [문서 지도](docs/README.md)
 
 ## 모듈과 데이터 소유권
 
@@ -30,7 +30,7 @@
 - Catalog/Core/Live/Notification → Member: 접근 세션 활성 상태 확인.
 - Live → Notification: 방송 이벤트. 새 Core는 판매 상태와 주문·결제 이벤트를 보내지 않아 재입고·결제 알림은 아직 연결되지 않았다.
 
-[주문·결제](docs/design-docs/flows/order-payment.md) · [환불](docs/design-docs/flows/refund.md) · [Catalog 동기화](docs/design-docs/flows/catalog-sync.md) · [인증](docs/design-docs/flows/authentication.md)
+흐름 그림: [서비스 간 통신](docs/assets/diagrams/svg/communication-detail.svg) · [상품 등록과 가격·재고](docs/assets/diagrams/svg/product-sku.svg) · [주문·결제](docs/assets/diagrams/svg/order-payment-success.svg) · [환불](docs/assets/diagrams/svg/refund-success.svg). 노드를 눌러 세부를 보려면 [탐색용 HTML](docs/assets/diagrams/html)을 연다.
 
 ## 외부 환경과 복구
 
@@ -40,4 +40,4 @@
 
 ## 주문 기한
 
-결제하기를 누르면 10분 안에 승인을 요청해야 하고, 승인을 요청하면 최대 5분 동안 결과를 확인한다. 끝까지 결과를 모르면 주문을 만료하고 Payment에 확인과 환불을 맡긴다. [주문·결제 흐름](docs/design-docs/flows/order-payment.md)과 [환불 흐름](docs/design-docs/flows/refund.md)을 함께 확인한다.
+결제하기를 누르면 결제 기한 안에 승인을 요청해야 하고, 승인을 요청하면 정해진 시간 동안 결과를 확인한다. 끝까지 결과를 모르면 주문을 만료하고 Payment에 확인과 환불을 맡긴다. 기한 값과 주문 상태는 [Core API](contracts/api/commercecore-service.yaml), 결정 이유는 [ADR 0331](docs/adr/0331-order-snapshot-lifecycle.md)과 [ADR 0337-5](docs/adr/0337-5-pg-timeout-and-unknown.md)에 있다.
