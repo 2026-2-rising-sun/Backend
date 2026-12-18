@@ -289,6 +289,19 @@ class RefundPostgresTest {
     }
 
     @Test
+    @DisplayName("[ORD-EVENT-02] 환불 성공을 처음 반영할 때만 OrderRefunded를 남기고 같은 결과가 다시 와도 늘지 않는다")
+    void recordsRefundedEventOnce() {
+        var receipt = refunds.requestRefund(command("once", item(10, 1)));
+        apply(receipt, RefundStatus.SUCCEEDED);
+        apply(receipt, RefundStatus.SUCCEEDED);
+        assertThat(
+                        jdbc.queryForList(
+                                "SELECT event_type FROM event_outbox WHERE topic='commerce.orders.v1' AND message_key='order:1'",
+                                String.class))
+                .containsExactly("OrderRefunded");
+    }
+
+    @Test
     @DisplayName("결과를 기다리는 동안 점유를 유지하고 확정 실패 뒤에는 실패한 수량과 금액만 풀린다")
     void holdsUntilFinalFailure() {
         var two = refunds.requestRefund(command("two", item(10, 2)));

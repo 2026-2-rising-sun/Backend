@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.notification.event.InvalidEventMessageException;
 import com.shoppinglive.notification.inbox.repository.NotificationWriteRepository;
+import com.shoppinglive.notification.sales.repository.RestockAlertRepository;
+import com.shoppinglive.notification.sales.service.RestockAlertService;
 import java.util.*;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.flywaydb.core.Flyway;
@@ -19,6 +21,7 @@ class CommerceNotificationTest {
     private JdbcTemplate jdbc;
     private OrderEventListener orderListener;
     private CouponEventListener couponListener;
+    private RestockEventListener restockListener;
     private static final String MEMBER = "11111111-1111-4111-8111-111111111111";
     private static final String ORDER_KEY = "order:9001";
     private static final String ORDER_NUMBER = "PG-22222222-2222-4222-8222-222222222222";
@@ -48,6 +51,11 @@ class CommerceNotificationTest {
         var writeRepository = repository.<NotificationWriteRepository>getProxy();
         orderListener = observed(new OrderEventListener(writeRepository), observation);
         couponListener = observed(new CouponEventListener(writeRepository), observation);
+        restockListener =
+                new RestockEventListener(
+                        new RestockAlertService(
+                                new RestockAlertRepository(new NamedParameterJdbcTemplate(ds)),
+                                writeRepository));
     }
 
     private static <T> T observed(T listener, Object observation) {
@@ -161,6 +169,63 @@ class CommerceNotificationTest {
         assertInvalid(valid, ORDER_KEY);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification", Integer.class))
                 .isZero();
+    }
+
+    @Test
+    @DisplayName("[NOTI-RESTOCK-04] 재입고 시각 전에 신청한 회원에게만 한 번 알리고 그 신청을 지우며 늦은 신청은 남긴다")
+    void restockNotifiesEarlierSubscribersOnce() throws Exception {
+        String lateMember = "33333333-3333-4333-8333-333333333333";
+        subscribe(MEMBER, 501, "2026-10-16T00:00:00Z");
+        subscribe(lateMember, 501, "2026-10-18T00:00:00Z");
+        var restock =
+                new LinkedHashMap<String, Object>(
+                        Map.of(
+                                "eventId",
+                                UUID.randomUUID().toString(),
+                                "eventType",
+                                "SkuRestocked",
+                                "schemaVersion",
+                                1,
+                                "source",
+                                "commercecore-service",
+                                "aggregateId",
+                                "sku:501",
+                                "occurredAt",
+                                "2026-10-17T00:00:00Z",
+                                "payload",
+                                Map.of(
+                                        "skuId",
+                                        501,
+                                        "productId",
+                                        72,
+                                        "productName",
+                                        "가을 니트",
+                                        "optionName",
+                                        "M",
+                                        "available",
+                                        3,
+                                        "restockedAt",
+                                        "2026-10-17T00:00:00Z")));
+
+        restockListener.consume(record(restock, "sku:501"));
+        restockListener.consume(record(restock, "sku:501"));
+
+        assertThat(
+                        jdbc.queryForList(
+                                "SELECT member_id || '|' || body FROM notification", String.class))
+                .containsExactly(MEMBER + "|가을 니트 · M");
+        assertThat(jdbc.queryForList("SELECT member_id FROM restock_alert", String.class))
+                .containsExactly(lateMember);
+    }
+
+    private void subscribe(String member, long skuId, String createdAt) {
+        jdbc.update(
+                "INSERT INTO restock_alert (member_id, sku_id, product_id, created_at, updated_at)"
+                        + " VALUES (?, ?, 72, CAST(? AS TIMESTAMP WITH TIME ZONE), CAST(? AS TIMESTAMP WITH TIME ZONE))",
+                member,
+                skuId,
+                createdAt,
+                createdAt);
     }
 
     private void assertInvalid(Map<String, Object> event, String key) {

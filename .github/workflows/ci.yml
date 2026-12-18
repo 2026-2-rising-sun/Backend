@@ -89,8 +89,11 @@ jobs:
         env:
           DATABASE_SERVICES: ${{ steps.changes.outputs.database_services }}
         run: |
+          # Core와 Payment의 PostgreSQL 테스트가 한 DB에 동시에 붙는다. 테스트 컨텍스트마다 연결 풀을 열어 두면
+          # 기본 한도 100에 닿아 연결이 거절될 수 있으므로 한도를 올린다.
           docker run --detach --name ci-migration-postgres \
-            --env POSTGRES_PASSWORD=test --publish 127.0.0.1:55432:5432 postgres:16
+            --env POSTGRES_PASSWORD=test --publish 127.0.0.1:55432:5432 postgres:16 \
+            -c max_connections=300
           for attempt in {1..30}; do
             if docker exec ci-migration-postgres pg_isready --username postgres; then break; fi
             echo "PostgreSQL 준비 대기 중 ($attempt/30)"
