@@ -28,7 +28,7 @@
 ![전체 토픽과 이벤트](docs/assets/diagrams/svg/event-topics-target.svg)
 
 왼쪽 서비스가 이벤트를 발행하고 오른쪽 서비스가 받습니다.
-[주문 알림 spec](docs/specs/529-order-notifications/spec.md) · [분석 서버 spec](docs/specs/530-analytics-service/spec.md)
+결정 이유: [재입고 배치](docs/adr/0529-restock-batch.md) · [행동 기록 전달](docs/adr/0530-1-behavior-direct-kafka.md) · [지표 계산](docs/adr/0530-2-metrics-in-clickhouse.md)
 
 ## 핵심 흐름
 
