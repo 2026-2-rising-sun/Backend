@@ -283,7 +283,7 @@ components:
             discount:
               $ref: '#/components/schemas/Amount'
             shipping:
-              description: 배송비 합계. 판매자 매출에 포함하지 않는다.
+              description: 배송비 합계. 판매자 매출에 포함하지 않는다. 이 필드가 없는 이전 메시지는 0으로 본다.
               $ref: '#/components/schemas/Amount'
             paid:
               $ref: '#/components/schemas/Amount'
@@ -326,7 +326,7 @@ components:
           description: 이번 환불 금액. 배송비 환불분(shippingAmount)을 포함한다.
           $ref: '#/components/schemas/Amount'
         shippingAmount:
-          description: amount 중 배송비 환불분. 판매자별 3,000원이며 그 판매자 상품이 이 환불로 전부 환불될 때 판매자당 1회 포함한다. items[].amount에는 배송비가 들어 있지 않다.
+          description: amount 중 배송비 환불분. 판매자별 3,000원이며 그 판매자 상품이 이 환불로 전부 환불될 때 판매자당 1회 포함한다. items[].amount에는 배송비가 들어 있지 않다. 이 필드가 없는 이전 메시지는 0으로 본다.
           $ref: '#/components/schemas/Amount'
         completedAt:
           description: Core가 환불 결과를 주문에 반영한 시각.

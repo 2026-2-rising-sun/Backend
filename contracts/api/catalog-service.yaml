@@ -1148,7 +1148,7 @@ components:
       type: object
       required: [version]
       description: >-
-        보내지 않은 항목은 그대로 둔다. brandName을 공백 문자열로 보내면 브랜드명을 지운다. originalPrice와 deliveryType은 보내지 않거나 null이면 기존 값을 유지하며 이번 범위에서는 지울 수 없다.
+        보내지 않은 항목은 그대로 둔다. brandName을 빈 문자열이나 공백만 있는 문자열로 보내면 브랜드명을 지운다. originalPrice와 deliveryType은 보내지 않거나 null이면 기존 값을 유지하며 이번 범위에서는 지울 수 없다.
       properties:
         version:
           type: integer
@@ -1158,7 +1158,11 @@ components:
         description: {type: string, minLength: 1, maxLength: 2000}
         category:
           $ref: '#/components/schemas/ProductCategory'
-        brandName: {$ref: '#/components/schemas/SellerBrandName'}
+        brandName:
+          type: string
+          maxLength: 80
+          description: 브랜드명이며 판매자명과 같다. 빈 문자열이나 공백만 있는 문자열이면 브랜드명을 지운다. 판매자 센터가 로그인한 판매자의 이름을 채워 보낸다.
+          example: 어반웨어
         originalPrice: {$ref: '#/components/schemas/SellerOriginalPrice'}
         deliveryType: {$ref: '#/components/schemas/DeliveryType'}
     SellerBrandName:

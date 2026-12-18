@@ -460,7 +460,7 @@ components:
         sellerAmounts:
           type: array
           minItems: 1
-          description: 금액 합은 amount와 같아야 한다(다르면 400 SUM_MISMATCH). sellerId와 sellerOrderNumber는 각각
+          description: 금액 합은 amount와 같아야 한다(다르면 400 SUM_MISMATCH). 판매자별 금액은 그 판매자의 배송비를 포함한다. sellerId와 sellerOrderNumber는 각각
             요청 안에서 겹치지 않는다.
           items:
             $ref: '#/components/schemas/SellerAmount'
@@ -482,6 +482,7 @@ components:
           type: integer
           format: int64
           minimum: 1
+          description: 판매자별 금액은 그 판매자의 배송비를 포함한다.
         commissionRate:
           type: number
           minimum: 0

@@ -1355,7 +1355,7 @@ components:
             properties:
               orderItemId: {type: integer, format: int64, minimum: 1}
               quantity: {type: integer, format: int32, minimum: 1}
-              amount: {type: integer, format: int64, minimum: 0}
+              amount: {type: integer, format: int64, minimum: 0, description: 이 품목의 환불 금액. 배송비는 포함하지 않으며, items 합과 상위 amount는 shippingAmount만큼 다를 수 있다.}
     OrderEnvelope:
       type: object
       required: [success, data, error]
