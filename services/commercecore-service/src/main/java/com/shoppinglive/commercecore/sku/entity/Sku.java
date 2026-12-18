@@ -62,6 +62,10 @@ public class Sku {
     @Column(name = "inventory_dirty", nullable = false)
     private boolean inventoryDirty;
 
+    /** 품절이 풀렸지만 아직 재입고 이벤트를 저장하지 않았다. */
+    @Column(name = "restock_pending", nullable = false)
+    private boolean restockPending;
+
     public static Sku create(
             final long skuId,
             final long productId,
@@ -98,6 +102,7 @@ public class Sku {
                 initializedAt,
                 0,
                 0,
+                false,
                 false);
     }
 
@@ -124,8 +129,7 @@ public class Sku {
             return;
         }
 
-        available = (int) adjustedAvailable;
-        markInventoryChanged();
+        changeAvailable((int) adjustedAvailable);
     }
 
     public void endSale() {
@@ -149,9 +153,8 @@ public class Sku {
             throw new InvalidSkuUpdateException("예약 후 재고가 저장 가능한 범위를 벗어났습니다.");
         }
 
-        available -= quantity;
         reserved += quantity;
-        markInventoryChanged();
+        changeAvailable(available - quantity);
     }
 
     public void consume(final int quantity) {
@@ -167,8 +170,7 @@ public class Sku {
         }
 
         reserved -= quantity;
-        available += quantity;
-        markInventoryChanged();
+        changeAvailable(available + quantity);
     }
 
     public void restock(final int quantity) {
@@ -180,7 +182,15 @@ public class Sku {
         inventoryDirty = false;
     }
 
-    private void markInventoryChanged() {
+    public void clearRestockPending() {
+        restockPending = false;
+    }
+
+    private void changeAvailable(final int newAvailable) {
+        if (available == 0 && newAvailable > 0) {
+            restockPending = true;
+        }
+        available = newAvailable;
         inventoryVersion++;
         inventoryDirty = true;
         updatedAt = Instant.now();

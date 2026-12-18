@@ -9,7 +9,7 @@ spring:
     scheduling:
       pool:
         # 예약 작업 하나가 느려져도 주문 만료와 이벤트 발행이 밀리지 않도록 작업 수만큼 둔다.
-        size: 5
+        size: 6
 
 shoppinglive:
   outbox:

@@ -13,7 +13,7 @@
 | Payment | 결제 생성·토스 승인·UNKNOWN 복구·만료·원장 분개·결과 Outbox·환불과 시스템 보상 실행 | Core의 영속 전달 ID를 사용하되 독립 DB를 소유한다. |
 | Catalog | 상품 이름·사진·설명과 버전별 이력, 공개 목록·검색, 표시용 가격·재고·쿠폰 | 가격·재고·쿠폰의 원본은 Core다. |
 | Live | 방송·상품 연결·프로모션·채팅·좋아요·시청 연결 | Redis Pub/Sub은 Live 인스턴스 간 SSE 전달에 사용한다. |
-| Notification | 알림·구독·이벤트 중복 방지·방송/판매 조회 상태 | 소비한 이벤트로 본인 알림함을 구성한다. |
+| Notification | 알림·구독·이벤트 중복 방지·방송 일정 사본 | 소비한 이벤트로 본인 알림함을 구성한다. |
 | common-module | 응답·인증·추적·감사·공통 Outbox 구현 | 독립 서비스/DB가 아니다. 업무 정책을 편의상 공통화하지 않는다. |
 
 모듈 등록의 원본은 [settings.gradle.kts](settings.gradle.kts), 계약은 [OpenAPI](contracts/api)와 [이벤트](contracts/events)다. 서비스 사이 DB JOIN·FK와 Java 구현 참조를 만들지 않는다. 공통 모듈에서 서비스 구현으로 역의존하지 않는다.
@@ -28,7 +28,7 @@
 - Live → Core/Member: 이전 상품·판매 API에 맞춰져 있어 새 Core와는 연결되지 않는다. 일반 로컬 실행에서는 Live를 띄우지 않는다.
 - Catalog → Core: 판매자가 등록한 상품의 SKU를 등록하고, 상품을 삭제하면 판매를 끝낸다. 실패하면 1분마다 다시 보낸다. 판매자의 가격·재고 변경도 전달한다. Core → Catalog: 주문할 수 있는 상품인지와 주문 당시 버전의 이름·사진을 조회한다.
 - Catalog/Core/Live/Notification → Member: 접근 세션 활성 상태 확인.
-- Live → Notification: 방송 이벤트. 새 Core는 판매 상태와 주문·결제 이벤트를 보내지 않아 재입고·결제 알림은 아직 연결되지 않았다.
+- Core → Notification: 주문(`commerce.orders.v1`)·쿠폰·재입고 이벤트로 결제·환불·쿠폰·재입고 알림을 만든다. Live → Notification: 방송 이벤트.
 
 흐름 그림: [서비스 간 이벤트](docs/assets/diagrams/svg/event-topics-target.svg) · [상품 등록과 가격·재고](docs/assets/diagrams/svg/product-sku.svg) · [주문·결제](docs/assets/diagrams/svg/order-payment-success.svg) · [환불](docs/assets/diagrams/svg/refund-success.svg). 노드를 눌러 세부를 보려면 [탐색용 HTML](docs/assets/diagrams/html)을 연다.
 

@@ -5,6 +5,7 @@ import com.shoppinglive.commercecore.sku.entity.Sku;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -26,6 +27,14 @@ public interface SkuRepository extends JpaRepository<Sku, Long> {
             """,
             nativeQuery = true)
     List<Sku> findInventoryChangesForUpdate(@Param("batchSize") final int batchSize);
+
+    @Query(
+            """
+            select s.skuId from Sku s
+            where s.restockPending = true and s.skuId > :lastSkuId
+            order by s.skuId
+            """)
+    List<Long> findRestockPendingIds(@Param("lastSkuId") final long lastSkuId, final Limit limit);
 
     @Query(
             """

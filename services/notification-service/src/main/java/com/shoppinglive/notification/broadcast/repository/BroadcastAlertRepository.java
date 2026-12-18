@@ -86,6 +86,7 @@ public class BroadcastAlertRepository {
                 (rs, row) ->
                         new AlertSubscription(
                                 rs.getLong("broadcast_id"),
+                                null,
                                 rs.getObject("created_at", OffsetDateTime.class).toInstant()));
     }
 

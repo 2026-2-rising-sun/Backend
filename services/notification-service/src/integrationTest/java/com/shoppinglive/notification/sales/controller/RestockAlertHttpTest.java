@@ -33,11 +33,9 @@ class RestockAlertHttpTest extends NotificationSecuritySupport {
     @Test
     @DisplayName("신청 상태와 목록은 토큰 본인 것만 보여주고 해제 후 사라진다")
     void readsOnlyOwnSubscriptions() throws Exception {
-        register(SOLD_OUT_PRODUCT).andExpect(status().isCreated());
-        alerts.register(JwtTestTokens.MEMBER_B, 888);
-        mvc.perform(
-                        get("/v1/restock-alerts/{id}", SOLD_OUT_PRODUCT)
-                                .header("Authorization", userBearer()))
+        register(SKU).andExpect(status().isCreated());
+        alerts.register(JwtTestTokens.MEMBER_B, 888, PRODUCT);
+        mvc.perform(get("/v1/restock-alerts/{id}", SKU).header("Authorization", userBearer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.subscribed").value(true));
         mvc.perform(get("/v1/restock-alerts/888").header("Authorization", userBearer()))
@@ -49,14 +47,11 @@ class RestockAlertHttpTest extends NotificationSecuritySupport {
                                 .header("Authorization", userBearer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items.length()").value(1))
-                .andExpect(jsonPath("$.data.items[0].targetId").value(SOLD_OUT_PRODUCT));
-        mvc.perform(
-                        delete("/v1/restock-alerts/{id}", SOLD_OUT_PRODUCT)
-                                .header("Authorization", userBearer()))
+                .andExpect(jsonPath("$.data.items[0].targetId").value(SKU))
+                .andExpect(jsonPath("$.data.items[0].productId").value(PRODUCT));
+        mvc.perform(delete("/v1/restock-alerts/{id}", SKU).header("Authorization", userBearer()))
                 .andExpect(status().isNoContent());
-        mvc.perform(
-                        get("/v1/restock-alerts/{id}", SOLD_OUT_PRODUCT)
-                                .header("Authorization", userBearer()))
+        mvc.perform(get("/v1/restock-alerts/{id}", SKU).header("Authorization", userBearer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.subscribed").value(false));
     }
@@ -64,8 +59,8 @@ class RestockAlertHttpTest extends NotificationSecuritySupport {
     @Test
     @DisplayName("대상 ID 커서로 중복 없이 페이지를 넘기고 잘못된 입력과 비로그인을 거절한다")
     void paginatesAndValidatesQueries() throws Exception {
-        alerts.register(JwtTestTokens.MEMBER_A, 1);
-        alerts.register(JwtTestTokens.MEMBER_A, 2);
+        alerts.register(JwtTestTokens.MEMBER_A, 1, PRODUCT);
+        alerts.register(JwtTestTokens.MEMBER_A, 2, PRODUCT);
         mvc.perform(
                         get("/v1/restock-alerts")
                                 .param("size", "1")
@@ -98,81 +93,36 @@ class RestockAlertHttpTest extends NotificationSecuritySupport {
         mvc.perform(get("/v1/restock-alerts/1")).andExpect(status().isUnauthorized());
     }
 
-    private static final long SOLD_OUT_PRODUCT = 501L;
-    private static final long ON_SALE_PRODUCT = 502L;
-    private static final long READY_PRODUCT = 503L;
-    private static final long UNKNOWN_PRODUCT = 999L;
+    private static final long SKU = 505L;
+    private static final long PRODUCT = 501L;
 
     @Autowired MockMvc mvc;
     @Autowired RestockAlertRepository alerts;
     @Autowired JdbcTemplate jdbc;
 
-    @BeforeEach
-    void prepareSalesStatus() {
-        clean();
-        salesStatus(SOLD_OUT_PRODUCT, 9001, "SOLD_OUT");
-        salesStatus(ON_SALE_PRODUCT, 9002, "ON_SALE");
-        salesStatus(READY_PRODUCT, 9003, "READY");
-    }
-
-    @AfterEach
-    void cleanFixtures() {
-        clean();
-    }
-
     @Test
-    @DisplayName("같은 상품을 두 번 신청해도 성공하고 신청은 하나만 남는다")
+    @DisplayName("같은 SKU를 두 번 신청해도 성공하고 신청은 하나만 남는다")
     void registeringTwiceKeepsOneAlert() throws Exception {
-        register(SOLD_OUT_PRODUCT).andExpect(status().isCreated());
-        register(SOLD_OUT_PRODUCT).andExpect(status().isCreated());
+        register(SKU).andExpect(status().isCreated());
+        register(SKU).andExpect(status().isCreated());
 
-        assertThat(alerts.exists(JwtTestTokens.MEMBER_A, SOLD_OUT_PRODUCT)).isTrue();
+        assertThat(alerts.exists(JwtTestTokens.MEMBER_A, SKU)).isTrue();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM restock_alert", Integer.class))
                 .isEqualTo(1);
     }
 
     @Test
-    @DisplayName("신청한 적이 없는 상품을 해제해도 성공한다")
+    @DisplayName("신청한 적이 없는 SKU를 해제해도 성공한다")
     void unregisteringWithoutRegistrationSucceeds() throws Exception {
-        mvc.perform(
-                        delete("/v1/restock-alerts/{id}", SOLD_OUT_PRODUCT)
-                                .header("Authorization", userBearer()))
+        mvc.perform(delete("/v1/restock-alerts/{id}", SKU).header("Authorization", userBearer()))
                 .andExpect(status().isNoContent());
 
-        assertThat(alerts.exists(JwtTestTokens.MEMBER_A, SOLD_OUT_PRODUCT)).isFalse();
+        assertThat(alerts.exists(JwtTestTokens.MEMBER_A, SKU)).isFalse();
     }
 
     @Test
-    @DisplayName("판매 중인 상품은 409 — 재입고 알림은 품절을 전제한다")
-    void registeringInStockProductIsConflict() throws Exception {
-        register(ON_SALE_PRODUCT)
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("CONFLICT"));
-
-        assertThat(alerts.exists(JwtTestTokens.MEMBER_A, ON_SALE_PRODUCT)).isFalse();
-    }
-
-    @Test
-    @DisplayName("판매 준비 상품도 409 — 품절이 아니면 재입고 전이를 거치지 않아 알림이 영원히 가지 않는다")
-    void registeringNotSoldOutProductIsConflict() throws Exception {
-        register(READY_PRODUCT)
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("CONFLICT"));
-
-        assertThat(alerts.exists(JwtTestTokens.MEMBER_A, READY_PRODUCT)).isFalse();
-    }
-
-    @Test
-    @DisplayName("판매정보를 받지 못한 상품은 404")
-    void registeringUnknownProductIsNotFound() throws Exception {
-        register(UNKNOWN_PRODUCT)
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
-    }
-
-    @Test
-    @DisplayName("productId 가 없거나 0 이하면 400")
-    void rejectsInvalidProductId() throws Exception {
+    @DisplayName("skuId나 productId가 없거나 0 이하면 400")
+    void rejectsInvalidRequest() throws Exception {
         mvc.perform(
                         post("/v1/restock-alerts")
                                 .header("Authorization", userBearer())
@@ -189,30 +139,21 @@ class RestockAlertHttpTest extends NotificationSecuritySupport {
         mvc.perform(
                         post("/v1/restock-alerts")
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"productId\":501}"))
+                                .content("{\"skuId\":505,\"productId\":501}"))
                 .andExpect(status().isUnauthorized());
     }
 
-    private ResultActions register(long productId) throws Exception {
+    private ResultActions register(long skuId) throws Exception {
         return mvc.perform(
                 post("/v1/restock-alerts")
                         .header("Authorization", userBearer())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"productId\":" + productId + "}"));
+                        .content("{\"skuId\":" + skuId + ",\"productId\":" + PRODUCT + "}"));
     }
 
-    private void clean() {
+    @BeforeEach
+    @AfterEach
+    void clean() {
         jdbc.update("DELETE FROM restock_alert");
-        jdbc.update("DELETE FROM product_sales_status");
-    }
-
-    /** 판매 상태 사본 행. 이 사본을 채우던 판매정보 이벤트는 #518에서 SKU 재고 이벤트로 다시 연결한다. */
-    private void salesStatus(long productId, long salesId, String status) {
-        jdbc.update(
-                "INSERT INTO product_sales_status (product_id, sales_id, snapshot_version, in_stock, raw_status, created_at, updated_at) VALUES (?, ?, 1, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-                productId,
-                salesId,
-                "ON_SALE".equals(status),
-                status);
     }
 }

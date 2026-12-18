@@ -2,7 +2,6 @@ package com.shoppinglive.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.shoppinglive.notification.sales.repository.ProductSalesStatusRepository;
 import com.shoppinglive.notification.security.NotificationSecuritySupport;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -14,7 +13,6 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /** 실제 PostgreSQL에 Flyway를 적용하고 JPA 매핑 및 알림 테이블 생성을 확인한다. */
@@ -28,8 +26,8 @@ class NotificationPostgresMigrationTest extends NotificationSecuritySupport {
     @Autowired DataSource dataSource;
 
     @Test
-    @DisplayName("기존 V7 DB를 올려도 V6 이력과 판매 상태가 유지되고 이전 코드의 읽기와 쓰기가 가능하다")
-    void upgradesExistingDatabaseWithoutBreakingLegacySalesWrites() {
+    @DisplayName("기존 V7 DB를 올려도 V6 이력과 기존 알림이 유지된다")
+    void upgradesExistingDatabase() {
         String schema = "upgrade_" + UUID.randomUUID().toString().replace("-", "");
         String url = System.getenv("NOTIFICATION_TEST_POSTGRES_URL");
         String user = System.getenv().getOrDefault("NOTIFICATION_TEST_DB_USER", "postgres");
@@ -56,12 +54,6 @@ class NotificationPostgresMigrationTest extends NotificationSecuritySupport {
                                     "SELECT checksum FROM flyway_schema_history WHERE version = '6'",
                                     Integer.class))
                     .isEqualTo(-137006987);
-            jdbc.update(
-                    """
-                    INSERT INTO product_sales_status
-                      (product_id, sales_id, snapshot_version, in_stock, raw_status, created_at, updated_at)
-                    VALUES (501, 9001, 1, false, 'SOLD_OUT', now(), now())
-                    """);
             jdbc.update(
                     """
                     INSERT INTO notification
@@ -95,11 +87,6 @@ class NotificationPostgresMigrationTest extends NotificationSecuritySupport {
                     """;
             assertThat(jdbc.update(insert, longEventId)).isEqualTo(1);
             assertThat(jdbc.update(insert, longEventId)).isZero();
-            var statuses = new ProductSalesStatusRepository(new NamedParameterJdbcTemplate(source));
-            assertThat(statuses.findByProductId(501).orElseThrow().status()).isEqualTo("SOLD_OUT");
-            jdbc.update(
-                    "UPDATE product_sales_status SET snapshot_version = 3, in_stock = false, raw_status = 'PRIVATE' WHERE product_id = 501");
-            assertThat(statuses.findByProductId(501).orElseThrow().status()).isEqualTo("PRIVATE");
             assertThat(
                             jdbc.queryForObject(
                                     "SELECT count(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = 'broadcast_schedule' AND column_name = 'started_at'",
