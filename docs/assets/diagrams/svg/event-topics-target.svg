@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg viewBox="0 0 1635 892" role="img" lang="ko" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="showcase" data-node-ui="" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" data-reader-primary-text="14" style="--flow-cycle: 7.207s; width: 1635px; height: 892px; min-width: 0px;" width="1635" height="892" xmlns="http://www.w3.org/2000/svg" data-theme="light"><style>
+<svg viewBox="0 0 1310 1770" role="img" lang="ko" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="showcase" data-node-ui="" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" data-reader-primary-text="14" style="--flow-cycle: 4.320s; width: 1310px; height: 1770px; min-width: 0px;" width="1310" height="1770" xmlns="http://www.w3.org/2000/svg" data-theme="light"><style>
 /*
 JetBrains Mono variable WOFF2 subsets from Google Fonts service revision v24.
 These fixed bytes are shared by the viewer and its SVG/raster exports.
@@ -443,327 +443,456 @@ svg[data-preset="editorial"] { --flow-halo-peak: 0.07; --flow-glow-peak: 0.28; -
 }
 @keyframes archify-relay-ripple { 
   0% { r: 2px; opacity: var(--flow-peak, 0.6); }
-  10.406%, 100% { r: 20px; opacity: 0; }
+  17.361%, 100% { r: 20px; opacity: 0; }
 }
 @keyframes archify-relay-comet-0 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  20.813% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  23.033%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  1.944% { opacity: var(--flow-peak, 0.9); }
+  9.722% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  13.426%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-0 { 
   0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  20.813% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
-  33.301%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  9.722% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  30.556%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-1 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  17.344% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  19.564%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  1.944% { opacity: var(--flow-peak, 0.9); }
+  9.722% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  13.426%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-1 { 
   0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  17.344% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
-  29.832%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  9.722% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  30.556%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-2 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  17.344% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  19.564%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  1.944% { opacity: var(--flow-peak, 0.9); }
+  9.722% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  13.426%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-2 { 
   0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  17.344% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
-  29.832%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  9.722% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  30.556%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-3 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  17.344% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  19.564%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  1.944% { opacity: var(--flow-peak, 0.9); }
+  9.722% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  13.426%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-3 { 
   0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  17.344% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
-  29.832%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  9.722% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  30.556%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-4 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.166% { opacity: var(--flow-peak, 0.9); }
-  5.828% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  8.048%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  1.944% { opacity: var(--flow-peak, 0.9); }
+  9.722% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  13.426%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-4 { 
   0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  5.828% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
-  18.315%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  9.722% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  30.556%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-5 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.586% { opacity: var(--flow-peak, 0.9); }
-  7.928% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  10.148%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  1.944% { opacity: var(--flow-peak, 0.9); }
+  9.722% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  13.426%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-5 { 
-  0%, 2.378% { opacity: 0; }
-  7.928% { opacity: var(--flow-peak, 0.3); }
-  20.416%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  9.722% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  30.556%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-6 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  14.023% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  16.243%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  1.944% { opacity: var(--flow-peak, 0.9); }
+  9.722% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  13.426%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-6 { 
-  0%, 4.207% { opacity: 0; }
-  14.023% { opacity: var(--flow-peak, 0.3); }
-  26.511%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  9.722% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  30.556%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-7 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  14.668% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  16.888%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  1.944% { opacity: var(--flow-peak, 0.9); }
+  9.722% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  13.426%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-7 { 
-  0%, 4.4% { opacity: 0; }
-  14.668% { opacity: var(--flow-peak, 0.3); }
-  27.156%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  9.722% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  30.556%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-8 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  20.813% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  23.033%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  2.778% { opacity: var(--flow-peak, 0.9); }
+  34.722% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  38.426%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-8 { 
-  0%, 6.244% { opacity: 0; }
-  20.813% { opacity: var(--flow-peak, 0.3); }
-  33.301%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  34.722% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  55.556%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-9 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  11.099% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  13.32%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  2.778% { opacity: var(--flow-peak, 0.9); }
+  34.722% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  38.426%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-9 { 
-  0%, 3.33% { opacity: 0; }
-  11.099% { opacity: var(--flow-peak, 0.3); }
-  23.587%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  34.722% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  55.556%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-10 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  8.669% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  10.889%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  2.778% { opacity: var(--flow-peak, 0.9); }
+  34.722% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  38.426%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-10 { 
-  0%, 2.601% { opacity: 0; }
-  8.669% { opacity: var(--flow-peak, 0.3); }
-  21.157%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  34.722% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  55.556%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-11 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.337% { opacity: var(--flow-peak, 0.9); }
-  6.687% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  8.907%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  2.778% { opacity: var(--flow-peak, 0.9); }
+  29.349% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  33.052%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-11 { 
-  0%, 2.006% { opacity: 0; }
-  6.687% { opacity: var(--flow-peak, 0.3); }
-  19.174%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  29.349% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  50.182%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-12 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  11.743% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  13.963%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  2.778% { opacity: var(--flow-peak, 0.9); }
+  29.349% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  33.052%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-12 { 
-  0%, 3.523% { opacity: 0; }
-  11.743% { opacity: var(--flow-peak, 0.3); }
-  24.231%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  29.349% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  50.182%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-13 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  16.6% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  18.82%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  2.778% { opacity: var(--flow-peak, 0.9); }
+  29.349% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  33.052%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-13 { 
-  0%, 4.98% { opacity: 0; }
-  16.6% { opacity: var(--flow-peak, 0.3); }
-  29.088%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  29.349% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  50.182%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-14 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  15.659% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  17.879%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  2.778% { opacity: var(--flow-peak, 0.9); }
+  29.349% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  33.052%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-14 { 
-  0%, 4.698% { opacity: 0; }
-  15.659% { opacity: var(--flow-peak, 0.3); }
-  28.147%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  29.349% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  50.182%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-15 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.586% { opacity: var(--flow-peak, 0.9); }
-  7.928% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  10.148%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  2.778% { opacity: var(--flow-peak, 0.9); }
+  29.349% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  33.052%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-15 { 
-  0%, 2.378% { opacity: 0; }
-  7.928% { opacity: var(--flow-peak, 0.3); }
-  20.416%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  29.349% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  50.182%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-16 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  20.813% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  23.033%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  2.778% { opacity: var(--flow-peak, 0.9); }
+  29.349% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  33.052%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-16 { 
-  0%, 6.244% { opacity: 0; }
-  20.813% { opacity: var(--flow-peak, 0.3); }
-  33.301%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  29.349% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  50.182%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-17 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  20.813% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  23.033%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  1.944% { opacity: var(--flow-peak, 0.9); }
+  9.722% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  13.426%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-17 { 
-  0%, 6.244% { opacity: 0; }
-  20.813% { opacity: var(--flow-peak, 0.3); }
-  33.301%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  9.722% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  30.556%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-18 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.166% { opacity: var(--flow-peak, 0.9); }
-  5.828% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  8.048%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  1.944% { opacity: var(--flow-peak, 0.9); }
+  9.722% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  13.426%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-18 { 
-  0%, 1.748% { opacity: 0; }
-  5.828% { opacity: var(--flow-peak, 0.3); }
-  18.315%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  9.722% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  30.556%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-19 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  20.813% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  23.033%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  1.944% { opacity: var(--flow-peak, 0.9); }
+  9.722% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  13.426%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-19 { 
-  0%, 6.244% { opacity: 0; }
-  20.813% { opacity: var(--flow-peak, 0.3); }
-  33.301%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  9.722% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  30.556%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-20 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  13.528% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  15.748%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  1.944% { opacity: var(--flow-peak, 0.9); }
+  9.722% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  13.426%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-20 { 
-  0%, 4.058% { opacity: 0; }
-  13.528% { opacity: var(--flow-peak, 0.3); }
-  26.015%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  9.722% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  30.556%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-comet-21 { 
   0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
-  1.665% { opacity: var(--flow-peak, 0.9); }
-  11.893% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
-  14.113%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+  2.778% { opacity: var(--flow-peak, 0.9); }
+  19.839% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  23.543%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
 }
 @keyframes archify-relay-wake-21 { 
-  0%, 3.568% { opacity: 0; }
-  11.893% { opacity: var(--flow-peak, 0.3); }
-  24.381%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  19.839% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  40.672%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+}
+@keyframes archify-relay-comet-22 { 
+  0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  2.513% { opacity: var(--flow-peak, 0.9); }
+  12.564% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  16.268%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+}
+@keyframes archify-relay-wake-22 { 
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  12.564% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  33.397%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+}
+@keyframes archify-relay-comet-23 { 
+  0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  2.314% { opacity: var(--flow-peak, 0.9); }
+  11.572% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  15.275%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+}
+@keyframes archify-relay-wake-23 { 
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  11.572% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  32.405%, 100% { stroke-dashoffset: 0px; opacity: 0; }
+}
+@keyframes archify-relay-comet-24 { 
+  0% { stroke-dashoffset: calc(var(--flow-len, 0px) + var(--flow-shift, 0px)); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  1.944% { opacity: var(--flow-peak, 0.9); }
+  9.722% { stroke-dashoffset: var(--flow-shift, 0px); opacity: var(--flow-peak, 0.9); }
+  13.426%, 100% { stroke-dashoffset: var(--flow-shift, 0px); opacity: 0; }
+}
+@keyframes archify-relay-wake-24 { 
+  0% { stroke-dashoffset: var(--flow-len, 0px); opacity: var(--flow-peak, 0.3); animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); }
+  9.722% { stroke-dashoffset: 0px; opacity: var(--flow-peak, 0.3); }
+  30.556%, 100% { stroke-dashoffset: 0px; opacity: 0; }
 }
 @keyframes archify-relay-node-0 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
   0% { filter: var(--ambient-node-base-filter, none); }
-  1.665%, 5.828% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
-  16.65% { filter: var(--ambient-node-base-filter, none); }
+  2.778%, 9.722% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  27.778% { filter: var(--ambient-node-base-filter, none); }
 }
 @keyframes archify-relay-node-1 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
-  17.344% { filter: var(--ambient-node-base-filter, none); }
-  19.009%, 23.172% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
-  33.994% { filter: var(--ambient-node-base-filter, none); }
+  0% { filter: var(--ambient-node-base-filter, none); }
+  2.778%, 9.722% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  27.778% { filter: var(--ambient-node-base-filter, none); }
 }
 @keyframes archify-relay-node-2 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
-  7.928% { filter: var(--ambient-node-base-filter, none); }
-  9.593%, 13.756% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
-  24.578% { filter: var(--ambient-node-base-filter, none); }
+  0% { filter: var(--ambient-node-base-filter, none); }
+  2.778%, 9.722% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  27.778% { filter: var(--ambient-node-base-filter, none); }
 }
 @keyframes archify-relay-node-3 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
-  20.813% { filter: var(--ambient-node-base-filter, none); }
-  22.478%, 26.64% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
-  37.463% { filter: var(--ambient-node-base-filter, none); }
+  0% { filter: var(--ambient-node-base-filter, none); }
+  2.778%, 9.722% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  27.778% { filter: var(--ambient-node-base-filter, none); }
 }
 @keyframes archify-relay-node-4 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
-  30.128% { filter: var(--ambient-node-base-filter, none); }
-  31.793%, 35.956% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
-  46.779% { filter: var(--ambient-node-base-filter, none); }
+  0% { filter: var(--ambient-node-base-filter, none); }
+  2.778%, 9.722% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  27.778% { filter: var(--ambient-node-base-filter, none); }
 }
 @keyframes archify-relay-node-5 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
-  35.475% { filter: var(--ambient-node-base-filter, none); }
-  37.14%, 41.302% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
-  52.125% { filter: var(--ambient-node-base-filter, none); }
+  0% { filter: var(--ambient-node-base-filter, none); }
+  2.778%, 9.722% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  27.778% { filter: var(--ambient-node-base-filter, none); }
 }
 @keyframes archify-relay-node-6 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
-  26.66% { filter: var(--ambient-node-base-filter, none); }
-  28.325%, 32.487% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
-  43.31% { filter: var(--ambient-node-base-filter, none); }
+  0% { filter: var(--ambient-node-base-filter, none); }
+  2.778%, 9.722% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  27.778% { filter: var(--ambient-node-base-filter, none); }
 }
 @keyframes archify-relay-node-7 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
-  33.4% { filter: var(--ambient-node-base-filter, none); }
-  35.065%, 39.227% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
-  50.05% { filter: var(--ambient-node-base-filter, none); }
+  0% { filter: var(--ambient-node-base-filter, none); }
+  2.778%, 9.722% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  27.778% { filter: var(--ambient-node-base-filter, none); }
 }
 @keyframes archify-relay-node-8 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
-  27.4% { filter: var(--ambient-node-base-filter, none); }
-  29.065%, 33.228% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
-  44.051% { filter: var(--ambient-node-base-filter, none); }
+  0% { filter: var(--ambient-node-base-filter, none); }
+  2.778%, 9.722% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  27.778% { filter: var(--ambient-node-base-filter, none); }
 }
 @keyframes archify-relay-node-9 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
-  45.887% { filter: var(--ambient-node-base-filter, none); }
-  47.552%, 51.714% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
-  62.537% { filter: var(--ambient-node-base-filter, none); }
+  0% { filter: var(--ambient-node-base-filter, none); }
+  2.778%, 9.722% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  27.778% { filter: var(--ambient-node-base-filter, none); }
 }
 @keyframes archify-relay-node-10 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
-  42.69% { filter: var(--ambient-node-base-filter, none); }
-  44.355%, 48.517% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
-  59.34% { filter: var(--ambient-node-base-filter, none); }
+  0% { filter: var(--ambient-node-base-filter, none); }
+  2.778%, 9.722% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  27.778% { filter: var(--ambient-node-base-filter, none); }
 }
 @keyframes archify-relay-node-11 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
-  48.605% { filter: var(--ambient-node-base-filter, none); }
-  50.27%, 54.433% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
-  65.255% { filter: var(--ambient-node-base-filter, none); }
+  0% { filter: var(--ambient-node-base-filter, none); }
+  2.778%, 9.722% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  27.778% { filter: var(--ambient-node-base-filter, none); }
 }
 @keyframes archify-relay-node-12 { 
   0%, 100% { filter: var(--ambient-node-base-filter, none); }
-  52.521% { filter: var(--ambient-node-base-filter, none); }
-  54.186%, 58.349% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
-  69.172% { filter: var(--ambient-node-base-filter, none); }
+  0% { filter: var(--ambient-node-base-filter, none); }
+  2.778%, 9.722% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  27.778% { filter: var(--ambient-node-base-filter, none); }
+}
+@keyframes archify-relay-node-13 { 
+  0%, 100% { filter: var(--ambient-node-base-filter, none); }
+  0% { filter: var(--ambient-node-base-filter, none); }
+  2.778%, 9.722% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  27.778% { filter: var(--ambient-node-base-filter, none); }
+}
+@keyframes archify-relay-node-14 { 
+  0%, 100% { filter: var(--ambient-node-base-filter, none); }
+  0% { filter: var(--ambient-node-base-filter, none); }
+  2.778%, 9.722% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  27.778% { filter: var(--ambient-node-base-filter, none); }
+}
+@keyframes archify-relay-node-15 { 
+  0%, 100% { filter: var(--ambient-node-base-filter, none); }
+  0% { filter: var(--ambient-node-base-filter, none); }
+  2.778%, 9.722% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  27.778% { filter: var(--ambient-node-base-filter, none); }
+}
+@keyframes archify-relay-node-16 { 
+  0%, 100% { filter: var(--ambient-node-base-filter, none); }
+  9.722% { filter: var(--ambient-node-base-filter, none); }
+  12.5%, 19.444% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  37.5% { filter: var(--ambient-node-base-filter, none); }
+}
+@keyframes archify-relay-node-17 { 
+  0%, 100% { filter: var(--ambient-node-base-filter, none); }
+  9.722% { filter: var(--ambient-node-base-filter, none); }
+  12.5%, 19.444% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  37.5% { filter: var(--ambient-node-base-filter, none); }
+}
+@keyframes archify-relay-node-18 { 
+  0%, 100% { filter: var(--ambient-node-base-filter, none); }
+  9.722% { filter: var(--ambient-node-base-filter, none); }
+  12.5%, 19.444% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  37.5% { filter: var(--ambient-node-base-filter, none); }
+}
+@keyframes archify-relay-node-19 { 
+  0%, 100% { filter: var(--ambient-node-base-filter, none); }
+  9.722% { filter: var(--ambient-node-base-filter, none); }
+  12.5%, 19.444% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  37.5% { filter: var(--ambient-node-base-filter, none); }
+}
+@keyframes archify-relay-node-20 { 
+  0%, 100% { filter: var(--ambient-node-base-filter, none); }
+  9.722% { filter: var(--ambient-node-base-filter, none); }
+  12.5%, 19.444% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  37.5% { filter: var(--ambient-node-base-filter, none); }
+}
+@keyframes archify-relay-node-21 { 
+  0%, 100% { filter: var(--ambient-node-base-filter, none); }
+  9.722% { filter: var(--ambient-node-base-filter, none); }
+  12.5%, 19.444% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  37.5% { filter: var(--ambient-node-base-filter, none); }
+}
+@keyframes archify-relay-node-22 { 
+  0%, 100% { filter: var(--ambient-node-base-filter, none); }
+  9.722% { filter: var(--ambient-node-base-filter, none); }
+  12.5%, 19.444% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  37.5% { filter: var(--ambient-node-base-filter, none); }
+}
+@keyframes archify-relay-node-23 { 
+  0%, 100% { filter: var(--ambient-node-base-filter, none); }
+  29.349% { filter: var(--ambient-node-base-filter, none); }
+  32.126%, 39.071% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  57.126% { filter: var(--ambient-node-base-filter, none); }
+}
+@keyframes archify-relay-node-24 { 
+  0%, 100% { filter: var(--ambient-node-base-filter, none); }
+  9.722% { filter: var(--ambient-node-base-filter, none); }
+  12.5%, 19.444% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  37.5% { filter: var(--ambient-node-base-filter, none); }
+}
+@keyframes archify-relay-node-25 { 
+  0%, 100% { filter: var(--ambient-node-base-filter, none); }
+  9.722% { filter: var(--ambient-node-base-filter, none); }
+  12.5%, 19.444% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  37.5% { filter: var(--ambient-node-base-filter, none); }
+}
+@keyframes archify-relay-node-26 { 
+  0%, 100% { filter: var(--ambient-node-base-filter, none); }
+  9.722% { filter: var(--ambient-node-base-filter, none); }
+  12.5%, 19.444% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  37.5% { filter: var(--ambient-node-base-filter, none); }
+}
+@keyframes archify-relay-node-27 { 
+  0%, 100% { filter: var(--ambient-node-base-filter, none); }
+  9.722% { filter: var(--ambient-node-base-filter, none); }
+  12.5%, 19.444% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  37.5% { filter: var(--ambient-node-base-filter, none); }
+}
+@keyframes archify-relay-node-28 { 
+  0%, 100% { filter: var(--ambient-node-base-filter, none); }
+  21.759% { filter: var(--ambient-node-base-filter, none); }
+  24.537%, 31.481% { filter: var(--ambient-node-base-filter,) drop-shadow(0 0 10px var(--arrow-emphasis)); }
+  49.537% { filter: var(--ambient-node-base-filter, none); }
 }
 svg[data-node-ui] [data-node-id] &gt; rect:not(.c-mask) { stroke-width: 1.25px; }
 :is([data-theme="dark"] svg[data-node-ui], svg[data-node-ui][data-theme="dark"]) [data-node-id] &gt; rect:not(.c-mask).c-frontend { fill: color-mix(in srgb, var(--frontend-stroke) 13%, var(--mask)); stroke: color-mix(in srgb, var(--frontend-stroke) 72%, var(--mask)); }
@@ -785,7 +914,7 @@ svg[data-node-ui] g[data-edge-from] &gt; rect.c-mask { rx: 7px; stroke: var(--la
 svg[data-node-ui][data-preset="blueprint"] :is([data-graph-role="structural-frame-label-mask"], g[data-edge-from] &gt; rect.c-mask, .phase-chip) { rx: 2px; }
 svg[data-node-ui][data-preset="editorial"] :is([data-graph-role="structural-frame-label-mask"], g[data-edge-from] &gt; rect.c-mask, .phase-chip) { rx: 3px; }
 :root, svg { --bg: #f4f5f7; --grid: #e9edf2; --canvas-dot: #e2e7ec; --text: #111827; --text-muted: #5b6474; --text-dim: #9aa3b2; --text-faint: #6b7280; --panel: #ffffff; --panel-border: #e5e7eb; --lane-fill: rgba(248, 250, 252, 0.65); --lane-stroke: #cbd5e1; --arrow: #64748b; --arrow-emphasis: #059669; --arrow-security: #b43b57; --arrow-dashed: #6d4fc2; --edge-label: #5b6474; --mask: #ffffff; --frontend-fill: rgba(34, 211, 238, 0.15); --frontend-stroke: #0891b2; --backend-fill: rgba(52, 211, 153, 0.18); --backend-stroke: #059669; --database-fill: rgba(167, 139, 250, 0.2); --database-stroke: #7c3aed; --cloud-fill: rgba(251, 191, 36, 0.18); --cloud-stroke: #d97706; --security-fill: rgba(251, 113, 133, 0.15); --security-stroke: #e11d48; --messagebus-fill: rgba(251, 146, 60, 0.15); --messagebus-stroke: #ea580c; --external-fill: rgba(148, 163, 184, 0.18); --external-stroke: #64748b; --toolbar-bg: rgba(255, 255, 255, 0.92); --toolbar-border: #cbd5e1; --toolbar-text: #334155; --toolbar-hover: #ffffff; --toolbar-menu-bg: #ffffff; --reader-accent: #077f9c; --flow-cycle: ; --flow-halo-peak: ; --flow-glow-peak: ; --flow-tail-peak: ; --flow-head-peak: ; --flow-wake-peak: ; --flow-ripple-peak: ; --flow-peak: ; }
-</style><rect x="0" y="0" width="1635" height="892" fill="#f4f5f7"/><metadata id="archify-software-notices">NOTICE
+</style><rect x="0" y="0" width="1310" height="1770" fill="#f4f5f7"/><metadata id="archify-software-notices">NOTICE
 Archify
 Copyright (c) 2026 tt-a1i (Archify)
 Copyright (c) 2025 Cocoon AI
@@ -1151,7 +1280,7 @@ The Atlas 3D view includes the unmodified minified build of
 License. It is embedded in the analysis page and runs only when Atlas 3D is
 opened. The complete license is preserved in
 `modules/code-analysis/overlay/vendor/THREE-LICENSE.txt` in the packaged Skill.</metadata>
-        <title id="archify-diagram-title">ShoppingLive 서비스 간 통신</title>
+        <title id="archify-diagram-title">전체 토픽과 이벤트 (목표 설계)</title>
         <desc id="archify-diagram-description">Archify로 생성한 아키텍처 다이어그램입니다.</desc>
         <!-- Definitions -->
         <defs>
@@ -1197,414 +1326,679 @@ opened. The complete license is preserved in
         <rect width="100%" height="100%" fill="url(#grid)"/>
 
         <!-- Boundaries (behind everything) -->
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="0" data-composition-frame-label="주문" x="224" y="36" width="557" height="286" rx="12" class="c-region" stroke-width="1"/>
 
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="1" data-composition-frame-label="행동 로그" x="384" y="371" width="397" height="318" rx="12" class="c-region" stroke-width="1"/>
+
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="2" data-composition-frame-label="쿠폰" x="224" y="750" width="557" height="236" rx="12" class="c-region" stroke-width="1"/>
+
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="3" data-composition-frame-label="SKU" x="224" y="1042" width="557" height="186" rx="12" class="c-region" stroke-width="1"/>
+
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="4" data-composition-frame-label="환불 요청" x="224" y="1276" width="557" height="100" rx="12" class="c-region" stroke-width="1"/>
+
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="5" data-composition-frame-label="환불 결과" x="224" y="1400" width="557" height="100" rx="12" class="c-region" stroke-width="1"/>
+
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="6" data-composition-frame-label="결제 결과" x="224" y="1516" width="557" height="186" rx="12" class="c-region" stroke-width="1"/>
 
         <!-- Connection paths (before components for correct z-order) -->
         <g data-graph-role="automatic-crossover" style="--step:0">
-          <path data-graph-role="automatic-crossover-underlay" d="M 415 220 L 415 204 Q 415 196 423 196 L 913 196 Q 921 196 921 204 L 921 220" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="catalog" data-edge-to="core" data-edge-label="SKU 등록·가격·재고" data-edge-key="0" data-edge-id="catalog-core" data-composition-points="415,220;415,196;921,196;921,220" data-composition-crossover="halo" data-composition-independent="true" d="M 415 220 L 415 204 Q 415 196 423 196 L 913 196 Q 921 196 921 204 L 921 220" class="a-default" data-animate="edge" style="--step: 0;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 150 286 L 240 286" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="core" data-edge-to="t-ord" data-edge-key="0" data-edge-id="core-t-ord" data-composition-points="150,286;240,286" data-composition-crossover="halo" data-composition-independent="true" d="M 150 286 L 240 286" class="a-default" data-animate="edge" style="--step: 0;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:1">
-          <path data-graph-role="automatic-crossover-underlay" d="M 850 260.66666666666663 L 500 260.66666666666663" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="core" data-edge-to="catalog" data-edge-label="주문 가능·주문 당시 정보" data-edge-key="1" data-edge-id="core-catalog" data-composition-points="850,260.66666666666663;500,260.66666666666663" data-composition-crossover="halo" data-composition-independent="true" d="M 850 260.66666666666663 L 500 260.66666666666663" class="a-default" data-animate="edge" style="--step: 1;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 150 870 L 240 870" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="core" data-edge-to="t-cpn" data-edge-key="1" data-edge-id="core-t-cpn" data-composition-points="150,870;240,870" data-composition-crossover="halo" data-composition-independent="true" d="M 150 870 L 240 870" class="a-default" data-animate="edge" style="--step: 1;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:2">
-          <path data-graph-role="automatic-crossover-underlay" d="M 500 246.66666666666666 L 850 246.66666666666666" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="catalog" data-edge-to="core" data-edge-label="쿠폰 표시 정보" data-edge-key="2" data-edge-id="catalog-core-coupon" data-composition-points="500,246.66666666666666;850,246.66666666666666" data-composition-crossover="halo" data-composition-independent="true" d="M 500 246.66666666666666 L 850 246.66666666666666" class="a-default" data-animate="edge" style="--step: 2;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 150 1082 L 240 1082" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="core" data-edge-to="t-sku" data-edge-key="2" data-edge-id="core-t-sku" data-composition-points="150,1082;240,1082" data-composition-crossover="halo" data-composition-independent="true" d="M 150 1082 L 240 1082" class="a-default" data-animate="edge" style="--step: 2;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:3">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1020 238 L 1370 238" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="core" data-edge-to="payment" data-edge-label="결제 생성·결제창·승인·조회" data-edge-key="3" data-edge-id="core-payment" data-composition-points="1020,238;1370,238" data-composition-crossover="halo" data-composition-independent="true" d="M 1020 238 L 1370 238" class="a-emphasis" data-animate="edge" style="--step: 3;" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 150 1316 L 240 1316" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="core" data-edge-to="t-req" data-edge-key="3" data-edge-id="core-t-req" data-composition-points="150,1316;240,1316" data-composition-crossover="halo" data-composition-independent="true" d="M 150 1316 L 240 1316" class="a-default" data-animate="edge" style="--step: 3;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:4">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1455 220 L 1455 124" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="payment" data-edge-to="toss" data-edge-label="승인·조회·취소" data-edge-key="4" data-edge-id="payment-toss" data-composition-points="1455,220;1455,124" data-composition-crossover="halo" data-composition-independent="true" d="M 1455 220 L 1455 124" class="a-default" data-animate="edge" style="--step: 4;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 350 430 L 400 430" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="analytics" data-edge-to="t-beh" data-edge-key="4" data-edge-id="analytics-t-beh" data-composition-points="350,430;400,430" data-composition-crossover="halo" data-composition-independent="true" d="M 350 430 L 400 430" class="a-default" data-animate="edge" style="--step: 4;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:5">
-          <path data-graph-role="automatic-crossover-underlay" d="M 866 284 L 866 388 Q 866 396 858 396 L 815 396" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="core" data-edge-to="t-sku" data-edge-label="가격·재고(60초)" data-edge-key="5" data-edge-id="core-tsku" data-composition-points="866,284;866,396;815,396" data-composition-crossover="halo" data-composition-independent="true" d="M 866 284 L 866 388 Q 866 396 858 396 L 815 396" class="a-dashed" data-animate="edge" style="--step: 5;" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 150 1464 L 240 1464" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="pay" data-edge-to="t-res" data-edge-key="5" data-edge-id="pay-t-res" data-composition-points="150,1464;240,1464" data-composition-crossover="halo" data-composition-independent="true" d="M 150 1464 L 240 1464" class="a-default" data-animate="edge" style="--step: 5;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:6">
-          <path data-graph-role="automatic-crossover-underlay" d="M 575 410 L 423 410 Q 415 410 415 402 L 415 284" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="t-sku" data-edge-to="catalog" data-edge-label="표시용 값" data-edge-key="6" data-edge-id="tsku-catalog" data-composition-points="575,410;415,410;415,284" data-composition-crossover="halo" data-composition-independent="true" d="M 575 410 L 423 410 Q 415 410 415 402 L 415 284" class="a-dashed" data-animate="edge" style="--step: 6;" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 150 1560 L 240 1560" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="pay" data-edge-to="t-exe" data-edge-key="6" data-edge-id="pay-t-exe" data-composition-points="150,1560;240,1560" data-composition-crossover="halo" data-composition-independent="true" d="M 150 1560 L 240 1560" class="a-default" data-animate="edge" style="--step: 6;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:7">
-          <path data-graph-role="automatic-crossover-underlay" d="M 935 284 L 935 580" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="core" data-edge-to="t-coupon" data-edge-label="쿠폰 변경" data-edge-key="7" data-edge-id="core-tcoupon" data-composition-points="935,284;935,580" data-composition-crossover="halo" data-composition-independent="true" d="M 935 284 L 935 580" class="a-dashed" data-animate="edge" style="--step: 7;" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 765 430 L 880 430" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="t-beh" data-edge-to="ch" data-edge-label="7종 전부" data-edge-key="7" data-edge-id="t-beh-ch" data-composition-points="765,430;880,430" data-composition-crossover="halo" data-composition-independent="true" d="M 765 430 L 880 430" class="a-default" data-animate="edge" style="--step: 7;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:8">
-          <path data-graph-role="automatic-crossover-underlay" d="M 835 603 L 409 603 Q 401 603 401 595 L 401 284" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="t-coupon" data-edge-to="catalog" data-edge-label="쿠폰 표시" data-edge-key="8" data-edge-id="tcoupon-catalog" data-composition-points="835,603;401,603;401,284" data-composition-crossover="halo" data-composition-independent="true" d="M 835 603 L 409 603 Q 401 603 401 595 L 401 284" class="a-dashed" data-animate="edge" style="--step: 8;" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 382 302 L 382 338 Q 382 346 390 346 L 947 346 Q 955 346 955 354 L 955 390" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="t-ord" data-edge-to="ch" data-edge-label="5종 전부" data-edge-key="8" data-edge-id="t-ord-ch" data-composition-points="382,302;382,346;955,346;955,390" data-composition-crossover="halo" data-composition-independent="true" d="M 382 302 L 382 338 Q 382 346 390 346 L 947 346 Q 955 346 955 354 L 955 390" class="a-default" data-animate="edge" style="--step: 8;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
-        <g data-graph-role="automatic-crossover" style="--step:9">
-          <path data-graph-role="automatic-crossover-underlay" d="M 835 624 L 752 624 Q 744 624 744 632 L 744 760" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="t-coupon" data-edge-to="notification" data-edge-label="발급 알림" data-edge-key="9" data-edge-id="tcoupon-noti" data-composition-points="835,624;744,624;744,760" data-composition-crossover="halo" data-composition-independent="true" d="M 835 624 L 752 624 Q 744 624 744 632 L 744 760" class="a-dashed" data-animate="edge" style="--step: 9;" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
-        </g>
+        <path data-edge-from="t-cpn" data-edge-to="ch" data-edge-label="4종 전부" data-edge-key="9" data-edge-id="t-cpn-ch" data-composition-points="375,774;375,718;955,718;955,470" d="M 375 774 L 375 726 Q 375 718 383 718 L 947 718 Q 955 718 955 710 L 955 470" class="a-default" data-animate="edge" style="--step: 9;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <g data-graph-role="automatic-crossover" style="--step:10">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1020 253.05 L 1103 253.05 Q 1111 253.05 1111 261.05 L 1111 340" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="core" data-edge-to="t-refreq" data-edge-label="고객 환불·보상" data-edge-key="10" data-edge-id="core-trefreq" data-composition-points="1020,253.05;1111,253.05;1111,340" data-composition-crossover="halo" data-composition-independent="true" d="M 1020 253.05 L 1103 253.05 Q 1111 253.05 1111 261.05 L 1111 340" class="a-dashed" data-animate="edge" style="--step: 10;" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 375 966 L 375 999 Q 375 1007 383 1007 L 947 1007 Q 955 1007 955 1015 L 955 1048" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="t-cpn" data-edge-to="catalog" data-edge-label="4종 전부" data-edge-key="10" data-edge-id="t-cpn-catalog" data-composition-points="375,966;375,1007;955,1007;955,1048" data-composition-crossover="halo" data-composition-independent="true" d="M 375 966 L 375 999 Q 375 1007 383 1007 L 947 1007 Q 955 1007 955 1015 L 955 1048" class="a-default" data-animate="edge" style="--step: 10;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:11">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1319 340 L 1319 261.05 Q 1319 253.05 1327 253.05 L 1370 253.05" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="t-refreq" data-edge-to="payment" data-edge-label="토스 취소" data-edge-key="11" data-edge-id="trefreq-payment" data-composition-points="1319,340;1319,253.05;1370,253.05" data-composition-crossover="halo" data-composition-independent="true" d="M 1319 340 L 1319 261.05 Q 1319 253.05 1327 253.05 L 1370 253.05" class="a-dashed" data-animate="edge" style="--step: 11;" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 765 131 L 1120 131" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="o2" data-edge-to="noti" data-edge-key="11" data-edge-id="o2-noti" data-composition-points="765,131;1120,131" data-composition-crossover="halo" data-composition-independent="true" d="M 765 131 L 1120 131" class="a-default" data-animate="edge" style="--step: 11;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:12">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1370 268 L 1360.5 268 Q 1352.5 268 1352.5 276 L 1352.5 468 Q 1352.5 476 1344.5 476 L 1335 476" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="payment" data-edge-to="t-refres" data-edge-label="환불 결과" data-edge-key="12" data-edge-id="payment-trefres" data-composition-points="1370,268;1352.5,268;1352.5,476;1335,476" data-composition-crossover="halo" data-composition-independent="true" d="M 1370 268 L 1360.5 268 Q 1352.5 268 1352.5 276 L 1352.5 468 Q 1352.5 476 1344.5 476 L 1335 476" class="a-dashed" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 765 181 L 1120 181" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="o3" data-edge-to="noti" data-edge-key="12" data-edge-id="o3-noti" data-composition-points="765,181;1120,181" data-composition-crossover="halo" data-composition-independent="true" d="M 765 181 L 1120 181" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:13">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1095 490 L 971 490 Q 963 490 963 482 L 963 284" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="t-refres" data-edge-to="core" data-edge-label="주문·재고·쿠폰 반영" data-edge-key="13" data-edge-id="trefres-core" data-composition-points="1095,490;963,490;963,284" data-composition-crossover="halo" data-composition-independent="true" d="M 1095 490 L 971 490 Q 963 490 963 482 L 963 284" class="a-dashed" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 765 231 L 1120 231" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="o4" data-edge-to="noti" data-edge-key="13" data-edge-id="o4-noti" data-composition-points="765,231;1120,231" data-composition-crossover="halo" data-composition-independent="true" d="M 765 231 L 1120 231" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:14">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1455 284 L 1455 600" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="payment" data-edge-to="t-exec" data-edge-label="승인 결과" data-edge-key="14" data-edge-id="payment-texec" data-composition-points="1455,284;1455,600" data-composition-crossover="halo" data-composition-independent="true" d="M 1455 284 L 1455 600" class="a-dashed" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 765 281 L 1120 281" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="o5" data-edge-to="noti" data-edge-key="14" data-edge-id="o5-noti" data-composition-points="765,281;1120,281" data-composition-crossover="halo" data-composition-independent="true" d="M 765 281 L 1120 281" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:15">
-          <path data-graph-role="automatic-crossover-underlay" d="M 346 284 L 346 388 Q 346 396 338 396 L 295 396" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="catalog" data-edge-to="t-behavior" data-edge-label="방문·클릭" data-edge-key="15" data-edge-id="catalog-tbehavior" data-composition-points="346,284;346,396;295,396" data-composition-crossover="halo" data-composition-independent="true" d="M 346 284 L 346 388 Q 346 396 338 396 L 295 396" class="a-dashed" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 765 1187 L 1120 1187" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="s3" data-edge-to="noti" data-edge-key="15" data-edge-id="s3-noti" data-composition-points="765,1187;1120,1187" data-composition-crossover="halo" data-composition-independent="true" d="M 765 1187 L 1120 1187" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:16">
-          <path data-graph-role="automatic-crossover-underlay" d="M 279 440 L 279 736 Q 279 744 287 744 L 1118 744 Q 1126 744 1126 752 L 1126 760" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="t-behavior" data-edge-to="analytics" data-edge-label="적재" data-edge-key="16" data-edge-id="tbehavior-analytics" data-composition-points="279,440;279,744;1126,744;1126,760" data-composition-crossover="halo" data-composition-independent="true" d="M 279 440 L 279 736 Q 279 744 287 744 L 1118 744 Q 1126 744 1126 752 L 1126 760" class="a-dashed" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 765 795 L 1120 795" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="c1" data-edge-to="noti" data-edge-key="16" data-edge-id="c1-noti" data-composition-points="765,795;1120,795" data-composition-crossover="halo" data-composition-independent="true" d="M 765 795 L 1120 795" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:17">
-          <path data-graph-role="automatic-crossover-underlay" d="M 346 220 L 346 116 Q 346 108 354 108 L 850 108" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="catalog" data-edge-to="member" data-edge-label="세션 확인" data-edge-key="17" data-edge-id="catalog-member" data-composition-points="346,220;346,108;850,108" data-composition-crossover="halo" data-composition-independent="true" d="M 346 220 L 346 116 Q 346 108 354 108 L 850 108" class="a-security" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 765 1087 L 880 1087" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="s1" data-edge-to="catalog" data-edge-key="17" data-edge-id="s1-catalog" data-composition-points="765,1087;880,1087" data-composition-crossover="halo" data-composition-independent="true" d="M 765 1087 L 880 1087" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:18">
-          <path data-graph-role="automatic-crossover-underlay" d="M 935 220 L 935 124" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="core" data-edge-to="member" data-edge-label="세션 확인" data-edge-key="18" data-edge-id="core-member" data-composition-points="935,220;935,124" data-composition-crossover="halo" data-composition-independent="true" d="M 935 220 L 935 124" class="a-security" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 765 1137 L 880 1137" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="s2" data-edge-to="catalog" data-edge-key="18" data-edge-id="s2-catalog" data-composition-points="765,1137;880,1137" data-composition-crossover="halo" data-composition-independent="true" d="M 765 1137 L 880 1137" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
-        <path data-edge-from="notification" data-edge-to="member" data-edge-label="세션 확인" data-edge-key="19" data-edge-id="noti-member" data-composition-points="590,792;30,792;30,92;850,92" d="M 590 792 L 38 792 Q 30 792 30 784 L 30 100 Q 30 92 38 92 L 850 92" class="a-security" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <g data-graph-role="automatic-crossover" style="--step:19">
+          <path data-graph-role="automatic-crossover-underlay" d="M 765 1328 L 880 1328" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="r1" data-edge-to="payc" data-edge-key="19" data-edge-id="r1-payc" data-composition-points="765,1328;880,1328" data-composition-crossover="halo" data-composition-independent="true" d="M 765 1328 L 880 1328" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        </g>
         <g data-graph-role="automatic-crossover" style="--step:20">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1075 610 L 1193 610 Q 1201 610 1201 618 L 1201 760" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="t-coupon" data-edge-to="analytics" data-edge-label="쿠폰 집계" data-edge-key="20" data-edge-id="tcoupon-analytics" data-composition-points="1075,610;1201,610;1201,760" data-composition-crossover="halo" data-composition-independent="true" d="M 1075 610 L 1193 610 Q 1201 610 1201 618 L 1201 760" class="a-dashed" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 765 1445 L 880 1445" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="r2" data-edge-to="corec" data-edge-key="20" data-edge-id="r2-corec" data-composition-points="765,1445;880,1445" data-composition-crossover="halo" data-composition-independent="true" d="M 765 1445 L 880 1445" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:21">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1215 520 L 1215 760" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="t-refres" data-edge-to="analytics" data-edge-label="환불 집계" data-edge-key="21" data-edge-id="trefres-analytics" data-composition-points="1215,520;1215,760" data-composition-crossover="halo" data-composition-independent="true" d="M 1215 520 L 1215 760" class="a-dashed" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 765 1459 L 848 1459 Q 856 1459 856 1467 L 856 1582 Q 856 1590 864 1590 L 880 1590" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="r2" data-edge-to="ch2" data-edge-key="21" data-edge-id="r2-ch2" data-composition-points="765,1459;856,1459;856,1590;880,1590" data-composition-crossover="halo" data-composition-independent="true" d="M 765 1459 L 848 1459 Q 856 1459 856 1467 L 856 1582 Q 856 1590 864 1590 L 880 1590" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:22">
+          <path data-graph-role="automatic-crossover-underlay" d="M 765 1561 L 814.5 1561 Q 822.5 1561 822.5 1569 L 822.5 1596 Q 822.5 1604 830.5 1604 L 880 1604" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="p1" data-edge-to="ch2" data-edge-key="22" data-edge-id="p1-ch2" data-composition-points="765,1561;822.5,1561;822.5,1604;880,1604" data-composition-crossover="halo" data-composition-independent="true" d="M 765 1561 L 814.5 1561 Q 822.5 1561 822.5 1569 L 822.5 1596 Q 822.5 1604 830.5 1604 L 880 1604" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:23">
+          <path data-graph-role="automatic-crossover-underlay" d="M 765 1616 L 814.5 1616 Q 822.5 1616 822.5 1624 L 822.5 1639 Q 822.5 1647 830.5 1647 L 880 1647" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="p2" data-edge-to="ch2" data-edge-key="23" data-edge-id="p2-ch2" data-composition-points="765,1616;822.5,1616;822.5,1647;880,1647" data-composition-crossover="halo" data-composition-independent="true" d="M 765 1616 L 814.5 1616 Q 822.5 1616 822.5 1624 L 822.5 1639 Q 822.5 1647 830.5 1647 L 880 1647" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:24">
+          <path data-graph-role="automatic-crossover-underlay" d="M 765 1661 L 880 1661" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="p3" data-edge-to="ch2" data-edge-key="24" data-edge-id="p3-ch2" data-composition-points="765,1661;880,1661" data-composition-crossover="halo" data-composition-independent="true" d="M 765 1661 L 880 1661" class="a-default" data-animate="edge" style="--step: 12;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
 
         <!-- Components -->
-        <g id="node-member" data-node-id="member" data-node-label="Member" tabindex="0" role="button" aria-label="Member 포커스, 세션 확인 API, 아키텍처 구성요소" aria-pressed="false" data-node-kind="security" data-node-sublabel="세션 확인 API" data-node-context="아키텍처 구성요소">
-          <title>Member · 세션 확인 API · 아키텍처 구성요소</title>
-          <rect x="850" y="60" width="170" height="64" rx="8" class="c-mask"/>
-          <rect x="850" y="60" width="170" height="64" rx="8" class="c-security" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-3;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(856 66) scale(0.6875)">
-            <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
-            <path d="m5.8 8 1.5 1.5 3-3"/>
+        <g id="node-t-ord" data-node-id="t-ord" data-node-label="commerce.orders.v1" tabindex="0" role="button" aria-label="commerce.orders.v1 포커스, key order:{orderId}, 주문" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="key order:{orderId}" data-node-tag="신규 토픽" data-node-context="주문">
+          <title>commerce.orders.v1 · key order:{orderId} · 주문 · 신규 토픽</title>
+          <rect x="240" y="60" width="270" height="242" rx="8" class="c-mask"/>
+          <rect x="240" y="60" width="270" height="242" rx="8" class="c-messagebus" data-animate="node" style="--step: 1; --flow-node-name: archify-relay-node-16;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(246 66) scale(0.6875)">
+            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>
+            <circle cx="5" cy="4.5" r="1" class="sigil-fill"/>
+            <circle cx="10.5" cy="8" r="1" class="sigil-fill"/>
+            <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
           </g>
-          <text data-node-label="" x="935" y="90" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Member</text>
-        <text x="935" y="106" class="t-muted" font-size="10.5" text-anchor="middle">세션 확인 API</text>
+          <text data-node-label="" x="375" y="179" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">commerce.orders.v1</text>
+        <text x="375" y="195" class="t-muted" font-size="10.5" text-anchor="middle">key order:{orderId}</text>
+        <text x="375" y="294" class="t-messagebus" font-size="7" text-anchor="middle">신규 토픽</text>
         </g>
 
-        <g id="node-toss" data-node-id="toss" data-node-label="토스페이먼츠" tabindex="0" role="button" aria-label="토스페이먼츠 포커스, PG, 아키텍처 구성요소" aria-pressed="false" data-node-kind="external" data-node-sublabel="PG" data-node-context="아키텍처 구성요소">
-          <title>토스페이먼츠 · PG · 아키텍처 구성요소</title>
-          <rect x="1370" y="60" width="170" height="64" rx="8" class="c-mask"/>
-          <rect x="1370" y="60" width="170" height="64" rx="8" class="c-external" data-animate="node" style="--step: 5; --flow-node-name: archify-relay-node-10;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(1376 66) scale(0.6875)">
-            <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
-            <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
+        <g id="node-o1" data-node-id="o1" data-node-label="OrderPaymentStarted" tabindex="0" role="button" aria-label="OrderPaymentStarted 포커스, 결제 승인 시작, 주문" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="결제 승인 시작" data-node-context="주문">
+          <title>OrderPaymentStarted · 결제 승인 시작 · 주문</title>
+          <rect x="525" y="60" width="240" height="42" rx="8" class="c-mask"/>
+          <rect x="525" y="60" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 1;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 66) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
           </g>
-          <text data-node-label="" x="1455" y="90" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">토스페이먼츠</text>
-        <text x="1455" y="106" class="t-muted" font-size="10.5" text-anchor="middle">PG</text>
+          <text data-node-label="" x="645" y="79" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">OrderPaymentStarted</text>
+        <text x="645" y="95" class="t-muted" font-size="9" text-anchor="middle">결제 승인 시작</text>
         </g>
 
-        <g id="node-catalog" data-node-id="catalog" data-node-label="Catalog" tabindex="0" role="button" aria-label="Catalog 포커스, 상품 정보 원본, 아키텍처 구성요소" aria-pressed="false" data-node-kind="backend" data-node-sublabel="상품 정보 원본" data-node-context="아키텍처 구성요소">
-          <title>Catalog · 상품 정보 원본 · 아키텍처 구성요소</title>
-          <rect x="330" y="220" width="170" height="64" rx="8" class="c-mask"/>
-          <rect x="330" y="220" width="170" height="64" rx="8" class="c-backend" data-animate="node" style="--step: 0; --flow-node-name: archify-relay-node-0;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(336 226) scale(0.6875)">
+        <g id="node-o2" data-node-id="o2" data-node-label="OrderPaid" tabindex="0" role="button" aria-label="OrderPaid 포커스, 결제 완료, 주문" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="결제 완료" data-node-context="주문">
+          <title>OrderPaid · 결제 완료 · 주문</title>
+          <rect x="525" y="110" width="240" height="42" rx="8" class="c-mask"/>
+          <rect x="525" y="110" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 11; --flow-node-name: archify-relay-node-3;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 116) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="645" y="129" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">OrderPaid</text>
+        <text x="645" y="145" class="t-muted" font-size="9" text-anchor="middle">결제 완료</text>
+        </g>
+
+        <g id="node-o3" data-node-id="o3" data-node-label="OrderPaymentDeclined" tabindex="0" role="button" aria-label="OrderPaymentDeclined 포커스, 결제 거절, 주문" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="결제 거절" data-node-context="주문">
+          <title>OrderPaymentDeclined · 결제 거절 · 주문</title>
+          <rect x="525" y="160" width="240" height="42" rx="8" class="c-mask"/>
+          <rect x="525" y="160" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-4;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 166) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="645" y="179" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">OrderPaymentDeclined</text>
+        <text x="645" y="195" class="t-muted" font-size="9" text-anchor="middle">결제 거절</text>
+        </g>
+
+        <g id="node-o4" data-node-id="o4" data-node-label="OrderExpired" tabindex="0" role="button" aria-label="OrderExpired 포커스, 결제 기한 만료, 주문" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="결제 기한 만료" data-node-context="주문">
+          <title>OrderExpired · 결제 기한 만료 · 주문</title>
+          <rect x="525" y="210" width="240" height="42" rx="8" class="c-mask"/>
+          <rect x="525" y="210" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-5;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 216) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="645" y="229" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">OrderExpired</text>
+        <text x="645" y="245" class="t-muted" font-size="9" text-anchor="middle">결제 기한 만료</text>
+        </g>
+
+        <g id="node-o5" data-node-id="o5" data-node-label="OrderRefunded" tabindex="0" role="button" aria-label="OrderRefunded 포커스, 환불 완료, 주문" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="환불 완료" data-node-context="주문">
+          <title>OrderRefunded · 환불 완료 · 주문</title>
+          <rect x="525" y="260" width="240" height="42" rx="8" class="c-mask"/>
+          <rect x="525" y="260" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-6;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 266) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="645" y="279" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">OrderRefunded</text>
+        <text x="645" y="295" class="t-muted" font-size="9" text-anchor="middle">환불 완료</text>
+        </g>
+
+        <g id="node-analytics" data-node-id="analytics" data-node-label="Analytics" tabindex="0" role="button" aria-label="Analytics 포커스, 수집 API, 아키텍처 구성요소" aria-pressed="false" data-node-kind="backend" data-node-sublabel="수집 API" data-node-context="아키텍처 구성요소">
+          <title>Analytics · 수집 API · 아키텍처 구성요소</title>
+          <rect x="240" y="400" width="110" height="60" rx="8" class="c-mask"/>
+          <rect x="240" y="400" width="110" height="60" rx="8" class="c-backend" data-animate="node" style="--step: 4; --flow-node-name: archify-relay-node-1;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(246 406) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" x="415" y="250" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Catalog</text>
-        <text x="415" y="266" class="t-muted" font-size="10.5" text-anchor="middle">상품 정보 원본</text>
+          <text data-node-label="" x="295" y="428" class="t-primary" font-size="11.4" font-weight="600" text-anchor="middle">Analytics</text>
+        <text x="295" y="444" class="t-muted" font-size="10.5" text-anchor="middle">수집 API</text>
         </g>
 
-        <g id="node-core" data-node-id="core" data-node-label="CommerceCore" tabindex="0" role="button" aria-label="CommerceCore 포커스, 가격·재고·거래 원본, 아키텍처 구성요소" aria-pressed="false" data-node-kind="backend" data-node-sublabel="가격·재고·거래 원본" data-node-context="아키텍처 구성요소">
-          <title>CommerceCore · 가격·재고·거래 원본 · 아키텍처 구성요소</title>
-          <rect x="850" y="220" width="170" height="64" rx="8" class="c-mask"/>
-          <rect x="850" y="220" width="170" height="64" rx="8" class="c-backend" data-animate="node" style="--step: 1; --flow-node-name: archify-relay-node-1;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(856 226) scale(0.6875)">
+        <g id="node-t-beh" data-node-id="t-beh" data-node-label="analytics.behavior.v1" tabindex="0" role="button" aria-label="analytics.behavior.v1 포커스, key eventId, 행동 로그" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="key eventId" data-node-tag="신규 · catalog.behavior.v1 대체" data-node-context="행동 로그">
+          <title>analytics.behavior.v1 · key eventId · 행동 로그 · 신규 · catalog.behavior.v1 대체</title>
+          <rect x="400" y="395" width="365" height="70" rx="8" class="c-mask"/>
+          <rect x="400" y="395" width="365" height="70" rx="8" class="c-messagebus" data-animate="node" style="--step: 5; --flow-node-name: archify-relay-node-20;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(406 401) scale(0.6875)">
+            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>
+            <circle cx="5" cy="4.5" r="1" class="sigil-fill"/>
+            <circle cx="10.5" cy="8" r="1" class="sigil-fill"/>
+            <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
+          </g>
+          <text data-node-label="" x="582.5" y="428" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">analytics.behavior.v1</text>
+        <text x="582.5" y="444" class="t-muted" font-size="9" text-anchor="middle">key eventId</text>
+        <text x="582.5" y="457" class="t-messagebus" font-size="7" text-anchor="middle">신규 · catalog.behavior.v1 대체</text>
+        </g>
+
+        <g id="node-b0" data-node-id="b0" data-node-label="PAGE_VIEW" tabindex="0" role="button" aria-label="PAGE_VIEW 포커스, 방문, 행동 로그" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="방문" data-node-context="행동 로그">
+          <title>PAGE_VIEW · 방문 · 행동 로그</title>
+          <rect x="400" y="477" width="178" height="42" rx="8" class="c-mask"/>
+          <rect x="400" y="477" width="178" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 8;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(406 483) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="489" y="496" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">PAGE_VIEW</text>
+        <text x="489" y="512" class="t-muted" font-size="9" text-anchor="middle">방문</text>
+        </g>
+
+        <g id="node-b1" data-node-id="b1" data-node-label="PRODUCT_DETAIL_VIEW" tabindex="0" role="button" aria-label="PRODUCT_DETAIL_VIEW 포커스, 상품 상세 조회, 행동 로그" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="상품 상세 조회" data-node-context="행동 로그">
+          <title>PRODUCT_DETAIL_VIEW · 상품 상세 조회 · 행동 로그</title>
+          <rect x="587" y="477" width="178" height="42" rx="8" class="c-mask"/>
+          <rect x="587" y="477" width="178" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 9;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(593 483) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="676" y="496" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">PRODUCT_DETAIL_VIEW</text>
+        <text x="676" y="512" class="t-muted" font-size="9" text-anchor="middle">상품 상세 조회</text>
+        </g>
+
+        <g id="node-b2" data-node-id="b2" data-node-label="PURCHASE_CLICK" tabindex="0" role="button" aria-label="PURCHASE_CLICK 포커스, 구매 클릭, 행동 로그" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="구매 클릭" data-node-context="행동 로그">
+          <title>PURCHASE_CLICK · 구매 클릭 · 행동 로그</title>
+          <rect x="400" y="527" width="178" height="42" rx="8" class="c-mask"/>
+          <rect x="400" y="527" width="178" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 10;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(406 533) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="489" y="546" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">PURCHASE_CLICK</text>
+        <text x="489" y="562" class="t-muted" font-size="9" text-anchor="middle">구매 클릭</text>
+        </g>
+
+        <g id="node-b3" data-node-id="b3" data-node-label="BANNER_IMPRESSION" tabindex="0" role="button" aria-label="BANNER_IMPRESSION 포커스, 배너 노출, 행동 로그" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="배너 노출" data-node-context="행동 로그">
+          <title>BANNER_IMPRESSION · 배너 노출 · 행동 로그</title>
+          <rect x="587" y="527" width="178" height="42" rx="8" class="c-mask"/>
+          <rect x="587" y="527" width="178" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 11;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(593 533) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="676" y="546" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">BANNER_IMPRESSION</text>
+        <text x="676" y="562" class="t-muted" font-size="9" text-anchor="middle">배너 노출</text>
+        </g>
+
+        <g id="node-b4" data-node-id="b4" data-node-label="BANNER_CLICK" tabindex="0" role="button" aria-label="BANNER_CLICK 포커스, 배너 클릭, 행동 로그" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="배너 클릭" data-node-context="행동 로그">
+          <title>BANNER_CLICK · 배너 클릭 · 행동 로그</title>
+          <rect x="400" y="577" width="178" height="42" rx="8" class="c-mask"/>
+          <rect x="400" y="577" width="178" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(406 583) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="489" y="596" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">BANNER_CLICK</text>
+        <text x="489" y="612" class="t-muted" font-size="9" text-anchor="middle">배너 클릭</text>
+        </g>
+
+        <g id="node-b5" data-node-id="b5" data-node-label="COPY_IMPRESSION" tabindex="0" role="button" aria-label="COPY_IMPRESSION 포커스, 문구 노출, 행동 로그" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="문구 노출" data-node-context="행동 로그">
+          <title>COPY_IMPRESSION · 문구 노출 · 행동 로그</title>
+          <rect x="587" y="577" width="178" height="42" rx="8" class="c-mask"/>
+          <rect x="587" y="577" width="178" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(593 583) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="676" y="596" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">COPY_IMPRESSION</text>
+        <text x="676" y="612" class="t-muted" font-size="9" text-anchor="middle">문구 노출</text>
+        </g>
+
+        <g id="node-b6" data-node-id="b6" data-node-label="COPY_CLICK" tabindex="0" role="button" aria-label="COPY_CLICK 포커스, 문구 클릭, 행동 로그" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="문구 클릭" data-node-context="행동 로그">
+          <title>COPY_CLICK · 문구 클릭 · 행동 로그</title>
+          <rect x="400" y="627" width="178" height="42" rx="8" class="c-mask"/>
+          <rect x="400" y="627" width="178" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(406 633) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="489" y="646" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">COPY_CLICK</text>
+        <text x="489" y="662" class="t-muted" font-size="9" text-anchor="middle">문구 클릭</text>
+        </g>
+
+        <g id="node-t-cpn" data-node-id="t-cpn" data-node-label="commerce.coupon-info.v1" tabindex="0" role="button" aria-label="commerce.coupon-info.v1 포커스, key {couponId}, 쿠폰" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="key {couponId}" data-node-tag="sellerId 필드 추가" data-node-context="쿠폰">
+          <title>commerce.coupon-info.v1 · key {couponId} · 쿠폰 · sellerId 필드 추가</title>
+          <rect x="240" y="774" width="270" height="192" rx="8" class="c-mask"/>
+          <rect x="240" y="774" width="270" height="192" rx="8" class="c-messagebus" data-animate="node" style="--step: 2; --flow-node-name: archify-relay-node-17;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(246 780) scale(0.6875)">
+            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>
+            <circle cx="5" cy="4.5" r="1" class="sigil-fill"/>
+            <circle cx="10.5" cy="8" r="1" class="sigil-fill"/>
+            <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
+          </g>
+          <text data-node-label="" x="375" y="868" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">commerce.coupon-info.v1</text>
+        <text x="375" y="884" class="t-muted" font-size="10.5" text-anchor="middle">key {couponId}</text>
+        <text x="375" y="958" class="t-messagebus" font-size="7" text-anchor="middle">sellerId 필드 추가</text>
+        </g>
+
+        <g id="node-c1" data-node-id="c1" data-node-label="CouponIssued" tabindex="0" role="button" aria-label="CouponIssued 포커스, 회원에게 발급, 쿠폰" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="회원에게 발급" data-node-context="쿠폰">
+          <title>CouponIssued · 회원에게 발급 · 쿠폰</title>
+          <rect x="525" y="774" width="240" height="42" rx="8" class="c-mask"/>
+          <rect x="525" y="774" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-8;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 780) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="645" y="793" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">CouponIssued</text>
+        <text x="645" y="809" class="t-muted" font-size="9" text-anchor="middle">회원에게 발급</text>
+        </g>
+
+        <g id="node-c2" data-node-id="c2" data-node-label="CouponCreated" tabindex="0" role="button" aria-label="CouponCreated 포커스, 쿠폰 생성, 쿠폰" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="쿠폰 생성" data-node-context="쿠폰">
+          <title>CouponCreated · 쿠폰 생성 · 쿠폰</title>
+          <rect x="525" y="824" width="240" height="42" rx="8" class="c-mask"/>
+          <rect x="525" y="824" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 830) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="645" y="843" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">CouponCreated</text>
+        <text x="645" y="859" class="t-muted" font-size="9" text-anchor="middle">쿠폰 생성</text>
+        </g>
+
+        <g id="node-c3" data-node-id="c3" data-node-label="CouponUpdated" tabindex="0" role="button" aria-label="CouponUpdated 포커스, 쿠폰 수정, 쿠폰" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="쿠폰 수정" data-node-context="쿠폰">
+          <title>CouponUpdated · 쿠폰 수정 · 쿠폰</title>
+          <rect x="525" y="874" width="240" height="42" rx="8" class="c-mask"/>
+          <rect x="525" y="874" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 880) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="645" y="893" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">CouponUpdated</text>
+        <text x="645" y="909" class="t-muted" font-size="9" text-anchor="middle">쿠폰 수정</text>
+        </g>
+
+        <g id="node-c4" data-node-id="c4" data-node-label="CouponSoldOut" tabindex="0" role="button" aria-label="CouponSoldOut 포커스, 쿠폰 소진, 쿠폰" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="쿠폰 소진" data-node-context="쿠폰">
+          <title>CouponSoldOut · 쿠폰 소진 · 쿠폰</title>
+          <rect x="525" y="924" width="240" height="42" rx="8" class="c-mask"/>
+          <rect x="525" y="924" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 930) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="645" y="943" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">CouponSoldOut</text>
+        <text x="645" y="959" class="t-muted" font-size="9" text-anchor="middle">쿠폰 소진</text>
+        </g>
+
+        <g id="node-t-sku" data-node-id="t-sku" data-node-label="commerce.catalog.sku-changes.v1" tabindex="0" role="button" aria-label="commerce.catalog.sku-changes.v1 포커스, key sku:{skuId}, SKU" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="key sku:{skuId}" data-node-context="SKU">
+          <title>commerce.catalog.sku-changes.v1 · key sku:{skuId} · SKU</title>
+          <rect x="240" y="1066" width="270" height="142" rx="8" class="c-mask"/>
+          <rect x="240" y="1066" width="270" height="142" rx="8" class="c-messagebus" data-animate="node" style="--step: 3; --flow-node-name: archify-relay-node-18;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(246 1072) scale(0.6875)">
+            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>
+            <circle cx="5" cy="4.5" r="1" class="sigil-fill"/>
+            <circle cx="10.5" cy="8" r="1" class="sigil-fill"/>
+            <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
+          </g>
+          <text data-node-label="" x="375" y="1135" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">commerce.catalog.sku-changes.v1</text>
+        <text x="375" y="1151" class="t-muted" font-size="10.5" text-anchor="middle">key sku:{skuId}</text>
+        </g>
+
+        <g id="node-s1" data-node-id="s1" data-node-label="SkuPriceChanged" tabindex="0" role="button" aria-label="SkuPriceChanged 포커스, 가격 변경, SKU" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="가격 변경" data-node-context="SKU">
+          <title>SkuPriceChanged · 가격 변경 · SKU</title>
+          <rect x="525" y="1066" width="240" height="42" rx="8" class="c-mask"/>
+          <rect x="525" y="1066" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-9;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 1072) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="645" y="1085" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">SkuPriceChanged</text>
+        <text x="645" y="1101" class="t-muted" font-size="9" text-anchor="middle">가격 변경</text>
+        </g>
+
+        <g id="node-s2" data-node-id="s2" data-node-label="SkuInventorySnapshotChanged" tabindex="0" role="button" aria-label="SkuInventorySnapshotChanged 포커스, 가용 재고 변경, SKU" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="가용 재고 변경" data-node-context="SKU">
+          <title>SkuInventorySnapshotChanged · 가용 재고 변경 · SKU</title>
+          <rect x="525" y="1116" width="240" height="42" rx="8" class="c-mask"/>
+          <rect x="525" y="1116" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-10;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 1122) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="645" y="1135" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">SkuInventorySnapshotChanged</text>
+        <text x="645" y="1151" class="t-muted" font-size="9" text-anchor="middle">가용 재고 변경</text>
+        </g>
+
+        <g id="node-s3" data-node-id="s3" data-node-label="SkuRestocked" tabindex="0" role="button" aria-label="SkuRestocked 포커스, 재입고 · 신규 이벤트, SKU" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="재입고 · 신규 이벤트" data-node-context="SKU">
+          <title>SkuRestocked · 재입고 · 신규 이벤트 · SKU</title>
+          <rect x="525" y="1166" width="240" height="42" rx="8" class="c-mask"/>
+          <rect x="525" y="1166" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-7;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 1172) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="645" y="1185" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">SkuRestocked</text>
+        <text x="645" y="1201" class="t-muted" font-size="9" text-anchor="middle">재입고 · 신규 이벤트</text>
+        </g>
+
+        <g id="node-t-req" data-node-id="t-req" data-node-label="commerce.refund.requests.v1" tabindex="0" role="button" aria-label="commerce.refund.requests.v1 포커스, key {orderRef}, 환불 요청" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="key {orderRef}" data-node-context="환불 요청">
+          <title>commerce.refund.requests.v1 · key {orderRef} · 환불 요청</title>
+          <rect x="240" y="1300" width="270" height="56" rx="8" class="c-mask"/>
+          <rect x="240" y="1300" width="270" height="56" rx="8" class="c-messagebus" data-animate="node" style="--step: 4; --flow-node-name: archify-relay-node-19;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(246 1306) scale(0.6875)">
+            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>
+            <circle cx="5" cy="4.5" r="1" class="sigil-fill"/>
+            <circle cx="10.5" cy="8" r="1" class="sigil-fill"/>
+            <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
+          </g>
+          <text data-node-label="" x="375" y="1326" class="t-primary" font-size="13.7" font-weight="600" text-anchor="middle">commerce.refund.requests.v1</text>
+        <text x="375" y="1342" class="t-muted" font-size="10.5" text-anchor="middle">key {orderRef}</text>
+        </g>
+
+        <g id="node-r1" data-node-id="r1" data-node-label="RefundRequested" tabindex="0" role="button" aria-label="RefundRequested 포커스, 고객 환불 · 결제 보상 요청, 환불 요청" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="고객 환불 · 결제 보상 요청" data-node-context="환불 요청">
+          <title>RefundRequested · 고객 환불 · 결제 보상 요청 · 환불 요청</title>
+          <rect x="525" y="1300" width="240" height="56" rx="8" class="c-mask"/>
+          <rect x="525" y="1300" width="240" height="56" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-11;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 1306) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="645" y="1326" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">RefundRequested</text>
+        <text x="645" y="1342" class="t-muted" font-size="10.5" text-anchor="middle">고객 환불 · 결제 보상 요청</text>
+        </g>
+
+        <g id="node-t-res" data-node-id="t-res" data-node-label="payment.refund.results.v1" tabindex="0" role="button" aria-label="payment.refund.results.v1 포커스, key {orderRef}, 환불 결과" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="key {orderRef}" data-node-context="환불 결과">
+          <title>payment.refund.results.v1 · key {orderRef} · 환불 결과</title>
+          <rect x="240" y="1424" width="270" height="56" rx="8" class="c-mask"/>
+          <rect x="240" y="1424" width="270" height="56" rx="8" class="c-messagebus" data-animate="node" style="--step: 6; --flow-node-name: archify-relay-node-21;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(246 1430) scale(0.6875)">
+            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>
+            <circle cx="5" cy="4.5" r="1" class="sigil-fill"/>
+            <circle cx="10.5" cy="8" r="1" class="sigil-fill"/>
+            <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
+          </g>
+          <text data-node-label="" x="375" y="1450" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">payment.refund.results.v1</text>
+        <text x="375" y="1466" class="t-muted" font-size="10.5" text-anchor="middle">key {orderRef}</text>
+        </g>
+
+        <g id="node-r2" data-node-id="r2" data-node-label="RefundResultRecorded" tabindex="0" role="button" aria-label="RefundResultRecorded 포커스, 환불 성공 · 실패, 환불 결과" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="환불 성공 · 실패" data-node-context="환불 결과">
+          <title>RefundResultRecorded · 환불 성공 · 실패 · 환불 결과</title>
+          <rect x="525" y="1424" width="240" height="56" rx="8" class="c-mask"/>
+          <rect x="525" y="1424" width="240" height="56" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-12;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 1430) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="645" y="1450" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">RefundResultRecorded</text>
+        <text x="645" y="1466" class="t-muted" font-size="10.5" text-anchor="middle">환불 성공 · 실패</text>
+        </g>
+
+        <g id="node-t-exe" data-node-id="t-exe" data-node-label="payment.execution.results.v1" tabindex="0" role="button" aria-label="payment.execution.results.v1 포커스, key {orderRef}, 결제 결과" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="key {orderRef}" data-node-context="결제 결과">
+          <title>payment.execution.results.v1 · key {orderRef} · 결제 결과</title>
+          <rect x="240" y="1540" width="270" height="142" rx="8" class="c-mask"/>
+          <rect x="240" y="1540" width="270" height="142" rx="8" class="c-messagebus" data-animate="node" style="--step: 7; --flow-node-name: archify-relay-node-22;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(246 1546) scale(0.6875)">
+            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>
+            <circle cx="5" cy="4.5" r="1" class="sigil-fill"/>
+            <circle cx="10.5" cy="8" r="1" class="sigil-fill"/>
+            <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
+          </g>
+          <text data-node-label="" x="375" y="1609" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">payment.execution.results.v1</text>
+        <text x="375" y="1625" class="t-muted" font-size="10.5" text-anchor="middle">key {orderRef}</text>
+        </g>
+
+        <g id="node-p1" data-node-id="p1" data-node-label="PaymentApproved" tabindex="0" role="button" aria-label="PaymentApproved 포커스, 결제 승인, 결제 결과" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="결제 승인" data-node-context="결제 결과">
+          <title>PaymentApproved · 결제 승인 · 결제 결과</title>
+          <rect x="525" y="1540" width="240" height="42" rx="8" class="c-mask"/>
+          <rect x="525" y="1540" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-13;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 1546) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="645" y="1559" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">PaymentApproved</text>
+        <text x="645" y="1575" class="t-muted" font-size="9" text-anchor="middle">결제 승인</text>
+        </g>
+
+        <g id="node-p2" data-node-id="p2" data-node-label="PaymentDeclined" tabindex="0" role="button" aria-label="PaymentDeclined 포커스, 결제 거절 · 신규 이벤트, 결제 결과" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="결제 거절 · 신규 이벤트" data-node-context="결제 결과">
+          <title>PaymentDeclined · 결제 거절 · 신규 이벤트 · 결제 결과</title>
+          <rect x="525" y="1590" width="240" height="42" rx="8" class="c-mask"/>
+          <rect x="525" y="1590" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-14;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 1596) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="645" y="1609" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">PaymentDeclined</text>
+        <text x="645" y="1625" class="t-muted" font-size="9" text-anchor="middle">결제 거절 · 신규 이벤트</text>
+        </g>
+
+        <g id="node-p3" data-node-id="p3" data-node-label="PaymentOutcomeUnknown" tabindex="0" role="button" aria-label="PaymentOutcomeUnknown 포커스, 결과 불명 · 신규 이벤트, 결제 결과" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="결과 불명 · 신규 이벤트" data-node-context="결제 결과">
+          <title>PaymentOutcomeUnknown · 결과 불명 · 신규 이벤트 · 결제 결과</title>
+          <rect x="525" y="1640" width="240" height="42" rx="8" class="c-mask"/>
+          <rect x="525" y="1640" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-15;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 1646) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" x="645" y="1659" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">PaymentOutcomeUnknown</text>
+        <text x="645" y="1675" class="t-muted" font-size="9" text-anchor="middle">결과 불명 · 신규 이벤트</text>
+        </g>
+
+        <g id="node-core" data-node-id="core" data-node-label="Core" tabindex="0" role="button" aria-label="Core 포커스, 프로듀서, 아키텍처 구성요소" aria-pressed="false" data-node-kind="backend" data-node-sublabel="프로듀서" data-node-context="아키텍처 구성요소">
+          <title>Core · 프로듀서 · 아키텍처 구성요소</title>
+          <rect x="30" y="60" width="120" height="1296" rx="8" class="c-mask"/>
+          <rect x="30" y="60" width="120" height="1296" rx="8" class="c-backend" data-animate="node" style="--step: 0; --flow-node-name: archify-relay-node-0;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(36 66) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" x="935" y="250" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">CommerceCore</text>
-        <text x="935" y="266" class="t-muted" font-size="10.5" text-anchor="middle">가격·재고·거래 원본</text>
+          <text data-node-label="" x="90" y="706" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Core</text>
+        <text x="90" y="722" class="t-muted" font-size="10.5" text-anchor="middle">프로듀서</text>
         </g>
 
-        <g id="node-payment" data-node-id="payment" data-node-label="Payment" tabindex="0" role="button" aria-label="Payment 포커스, 결제·환불 실행, 아키텍처 구성요소" aria-pressed="false" data-node-kind="backend" data-node-sublabel="결제·환불 실행" data-node-context="아키텍처 구성요소">
-          <title>Payment · 결제·환불 실행 · 아키텍처 구성요소</title>
-          <rect x="1370" y="220" width="170" height="64" rx="8" class="c-mask"/>
-          <rect x="1370" y="220" width="170" height="64" rx="8" class="c-backend" data-animate="node" style="--step: 4; --flow-node-name: archify-relay-node-5;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(1376 226) scale(0.6875)">
+        <g id="node-pay" data-node-id="pay" data-node-label="Payment" tabindex="0" role="button" aria-label="Payment 포커스, 프로듀서, 아키텍처 구성요소" aria-pressed="false" data-node-kind="backend" data-node-sublabel="프로듀서" data-node-context="아키텍처 구성요소">
+          <title>Payment · 프로듀서 · 아키텍처 구성요소</title>
+          <rect x="30" y="1424" width="120" height="258" rx="8" class="c-mask"/>
+          <rect x="30" y="1424" width="120" height="258" rx="8" class="c-backend" data-animate="node" style="--step: 5; --flow-node-name: archify-relay-node-2;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(36 1430) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" x="1455" y="250" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Payment</text>
-        <text x="1455" y="266" class="t-muted" font-size="10.5" text-anchor="middle">결제·환불 실행</text>
+          <text data-node-label="" x="90" y="1551" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Payment</text>
+        <text x="90" y="1567" class="t-muted" font-size="10.5" text-anchor="middle">프로듀서</text>
         </g>
 
-        <g id="node-t-sku" data-node-id="t-sku" data-node-label="SKU 변경" tabindex="0" role="button" aria-label="SKU 변경 포커스, commerce.catalog.sku-changes.v1, 아키텍처 구성요소, Apache Kafka" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="commerce.catalog.sku-changes.v1" data-node-tag="로컬 relay · 그 밖 Debezium" data-node-context="아키텍처 구성요소" data-node-brand="Apache Kafka" data-node-brand-id="apache-kafka" data-node-brand-status="preset" data-node-brand-source="https://apache.org/logos">
-          <title>SKU 변경 · commerce.catalog.sku-changes.v1 · 아키텍처 구성요소 · 로컬 relay · 그 밖 Debezium · Apache Kafka</title>
-          <rect x="575" y="380" width="240" height="60" rx="8" class="c-mask"/>
-          <rect x="575" y="380" width="240" height="60" rx="8" class="c-messagebus" data-animate="node" style="--step: 6; --flow-node-name: archify-relay-node-6;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(581 386) scale(0.6875)">
-            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>
-            <circle cx="5" cy="4.5" r="1" class="sigil-fill"/>
-            <circle cx="10.5" cy="8" r="1" class="sigil-fill"/>
-            <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
-          </g>
-          <g aria-hidden="true" data-brand-mark="apache-kafka" data-brand-title="Apache Kafka" data-brand-status="preset" data-brand-source="https://apache.org/logos" class="brand-mark" transform="translate(781 396)">
-            <rect width="28" height="28" rx="4" class="brand-mark-badge"/>
-            <path d="M9.71 2.136a1.43 1.43 0 0 0-2.047 0h-.007a1.48 1.48 0 0 0-.421 1.042c0 .41.161.777.422 1.039l.007.007c.257.264.616.426 1.019.426.404 0 .766-.162 1.027-.426l.003-.007c.261-.262.421-.629.421-1.039 0-.408-.159-.777-.421-1.042H9.71zM8.683 22.295c.404 0 .766-.167 1.027-.429l.003-.008c.261-.261.421-.631.421-1.036 0-.41-.159-.778-.421-1.044H9.71a1.42 1.42 0 0 0-1.027-.432 1.4 1.4 0 0 0-1.02.432h-.007c-.26.266-.422.634-.422 1.044 0 .406.161.775.422 1.036l.007.008c.258.262.617.429 1.02.429zm7.89-4.462c.359-.096.683-.33.882-.684l.027-.052a1.47 1.47 0 0 0 .114-1.067 1.454 1.454 0 0 0-.675-.896l-.021-.014a1.425 1.425 0 0 0-1.078-.132c-.36.091-.684.335-.881.686-.2.349-.241.75-.146 1.119.099.363.33.691.675.896h.002c.346.203.737.239 1.101.144zm-6.405-7.342a2.083 2.083 0 0 0-1.485-.627c-.58 0-1.103.242-1.482.627-.378.385-.612.916-.612 1.507s.233 1.124.612 1.514a2.08 2.08 0 0 0 2.967 0c.379-.39.612-.923.612-1.514s-.233-1.122-.612-1.507zm-.835-2.51c.843.141 1.6.552 2.178 1.144h.004c.092.093.182.196.265.299l1.446-.851a3.176 3.176 0 0 1-.047-1.808 3.149 3.149 0 0 1 1.456-1.926l.025-.016a3.062 3.062 0 0 1 2.345-.306c.77.21 1.465.721 1.898 1.482v.002c.431.757.518 1.626.313 2.408a3.145 3.145 0 0 1-1.456 1.928l-.198.118h-.02a3.095 3.095 0 0 1-2.154.201 3.127 3.127 0 0 1-1.514-.944l-1.444.848a4.162 4.162 0 0 1 0 2.879l1.444.846c.413-.47.939-.789 1.514-.944a3.041 3.041 0 0 1 2.371.319l.048.023v.002a3.17 3.17 0 0 1 1.408 1.906 3.215 3.215 0 0 1-.313 2.405l-.026.053-.003-.005a3.147 3.147 0 0 1-1.867 1.436 3.096 3.096 0 0 1-2.371-.318v-.006a3.156 3.156 0 0 1-1.456-1.927 3.175 3.175 0 0 1 .047-1.805l-1.446-.848a3.905 3.905 0 0 1-.265.294l-.004.005a3.938 3.938 0 0 1-2.178 1.138v1.699a3.09 3.09 0 0 1 1.56.862l.002.004c.565.572.914 1.368.914 2.243 0 .873-.35 1.664-.914 2.239l-.002.009a3.1 3.1 0 0 1-2.21.931 3.1 3.1 0 0 1-2.206-.93h-.002v-.009a3.186 3.186 0 0 1-.916-2.239c0-.875.35-1.672.916-2.243v-.004h.002a3.1 3.1 0 0 1 1.558-.862v-1.699a3.926 3.926 0 0 1-2.176-1.138l-.006-.005a4.098 4.098 0 0 1-1.173-2.874c0-1.122.452-2.136 1.173-2.872h.006a3.947 3.947 0 0 1 2.176-1.144V6.289a3.137 3.137 0 0 1-1.558-.864h-.002v-.004a3.192 3.192 0 0 1-.916-2.243c0-.871.35-1.669.916-2.243l.002-.002A3.084 3.084 0 0 1 8.683 0c.861 0 1.641.355 2.21.932v.002h.002c.565.574.914 1.372.914 2.243 0 .876-.35 1.667-.914 2.243l-.002.005a3.142 3.142 0 0 1-1.56.864v1.692zm8.121-1.129l-.012-.019a1.452 1.452 0 0 0-.87-.668 1.43 1.43 0 0 0-1.103.146h.002c-.347.2-.58.529-.677.896-.095.365-.054.768.146 1.119l.007.009c.2.347.519.579.874.673.357.103.755.059 1.098-.144l.019-.009a1.47 1.47 0 0 0 .657-.885 1.493 1.493 0 0 0-.141-1.118" transform="translate(3 3) scale(0.9166666666666666)" fill="#231F20"/>
-            <rect width="28" height="28" rx="4" class="brand-mark-frame"/>
-          </g>
-          <text data-node-label="" x="695" y="408" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">SKU 변경</text>
-        <text x="695" y="424" class="t-muted" font-size="9" text-anchor="middle">commerce.catalog.sku-changes.v1</text>
-        <text x="695" y="432" class="t-messagebus" font-size="7" text-anchor="middle">로컬 relay · 그 밖 Debezium</text>
-        </g>
-
-        <g id="node-t-coupon" data-node-id="t-coupon" data-node-label="쿠폰 정보" tabindex="0" role="button" aria-label="쿠폰 정보 포커스, commerce.coupon-info.v1, 아키텍처 구성요소, Apache Kafka" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="commerce.coupon-info.v1" data-node-context="아키텍처 구성요소" data-node-brand="Apache Kafka" data-node-brand-id="apache-kafka" data-node-brand-status="preset" data-node-brand-source="https://apache.org/logos">
-          <title>쿠폰 정보 · commerce.coupon-info.v1 · 아키텍처 구성요소 · Apache Kafka</title>
-          <rect x="835" y="580" width="240" height="60" rx="8" class="c-mask"/>
-          <rect x="835" y="580" width="240" height="60" rx="8" class="c-messagebus" data-animate="node" style="--step: 8; --flow-node-name: archify-relay-node-7;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(841 586) scale(0.6875)">
-            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>
-            <circle cx="5" cy="4.5" r="1" class="sigil-fill"/>
-            <circle cx="10.5" cy="8" r="1" class="sigil-fill"/>
-            <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
-          </g>
-          <g aria-hidden="true" data-brand-mark="apache-kafka" data-brand-title="Apache Kafka" data-brand-status="preset" data-brand-source="https://apache.org/logos" class="brand-mark" transform="translate(1041 596)">
-            <rect width="28" height="28" rx="4" class="brand-mark-badge"/>
-            <path d="M9.71 2.136a1.43 1.43 0 0 0-2.047 0h-.007a1.48 1.48 0 0 0-.421 1.042c0 .41.161.777.422 1.039l.007.007c.257.264.616.426 1.019.426.404 0 .766-.162 1.027-.426l.003-.007c.261-.262.421-.629.421-1.039 0-.408-.159-.777-.421-1.042H9.71zM8.683 22.295c.404 0 .766-.167 1.027-.429l.003-.008c.261-.261.421-.631.421-1.036 0-.41-.159-.778-.421-1.044H9.71a1.42 1.42 0 0 0-1.027-.432 1.4 1.4 0 0 0-1.02.432h-.007c-.26.266-.422.634-.422 1.044 0 .406.161.775.422 1.036l.007.008c.258.262.617.429 1.02.429zm7.89-4.462c.359-.096.683-.33.882-.684l.027-.052a1.47 1.47 0 0 0 .114-1.067 1.454 1.454 0 0 0-.675-.896l-.021-.014a1.425 1.425 0 0 0-1.078-.132c-.36.091-.684.335-.881.686-.2.349-.241.75-.146 1.119.099.363.33.691.675.896h.002c.346.203.737.239 1.101.144zm-6.405-7.342a2.083 2.083 0 0 0-1.485-.627c-.58 0-1.103.242-1.482.627-.378.385-.612.916-.612 1.507s.233 1.124.612 1.514a2.08 2.08 0 0 0 2.967 0c.379-.39.612-.923.612-1.514s-.233-1.122-.612-1.507zm-.835-2.51c.843.141 1.6.552 2.178 1.144h.004c.092.093.182.196.265.299l1.446-.851a3.176 3.176 0 0 1-.047-1.808 3.149 3.149 0 0 1 1.456-1.926l.025-.016a3.062 3.062 0 0 1 2.345-.306c.77.21 1.465.721 1.898 1.482v.002c.431.757.518 1.626.313 2.408a3.145 3.145 0 0 1-1.456 1.928l-.198.118h-.02a3.095 3.095 0 0 1-2.154.201 3.127 3.127 0 0 1-1.514-.944l-1.444.848a4.162 4.162 0 0 1 0 2.879l1.444.846c.413-.47.939-.789 1.514-.944a3.041 3.041 0 0 1 2.371.319l.048.023v.002a3.17 3.17 0 0 1 1.408 1.906 3.215 3.215 0 0 1-.313 2.405l-.026.053-.003-.005a3.147 3.147 0 0 1-1.867 1.436 3.096 3.096 0 0 1-2.371-.318v-.006a3.156 3.156 0 0 1-1.456-1.927 3.175 3.175 0 0 1 .047-1.805l-1.446-.848a3.905 3.905 0 0 1-.265.294l-.004.005a3.938 3.938 0 0 1-2.178 1.138v1.699a3.09 3.09 0 0 1 1.56.862l.002.004c.565.572.914 1.368.914 2.243 0 .873-.35 1.664-.914 2.239l-.002.009a3.1 3.1 0 0 1-2.21.931 3.1 3.1 0 0 1-2.206-.93h-.002v-.009a3.186 3.186 0 0 1-.916-2.239c0-.875.35-1.672.916-2.243v-.004h.002a3.1 3.1 0 0 1 1.558-.862v-1.699a3.926 3.926 0 0 1-2.176-1.138l-.006-.005a4.098 4.098 0 0 1-1.173-2.874c0-1.122.452-2.136 1.173-2.872h.006a3.947 3.947 0 0 1 2.176-1.144V6.289a3.137 3.137 0 0 1-1.558-.864h-.002v-.004a3.192 3.192 0 0 1-.916-2.243c0-.871.35-1.669.916-2.243l.002-.002A3.084 3.084 0 0 1 8.683 0c.861 0 1.641.355 2.21.932v.002h.002c.565.574.914 1.372.914 2.243 0 .876-.35 1.667-.914 2.243l-.002.005a3.142 3.142 0 0 1-1.56.864v1.692zm8.121-1.129l-.012-.019a1.452 1.452 0 0 0-.87-.668 1.43 1.43 0 0 0-1.103.146h.002c-.347.2-.58.529-.677.896-.095.365-.054.768.146 1.119l.007.009c.2.347.519.579.874.673.357.103.755.059 1.098-.144l.019-.009a1.47 1.47 0 0 0 .657-.885 1.493 1.493 0 0 0-.141-1.118" transform="translate(3 3) scale(0.9166666666666666)" fill="#231F20"/>
-            <rect width="28" height="28" rx="4" class="brand-mark-frame"/>
-          </g>
-          <text data-node-label="" x="955" y="608" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">쿠폰 정보</text>
-        <text x="955" y="624" class="t-muted" font-size="10.5" text-anchor="middle">commerce.coupon-info.v1</text>
-        </g>
-
-        <g id="node-t-refreq" data-node-id="t-refreq" data-node-label="환불 요청" tabindex="0" role="button" aria-label="환불 요청 포커스, commerce.refund.requests.v1, 아키텍처 구성요소, Apache Kafka" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="commerce.refund.requests.v1" data-node-context="아키텍처 구성요소" data-node-brand="Apache Kafka" data-node-brand-id="apache-kafka" data-node-brand-status="preset" data-node-brand-source="https://apache.org/logos">
-          <title>환불 요청 · commerce.refund.requests.v1 · 아키텍처 구성요소 · Apache Kafka</title>
-          <rect x="1095" y="340" width="240" height="60" rx="8" class="c-mask"/>
-          <rect x="1095" y="340" width="240" height="60" rx="8" class="c-messagebus" data-animate="node" style="--step: 11; --flow-node-name: archify-relay-node-8;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(1101 346) scale(0.6875)">
-            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>
-            <circle cx="5" cy="4.5" r="1" class="sigil-fill"/>
-            <circle cx="10.5" cy="8" r="1" class="sigil-fill"/>
-            <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
-          </g>
-          <g aria-hidden="true" data-brand-mark="apache-kafka" data-brand-title="Apache Kafka" data-brand-status="preset" data-brand-source="https://apache.org/logos" class="brand-mark" transform="translate(1301 356)">
-            <rect width="28" height="28" rx="4" class="brand-mark-badge"/>
-            <path d="M9.71 2.136a1.43 1.43 0 0 0-2.047 0h-.007a1.48 1.48 0 0 0-.421 1.042c0 .41.161.777.422 1.039l.007.007c.257.264.616.426 1.019.426.404 0 .766-.162 1.027-.426l.003-.007c.261-.262.421-.629.421-1.039 0-.408-.159-.777-.421-1.042H9.71zM8.683 22.295c.404 0 .766-.167 1.027-.429l.003-.008c.261-.261.421-.631.421-1.036 0-.41-.159-.778-.421-1.044H9.71a1.42 1.42 0 0 0-1.027-.432 1.4 1.4 0 0 0-1.02.432h-.007c-.26.266-.422.634-.422 1.044 0 .406.161.775.422 1.036l.007.008c.258.262.617.429 1.02.429zm7.89-4.462c.359-.096.683-.33.882-.684l.027-.052a1.47 1.47 0 0 0 .114-1.067 1.454 1.454 0 0 0-.675-.896l-.021-.014a1.425 1.425 0 0 0-1.078-.132c-.36.091-.684.335-.881.686-.2.349-.241.75-.146 1.119.099.363.33.691.675.896h.002c.346.203.737.239 1.101.144zm-6.405-7.342a2.083 2.083 0 0 0-1.485-.627c-.58 0-1.103.242-1.482.627-.378.385-.612.916-.612 1.507s.233 1.124.612 1.514a2.08 2.08 0 0 0 2.967 0c.379-.39.612-.923.612-1.514s-.233-1.122-.612-1.507zm-.835-2.51c.843.141 1.6.552 2.178 1.144h.004c.092.093.182.196.265.299l1.446-.851a3.176 3.176 0 0 1-.047-1.808 3.149 3.149 0 0 1 1.456-1.926l.025-.016a3.062 3.062 0 0 1 2.345-.306c.77.21 1.465.721 1.898 1.482v.002c.431.757.518 1.626.313 2.408a3.145 3.145 0 0 1-1.456 1.928l-.198.118h-.02a3.095 3.095 0 0 1-2.154.201 3.127 3.127 0 0 1-1.514-.944l-1.444.848a4.162 4.162 0 0 1 0 2.879l1.444.846c.413-.47.939-.789 1.514-.944a3.041 3.041 0 0 1 2.371.319l.048.023v.002a3.17 3.17 0 0 1 1.408 1.906 3.215 3.215 0 0 1-.313 2.405l-.026.053-.003-.005a3.147 3.147 0 0 1-1.867 1.436 3.096 3.096 0 0 1-2.371-.318v-.006a3.156 3.156 0 0 1-1.456-1.927 3.175 3.175 0 0 1 .047-1.805l-1.446-.848a3.905 3.905 0 0 1-.265.294l-.004.005a3.938 3.938 0 0 1-2.178 1.138v1.699a3.09 3.09 0 0 1 1.56.862l.002.004c.565.572.914 1.368.914 2.243 0 .873-.35 1.664-.914 2.239l-.002.009a3.1 3.1 0 0 1-2.21.931 3.1 3.1 0 0 1-2.206-.93h-.002v-.009a3.186 3.186 0 0 1-.916-2.239c0-.875.35-1.672.916-2.243v-.004h.002a3.1 3.1 0 0 1 1.558-.862v-1.699a3.926 3.926 0 0 1-2.176-1.138l-.006-.005a4.098 4.098 0 0 1-1.173-2.874c0-1.122.452-2.136 1.173-2.872h.006a3.947 3.947 0 0 1 2.176-1.144V6.289a3.137 3.137 0 0 1-1.558-.864h-.002v-.004a3.192 3.192 0 0 1-.916-2.243c0-.871.35-1.669.916-2.243l.002-.002A3.084 3.084 0 0 1 8.683 0c.861 0 1.641.355 2.21.932v.002h.002c.565.574.914 1.372.914 2.243 0 .876-.35 1.667-.914 2.243l-.002.005a3.142 3.142 0 0 1-1.56.864v1.692zm8.121-1.129l-.012-.019a1.452 1.452 0 0 0-.87-.668 1.43 1.43 0 0 0-1.103.146h.002c-.347.2-.58.529-.677.896-.095.365-.054.768.146 1.119l.007.009c.2.347.519.579.874.673.357.103.755.059 1.098-.144l.019-.009a1.47 1.47 0 0 0 .657-.885 1.493 1.493 0 0 0-.141-1.118" transform="translate(3 3) scale(0.9166666666666666)" fill="#231F20"/>
-            <rect width="28" height="28" rx="4" class="brand-mark-frame"/>
-          </g>
-          <text data-node-label="" x="1215" y="368" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">환불 요청</text>
-        <text x="1215" y="384" class="t-muted" font-size="10.5" text-anchor="middle">commerce.refund.requests.v1</text>
-        </g>
-
-        <g id="node-t-refres" data-node-id="t-refres" data-node-label="환불 결과" tabindex="0" role="button" aria-label="환불 결과 포커스, payment.refund.results.v1, 아키텍처 구성요소, Apache Kafka" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="payment.refund.results.v1" data-node-tag="소비 실패 → DLT" data-node-context="아키텍처 구성요소" data-node-brand="Apache Kafka" data-node-brand-id="apache-kafka" data-node-brand-status="preset" data-node-brand-source="https://apache.org/logos">
-          <title>환불 결과 · payment.refund.results.v1 · 아키텍처 구성요소 · 소비 실패 → DLT · Apache Kafka</title>
-          <rect x="1095" y="460" width="240" height="60" rx="8" class="c-mask"/>
-          <rect x="1095" y="460" width="240" height="60" rx="8" class="c-messagebus" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-11;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(1101 466) scale(0.6875)">
-            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>
-            <circle cx="5" cy="4.5" r="1" class="sigil-fill"/>
-            <circle cx="10.5" cy="8" r="1" class="sigil-fill"/>
-            <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
-          </g>
-          <g aria-hidden="true" data-brand-mark="apache-kafka" data-brand-title="Apache Kafka" data-brand-status="preset" data-brand-source="https://apache.org/logos" class="brand-mark" transform="translate(1301 476)">
-            <rect width="28" height="28" rx="4" class="brand-mark-badge"/>
-            <path d="M9.71 2.136a1.43 1.43 0 0 0-2.047 0h-.007a1.48 1.48 0 0 0-.421 1.042c0 .41.161.777.422 1.039l.007.007c.257.264.616.426 1.019.426.404 0 .766-.162 1.027-.426l.003-.007c.261-.262.421-.629.421-1.039 0-.408-.159-.777-.421-1.042H9.71zM8.683 22.295c.404 0 .766-.167 1.027-.429l.003-.008c.261-.261.421-.631.421-1.036 0-.41-.159-.778-.421-1.044H9.71a1.42 1.42 0 0 0-1.027-.432 1.4 1.4 0 0 0-1.02.432h-.007c-.26.266-.422.634-.422 1.044 0 .406.161.775.422 1.036l.007.008c.258.262.617.429 1.02.429zm7.89-4.462c.359-.096.683-.33.882-.684l.027-.052a1.47 1.47 0 0 0 .114-1.067 1.454 1.454 0 0 0-.675-.896l-.021-.014a1.425 1.425 0 0 0-1.078-.132c-.36.091-.684.335-.881.686-.2.349-.241.75-.146 1.119.099.363.33.691.675.896h.002c.346.203.737.239 1.101.144zm-6.405-7.342a2.083 2.083 0 0 0-1.485-.627c-.58 0-1.103.242-1.482.627-.378.385-.612.916-.612 1.507s.233 1.124.612 1.514a2.08 2.08 0 0 0 2.967 0c.379-.39.612-.923.612-1.514s-.233-1.122-.612-1.507zm-.835-2.51c.843.141 1.6.552 2.178 1.144h.004c.092.093.182.196.265.299l1.446-.851a3.176 3.176 0 0 1-.047-1.808 3.149 3.149 0 0 1 1.456-1.926l.025-.016a3.062 3.062 0 0 1 2.345-.306c.77.21 1.465.721 1.898 1.482v.002c.431.757.518 1.626.313 2.408a3.145 3.145 0 0 1-1.456 1.928l-.198.118h-.02a3.095 3.095 0 0 1-2.154.201 3.127 3.127 0 0 1-1.514-.944l-1.444.848a4.162 4.162 0 0 1 0 2.879l1.444.846c.413-.47.939-.789 1.514-.944a3.041 3.041 0 0 1 2.371.319l.048.023v.002a3.17 3.17 0 0 1 1.408 1.906 3.215 3.215 0 0 1-.313 2.405l-.026.053-.003-.005a3.147 3.147 0 0 1-1.867 1.436 3.096 3.096 0 0 1-2.371-.318v-.006a3.156 3.156 0 0 1-1.456-1.927 3.175 3.175 0 0 1 .047-1.805l-1.446-.848a3.905 3.905 0 0 1-.265.294l-.004.005a3.938 3.938 0 0 1-2.178 1.138v1.699a3.09 3.09 0 0 1 1.56.862l.002.004c.565.572.914 1.368.914 2.243 0 .873-.35 1.664-.914 2.239l-.002.009a3.1 3.1 0 0 1-2.21.931 3.1 3.1 0 0 1-2.206-.93h-.002v-.009a3.186 3.186 0 0 1-.916-2.239c0-.875.35-1.672.916-2.243v-.004h.002a3.1 3.1 0 0 1 1.558-.862v-1.699a3.926 3.926 0 0 1-2.176-1.138l-.006-.005a4.098 4.098 0 0 1-1.173-2.874c0-1.122.452-2.136 1.173-2.872h.006a3.947 3.947 0 0 1 2.176-1.144V6.289a3.137 3.137 0 0 1-1.558-.864h-.002v-.004a3.192 3.192 0 0 1-.916-2.243c0-.871.35-1.669.916-2.243l.002-.002A3.084 3.084 0 0 1 8.683 0c.861 0 1.641.355 2.21.932v.002h.002c.565.574.914 1.372.914 2.243 0 .876-.35 1.667-.914 2.243l-.002.005a3.142 3.142 0 0 1-1.56.864v1.692zm8.121-1.129l-.012-.019a1.452 1.452 0 0 0-.87-.668 1.43 1.43 0 0 0-1.103.146h.002c-.347.2-.58.529-.677.896-.095.365-.054.768.146 1.119l.007.009c.2.347.519.579.874.673.357.103.755.059 1.098-.144l.019-.009a1.47 1.47 0 0 0 .657-.885 1.493 1.493 0 0 0-.141-1.118" transform="translate(3 3) scale(0.9166666666666666)" fill="#231F20"/>
-            <rect width="28" height="28" rx="4" class="brand-mark-frame"/>
-          </g>
-          <text data-node-label="" x="1215" y="488" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">환불 결과</text>
-        <text x="1215" y="504" class="t-muted" font-size="9" text-anchor="middle">payment.refund.results.v1</text>
-        <text x="1215" y="512" class="t-messagebus" font-size="7" text-anchor="middle">소비 실패 → DLT</text>
-        </g>
-
-        <g id="node-t-exec" data-node-id="t-exec" data-node-label="결제 결과" tabindex="0" role="button" aria-label="결제 결과 포커스, payment.execution.results.v1, 아키텍처 구성요소, Apache Kafka" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="payment.execution.results.v1" data-node-tag="현재 구독 없음" data-node-context="아키텍처 구성요소" data-node-brand="Apache Kafka" data-node-brand-id="apache-kafka" data-node-brand-status="preset" data-node-brand-source="https://apache.org/logos">
-          <title>결제 결과 · payment.execution.results.v1 · 아키텍처 구성요소 · 현재 구독 없음 · Apache Kafka</title>
-          <rect x="1355" y="600" width="240" height="60" rx="8" class="c-mask"/>
-          <rect x="1355" y="600" width="240" height="60" rx="8" class="c-messagebus" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-12;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(1361 606) scale(0.6875)">
-            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>
-            <circle cx="5" cy="4.5" r="1" class="sigil-fill"/>
-            <circle cx="10.5" cy="8" r="1" class="sigil-fill"/>
-            <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
-          </g>
-          <g aria-hidden="true" data-brand-mark="apache-kafka" data-brand-title="Apache Kafka" data-brand-status="preset" data-brand-source="https://apache.org/logos" class="brand-mark" transform="translate(1561 616)">
-            <rect width="28" height="28" rx="4" class="brand-mark-badge"/>
-            <path d="M9.71 2.136a1.43 1.43 0 0 0-2.047 0h-.007a1.48 1.48 0 0 0-.421 1.042c0 .41.161.777.422 1.039l.007.007c.257.264.616.426 1.019.426.404 0 .766-.162 1.027-.426l.003-.007c.261-.262.421-.629.421-1.039 0-.408-.159-.777-.421-1.042H9.71zM8.683 22.295c.404 0 .766-.167 1.027-.429l.003-.008c.261-.261.421-.631.421-1.036 0-.41-.159-.778-.421-1.044H9.71a1.42 1.42 0 0 0-1.027-.432 1.4 1.4 0 0 0-1.02.432h-.007c-.26.266-.422.634-.422 1.044 0 .406.161.775.422 1.036l.007.008c.258.262.617.429 1.02.429zm7.89-4.462c.359-.096.683-.33.882-.684l.027-.052a1.47 1.47 0 0 0 .114-1.067 1.454 1.454 0 0 0-.675-.896l-.021-.014a1.425 1.425 0 0 0-1.078-.132c-.36.091-.684.335-.881.686-.2.349-.241.75-.146 1.119.099.363.33.691.675.896h.002c.346.203.737.239 1.101.144zm-6.405-7.342a2.083 2.083 0 0 0-1.485-.627c-.58 0-1.103.242-1.482.627-.378.385-.612.916-.612 1.507s.233 1.124.612 1.514a2.08 2.08 0 0 0 2.967 0c.379-.39.612-.923.612-1.514s-.233-1.122-.612-1.507zm-.835-2.51c.843.141 1.6.552 2.178 1.144h.004c.092.093.182.196.265.299l1.446-.851a3.176 3.176 0 0 1-.047-1.808 3.149 3.149 0 0 1 1.456-1.926l.025-.016a3.062 3.062 0 0 1 2.345-.306c.77.21 1.465.721 1.898 1.482v.002c.431.757.518 1.626.313 2.408a3.145 3.145 0 0 1-1.456 1.928l-.198.118h-.02a3.095 3.095 0 0 1-2.154.201 3.127 3.127 0 0 1-1.514-.944l-1.444.848a4.162 4.162 0 0 1 0 2.879l1.444.846c.413-.47.939-.789 1.514-.944a3.041 3.041 0 0 1 2.371.319l.048.023v.002a3.17 3.17 0 0 1 1.408 1.906 3.215 3.215 0 0 1-.313 2.405l-.026.053-.003-.005a3.147 3.147 0 0 1-1.867 1.436 3.096 3.096 0 0 1-2.371-.318v-.006a3.156 3.156 0 0 1-1.456-1.927 3.175 3.175 0 0 1 .047-1.805l-1.446-.848a3.905 3.905 0 0 1-.265.294l-.004.005a3.938 3.938 0 0 1-2.178 1.138v1.699a3.09 3.09 0 0 1 1.56.862l.002.004c.565.572.914 1.368.914 2.243 0 .873-.35 1.664-.914 2.239l-.002.009a3.1 3.1 0 0 1-2.21.931 3.1 3.1 0 0 1-2.206-.93h-.002v-.009a3.186 3.186 0 0 1-.916-2.239c0-.875.35-1.672.916-2.243v-.004h.002a3.1 3.1 0 0 1 1.558-.862v-1.699a3.926 3.926 0 0 1-2.176-1.138l-.006-.005a4.098 4.098 0 0 1-1.173-2.874c0-1.122.452-2.136 1.173-2.872h.006a3.947 3.947 0 0 1 2.176-1.144V6.289a3.137 3.137 0 0 1-1.558-.864h-.002v-.004a3.192 3.192 0 0 1-.916-2.243c0-.871.35-1.669.916-2.243l.002-.002A3.084 3.084 0 0 1 8.683 0c.861 0 1.641.355 2.21.932v.002h.002c.565.574.914 1.372.914 2.243 0 .876-.35 1.667-.914 2.243l-.002.005a3.142 3.142 0 0 1-1.56.864v1.692zm8.121-1.129l-.012-.019a1.452 1.452 0 0 0-.87-.668 1.43 1.43 0 0 0-1.103.146h.002c-.347.2-.58.529-.677.896-.095.365-.054.768.146 1.119l.007.009c.2.347.519.579.874.673.357.103.755.059 1.098-.144l.019-.009a1.47 1.47 0 0 0 .657-.885 1.493 1.493 0 0 0-.141-1.118" transform="translate(3 3) scale(0.9166666666666666)" fill="#231F20"/>
-            <rect width="28" height="28" rx="4" class="brand-mark-frame"/>
-          </g>
-          <text data-node-label="" x="1475" y="628" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">결제 결과</text>
-        <text x="1475" y="644" class="t-muted" font-size="9" text-anchor="middle">payment.execution.results.v1</text>
-        <text x="1475" y="652" class="t-messagebus" font-size="7" text-anchor="middle">현재 구독 없음</text>
-        </g>
-
-        <g id="node-t-behavior" data-node-id="t-behavior" data-node-label="행동 기록" tabindex="0" role="button" aria-label="행동 기록 포커스, catalog.behavior.v1, 아키텍처 구성요소, Apache Kafka" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="catalog.behavior.v1" data-node-tag="Debezium CDC" data-node-context="아키텍처 구성요소" data-node-brand="Apache Kafka" data-node-brand-id="apache-kafka" data-node-brand-status="preset" data-node-brand-source="https://apache.org/logos">
-          <title>행동 기록 · catalog.behavior.v1 · 아키텍처 구성요소 · Debezium CDC · Apache Kafka</title>
-          <rect x="55" y="380" width="240" height="60" rx="8" class="c-mask"/>
-          <rect x="55" y="380" width="240" height="60" rx="8" class="c-messagebus" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-2;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(61 386) scale(0.6875)">
-            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>
-            <circle cx="5" cy="4.5" r="1" class="sigil-fill"/>
-            <circle cx="10.5" cy="8" r="1" class="sigil-fill"/>
-            <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
-          </g>
-          <g aria-hidden="true" data-brand-mark="apache-kafka" data-brand-title="Apache Kafka" data-brand-status="preset" data-brand-source="https://apache.org/logos" class="brand-mark" transform="translate(261 396)">
-            <rect width="28" height="28" rx="4" class="brand-mark-badge"/>
-            <path d="M9.71 2.136a1.43 1.43 0 0 0-2.047 0h-.007a1.48 1.48 0 0 0-.421 1.042c0 .41.161.777.422 1.039l.007.007c.257.264.616.426 1.019.426.404 0 .766-.162 1.027-.426l.003-.007c.261-.262.421-.629.421-1.039 0-.408-.159-.777-.421-1.042H9.71zM8.683 22.295c.404 0 .766-.167 1.027-.429l.003-.008c.261-.261.421-.631.421-1.036 0-.41-.159-.778-.421-1.044H9.71a1.42 1.42 0 0 0-1.027-.432 1.4 1.4 0 0 0-1.02.432h-.007c-.26.266-.422.634-.422 1.044 0 .406.161.775.422 1.036l.007.008c.258.262.617.429 1.02.429zm7.89-4.462c.359-.096.683-.33.882-.684l.027-.052a1.47 1.47 0 0 0 .114-1.067 1.454 1.454 0 0 0-.675-.896l-.021-.014a1.425 1.425 0 0 0-1.078-.132c-.36.091-.684.335-.881.686-.2.349-.241.75-.146 1.119.099.363.33.691.675.896h.002c.346.203.737.239 1.101.144zm-6.405-7.342a2.083 2.083 0 0 0-1.485-.627c-.58 0-1.103.242-1.482.627-.378.385-.612.916-.612 1.507s.233 1.124.612 1.514a2.08 2.08 0 0 0 2.967 0c.379-.39.612-.923.612-1.514s-.233-1.122-.612-1.507zm-.835-2.51c.843.141 1.6.552 2.178 1.144h.004c.092.093.182.196.265.299l1.446-.851a3.176 3.176 0 0 1-.047-1.808 3.149 3.149 0 0 1 1.456-1.926l.025-.016a3.062 3.062 0 0 1 2.345-.306c.77.21 1.465.721 1.898 1.482v.002c.431.757.518 1.626.313 2.408a3.145 3.145 0 0 1-1.456 1.928l-.198.118h-.02a3.095 3.095 0 0 1-2.154.201 3.127 3.127 0 0 1-1.514-.944l-1.444.848a4.162 4.162 0 0 1 0 2.879l1.444.846c.413-.47.939-.789 1.514-.944a3.041 3.041 0 0 1 2.371.319l.048.023v.002a3.17 3.17 0 0 1 1.408 1.906 3.215 3.215 0 0 1-.313 2.405l-.026.053-.003-.005a3.147 3.147 0 0 1-1.867 1.436 3.096 3.096 0 0 1-2.371-.318v-.006a3.156 3.156 0 0 1-1.456-1.927 3.175 3.175 0 0 1 .047-1.805l-1.446-.848a3.905 3.905 0 0 1-.265.294l-.004.005a3.938 3.938 0 0 1-2.178 1.138v1.699a3.09 3.09 0 0 1 1.56.862l.002.004c.565.572.914 1.368.914 2.243 0 .873-.35 1.664-.914 2.239l-.002.009a3.1 3.1 0 0 1-2.21.931 3.1 3.1 0 0 1-2.206-.93h-.002v-.009a3.186 3.186 0 0 1-.916-2.239c0-.875.35-1.672.916-2.243v-.004h.002a3.1 3.1 0 0 1 1.558-.862v-1.699a3.926 3.926 0 0 1-2.176-1.138l-.006-.005a4.098 4.098 0 0 1-1.173-2.874c0-1.122.452-2.136 1.173-2.872h.006a3.947 3.947 0 0 1 2.176-1.144V6.289a3.137 3.137 0 0 1-1.558-.864h-.002v-.004a3.192 3.192 0 0 1-.916-2.243c0-.871.35-1.669.916-2.243l.002-.002A3.084 3.084 0 0 1 8.683 0c.861 0 1.641.355 2.21.932v.002h.002c.565.574.914 1.372.914 2.243 0 .876-.35 1.667-.914 2.243l-.002.005a3.142 3.142 0 0 1-1.56.864v1.692zm8.121-1.129l-.012-.019a1.452 1.452 0 0 0-.87-.668 1.43 1.43 0 0 0-1.103.146h.002c-.347.2-.58.529-.677.896-.095.365-.054.768.146 1.119l.007.009c.2.347.519.579.874.673.357.103.755.059 1.098-.144l.019-.009a1.47 1.47 0 0 0 .657-.885 1.493 1.493 0 0 0-.141-1.118" transform="translate(3 3) scale(0.9166666666666666)" fill="#231F20"/>
-            <rect width="28" height="28" rx="4" class="brand-mark-frame"/>
-          </g>
-          <text data-node-label="" x="175" y="408" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">행동 기록</text>
-        <text x="175" y="424" class="t-muted" font-size="9" text-anchor="middle">catalog.behavior.v1</text>
-        <text x="175" y="432" class="t-messagebus" font-size="7" text-anchor="middle">Debezium CDC</text>
-        </g>
-
-        <g id="node-analytics" data-node-id="analytics" data-node-label="ClickHouse" tabindex="0" role="button" aria-label="ClickHouse 포커스, Infra 분석 적재, 아키텍처 구성요소, ClickHouse" aria-pressed="false" data-node-kind="database" data-node-sublabel="Infra 분석 적재" data-node-context="아키텍처 구성요소" data-node-brand="ClickHouse" data-node-brand-id="clickhouse" data-node-brand-status="preset" data-node-brand-source="https://github.com/ClickHouse/ClickHouse/blob/12bd453a43819176d25ecf247033f6cb1af54beb/website/images/logo-clickhouse.svg">
-          <title>ClickHouse · Infra 분석 적재 · 아키텍처 구성요소 · ClickHouse</title>
-          <rect x="1110" y="760" width="210" height="60" rx="8" class="c-mask"/>
-          <rect x="1110" y="760" width="210" height="60" rx="8" class="c-database" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-4;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(1116 766) scale(0.6875)">
+        <g id="node-ch" data-node-id="ch" data-node-label="ClickHouse" tabindex="0" role="button" aria-label="ClickHouse 포커스, 컨슈머 · 적재, 아키텍처 구성요소" aria-pressed="false" data-node-kind="database" data-node-sublabel="컨슈머 · 적재" data-node-context="아키텍처 구성요소">
+          <title>ClickHouse · 컨슈머 · 적재 · 아키텍처 구성요소</title>
+          <rect x="880" y="390" width="150" height="80" rx="8" class="c-mask"/>
+          <rect x="880" y="390" width="150" height="80" rx="8" class="c-database" data-animate="node" style="--step: 8; --flow-node-name: archify-relay-node-28;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(886 396) scale(0.6875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <g aria-hidden="true" data-brand-mark="clickhouse" data-brand-title="ClickHouse" data-brand-status="preset" data-brand-source="https://github.com/ClickHouse/ClickHouse/blob/12bd453a43819176d25ecf247033f6cb1af54beb/website/images/logo-clickhouse.svg" class="brand-mark" transform="translate(1286 776)">
-            <rect width="28" height="28" rx="4" class="brand-mark-badge"/>
-            <path d="M21.333 10H24v4h-2.667ZM16 1.335h2.667v21.33H16Zm-5.333 0h2.666v21.33h-2.666ZM0 22.665V1.335h2.667v21.33zm5.333-21.33H8v21.33H5.333Z" transform="translate(3 3) scale(0.9166666666666666)" fill="#FFCC01"/>
-            <rect width="28" height="28" rx="4" class="brand-mark-frame"/>
-          </g>
-          <text data-node-label="" x="1215" y="788" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">ClickHouse</text>
-        <text x="1215" y="804" class="t-muted" font-size="10.5" text-anchor="middle">Infra 분석 적재</text>
+          <text data-node-label="" x="955" y="428" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">ClickHouse</text>
+        <text x="955" y="444" class="t-muted" font-size="10.5" text-anchor="middle">컨슈머 · 적재</text>
         </g>
 
-        <g id="node-notification" data-node-id="notification" data-node-label="Notification" tabindex="0" role="button" aria-label="Notification 포커스, 내 알림함, 아키텍처 구성요소" aria-pressed="false" data-node-kind="backend" data-node-sublabel="내 알림함" data-node-context="아키텍처 구성요소">
-          <title>Notification · 내 알림함 · 아키텍처 구성요소</title>
-          <rect x="590" y="760" width="170" height="64" rx="8" class="c-mask"/>
-          <rect x="590" y="760" width="170" height="64" rx="8" class="c-backend" data-animate="node" style="--step: 10; --flow-node-name: archify-relay-node-9;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(596 766) scale(0.6875)">
+        <g id="node-catalog" data-node-id="catalog" data-node-label="Catalog" tabindex="0" role="button" aria-label="Catalog 포커스, 컨슈머 · 표시 사본, 아키텍처 구성요소" aria-pressed="false" data-node-kind="backend" data-node-sublabel="컨슈머 · 표시 사본" data-node-context="아키텍처 구성요소">
+          <title>Catalog · 컨슈머 · 표시 사본 · 아키텍처 구성요소</title>
+          <rect x="880" y="1048" width="150" height="108" rx="8" class="c-mask"/>
+          <rect x="880" y="1048" width="150" height="108" rx="8" class="c-backend" data-animate="node" style="--step: 11; --flow-node-name: archify-relay-node-24;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(886 1054) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" x="675" y="790" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Notification</text>
-        <text x="675" y="806" class="t-muted" font-size="10.5" text-anchor="middle">내 알림함</text>
+          <text data-node-label="" x="955" y="1100" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Catalog</text>
+        <text x="955" y="1116" class="t-muted" font-size="10.5" text-anchor="middle">컨슈머 · 표시 사본</text>
+        </g>
+
+        <g id="node-payc" data-node-id="payc" data-node-label="Payment" tabindex="0" role="button" aria-label="Payment 포커스, 컨슈머 · 환불 실행, 아키텍처 구성요소" aria-pressed="false" data-node-kind="backend" data-node-sublabel="컨슈머 · 환불 실행" data-node-context="아키텍처 구성요소">
+          <title>Payment · 컨슈머 · 환불 실행 · 아키텍처 구성요소</title>
+          <rect x="880" y="1300" width="150" height="56" rx="8" class="c-mask"/>
+          <rect x="880" y="1300" width="150" height="56" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-25;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(886 1306) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" x="955" y="1326" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Payment</text>
+        <text x="955" y="1342" class="t-muted" font-size="10.5" text-anchor="middle">컨슈머 · 환불 실행</text>
+        </g>
+
+        <g id="node-corec" data-node-id="corec" data-node-label="Core" tabindex="0" role="button" aria-label="Core 포커스, 컨슈머 · 환불 반영, 아키텍처 구성요소" aria-pressed="false" data-node-kind="backend" data-node-sublabel="컨슈머 · 환불 반영" data-node-context="아키텍처 구성요소">
+          <title>Core · 컨슈머 · 환불 반영 · 아키텍처 구성요소</title>
+          <rect x="880" y="1424" width="150" height="56" rx="8" class="c-mask"/>
+          <rect x="880" y="1424" width="150" height="56" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-26;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(886 1430) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" x="955" y="1450" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Core</text>
+        <text x="955" y="1466" class="t-muted" font-size="10.5" text-anchor="middle">컨슈머 · 환불 반영</text>
+        </g>
+
+        <g id="node-ch2" data-node-id="ch2" data-node-label="ClickHouse" tabindex="0" role="button" aria-label="ClickHouse 포커스, 컨슈머 · 적재, 아키텍처 구성요소" aria-pressed="false" data-node-kind="database" data-node-sublabel="컨슈머 · 적재" data-node-context="아키텍처 구성요소">
+          <title>ClickHouse · 컨슈머 · 적재 · 아키텍처 구성요소</title>
+          <rect x="880" y="1540" width="150" height="142" rx="8" class="c-mask"/>
+          <rect x="880" y="1540" width="150" height="142" rx="8" class="c-database" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-27;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(886 1546) scale(0.6875)">
+            <ellipse cx="8" cy="4" rx="5" ry="2"/>
+            <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
+          </g>
+          <text data-node-label="" x="955" y="1609" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">ClickHouse</text>
+        <text x="955" y="1625" class="t-muted" font-size="10.5" text-anchor="middle">컨슈머 · 적재</text>
+        </g>
+
+        <g id="node-noti" data-node-id="noti" data-node-label="Notification" tabindex="0" role="button" aria-label="Notification 포커스, 컨슈머 · 알림 생성, 아키텍처 구성요소" aria-pressed="false" data-node-kind="backend" data-node-sublabel="컨슈머 · 알림 생성" data-node-context="아키텍처 구성요소">
+          <title>Notification · 컨슈머 · 알림 생성 · 아키텍처 구성요소</title>
+          <rect x="1120" y="100" width="150" height="1390" rx="8" class="c-mask"/>
+          <rect x="1120" y="100" width="150" height="1390" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-23;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(1126 106) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" x="1195" y="793" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Notification</text>
+        <text x="1195" y="809" class="t-muted" font-size="10.5" text-anchor="middle">컨슈머 · 알림 생성</text>
         </g>
 
         <!-- Connection labels -->
-        <g data-edge-from="catalog" data-edge-to="core" data-edge-label="SKU 등록·가격·재고" data-edge-key="0" data-edge-id="catalog-core">
-          <rect x="619.8" y="176" width="96.39999999999999" height="14" rx="3" class="c-mask"/>
-          <text x="668" y="186" class="t-edge-default" font-size="9" font-weight="500" text-anchor="middle">SKU 등록·가격·재고</text>
+
+
+
+
+
+
+
+        <g data-edge-from="t-beh" data-edge-to="ch" data-edge-label="7종 전부" data-edge-key="7" data-edge-id="t-beh-ch">
+          <rect x="798.3" y="410" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="822.5" y="420" class="t-edge-default" font-size="9.8" font-weight="500" text-anchor="middle">7종 전부</text>
         </g>
-        <g data-edge-from="core" data-edge-to="catalog" data-edge-label="주문 가능·주문 당시 정보" data-edge-key="1" data-edge-id="core-catalog">
-          <rect x="612.4" y="270.66666666666663" width="125.19999999999999" height="14" rx="3" class="c-mask"/>
-          <text x="675" y="280.66666666666663" class="t-edge-default" font-size="9" font-weight="500" text-anchor="middle">주문 가능·주문 당시 정보</text>
+        <g data-edge-from="t-ord" data-edge-to="ch" data-edge-label="5종 전부" data-edge-key="8" data-edge-id="t-ord-ch">
+          <rect x="644.3" y="326" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="668.5" y="336" class="t-edge-default" font-size="9.8" font-weight="500" text-anchor="middle">5종 전부</text>
         </g>
-        <g data-edge-from="catalog" data-edge-to="core" data-edge-label="쿠폰 표시 정보" data-edge-key="2" data-edge-id="catalog-core-coupon">
-          <rect x="636.4" y="226.66666666666666" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="675" y="236.66666666666666" class="t-edge-default" font-size="9.3" font-weight="500" text-anchor="middle">쿠폰 표시 정보</text>
+        <g data-edge-from="t-cpn" data-edge-to="ch" data-edge-label="4종 전부" data-edge-key="9" data-edge-id="t-cpn-ch">
+          <rect x="640.8" y="698" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="665" y="708" class="t-edge-default" font-size="9.8" font-weight="500" text-anchor="middle">4종 전부</text>
         </g>
-        <g data-edge-from="core" data-edge-to="payment" data-edge-label="결제 생성·결제창·승인·조회" data-edge-key="3" data-edge-id="core-payment">
-          <rect x="1127.6" y="218" width="134.8" height="14" rx="3" class="c-mask"/>
-          <text x="1195" y="228" class="t-edge-emphasis" font-size="9" font-weight="500" text-anchor="middle">결제 생성·결제창·승인·조회</text>
+        <g data-edge-from="t-cpn" data-edge-to="catalog" data-edge-label="4종 전부" data-edge-key="10" data-edge-id="t-cpn-catalog">
+          <rect x="640.8" y="987" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="665" y="997" class="t-edge-default" font-size="9.8" font-weight="500" text-anchor="middle">4종 전부</text>
         </g>
-        <g data-edge-from="payment" data-edge-to="toss" data-edge-label="승인·조회·취소" data-edge-key="4" data-edge-id="payment-toss">
-          <rect x="1416.4" y="200" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="1455" y="210" class="t-edge-default" font-size="9.3" font-weight="500" text-anchor="middle">승인·조회·취소</text>
-        </g>
-        <g data-edge-from="core" data-edge-to="t-sku" data-edge-label="가격·재고(60초)" data-edge-key="5" data-edge-id="core-tsku">
-          <rect x="778" y="333" width="82" height="14" rx="3" class="c-mask"/>
-          <text x="819" y="343" class="t-edge-dashed" font-size="9.1" font-weight="500" text-anchor="middle">가격·재고(60초)</text>
-        </g>
-        <g data-edge-from="t-sku" data-edge-to="catalog" data-edge-label="표시용 값" data-edge-key="6" data-edge-id="tsku-catalog">
-          <rect x="468.4" y="390" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="495" y="400" class="t-edge-dashed" font-size="9.8" font-weight="500" text-anchor="middle">표시용 값</text>
-        </g>
-        <g data-edge-from="core" data-edge-to="t-coupon" data-edge-label="쿠폰 변경" data-edge-key="7" data-edge-id="core-tcoupon">
-          <rect x="875.8" y="425" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="902.4" y="435" class="t-edge-dashed" font-size="9.8" font-weight="500" text-anchor="middle">쿠폰 변경</text>
-        </g>
-        <g data-edge-from="t-coupon" data-edge-to="catalog" data-edge-label="쿠폰 표시" data-edge-key="8" data-edge-id="tcoupon-catalog">
-          <rect x="374.4" y="423.5" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="401" y="433.5" class="t-edge-dashed" font-size="9.8" font-weight="500" text-anchor="middle">쿠폰 표시</text>
-        </g>
-        <g data-edge-from="t-coupon" data-edge-to="notification" data-edge-label="발급 알림" data-edge-key="9" data-edge-id="tcoupon-noti">
-          <rect x="717.4" y="672" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="744" y="682" class="t-edge-dashed" font-size="9.8" font-weight="500" text-anchor="middle">발급 알림</text>
-        </g>
-        <g data-edge-from="core" data-edge-to="t-refreq" data-edge-label="고객 환불·보상" data-edge-key="10" data-edge-id="core-trefreq">
-          <rect x="1032.8322033898326" y="259.05" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="1071.4322033898325" y="269.05" class="t-edge-dashed" font-size="9.3" font-weight="500" text-anchor="middle">고객 환불·보상</text>
-        </g>
-        <g data-edge-from="t-refreq" data-edge-to="payment" data-edge-label="토스 취소" data-edge-key="11" data-edge-id="trefreq-payment">
-          <rect x="1264.2461538461544" y="264.025" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="1290.8461538461543" y="274.025" class="t-edge-dashed" font-size="9.8" font-weight="500" text-anchor="middle">토스 취소</text>
-        </g>
-        <g data-edge-from="payment" data-edge-to="t-refres" data-edge-label="환불 결과" data-edge-key="12" data-edge-id="payment-trefres">
-          <rect x="1354.6162790697647" y="365" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="1381.2162790697646" y="375" class="t-edge-dashed" font-size="9.8" font-weight="500" text-anchor="middle">환불 결과</text>
-        </g>
-        <g data-edge-from="t-refres" data-edge-to="core" data-edge-label="주문·재고·쿠폰 반영" data-edge-key="13" data-edge-id="trefres-core">
-          <rect x="978.4" y="470" width="101.2" height="14" rx="3" class="c-mask"/>
-          <text x="1029" y="480" class="t-edge-dashed" font-size="9.1" font-weight="500" text-anchor="middle">주문·재고·쿠폰 반영</text>
-        </g>
-        <g data-edge-from="payment" data-edge-to="t-exec" data-edge-label="승인 결과" data-edge-key="14" data-edge-id="payment-texec">
-          <rect x="1395.8000000000002" y="435" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="1422.4" y="445" class="t-edge-dashed" font-size="9.8" font-weight="500" text-anchor="middle">승인 결과</text>
-        </g>
-        <g data-edge-from="catalog" data-edge-to="t-behavior" data-edge-label="방문·클릭" data-edge-key="15" data-edge-id="catalog-tbehavior">
-          <rect x="286.79999999999995" y="333" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="313.4" y="343" class="t-edge-dashed" font-size="9.8" font-weight="500" text-anchor="middle">방문·클릭</text>
-        </g>
-        <g data-edge-from="t-behavior" data-edge-to="analytics" data-edge-label="적재" data-edge-key="16" data-edge-id="tbehavior-analytics">
-          <rect x="687.5" y="724" width="30" height="14" rx="3" class="c-mask"/>
-          <text x="702.5" y="734" class="t-edge-dashed" font-size="10" font-weight="500" text-anchor="middle">적재</text>
-        </g>
-        <g data-edge-from="catalog" data-edge-to="member" data-edge-label="세션 확인" data-edge-key="17" data-edge-id="catalog-member">
-          <rect x="286.79999999999995" y="157" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="313.4" y="167" class="t-edge-security" font-size="9.8" font-weight="500" text-anchor="middle">세션 확인</text>
-        </g>
-        <g data-edge-from="core" data-edge-to="member" data-edge-label="세션 확인" data-edge-key="18" data-edge-id="core-member">
-          <rect x="875.8" y="165" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="902.4" y="175" class="t-edge-security" font-size="9.8" font-weight="500" text-anchor="middle">세션 확인</text>
-        </g>
-        <g data-edge-from="notification" data-edge-to="member" data-edge-label="세션 확인" data-edge-key="19" data-edge-id="noti-member">
-          <rect x="3.400000000000002" y="422" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="30" y="432" class="t-edge-security" font-size="9.8" font-weight="500" text-anchor="middle">세션 확인</text>
-        </g>
-        <g data-edge-from="t-coupon" data-edge-to="analytics" data-edge-label="쿠폰 집계" data-edge-key="20" data-edge-id="tcoupon-analytics">
-          <rect x="1111.4" y="590" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="1138" y="600" class="t-edge-dashed" font-size="9.8" font-weight="500" text-anchor="middle">쿠폰 집계</text>
-        </g>
-        <g data-edge-from="t-refres" data-edge-to="analytics" data-edge-label="환불 집계" data-edge-key="21" data-edge-id="trefres-analytics">
-          <rect x="1221" y="633" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="1247.6" y="643" class="t-edge-dashed" font-size="9.8" font-weight="500" text-anchor="middle">환불 집계</text>
-        </g>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
         <!-- Boundary labels (foreground masks keep routes out of titles) -->
+        <g data-graph-role="structural-frame-label" data-composition-frame-id="0" data-composition-frame-kind="region" data-composition-frame-label="주문">
+          <rect data-graph-role="structural-frame-label-mask" x="228" y="40" width="31.599999999999998" height="16" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="232" y="53" class="t-cloud" font-size="9" font-weight="600">주문</text>
+        </g>
 
+        <g data-graph-role="structural-frame-label" data-composition-frame-id="1" data-composition-frame-kind="region" data-composition-frame-label="행동 로그">
+          <rect data-graph-role="structural-frame-label-mask" x="388" y="375" width="58.6" height="16" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="392" y="388" class="t-cloud" font-size="9" font-weight="600">행동 로그</text>
+        </g>
+
+        <g data-graph-role="structural-frame-label" data-composition-frame-id="2" data-composition-frame-kind="region" data-composition-frame-label="쿠폰">
+          <rect data-graph-role="structural-frame-label-mask" x="264" y="754" width="31.599999999999998" height="16" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="268" y="767" class="t-cloud" font-size="9" font-weight="600">쿠폰</text>
+        </g>
+
+        <g data-graph-role="structural-frame-label" data-composition-frame-id="3" data-composition-frame-kind="region" data-composition-frame-label="SKU">
+          <rect data-graph-role="structural-frame-label-mask" x="228" y="1046" width="30" height="16" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="232" y="1059" class="t-cloud" font-size="9" font-weight="600">SKU</text>
+        </g>
+
+        <g data-graph-role="structural-frame-label" data-composition-frame-id="4" data-composition-frame-kind="region" data-composition-frame-label="환불 요청">
+          <rect data-graph-role="structural-frame-label-mask" x="228" y="1280" width="58.6" height="16" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="232" y="1293" class="t-cloud" font-size="9" font-weight="600">환불 요청</text>
+        </g>
+
+        <g data-graph-role="structural-frame-label" data-composition-frame-id="5" data-composition-frame-kind="region" data-composition-frame-label="환불 결과">
+          <rect data-graph-role="structural-frame-label-mask" x="228" y="1404" width="58.6" height="16" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="232" y="1417" class="t-cloud" font-size="9" font-weight="600">환불 결과</text>
+        </g>
+
+        <g data-graph-role="structural-frame-label" data-composition-frame-id="6" data-composition-frame-kind="region" data-composition-frame-label="결제 결과">
+          <rect data-graph-role="structural-frame-label-mask" x="228" y="1520" width="58.6" height="16" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="232" y="1533" class="t-cloud" font-size="9" font-weight="600">결제 결과</text>
+        </g>
 
         <!-- Legend -->
         <g data-legend="">
-          <text x="40" y="856" class="t-primary" font-size="12" font-weight="650">범례</text>
-          <g data-legend-semantic-kind="backend" data-legend-x="40" data-legend-baseline="876" data-legend-width="81">
-            <rect x="40" y="867" width="16" height="10" rx="2.5" class="c-backend" stroke-width="1"/>
-            <text x="62" y="876" class="t-muted" font-size="10" font-weight="500">백엔드</text>
+          <text x="40" y="1734" class="t-primary" font-size="12" font-weight="650">범례</text>
+          <g data-legend-semantic-kind="backend" data-legend-x="40" data-legend-baseline="1754" data-legend-width="81">
+            <rect x="40" y="1745" width="16" height="10" rx="2.5" class="c-backend" stroke-width="1"/>
+            <text x="62" y="1754" class="t-muted" font-size="10" font-weight="500">서비스</text>
           </g>
-          <g data-legend-semantic-kind="database" data-legend-x="143" data-legend-baseline="876" data-legend-width="118">
-            <rect x="143" y="867" width="16" height="10" rx="2.5" class="c-database" stroke-width="1"/>
-            <text x="165" y="876" class="t-muted" font-size="10" font-weight="500">데이터베이스</text>
+          <g data-legend-semantic-kind="database" data-legend-x="143" data-legend-baseline="1754" data-legend-width="112">
+            <rect x="143" y="1745" width="16" height="10" rx="2.5" class="c-database" stroke-width="1"/>
+            <text x="165" y="1754" class="t-muted" font-size="10" font-weight="500">분석 저장소</text>
           </g>
-          <g data-legend-semantic-kind="security" data-legend-x="283" data-legend-baseline="876" data-legend-width="68">
-            <rect x="283" y="867" width="16" height="10" rx="2.5" class="c-security" stroke-width="1"/>
-            <text x="305" y="876" class="t-muted" font-size="10" font-weight="500">보안</text>
+          <g data-legend-semantic-kind="cloud" data-legend-x="277" data-legend-baseline="1754" data-legend-width="81">
+            <rect x="277" y="1745" width="16" height="10" rx="2.5" class="c-cloud" stroke-width="1"/>
+            <text x="299" y="1754" class="t-muted" font-size="10" font-weight="500">이벤트</text>
           </g>
-          <g data-legend-semantic-kind="messagebus" data-legend-x="373" data-legend-baseline="876" data-legend-width="105">
-            <rect x="373" y="867" width="16" height="10" rx="2.5" class="c-messagebus" stroke-width="1"/>
-            <text x="395" y="876" class="t-muted" font-size="10" font-weight="500">Kafka 토픽</text>
-          </g>
-          <g data-legend-semantic-kind="external" data-legend-x="500" data-legend-baseline="876" data-legend-width="68">
-            <rect x="500" y="867" width="16" height="10" rx="2.5" class="c-external" stroke-width="1"/>
-            <text x="522" y="876" class="t-muted" font-size="10" font-weight="500">외부</text>
+          <g data-legend-semantic-kind="messagebus" data-legend-x="380" data-legend-baseline="1754" data-legend-width="68">
+            <rect x="380" y="1745" width="16" height="10" rx="2.5" class="c-messagebus" stroke-width="1"/>
+            <text x="402" y="1754" class="t-muted" font-size="10" font-weight="500">토픽</text>
           </g>
         </g>
       </svg>

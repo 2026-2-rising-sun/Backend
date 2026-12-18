@@ -1,22 +1,27 @@
 asyncapi: 3.1.0
 info:
   title: Payment 실행 결과
-  version: 3.0.0
+  version: 3.1.0
 defaultContentType: application/json
 channels:
   results:
     address: payment.execution.results.v1
-    description: >-
-      Kafka key와 aggregateId는 orderRef. Payment가 토스 승인을 반영하는 트랜잭션에서 상태(APPROVED)·승인
-      분개와 함께 common Outbox에 기록한다. 같은 결제의 승인은 한 번만 반영되므로 정상이라면 결제마다 1건이지만, 릴레이는 최소 1회
-      전달이라 소비자는 paymentId로 중복을 걸러야 한다. 2.0.0에서 옛 PaymentExecutionResolved(requestId 키)를 지우고
-      PaymentApproved로 교체했다(호환 깨짐, #338).
-      3.0.0에서 토픽을 점 표기 payment.execution.results.v1로 바꿨다(#385). 지금은 이 토픽을 구독하는 서비스가 없다.
-      Core는 승인 요청의 HTTP 응답과 주기적인 HTTP 조회로 승인 결과를 확인한다. 기한 뒤 보상이 먼저 결제를
-      CANCELED로 선점하면 늦은 토스 승인은 반영되지 않고 이 이벤트도 보내지 않는다.
+    description: |-
+      - **키:** Kafka key와 aggregateId는 orderRef(Core의 주문번호)다.
+      - **발행:** 결제 상태 변경과 같은 트랜잭션에서 common Outbox에 기록한다.
+      - **시도:** `pgOrderId`가 승인 시도 하나를 가리킨다. 거절 뒤 다시 시도하면 값이 달라진다. 3.1.0에서 `pgProvider`와 함께 추가했으며 그 전에 발행한 메시지에는 없다.
+      - **결과 불명:** PaymentOutcomeUnknown 뒤에 조회로 확정하면 같은 `pgOrderId`로 PaymentApproved나 PaymentDeclined를 보낸다. 확정 결과가 불명보다 우선한다. 조회 결과 결제가 취소로 끝나면 이벤트를 더 보내지 않는다.
+      - **보내지 않는 경우:** PG에 요청이 나가지 않았으면 보내지 않는다. 기한 뒤 보상이 먼저 결제를 CANCELED로 바꾸면 늦은 승인도 반영하거나 보내지 않는다.
+      - **중복:** 최소 1회 전달이다. 소비자는 `eventId`로 거르고, 같은 시도는 `pgOrderId`로 묶는다.
+      - **소비자:** 운영 지표(PG 성공률·실패 사유·결과 불명)를 계산하는 ClickHouse가 쓴다. Core는 승인 요청의 HTTP 응답과 주기적인 HTTP 조회로 결과를 확인하며 이 토픽을 구독하지 않는다.
+      - **호환:** 이벤트와 필드는 추가될 수 있다. 소비자는 모르는 `eventType`과 필드를 건너뛴다.
     messages:
       PaymentApproved:
         $ref: '#/components/messages/PaymentApproved'
+      PaymentDeclined:
+        $ref: '#/components/messages/PaymentDeclined'
+      PaymentOutcomeUnknown:
+        $ref: '#/components/messages/PaymentOutcomeUnknown'
 operations:
   publishResult:
     action: send
@@ -24,6 +29,8 @@ operations:
       $ref: '#/channels/results'
     messages:
     - $ref: '#/channels/results/messages/PaymentApproved'
+    - $ref: '#/channels/results/messages/PaymentDeclined'
+    - $ref: '#/channels/results/messages/PaymentOutcomeUnknown'
 components:
   schemas:
     Timestamp:
@@ -37,13 +44,19 @@ components:
       type: string
       minLength: 6
       maxLength: 50
+    PgOrderId:
+      type: string
+      minLength: 1
+      description: PG에 보낸 주문번호. orderRef 뒤에 결제창 회차를 붙인 값이다.
+    PgProvider:
+      type: string
+      description: 승인을 요청한 PG. 지금은 TOSS와 MOCK_2이며 늘어날 수 있다.
   messages:
     PaymentApproved:
       name: PaymentApproved
       summary: 토스 승인이 확정돼 결제가 APPROVED가 됐다.
       payload:
         type: object
-        additionalProperties: false
         required:
         - eventId
         - eventType
@@ -68,7 +81,6 @@ components:
             $ref: '#/components/schemas/Timestamp'
           payload:
             type: object
-            additionalProperties: false
             required:
             - paymentId
             - orderRef
@@ -83,6 +95,10 @@ components:
                 type: integer
                 format: int64
                 minimum: 1
+              pgOrderId:
+                $ref: '#/components/schemas/PgOrderId'
+              pgProvider:
+                $ref: '#/components/schemas/PgProvider'
               approvedAt:
                 $ref: '#/components/schemas/Timestamp'
       examples:
@@ -97,4 +113,101 @@ components:
             paymentId: 1001
             orderRef: OD-20261110-K7Q2M9XA
             amount: 30000
+            pgOrderId: OD-20261110-K7Q2M9XA-1
+            pgProvider: TOSS
             approvedAt: '2026-11-10T05:02:11Z'
+    PaymentDeclined:
+      name: PaymentDeclined
+      summary: PG가 승인을 거절했거나, 결과 불명 결제를 조회해 승인되지 않은 것을 확인했다.
+      payload:
+        type: object
+        required: [eventId, eventType, schemaVersion, source, aggregateId, occurredAt, payload]
+        properties:
+          eventId: {type: string, format: uuid}
+          eventType: {const: PaymentDeclined}
+          schemaVersion: {const: 1}
+          source: {const: payment-service}
+          aggregateId:
+            $ref: '#/components/schemas/OrderRef'
+          occurredAt:
+            $ref: '#/components/schemas/Timestamp'
+          payload:
+            type: object
+            required: [paymentId, orderRef, amount, pgOrderId, pgProvider, code, declinedAt]
+            properties:
+              paymentId:
+                $ref: '#/components/schemas/PositiveId'
+              orderRef:
+                $ref: '#/components/schemas/OrderRef'
+              amount: {type: integer, format: int64, minimum: 1}
+              pgOrderId:
+                $ref: '#/components/schemas/PgOrderId'
+              pgProvider:
+                $ref: '#/components/schemas/PgProvider'
+              code:
+                type: string
+                minLength: 1
+                description: PG의 거절 코드. 조회로 확인했으면 PG 결제 상태(ABORTED, EXPIRED)다.
+              declinedAt:
+                $ref: '#/components/schemas/Timestamp'
+      examples:
+      - payload:
+          eventId: 2c7e5d10-9b3a-4f6d-8a21-7c4e0b9d5f62
+          eventType: PaymentDeclined
+          schemaVersion: 1
+          source: payment-service
+          aggregateId: OD-20261110-K7Q2M9XA
+          occurredAt: '2026-11-10T05:02:11Z'
+          payload:
+            paymentId: 1001
+            orderRef: OD-20261110-K7Q2M9XA
+            amount: 30000
+            pgOrderId: OD-20261110-K7Q2M9XA-1
+            pgProvider: TOSS
+            code: REJECT_CARD_PAYMENT
+            declinedAt: '2026-11-10T05:02:11Z'
+    PaymentOutcomeUnknown:
+      name: PaymentOutcomeUnknown
+      summary: 승인을 요청했지만 결과를 받지 못해 조회로 확인하기 시작했다.
+      payload:
+        type: object
+        required: [eventId, eventType, schemaVersion, source, aggregateId, occurredAt, payload]
+        properties:
+          eventId: {type: string, format: uuid}
+          eventType: {const: PaymentOutcomeUnknown}
+          schemaVersion: {const: 1}
+          source: {const: payment-service}
+          aggregateId:
+            $ref: '#/components/schemas/OrderRef'
+          occurredAt:
+            $ref: '#/components/schemas/Timestamp'
+          payload:
+            type: object
+            required: [paymentId, orderRef, amount, pgOrderId, pgProvider, unknownAt]
+            properties:
+              paymentId:
+                $ref: '#/components/schemas/PositiveId'
+              orderRef:
+                $ref: '#/components/schemas/OrderRef'
+              amount: {type: integer, format: int64, minimum: 1}
+              pgOrderId:
+                $ref: '#/components/schemas/PgOrderId'
+              pgProvider:
+                $ref: '#/components/schemas/PgProvider'
+              unknownAt:
+                $ref: '#/components/schemas/Timestamp'
+      examples:
+      - payload:
+          eventId: 9a4f1c83-6d2b-4e57-b0c9-3e8d7a5f2b14
+          eventType: PaymentOutcomeUnknown
+          schemaVersion: 1
+          source: payment-service
+          aggregateId: OD-20261110-K7Q2M9XA
+          occurredAt: '2026-11-10T05:02:31Z'
+          payload:
+            paymentId: 1001
+            orderRef: OD-20261110-K7Q2M9XA
+            amount: 30000
+            pgOrderId: OD-20261110-K7Q2M9XA-1
+            pgProvider: TOSS
+            unknownAt: '2026-11-10T05:02:31Z'

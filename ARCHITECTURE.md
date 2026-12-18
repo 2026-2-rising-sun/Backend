@@ -30,7 +30,7 @@
 - Catalog/Core/Live/Notification → Member: 접근 세션 활성 상태 확인.
 - Live → Notification: 방송 이벤트. 새 Core는 판매 상태와 주문·결제 이벤트를 보내지 않아 재입고·결제 알림은 아직 연결되지 않았다.
 
-흐름 그림: [서비스 간 통신](docs/assets/diagrams/svg/communication-detail.svg) · [상품 등록과 가격·재고](docs/assets/diagrams/svg/product-sku.svg) · [주문·결제](docs/assets/diagrams/svg/order-payment-success.svg) · [환불](docs/assets/diagrams/svg/refund-success.svg). 노드를 눌러 세부를 보려면 [탐색용 HTML](docs/assets/diagrams/html)을 연다.
+흐름 그림: [서비스 간 이벤트](docs/assets/diagrams/svg/event-topics-target.svg) · [상품 등록과 가격·재고](docs/assets/diagrams/svg/product-sku.svg) · [주문·결제](docs/assets/diagrams/svg/order-payment-success.svg) · [환불](docs/assets/diagrams/svg/refund-success.svg). 노드를 눌러 세부를 보려면 [탐색용 HTML](docs/assets/diagrams/html)을 연다.
 
 ## 외부 환경과 복구
 

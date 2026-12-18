@@ -1,0 +1,475 @@
+asyncapi: 3.1.0
+info:
+  title: 구매자 행동 기록 이벤트 계약
+  version: 1.0.0
+  description: 구매자 화면의 방문, 상품 상세 조회, 구매 클릭, 홈 배너 노출과 클릭, 상품 카드 문구 실험의 노출과 클릭 기록. 운영자 지표(퍼널, 배너, 문구 비교)를 ClickHouse에서 배치로 계산할 때 쓴다.
+defaultContentType: application/json
+channels:
+  behavior:
+    address: analytics.behavior.v1
+    description: |
+      화면이 POST /v1/behavior-events로 보낸 기록을 analytics-service가 항목마다 검사해 통과한 것만 Kafka에 직접 보낸다. DB나 Outbox에 저장하지 않으며, 브로커가 저장을 확인한 뒤에만 화면에 202로 답한다.
+      Kafka key는 eventId다. 배치 지표라 방문자별 순서가 필요 없어 파티션에 고르게 나눈다. aggregateId는 payload.visitorId다.
+      eventId는 화면이 만든 UUID라 재전송해도 같다. 응답을 받지 못한 화면이 다시 보내면 같은 기록이 두 번 들어올 수 있으므로 소비자는 eventId로 한 번만 센다.
+      occurredAt은 브라우저 시계 기준 행동 시각이며 수집 API가 받은 시각보다 5분 넘게 미래이거나 24시간 넘게 과거인 기록은 보내지 않는다. receivedAt은 수집 API가 받은 시각이다.
+      memberId는 요청의 접근 토큰이 유효할 때만 그 회원 ID이고 아니면 null이다. 화면이 보낸 값은 쓰지 않는다.
+      회원 이름·이메일·연락처, IP, User-Agent, 전체 URL은 담지 않는다.
+      새 eventType 추가는 호환 변경이다. 기존 항목의 뜻이나 타입을 바꿀 때만 schemaVersion을 올린다.
+    messages:
+      PAGE_VIEW:
+        $ref: '#/components/messages/PAGE_VIEW'
+      PRODUCT_DETAIL_VIEW:
+        $ref: '#/components/messages/PRODUCT_DETAIL_VIEW'
+      PURCHASE_CLICK:
+        $ref: '#/components/messages/PURCHASE_CLICK'
+      BANNER_IMPRESSION:
+        $ref: '#/components/messages/BANNER_IMPRESSION'
+      BANNER_CLICK:
+        $ref: '#/components/messages/BANNER_CLICK'
+      COPY_IMPRESSION:
+        $ref: '#/components/messages/COPY_IMPRESSION'
+      COPY_CLICK:
+        $ref: '#/components/messages/COPY_CLICK'
+operations:
+  publishBehavior:
+    action: send
+    title: 행동 기록 발행 계약
+    description: 수집 API가 검사를 통과한 기록을 보낸다.
+    channel:
+      $ref: '#/channels/behavior'
+    messages:
+    - $ref: '#/channels/behavior/messages/PAGE_VIEW'
+    - $ref: '#/channels/behavior/messages/PRODUCT_DETAIL_VIEW'
+    - $ref: '#/channels/behavior/messages/PURCHASE_CLICK'
+    - $ref: '#/channels/behavior/messages/BANNER_IMPRESSION'
+    - $ref: '#/channels/behavior/messages/BANNER_CLICK'
+    - $ref: '#/channels/behavior/messages/COPY_IMPRESSION'
+    - $ref: '#/channels/behavior/messages/COPY_CLICK'
+components:
+  messageTraits:
+    behavior:
+      bindings:
+        kafka:
+          key:
+            $ref: '#/components/schemas/Uuid'
+          bindingVersion: 0.5.0
+  messages:
+    PAGE_VIEW:
+      name: PAGE_VIEW
+      title: 화면 방문
+      summary: 구매자 화면에 들어왔을 때. 같은 화면을 다시 그려도 경로가 바뀌지 않으면 보내지 않는다.
+      traits:
+      - $ref: '#/components/messageTraits/behavior'
+      payload:
+        $ref: '#/components/schemas/PageViewEnvelope'
+      examples:
+      - name: 홈에서상품상세로이동
+        payload:
+          eventId: 2a1b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+          eventType: PAGE_VIEW
+          schemaVersion: 1
+          source: analytics-service
+          aggregateId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+          occurredAt: '2026-12-09T03:12:40.010Z'
+          payload:
+            visitorId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+            sessionId: c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e
+            memberId: null
+            screen: PRODUCT_DETAIL
+            receivedAt: '2026-12-09T03:12:47.004Z'
+            referrerScreen: HOME
+    PRODUCT_DETAIL_VIEW:
+      name: PRODUCT_DETAIL_VIEW
+      title: 상품 상세 조회
+      summary: 상품 상세 데이터를 받아 화면에 보였을 때. 없는 상품(404)은 보내지 않는다.
+      traits:
+      - $ref: '#/components/messageTraits/behavior'
+      payload:
+        $ref: '#/components/schemas/ProductDetailViewEnvelope'
+      examples:
+      - name: 홈에서들어온상세조회
+        payload:
+          eventId: 3b2c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e
+          eventType: PRODUCT_DETAIL_VIEW
+          schemaVersion: 1
+          source: analytics-service
+          aggregateId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+          occurredAt: '2026-12-09T03:12:41.200Z'
+          payload:
+            visitorId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+            sessionId: c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e
+            memberId: null
+            screen: PRODUCT_DETAIL
+            receivedAt: '2026-12-09T03:12:47.004Z'
+            productId: 501
+            entry: HOME
+    PURCHASE_CLICK:
+      name: PURCHASE_CLICK
+      title: 구매 클릭
+      summary: 상품 상세에서 바로 구매를 누르거나 장바구니 담기에 성공했을 때.
+      traits:
+      - $ref: '#/components/messageTraits/behavior'
+      payload:
+        $ref: '#/components/schemas/PurchaseClickEnvelope'
+      examples:
+      - name: 회원의바로구매
+        payload:
+          eventId: 7b0e2c1a-4f1d-4c2e-9a51-3d7f6c0b8e21
+          eventType: PURCHASE_CLICK
+          schemaVersion: 1
+          source: analytics-service
+          aggregateId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+          occurredAt: '2026-12-09T03:12:45.120Z'
+          payload:
+            visitorId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+            sessionId: c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e
+            memberId: 11111111-1111-4111-8111-111111111111
+            screen: PRODUCT_DETAIL
+            receivedAt: '2026-12-09T03:12:47.004Z'
+            productId: 501
+            action: BUY_NOW
+            quantity: 1
+    BANNER_IMPRESSION:
+      name: BANNER_IMPRESSION
+      title: 홈 배너 노출
+      summary: 홈 배너의 절반 이상이 보였을 때. 한 화면 방문 안에서 배너마다 한 번만 보낸다(화면이 지킨다).
+      traits:
+      - $ref: '#/components/messageTraits/behavior'
+      payload:
+        $ref: '#/components/schemas/BannerImpressionEnvelope'
+      examples:
+      - name: 추천상품아래브랜드배너노출
+        payload:
+          eventId: 9d2a4e3c-6b3f-4e4a-9c73-5f9b8e2d0a43
+          eventType: BANNER_IMPRESSION
+          schemaVersion: 1
+          source: analytics-service
+          aggregateId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+          occurredAt: '2026-12-09T03:12:30.100Z'
+          payload:
+            visitorId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+            sessionId: c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e
+            memberId: null
+            screen: HOME
+            receivedAt: '2026-12-09T03:12:37.004Z'
+            bannerId: sugyeol
+            slot: HOME_BRAND_TOP
+            position: 1
+    BANNER_CLICK:
+      name: BANNER_CLICK
+      title: 홈 배너 클릭
+      summary: 홈 배너를 눌렀을 때.
+      traits:
+      - $ref: '#/components/messageTraits/behavior'
+      payload:
+        $ref: '#/components/schemas/BannerClickEnvelope'
+      examples:
+      - name: 기획전카드클릭
+        payload:
+          eventId: 8c1f3d2b-5a2e-4d3f-8b62-4e8a7d1c9f32
+          eventType: BANNER_CLICK
+          schemaVersion: 1
+          source: analytics-service
+          aggregateId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+          occurredAt: '2026-12-09T03:12:35.500Z'
+          payload:
+            visitorId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+            sessionId: c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e
+            memberId: null
+            screen: HOME
+            receivedAt: '2026-12-09T03:12:37.004Z'
+            bannerId: '7'
+            slot: HOME_EXHIBITION
+            position: 3
+    COPY_IMPRESSION:
+      name: COPY_IMPRESSION
+      title: 상품 카드 문구 노출
+      summary: 상품 카드의 실험 혜택 문구가 절반 이상 1초 넘게 보였을 때. 한 화면 방문 안에서 (experimentKey, productId)마다 한 번만 보낸다(화면이 지킨다).
+      traits:
+      - $ref: '#/components/messageTraits/behavior'
+      payload:
+        $ref: '#/components/schemas/CopyImpressionEnvelope'
+      examples:
+      - name: 무료배송문구노출
+        payload:
+          eventId: 6f4c7a5e-8d5b-4a6c-9e95-7b1d0a4f2c65
+          eventType: COPY_IMPRESSION
+          schemaVersion: 1
+          source: analytics-service
+          aggregateId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+          occurredAt: '2026-12-09T03:12:31.400Z'
+          payload:
+            visitorId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+            sessionId: c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e
+            memberId: null
+            screen: HOME
+            receivedAt: '2026-12-09T03:12:37.004Z'
+            experimentKey: benefit-label-v1
+            group: A
+            copyId: free-shipping
+            productId: 501
+    COPY_CLICK:
+      name: COPY_CLICK
+      title: 상품 카드 문구 클릭
+      summary: 실험 혜택 문구를 보여 준 상품 카드를 눌렀을 때.
+      traits:
+      - $ref: '#/components/messageTraits/behavior'
+      payload:
+        $ref: '#/components/schemas/CopyClickEnvelope'
+      examples:
+      - name: 배송비0원문구카드클릭
+        payload:
+          eventId: 5e3b6f4d-7c4a-4f5b-8d84-6a0c9f3e1b54
+          eventType: COPY_CLICK
+          schemaVersion: 1
+          source: analytics-service
+          aggregateId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+          occurredAt: '2026-12-09T03:12:33.800Z'
+          payload:
+            visitorId: 0f6d1c3e-2a4b-4e8f-b1c2-5d6e7f8a9b0c
+            sessionId: c3a1e2d4-5b6f-4a7c-8d9e-0f1a2b3c4d5e
+            memberId: null
+            screen: PRODUCT_DETAIL
+            receivedAt: '2026-12-09T03:12:37.004Z'
+            experimentKey: benefit-label-v1
+            group: B
+            copyId: free-shipping
+            productId: 502
+  schemas:
+    Uuid:
+      type: string
+      format: uuid
+      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+      description: 소문자 UUID 문자열
+    Timestamp:
+      type: string
+      format: date-time
+    Screen:
+      enum:
+      - HOME
+      - PRODUCT_DETAIL
+      - CART
+      - CHECKOUT
+      - COUPONS
+      - LIVE
+      - OTHER
+      description: 라우터가 고른 경로 패턴으로 정한 화면 이름. 경로 대응은 contracts/api/analytics-service.yaml의 BehaviorScreen을 따른다.
+    ProductId:
+      type: integer
+      format: int64
+      minimum: 1
+    EnvelopeBase:
+      type: object
+      description: 공통 이벤트 봉투. payload는 정해진 항목만 담고 다른 항목(개인정보 등)은 허용하지 않는다.
+      required:
+      - eventId
+      - eventType
+      - schemaVersion
+      - source
+      - aggregateId
+      - occurredAt
+      - payload
+      properties:
+        eventId:
+          $ref: '#/components/schemas/Uuid'
+        schemaVersion:
+          const: 1
+        source:
+          const: analytics-service
+        aggregateId:
+          $ref: '#/components/schemas/Uuid'
+        occurredAt:
+          $ref: '#/components/schemas/Timestamp'
+    CommonPayload:
+      type: object
+      required:
+      - visitorId
+      - sessionId
+      - memberId
+      - screen
+      - receivedAt
+      properties:
+        visitorId:
+          $ref: '#/components/schemas/Uuid'
+        sessionId:
+          $ref: '#/components/schemas/Uuid'
+        memberId:
+          type:
+          - string
+          - 'null'
+          description: 유효한 접근 토큰의 회원 ID. 비회원이면 null.
+        screen:
+          $ref: '#/components/schemas/Screen'
+        receivedAt:
+          $ref: '#/components/schemas/Timestamp'
+    PageViewEnvelope:
+      allOf:
+      - $ref: '#/components/schemas/EnvelopeBase'
+      - type: object
+        properties:
+          eventType:
+            const: PAGE_VIEW
+          payload:
+            unevaluatedProperties: false
+            allOf:
+            - $ref: '#/components/schemas/CommonPayload'
+            - type: object
+              required:
+              - referrerScreen
+              properties:
+                referrerScreen:
+                  description: 직전 화면 이름. 처음 들어오면 null.
+                  anyOf:
+                  - $ref: '#/components/schemas/Screen'
+                  - type: 'null'
+    ProductDetailViewEnvelope:
+      allOf:
+      - $ref: '#/components/schemas/EnvelopeBase'
+      - type: object
+        properties:
+          eventType:
+            const: PRODUCT_DETAIL_VIEW
+          payload:
+            unevaluatedProperties: false
+            allOf:
+            - $ref: '#/components/schemas/CommonPayload'
+            - type: object
+              required:
+              - productId
+              - entry
+              properties:
+                productId:
+                  $ref: '#/components/schemas/ProductId'
+                entry:
+                  description: 어디서 들어왔나. 모르면 null. 배너가 생기면 BANNER를 추가한다.
+                  enum:
+                  - HOME
+                  - LIVE
+                  - CART
+                  - DIRECT
+                  - OTHER
+                  - null
+    PurchaseClickEnvelope:
+      allOf:
+      - $ref: '#/components/schemas/EnvelopeBase'
+      - type: object
+        properties:
+          eventType:
+            const: PURCHASE_CLICK
+          payload:
+            unevaluatedProperties: false
+            allOf:
+            - $ref: '#/components/schemas/CommonPayload'
+            - type: object
+              required:
+              - productId
+              - action
+              - quantity
+              properties:
+                productId:
+                  $ref: '#/components/schemas/ProductId'
+                action:
+                  description: BUY_NOW는 바로 구매(비회원 클릭 포함), ADD_TO_CART는 장바구니 담기 성공.
+                  enum:
+                  - BUY_NOW
+                  - ADD_TO_CART
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 99
+    BannerPayload:
+      type: object
+      required:
+      - bannerId
+      - slot
+      - position
+      properties:
+        screen:
+          const: HOME
+        bannerId:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,63}$
+          description: 배너 ID. 홈 배너는 GET /v1/banners의 bannerId, HOME_EXHIBITION은 기획전 ID를 문자열로 싣는다.
+        slot:
+          description: 배너 자리. HOME_HERO, HOME_BRAND_TOP, HOME_BRAND_BOTTOM은 GET /v1/banners의 slot과 같고 HOME_EXHIBITION은 Today's Brand 기획전 카드다.
+          enum:
+          - HOME_HERO
+          - HOME_BRAND_TOP
+          - HOME_BRAND_BOTTOM
+          - HOME_EXHIBITION
+        position:
+          type: integer
+          minimum: 1
+          maximum: 99
+          description: 자리 안에서 화면에 보인 순서(1부터). 기획전 카드는 한 쪽에 2장이라 쪽 번호는 ceil(position / 2)다.
+    BannerImpressionEnvelope:
+      allOf:
+      - $ref: '#/components/schemas/EnvelopeBase'
+      - type: object
+        properties:
+          eventType:
+            const: BANNER_IMPRESSION
+          payload:
+            unevaluatedProperties: false
+            allOf:
+            - $ref: '#/components/schemas/CommonPayload'
+            - $ref: '#/components/schemas/BannerPayload'
+    BannerClickEnvelope:
+      allOf:
+      - $ref: '#/components/schemas/EnvelopeBase'
+      - type: object
+        properties:
+          eventType:
+            const: BANNER_CLICK
+          payload:
+            unevaluatedProperties: false
+            allOf:
+            - $ref: '#/components/schemas/CommonPayload'
+            - $ref: '#/components/schemas/BannerPayload'
+    CopyPayload:
+      type: object
+      required:
+      - experimentKey
+      - group
+      - copyId
+      - productId
+      properties:
+        experimentKey:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,63}$
+          description: 실험 키. GET /v1/experiments/{experimentKey}/assignment의 experimentKey와 같다. 규칙은 docs/adr/0482-copy-ab-assignment.md를 따른다.
+        group:
+          description: 이 사람이 배정받은 그룹. A는 지금 문구, B는 바꾼 문구다.
+          enum:
+          - A
+          - B
+        copyId:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,63}$
+          description: 실험 대상 문구 요소(예를 들어 free-shipping). 문구 내용은 담지 않고 실험 키와 그룹으로 정해진다.
+        productId:
+          $ref: '#/components/schemas/ProductId'
+    CopyImpressionEnvelope:
+      allOf:
+      - $ref: '#/components/schemas/EnvelopeBase'
+      - type: object
+        properties:
+          eventType:
+            const: COPY_IMPRESSION
+          payload:
+            unevaluatedProperties: false
+            allOf:
+            - $ref: '#/components/schemas/CommonPayload'
+            - $ref: '#/components/schemas/CopyPayload'
+    CopyClickEnvelope:
+      allOf:
+      - $ref: '#/components/schemas/EnvelopeBase'
+      - type: object
+        properties:
+          eventType:
+            const: COPY_CLICK
+          payload:
+            unevaluatedProperties: false
+            allOf:
+            - $ref: '#/components/schemas/CommonPayload'
+            - $ref: '#/components/schemas/CopyPayload'
