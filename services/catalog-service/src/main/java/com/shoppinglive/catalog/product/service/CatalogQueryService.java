@@ -52,6 +52,9 @@ public class CatalogQueryService {
             String query,
             SalesDisplayStatus status,
             ProductCategory category,
+            String brand,
+            Boolean onSale,
+            DeliveryType deliveryType,
             Long minPrice,
             Long maxPrice,
             ProductSort sort,
@@ -67,6 +70,8 @@ public class CatalogQueryService {
                 || (minPrice != null && maxPrice != null && minPrice > maxPrice)) {
             throw invalid("minPrice, maxPrice 는 0 이상이며 minPrice 는 maxPrice 보다 클 수 없습니다.");
         }
+        String brandName = brand == null || brand.isBlank() ? null : brand.strip();
+        boolean onSaleOnly = Boolean.TRUE.equals(onSale);
         ProductSort ordering = sort == null ? ProductSort.LATEST : sort;
         // 카테고리, 가격 범위가 없을 때는 그 조건 도입 전 커서와 같은 조건 문자열을 쓴다.
         String fingerprint =
@@ -76,6 +81,9 @@ public class CatalogQueryService {
                         + "\n"
                         + ordering
                         + (category == null ? "" : "\n" + category)
+                        + (brandName == null ? "" : "\nbrand:" + brandName)
+                        + (onSaleOnly ? "\nonSale" : "")
+                        + (deliveryType == null ? "" : "\ndelivery:" + deliveryType)
                         + (minPrice == null && maxPrice == null
                                 ? ""
                                 : "\nprice:" + minPrice + "~" + maxPrice);
@@ -83,12 +91,23 @@ public class CatalogQueryService {
         if (cursor != null && !cursor.isBlank()) {
             Position position = decode(cursor);
             if (!fingerprint.equals(position.fingerprint())) {
-                throw invalid("cursor 는 같은 검색·상태·카테고리·가격 범위·정렬 조건에서만 사용할 수 있습니다.");
+                throw invalid("cursor 는 같은 검색·상태·카테고리·브랜드·세일·배송 유형·가격 범위·정렬 조건에서만 사용할 수 있습니다.");
             }
             after = position.after();
         }
         ProductSearch.Page found =
-                search.find(keyword, status, category, minPrice, maxPrice, ordering, after, size);
+                search.find(
+                        keyword,
+                        status,
+                        category,
+                        brandName,
+                        onSaleOnly,
+                        deliveryType,
+                        minPrice,
+                        maxPrice,
+                        ordering,
+                        after,
+                        size);
         Map<Long, PublicProductItemResponse> rows = load(found.productIds());
         String next = found.hasNext() ? encode(new Position(fingerprint, found.lastSort())) : null;
         return new PublicProductListResponse(
@@ -103,14 +122,14 @@ public class CatalogQueryService {
         jdbc.query(
                 """
                 SELECT p.id, p.name, p.image_key, p.publication_status, p.category, p.sale_enabled,
-                       p.original_price, p.free_shipping, p.delivery_type,
+                       p.brand_name, p.original_price, p.free_shipping, p.delivery_type,
                        COALESCE(MIN(CASE WHEN s.available > 0 THEN s.unit_price END), MIN(s.unit_price)) AS price,
                        SUM(s.available) AS available
                 FROM product p JOIN display_sku s ON s.product_id = p.id
                 WHERE p.id IN (:ids) AND p.deleted_at IS NULL
                   AND p.publication_status IN ('PUBLIC', 'SOLD_OUT')
                 GROUP BY p.id, p.name, p.image_key, p.publication_status, p.category, p.sale_enabled,
-                         p.original_price, p.free_shipping, p.delivery_type
+                         p.brand_name, p.original_price, p.free_shipping, p.delivery_type
                 """,
                 Map.of("ids", ids),
                 rs -> {
@@ -129,6 +148,7 @@ public class CatalogQueryService {
                                             .displayStatus(),
                                     rs.getBoolean("sale_enabled"),
                                     category == null ? null : ProductCategory.valueOf(category),
+                                    rs.getString("brand_name"),
                                     rs.getObject("original_price", Long.class),
                                     rs.getObject("free_shipping", Boolean.class),
                                     delivery == null ? null : DeliveryType.valueOf(delivery)));

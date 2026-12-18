@@ -27,6 +27,7 @@ public record PublicProductDetail(
         int available,
         boolean saleEnabled,
         ProductCategory category,
+        String brandName,
         Long originalPrice,
         Boolean freeShipping,
         DeliveryType deliveryType,
@@ -46,6 +47,7 @@ public record PublicProductDetail(
                 sales.available(),
                 product.isSaleEnabled(),
                 product.getCategory(),
+                null,
                 product.getOriginalPrice(),
                 product.getFreeShipping(),
                 product.getDeliveryType(),
@@ -74,9 +76,10 @@ public record PublicProductDetail(
                 (int) Math.min(available, Integer.MAX_VALUE),
                 true,
                 product.category(),
+                product.brandName(),
+                product.originalPrice(),
                 null,
-                null,
-                null,
+                product.deliveryType(),
                 skus);
     }
 

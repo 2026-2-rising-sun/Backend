@@ -49,6 +49,12 @@ class PublicProductInputHttpTest extends CatalogSecuritySupport {
         expect(request("GET", "/v1/products/9", null), 404, "NOT_FOUND");
     }
 
+    @DisplayName("목록의 deliveryType 이 DeliveryType 값이 아니면 입력 오류다")
+    @Test
+    void invalidDeliveryTypeIsAnInputError() throws Exception {
+        expect(request("GET", "/v1/products?deliveryType=NEXT_WEEK", null), 400, "INVALID_REQUEST");
+    }
+
     @DisplayName("공개 경로에서도 잘못된 Bearer 토큰은 인증 실패로 처리한다")
     @Test
     void invalidBearerStillFailsAuthenticationOnPublicRoutes() throws Exception {

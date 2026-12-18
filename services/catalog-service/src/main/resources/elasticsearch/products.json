@@ -231,7 +231,7 @@
     }
   },
   "mappings": {
-    "_meta": { "version": 4 },
+    "_meta": { "version": 5 },
     "dynamic": "strict",
     "properties": {
       "productId": { "type": "long" },
@@ -247,6 +247,9 @@
       },
       "category": { "type": "keyword" },
       "sellerId": { "type": "keyword" },
+      "brandName": { "type": "keyword" },
+      "onSale": { "type": "boolean" },
+      "deliveryType": { "type": "keyword" },
       "price": { "type": "long" },
       "soldOut": { "type": "boolean" },
       "status": { "type": "keyword" },

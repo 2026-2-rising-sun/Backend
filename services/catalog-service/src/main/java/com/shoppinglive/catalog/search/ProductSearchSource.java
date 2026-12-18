@@ -22,6 +22,7 @@ public class ProductSearchSource {
         jdbc.query(
                 """
                 SELECT p.id, p.name, p.description, p.category, p.seller_id, p.created_at,
+                       p.brand_name, p.original_price, p.delivery_type,
                        p.publication_status = 'SOLD_OUT' AS sold_out,
                        COALESCE(MAX(v.score), 0) AS view_score,
                        COALESCE(MIN(CASE WHEN s.available > 0 THEN s.unit_price END), MIN(s.unit_price)) AS price
@@ -30,11 +31,13 @@ public class ProductSearchSource {
                 WHERE p.id IN (:ids) AND p.deleted_at IS NULL
                   AND p.publication_status IN ('PUBLIC', 'SOLD_OUT')
                 GROUP BY p.id, p.name, p.description, p.category, p.seller_id, p.created_at,
-                         p.publication_status
+                         p.brand_name, p.original_price, p.delivery_type, p.publication_status
                 """,
                 Map.of("ids", productIds),
                 rs -> {
                     long id = rs.getLong("id");
+                    long price = rs.getLong("price");
+                    Long originalPrice = rs.getObject("original_price", Long.class);
                     documents.put(
                             id,
                             new ProductSearchDocument(
@@ -43,10 +46,13 @@ public class ProductSearchSource {
                                     rs.getString("description"),
                                     rs.getString("category"),
                                     rs.getString("seller_id"),
-                                    rs.getLong("price"),
+                                    price,
                                     rs.getBoolean("sold_out"),
                                     rs.getTimestamp("created_at").toInstant(),
-                                    rs.getLong("view_score")));
+                                    rs.getLong("view_score"),
+                                    rs.getString("brand_name"),
+                                    originalPrice != null && originalPrice > price,
+                                    rs.getString("delivery_type")));
                 });
         return documents;
     }

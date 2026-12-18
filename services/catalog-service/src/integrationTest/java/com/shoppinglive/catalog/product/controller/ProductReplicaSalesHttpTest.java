@@ -3,6 +3,7 @@ package com.shoppinglive.catalog.product.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -143,7 +144,18 @@ class ProductReplicaSalesHttpTest extends CatalogSecuritySupport {
                 .andExpect(jsonPath("$.data.freeShipping").value(nullValue()))
                 .andExpect(jsonPath("$.data.deliveryType").value(nullValue()));
 
-        when(search.find(any(), any(), any(), any(), any(), any(), any(), anyInt()))
+        when(search.find(
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        anyBoolean(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        anyInt()))
                 .thenReturn(new ProductSearch.Page(List.of(known, unknown), List.of(), false));
         // 공개 목록은 Catalog에 등록한 상품만 보여 준다.
         mvc.perform(get("/v1/products"))
