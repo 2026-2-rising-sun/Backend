@@ -239,7 +239,7 @@ class RestockBatchPostgresTest {
                                                     skuId ->
                                                             new ProductDisplay(
                                                                     skuId, 1, name, null, true,
-                                                                    List.of())));
+                                                                    List.of(), null, null)));
                         })
                 .when(catalogClient)
                 .findCurrentProducts(anyList());

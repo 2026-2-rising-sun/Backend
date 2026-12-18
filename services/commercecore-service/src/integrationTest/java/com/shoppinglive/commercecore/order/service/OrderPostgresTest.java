@@ -203,7 +203,9 @@ class OrderPostgresTest {
                 "반팔 티셔츠",
                 "https://cdn/7.png",
                 orderable,
-                List.of());
+                List.of(),
+                null,
+                null);
     }
 
     private void stubCouponDiscount(long discountAmount) {

@@ -104,7 +104,9 @@ class CartApiPostgresTest extends MemberSecuritySupport {
                         "반팔 티셔츠",
                         "https://cdn/1.png",
                         orderable,
-                        List.of(new ProductDisplay.Option("COLOR", "흰색")));
+                        List.of(new ProductDisplay.Option("COLOR", "흰색")),
+                        2000L,
+                        "모던웨어");
         doReturn(Map.of(skuId, product)).when(catalogClient).findCurrentProducts(anyList());
     }
 
@@ -150,6 +152,9 @@ class CartApiPostgresTest extends MemberSecuritySupport {
                 .andExpect(jsonPath("$.data.items.length()").value(1))
                 .andExpect(jsonPath("$.data.items[0].skuId").value(skuId))
                 .andExpect(jsonPath("$.data.items[0].productId").value(8))
+                .andExpect(jsonPath("$.data.items[0].sellerId").value(SELLER_ID.toString()))
+                .andExpect(jsonPath("$.data.items[0].originalPrice").value(2000))
+                .andExpect(jsonPath("$.data.items[0].brandName").value("모던웨어"))
                 .andExpect(jsonPath("$.data.items[0].quantity").value(2))
                 .andExpect(jsonPath("$.data.items[0].unitPrice").value(1500))
                 .andExpect(jsonPath("$.data.items[0].available").value(5))
@@ -191,6 +196,40 @@ class CartApiPostgresTest extends MemberSecuritySupport {
         send(get(ITEMS), "")
                 .andExpect(jsonPath("$.data.items[0].status").value("NOT_ORDERABLE"))
                 .andExpect(jsonPath("$.data.items[0].product").isEmpty());
+    }
+
+    @Test
+    @DisplayName("판매자가 다른 상품은 항목마다 sellerId가 다르고 Catalog에 정가·브랜드가 없으면 null이다")
+    void showsSellerPerItem() throws Exception {
+        UUID otherSeller = UUID.fromString("3f2a1c00-0000-4000-8000-000000000002");
+        long otherSkuId = SKU_IDS.incrementAndGet();
+        skuService.registerSku(otherSkuId, 9, otherSeller, 2000, 5);
+        doReturn(
+                        Map.of(
+                                skuId,
+                                new ProductDisplay(
+                                        skuId, 3, "티셔츠", null, true, List.of(), 2000L, "모던웨어"),
+                                otherSkuId,
+                                new ProductDisplay(
+                                        otherSkuId, 1, "양말", null, true, List.of(), null, null)))
+                .when(catalogClient)
+                .findCurrentProducts(anyList());
+        add(1).andExpect(status().isCreated());
+        send(post(ITEMS), "{\"skuId\":%d,\"quantity\":1}".formatted(otherSkuId))
+                .andExpect(status().isCreated());
+        send(get(ITEMS), "")
+                .andExpect(
+                        jsonPath("$.data.items[?(@.skuId==%d)].sellerId".formatted(skuId))
+                                .value(SELLER_ID.toString()))
+                .andExpect(
+                        jsonPath("$.data.items[?(@.skuId==%d)].sellerId".formatted(otherSkuId))
+                                .value(otherSeller.toString()))
+                .andExpect(
+                        jsonPath("$.data.items[?(@.skuId==%d)].originalPrice".formatted(otherSkuId))
+                                .value(org.hamcrest.Matchers.contains((Object) null)))
+                .andExpect(
+                        jsonPath("$.data.items[?(@.skuId==%d)].brandName".formatted(otherSkuId))
+                                .value(org.hamcrest.Matchers.contains((Object) null)));
     }
 
     @Test

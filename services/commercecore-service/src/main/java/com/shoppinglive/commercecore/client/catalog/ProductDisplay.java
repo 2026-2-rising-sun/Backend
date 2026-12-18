@@ -12,7 +12,10 @@ public record ProductDisplay(
         String name,
         String imageUrl,
         @JsonProperty(required = true) boolean orderable,
-        List<Option> options) {
+        List<Option> options,
+        // 이전 Catalog 응답에는 없을 수 있어 null로 읽는다.
+        Long originalPrice,
+        String brandName) {
     public record Option(String type, String value) {}
 
     /** 옵션 값을 이어 붙인 이름. 옵션이 없으면 null이다. */

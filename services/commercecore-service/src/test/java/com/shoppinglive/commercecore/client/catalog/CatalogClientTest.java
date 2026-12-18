@@ -89,7 +89,9 @@ class CatalogClientTest {
                                         "반팔 티셔츠",
                                         "https://cdn/1.png",
                                         false,
-                                        List.of(new ProductDisplay.Option("COLOR", "흰색")))));
+                                        List.of(new ProductDisplay.Option("COLOR", "흰색")),
+                                        null,
+                                        null)));
         assertThat(requestPath).isEqualTo("POST /v1/internal/product-displays");
         assertThat(requestToken).isEqualTo("token");
         assertThat(objectMapper.readTree(requestBody))
@@ -135,12 +137,14 @@ class CatalogClientTest {
         replyBody =
                 """
                 {"data":{"items":[{"skuId":7,"version":3,"name":"양말","imageUrl":"https://cdn/7.png",
-                  "orderable":true,"options":[]}]}}
+                  "orderable":true,"options":[],"originalPrice":12000,"brandName":"모던삭스"}]}}
                 """;
         Map<Long, ProductDisplay> products =
                 client.findCurrentProducts(LongStream.rangeClosed(1, 101).boxed().toList());
         assertThat(products).containsOnlyKeys(7L);
         assertThat(products.get(7L).version()).isEqualTo(3);
+        assertThat(products.get(7L).originalPrice()).isEqualTo(12000L);
+        assertThat(products.get(7L).brandName()).isEqualTo("모던삭스");
         assertThat(requestedItemCounts).containsExactly(100, 1);
         assertThat(requestPath).isEqualTo("POST /v1/internal/product-displays/current");
         assertThat(objectMapper.readTree(requestBody))
