@@ -82,3 +82,11 @@ class DocumentChecks(unittest.TestCase):
         self.write("docs/new.md", "# 새 문서")
         self.assertEqual(check_docs.main(["--root", str(self.root)]), 0)
 
+    def test_spec_kit_templates_are_skipped_but_specs_are_checked(self):
+        """복사된 뒤에야 맞는 템플릿 링크는 건너뛰고 실제 spec의 링크는 검사한다."""
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.write(".specify/templates/plan-template.md", "[spec](./spec.md)")
+        self.assertEqual(check_docs.main(["--root", str(self.root)]), 0)
+        self.write("specs/531-sample/plan.md", "[spec](./spec.md)")
+        self.assertEqual(check_docs.main(["--root", str(self.root)]), 1)
+

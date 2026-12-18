@@ -37,6 +37,7 @@ scripts/check-docs.sh                   # MD 링크와 앵커 검사
 | API·이벤트 | [계약 기준](docs/guides/contracts.md), 해당 계약과 생산자·소비자 구현 |
 | DB·상태·서비스 간 흐름 | [아키텍처](ARCHITECTURE.md), 해당 마이그레이션·엔티티·계약과 관련 [ADR](docs/adr/README.md), [흐름 그림](docs/assets/diagrams/svg) |
 | 이슈·브랜치·커밋·PR | [작성 기준](docs/guides/writing.md), [템플릿](docs/templates/README.md) 중 작성할 종류 |
+| 여러 PR에 걸치거나 합의가 필요한 기능 | Spec Kit `/speckit-specify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-implement`. 원칙은 [헌법](.specify/memory/constitution.md), 절차는 [specs 쓰는 법](docs/guides/documentation.md#specs-쓰는-법) |
 | 수용 기준·결정·spec·기록 | [기록 위치 기준](docs/guides/documentation.md), [문서 지도](docs/README.md)의 작성·갱신·완료 기준 |
 | 리뷰 | 변경 대상 규칙과 [리뷰 절차](docs/guides/workflow.md#리뷰와-전달) |
 | Payment 서비스 | [Payment 작업 주의점](services/payment-service/AGENTS.md) |

@@ -4,4 +4,5 @@
 
 - 이슈: [기능](issue-feature.md), [버그](issue-bug.md), [리팩토링](issue-refactor.md)
 - 전달: [PR](pull-request.md), [커밋](commit-message.md)
-- 기록: [ADR](adr.md), [spec](spec.md), [측정 결과](report.md)
+- 기록: [ADR](adr.md), [측정 결과](report.md)
+- spec: Spec Kit 템플릿 [`.specify/templates/overrides/spec-template.md`](../../.specify/templates/overrides/spec-template.md)

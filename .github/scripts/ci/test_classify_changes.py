@@ -33,12 +33,21 @@ class ClassificationTests(unittest.TestCase):
 
     def test_plan_fragments_move_without_selecting_application_build(self):
         """spec의 YAML·패치 조각은 문서이며 실제 계약·실행 설정은 기존 검사를 유지한다."""
-        for path in ('docs/specs/333-payment/api-changes.yaml',
-                     'docs/specs/332-cart/compat.patch'):
+        for path in ('specs/333-payment/contracts/api-changes.yaml',
+                     'specs/332-cart/compat.patch'):
             for change in (Change(path, b'old', None), Change(path, None, b'new')):
                 self.assertEqual(classify([change])['gradle_tasks'], [])
         self.assertTrue(classify([Change('contracts/api/commercecore-service.yaml', b'old', b'new')])['api'])
         self.assertTrue(classify([Change('services/member-service/src/main/resources/application.yml', b'old', b'new')])['run_tests'])
+
+    def test_spec_kit_files_do_not_select_application_build(self):
+        """Spec Kit 스크립트·설정과 에이전트 스킬은 앱 빌드·테스트를 고르지 않는다."""
+        for path in ('.specify/scripts/bash/common.sh', '.specify/init-options.json',
+                     '.specify/workflows/speckit/workflow.yml', '.claude/skills/speckit-plan/SKILL.md'):
+            with self.subTest(path=path):
+                plan = classify([Change(path, None, b'content')])
+                self.assertEqual(plan['gradle_tasks'], [])
+                self.assertFalse(plan['run_tests'])
 
     def test_runtime_resources_are_not_skipped_as_documentation(self):
         for path in ("services/member-service/src/main/resources/README.md",

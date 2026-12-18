@@ -29,7 +29,7 @@ docs/
 └── tech-debt.md                 # 알고도 미룬 한계
 ```
 
-`specs/`(구현 전 합의)와 `reports/`(다시 비교할 측정)는 첫 문서가 생길 때 만든다. 각 위치의 역할은 [기록 위치 기준](guides/documentation.md#위치별-역할)에 있다. 이전 `design-docs/`·`worklog/` 내용은 [ADR 0003](adr/0003-document-placement.md)에 따라 옮긴 뒤 지웠고 git 이력에 있다.
+구현 전 합의는 저장소 루트의 `specs/<이슈번호>-<slug>/`에 [Spec Kit](guides/documentation.md#specs-쓰는-법)으로 만들고, 다시 비교할 측정은 첫 문서가 생길 때 `reports/`를 만든다. 각 위치의 역할은 [기록 위치 기준](guides/documentation.md#위치별-역할)에 있다. 이전 `design-docs/`·`worklog/` 내용은 [ADR 0003](adr/0003-document-placement.md)에 따라 옮긴 뒤 지웠고 git 이력에 있다.
 
 ## 원본과 형식
 
