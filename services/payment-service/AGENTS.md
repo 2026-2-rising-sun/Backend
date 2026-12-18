@@ -1,6 +1,6 @@
 # Payment 작업 주의점
 
-스펙은 [결제](../../docs/design-docs/services/payment/requirements/payment.md)·[원장](../../docs/design-docs/services/payment/requirements/ledger.md)·[환불](../../docs/design-docs/services/payment/requirements/refund.md)이고, 현재 동작은 [Payment 개요](../../docs/design-docs/services/payment/overview.md)에 있다. 테스트 `@DisplayName`에 요구사항 ID를 넣는다.
+현재 동작은 코드와 [Payment API](../../contracts/api/payment-service.yaml)에, 결정 이유는 [ADR 0337 묶음](../../docs/adr/README.md)에, 멈춘 환불 처리는 [런북](../../docs/runbooks/payment-stuck-refund.md)에 있다. 수용 기준은 테스트 `@DisplayName`의 ID(`PAY-*`·`LED-*`·`REF-*`)로 찾는다. 기준을 추가하면 같은 형식으로 새 ID를 붙이고, 있던 ID는 바꾸지 않는다.
 
 - 토스 호출은 DB 트랜잭션 밖에서 한다. 호출 전에 APPROVING과 pg_call을 먼저 커밋한다.
 - 상태 변경은 이전 상태 조건부 UPDATE다. 0행이면 다시 읽어 판단한다.

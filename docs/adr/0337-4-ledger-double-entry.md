@@ -1,8 +1,8 @@
 # ADR 0337-4: 원장은 상태 변경과 같은 트랜잭션에서 복식 분개한다
 
 결정 상태: 채택
-구현 상태: [원장 요구사항](../design-docs/services/payment/requirements/ledger.md)에서 추적
-관련 자료: [원장 요구사항](../design-docs/services/payment/requirements/ledger.md)
+구현 상태: 완료(승인·환불 분개). 수용 기준은 Payment 테스트 `@DisplayName`의 ID(`LED-*`)로 찾는다.
+관련 자료: [원장 구현](../../services/payment-service/src/main/java/com/shoppinglive/payment/ledger)
 
 ## 문제
 

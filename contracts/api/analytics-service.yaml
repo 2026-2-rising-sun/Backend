@@ -181,8 +181,7 @@ components:
       - visitorId
       - sessionId
       - screen
-      description: 공통 항목과 eventType별 항목. 정의되지 않은 항목은 버린다. 화면 이름과 항목의 뜻은 docs/design-docs/flows/behavior-log.md를
-        따른다.
+      description: 공통 항목과 eventType별 항목. 정의되지 않은 항목은 버린다. 화면 이름은 BehaviorScreen을, 항목의 뜻은 각 항목 설명을 따른다.
       properties:
         eventId:
           type: string
@@ -280,6 +279,16 @@ components:
             된다.
     BehaviorScreen:
       type: string
+      description: |
+        라우터가 고른 경로 패턴으로 정한 화면 이름. 주소 문자열을 순서대로 맞추면 /orders/lookup이 주문 상세로 잡히므로 패턴으로 정한다.
+        전체 URL과 query string은 보내지 않는다(결제 복귀 주소에 토큰이 붙을 수 있다).
+        - HOME: /
+        - PRODUCT_DETAIL: /products/:productId
+        - CART: /cart
+        - CHECKOUT: /checkout, /checkout/cart, /order-sheets/:orderNumber, /order-sheets/:orderNumber/payment-return
+        - COUPONS: /coupons
+        - LIVE: /lives, /lives/:liveId
+        - OTHER: 위에 없는 구매자 화면(로그인, 알림, 내 정보, /orders/lookup, 환불 상세 등)
       enum:
       - HOME
       - PRODUCT_DETAIL

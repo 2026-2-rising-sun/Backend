@@ -1,4 +1,4 @@
-"""Git 추적 대상 문서의 로컬 링크와 요구사항 상태·검증 참조를 점검한다."""
+"""Git 추적 대상 문서의 로컬 링크와 앵커를 점검한다."""
 import argparse
 from html.parser import HTMLParser
 from pathlib import Path
@@ -90,36 +90,6 @@ def local_target(root, source, url):
     return target, unquote(parsed.fragment)
 
 
-def check_requirement(root, source, text):
-    """참조와 상태의 구조만 검사한다. 실제 검증의 적절성·실행 여부는 리뷰한다."""
-    errors = []
-    status = re.search(r"^상태:\s*(.+)$", text, re.M)
-    verification = re.search(r"^검증:\s*(.+)$", text, re.M)
-    evidence = re.search(r"^근거:\s*(.+)$", text, re.M)
-    if not status or status[1].strip() not in {"초안", "진행 중", "완료", "보류"}:
-        errors.append("요구사항 상태는 초안·진행 중·완료·보류 중 하나여야 합니다.")
-    if not verification or not links(verification[1]):
-        errors.append("요구사항의 검증: 항목에 테스트 또는 검증 계획의 로컬 링크가 필요합니다.")
-    elif not any(target and target[0].is_file()
-                 for url in links(verification[1])
-                 if (target := local_target(root, source, url))):
-        errors.append("검증 참조에는 저장소 안의 테스트·방법·계획 파일을 연결하세요.")
-    if status and status[1].strip() == "완료":
-        method = re.search(r"^검증 방식:\s*(자동|수동|혼합)\s*$", text, re.M)
-        if not method:
-            errors.append("완료한 요구사항에는 검증 방식: 자동·수동·혼합 중 하나를 적으세요.")
-        evidence_links = [local_target(root, source, url) for url in links(evidence[1])] if evidence else []
-        if not any(target and target[0].is_file() and target[0].suffix == '.md'
-                   and target[0].is_relative_to(root / "docs/worklog")
-                   for target in evidence_links):
-            errors.append("완료한 요구사항의 근거: 항목에 일일 작업 기록을 연결하세요.")
-        if re.search(r"^\s*[-*+] \[ \]", prose(text), re.M):
-            errors.append("완료한 요구사항에 미완료 수용 기준이 남아 있습니다.")
-        if not re.search(r"^\s*[-*+] \[[xX]\]", prose(text), re.M):
-            errors.append("완료한 요구사항에는 확인한 수용 기준 체크박스가 필요합니다.")
-    return errors
-
-
 def check_documents(root, paths, tracked=None):
     errors = []
     anchor_cache = {}
@@ -141,8 +111,6 @@ def check_documents(root, paths, tracked=None):
                         anchor_cache[path] = anchors(path)
                     if fragment not in anchor_cache[path]:
                         errors.append(f"{relative}: 앵커 없음: {url}")
-            if source.suffix == ".md" and source.name != "README.md" and (relative.startswith("docs/requirements/") or "/requirements/" in relative):
-                errors.extend(f"{relative}: {error}" for error in check_requirement(root, source, prose(text)))
         except (OSError, UnicodeError, ValueError) as error:
             errors.append(f"{relative}: {error}")
     return errors
@@ -157,8 +125,9 @@ def main(argv=None):
         output = subprocess.check_output(
             ["git", "-C", str(root), "ls-files", "--cached", "--others", "--exclude-standard", "-z"])
         tracked = {path for path in output.decode().split("\0") if path and (root / path).is_file()}
+        # Spec Kit 템플릿의 상대 링크는 docs/specs/<기능>/에 복사된 뒤에야 맞으므로 검사하지 않는다.
         paths = {path for path in tracked if Path(path).suffix.lower() in {".md", ".html"}
-                 and "/src/" not in path}
+                 and "/src/" not in path and not path.startswith(".specify/templates/")}
         errors = check_documents(root, paths, tracked)
     except (OSError, subprocess.CalledProcessError, UnicodeError) as error:
         print(f"문서 점검 준비 실패: {error}")

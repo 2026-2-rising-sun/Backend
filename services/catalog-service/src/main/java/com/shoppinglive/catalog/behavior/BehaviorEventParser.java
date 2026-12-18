@@ -13,8 +13,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * 화면이 보낸 행동 기록 한 건을 검사해 Kafka 로 나갈 공통 봉투로 바꾼다. 규칙은 docs/design-docs/flows/behavior-log.md 의 수집 API
- * 를 따른다.
+ * 화면이 보낸 행동 기록 한 건을 검사해 Kafka 로 나갈 공통 봉투로 바꾼다. 규칙은 contracts/api/catalog-service.yaml 의 행동 기록 수집
+ * API 를 따른다.
  *
  * <p>정해 둔 항목만 옮겨 담는다. 화면이 보낸 memberId, 이름, 연락처 같은 다른 항목은 저장하지 않는다.
  */

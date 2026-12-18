@@ -1,7 +1,7 @@
 # ADR 0332: 장바구니는 회원·SKU로 구분하고 결제 성공 뒤 정리한다
 
 결정 상태: 채택. 2026-12-13 복합 키 결정 기준이다.
-구현 상태: 완료. 현재 동작은 [Cart 설계](../design-docs/services/commercecore/cart/overview.md)와 [Cart ERD](../design-docs/services/commercecore/cart/erd.md)에 있다.
+구현 상태: 완료. 적용 코드는 [장바구니](../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/cart) 패키지, 외부 약속은 [Core API](../../contracts/api/commercecore-service.yaml)다.
 관련 작업: [#332](https://github.com/2026-2-rising-sun/Backend/issues/332) · [#340](https://github.com/2026-2-rising-sun/Backend/issues/340)
 
 ## 문제

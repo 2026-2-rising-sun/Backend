@@ -1,7 +1,7 @@
 # ADR 0331: 주문 스냅샷과 결제 시점 예약
 
 결정 상태: 채택. 2026-12-16 CommerceCore 재설계 기준이다.
-구현 상태: 완료. 현재 동작은 [주문 모듈](../design-docs/services/commercecore/order/overview.md), [주문 ERD](../design-docs/services/commercecore/order/erd.md), [주문·결제 흐름](../design-docs/flows/order-payment.md), [환불 흐름](../design-docs/flows/refund.md)에 있다.
+구현 상태: 완료. 적용 코드는 [주문](../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/order)·[환불](../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/refund) 패키지, 외부 약속은 [Core API](../../contracts/api/commercecore-service.yaml)와 [환불 요청](../../contracts/events/commerce-refund-requests.yaml)·[환불 결과](../../contracts/events/payment-refund-results.yaml) 계약이다.
 관련 작업: [#331](https://github.com/2026-2-rising-sun/Backend/issues/331) · [#517](https://github.com/2026-2-rising-sun/Backend/issues/517)
 
 ## 문제
@@ -20,6 +20,7 @@
 | 승인 결과를 모르면 조회만 하고, 5분이 지나면 주문을 만료하면서 시스템 보상을 요청한다. 만료된 주문은 나중에 승인이 확인돼도 살아나지 않는다 | 다시 승인하면 두 번 결제될 수 있다 |
 | 결제한 주문은 취소하지 않고 품목·수량 단위로 환불한다. 품목을 모두 환불하면 쿠폰을 원래 기한 그대로 되돌린다 | 부분 환불을 지원하면서 쿠폰 재사용을 막는다 |
 | 환불 가능 기간은 Core가 결제를 확정한 시각부터 168시간이다 | Payment에 묻지 않고 접수할 수 있다. 실제 승인보다 최대 5분가량 늦어 고객에게 불리하지 않다 |
+| 결제하기 때 쿠폰을 쓸 수 없으면 주문서를 그대로 두고 거절한다. 쿠폰을 자동으로 빼지 않는다 | 고객이 모르는 사이 결제 금액이 오르지 않게 한다 |
 | 환불 결과가 오지 않으면 대기를 유지하고 자동으로 실패 처리하지 않는다 | 이미 환불된 금액을 다시 환불하는 일을 막는다 |
 | 상품명과 사진은 주문에 저장한 상품 버전으로 Catalog에서 조회한다. Catalog를 조회하지 못하면 주문 조회는 금액과 상태만 반환하고 새 주문은 만들지 않는다 | 상품 정보의 원본을 Catalog에만 둔다 |
 | 주문서를 만들거나 품목을 바꿀 때 Catalog가 주문할 수 없다고 답한 상품(숨김·삭제·판매 준비 중)은 거절한다. 결제하기에서는 다시 확인하지 않는다 | 화면을 거치지 않은 요청도 서버에서 막고, Catalog 장애가 결제까지 막지 않게 한다 |
@@ -35,7 +36,7 @@
 
 - 기한이 지난 주문은 10초마다, 결과를 모르는 승인은 15초마다 정기 작업이 처리한다.
 - 환불 금액은 쿠폰 할인을 수량에 나누고, 나누어떨어지지 않는 금액은 먼저 접수한 수량에 1원씩 더 배정한다. 2026-11의 단가 우선 환불은 쓰지 않는다.
-- Payment에서 멈춘 환불을 사람이 확정하는 방법은 정하지 않았다([기술 부채](../worklog/plans/tech-debt.md)).
+- Payment 자동 복구로 확정하지 못한 환불은 사람이 [수동 처리 절차](../runbooks/payment-stuck-refund.md)로 다시 잇는다. 절차는 아직 진행 중이다([기술부채](../tech-debt.md)).
 
 ## 경과
 

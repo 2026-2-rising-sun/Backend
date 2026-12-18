@@ -6,13 +6,16 @@
 
 - 단위 테스트는 `src/test`, 통합 테스트는 `src/integrationTest`에 둔다. 패키지는 파일 이름이 아닌 실제 검증 대상을 기준으로 main 패키지에 대응시킨다.
 - `@DisplayName`은 한국어로 조건과 기대 결과를 표현한다. 메서드 이름은 의미 있는 영어 식별자로 쓴다. 클래스 설명만으로 개별 테스트의 서로 다른 기대 결과를 대신하지 않는다.
+- 수용 기준을 확인하는 테스트는 `@DisplayName` 앞에 기준 ID를 붙인다(예: `[PAY-CREATE-03]`). 한 기준을 여러 테스트가 확인하면 같은 ID를 붙이고, 있던 ID는 바꾸지 않는다. 별도 요구사항 문서는 두지 않는다.
 - 테스트 이동 시 상속·공통 준비 코드·package-private 접근·설정 탐색·실행 선택을 확인한다. 기존 시나리오와 검증문을 보존한다.
 - 태그와 실제 환경 및 실행 여부를 구분한다. 실행 결과의 실패·스킵·0건·미실행을 확인하고, 선택되지 않은 테스트를 성공으로 보고하지 않는다.
 
 ```java
-@Test
-@DisplayName("같은 멱등성 키로 다시 요청하면 기존 주문을 반환한다")
-void returnsExistingOrderForSameIdempotencyKey() {
+// PaymentCreateServiceTest.java
+@ParameterizedTest
+@ValueSource(strings = {"CREATED", "APPROVED"})
+@DisplayName("[PAY-CREATE-02] 같은 orderRef가 있으면 재요청의 expiresAt이 지났어도 검사하지 않고 기존 결제를 200으로 돌려준다")
+void retryWithPastExpiresAtReturnsExistingPayment(String current) throws Exception {
     // 실제 입력과 기대 결과를 검증한다.
 }
 ```

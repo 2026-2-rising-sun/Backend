@@ -1322,8 +1322,8 @@ components:
       - visitorId
       - sessionId
       - screen
-      description: 공통 항목과 eventType별 항목. 정의되지 않은 항목은 저장하지 않는다. 화면 이름과 항목의 뜻은 docs/design-docs/flows/behavior-log.md를
-        따른다.
+      description: 공통 항목과 eventType별 항목. 정의되지 않은 항목은 저장하지 않는다. 모르는 eventType도 버리므로 새 종류는 Catalog에 먼저 반영한 뒤
+        화면이 보낸다.
       properties:
         eventId:
           type: string
@@ -1346,11 +1346,11 @@ components:
         visitorId:
           type: string
           format: uuid
-          description: 브라우저마다 하나인 방문자 ID.
+          description: 브라우저마다 하나인 방문자 ID. localStorage에 두고 브라우저가 지우기 전까지 쓴다. 로그인과 관계없다.
         sessionId:
           type: string
           format: uuid
-          description: 방문 한 번의 ID.
+          description: 방문 한 번의 ID. 30분 동안 기록이 없으면 새로 만든다. 탭이 여러 개여도 한 방문이 되도록 localStorage에 마지막 기록 시각과 함께 둔다.
         screen:
           $ref: '#/components/schemas/BehaviorScreen'
         referrerScreen:
@@ -1421,6 +1421,16 @@ components:
             된다.
     BehaviorScreen:
       type: string
+      description: |
+        라우터가 고른 경로 패턴으로 정한 화면 이름. 주소 문자열을 순서대로 맞추면 /orders/lookup이 주문 상세로 잡히므로 패턴으로 정한다.
+        전체 URL과 query string은 보내지 않는다(결제 복귀 주소에 토큰이 붙을 수 있다).
+        - HOME: /
+        - PRODUCT_DETAIL: /products/:productId
+        - CART: /cart
+        - CHECKOUT: /checkout, /checkout/cart, /order-sheets/:orderNumber, /order-sheets/:orderNumber/payment-return
+        - COUPONS: /coupons
+        - LIVE: /lives, /lives/:liveId
+        - OTHER: 위에 없는 구매자 화면(로그인, 알림, 내 정보, /orders/lookup, 환불 상세 등)
       enum:
       - HOME
       - PRODUCT_DETAIL
