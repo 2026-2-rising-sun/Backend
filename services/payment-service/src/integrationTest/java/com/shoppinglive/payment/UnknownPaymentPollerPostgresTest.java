@@ -105,7 +105,7 @@ class UnknownPaymentPollerPostgresTest extends RecoveryPostgresTestSupport {
         assertThat(row.get("check_deadline_at")).isNull();
         assertThat(pgCalls(c.orderRef())).containsExactly("CONFIRM:UNKNOWN", "QUERY:SUCCESS");
         assertThat(journals(c.orderRef())).isZero();
-        assertThat(outboxRows(c.orderRef())).isEmpty();
+        assertThat(eventTypes(c.orderRef())).containsExactly("PaymentDeclined");
         assertThat(payments.openCheckout(c.orderRef()).getPgOrderId())
                 .isEqualTo(c.orderRef() + "-2");
     }

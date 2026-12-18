@@ -332,7 +332,7 @@ class ApprovalApiTest extends PaymentApiTestSupport {
 
         release.countDown();
         awaitStatus(orderRef, "CREATED");
-        assertThat(outboxRows(orderRef)).isZero();
+        assertThat(outboxRows(orderRef)).isEqualTo(1);
     }
 
     @Test

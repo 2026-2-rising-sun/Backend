@@ -108,7 +108,8 @@ class RecoveryConcurrencyPostgresTest extends RecoveryPostgresTestSupport {
         assertThat(result).isEqualTo(new ApprovalResult.Approved(paymentId(c.orderRef())));
         assertThat(status(c.orderRef())).isEqualTo("APPROVED");
         assertThat(journals(c.orderRef())).isEqualTo(1);
-        assertThat(outboxRows(c.orderRef())).hasSize(1);
+        assertThat(eventTypes(c.orderRef()))
+                .containsExactly("PaymentOutcomeUnknown", "PaymentApproved");
         verify(toss, never()).cancel(anyString(), anyString(), anyString());
     }
 
@@ -157,7 +158,8 @@ class RecoveryConcurrencyPostgresTest extends RecoveryPostgresTestSupport {
 
         assertThat(status(c.orderRef())).isEqualTo("APPROVED");
         assertThat(journals(c.orderRef())).isEqualTo(1);
-        assertThat(outboxRows(c.orderRef())).hasSize(1);
+        assertThat(eventTypes(c.orderRef()))
+                .containsExactly("PaymentOutcomeUnknown", "PaymentApproved");
         assertThat(pgCalls(c.orderRef())).containsExactly("CONFIRM:SUCCESS", "QUERY:SUCCESS");
         verify(toss, never()).cancel(anyString(), anyString(), anyString());
     }

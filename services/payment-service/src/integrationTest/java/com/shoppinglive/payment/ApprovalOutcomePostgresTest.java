@@ -297,7 +297,7 @@ class ApprovalOutcomePostgresTest extends ApprovalPostgresTestSupport {
         assertThat(pgCalls(c.orderRef())).containsExactly("CONFIRM:UNKNOWN", "CONFIRM:UNKNOWN");
         assertThat(httpStatuses(c.orderRef())).containsExactly(500, 500);
         assertThat(journals(c.orderRef())).isZero();
-        assertThat(outboxRows(c.orderRef())).isEmpty();
+        assertThat(eventTypes(c.orderRef())).containsExactly("PaymentOutcomeUnknown");
     }
 
     @Test
@@ -379,7 +379,8 @@ class ApprovalOutcomePostgresTest extends ApprovalPostgresTestSupport {
         assertThat(status(c.orderRef())).isEqualTo("APPROVED");
         assertThat(journals(c.orderRef())).isEqualTo(1);
         assertThat(approvalEntries(c.orderRef())).hasSize(2);
-        assertThat(outboxRows(c.orderRef())).hasSize(1);
+        assertThat(eventTypes(c.orderRef()))
+                .containsExactly("PaymentOutcomeUnknown", "PaymentApproved");
         assertThat(pgCalls(c.orderRef()))
                 .filteredOn(s -> s.startsWith("QUERY"))
                 .allMatch("QUERY:SUCCESS"::equals);
@@ -400,7 +401,7 @@ class ApprovalOutcomePostgresTest extends ApprovalPostgresTestSupport {
 
         assertThat(status(c.orderRef())).isEqualTo("CANCELED");
         assertThat(journals(c.orderRef())).isZero();
-        assertThat(outboxRows(c.orderRef())).isEmpty();
+        assertThat(eventTypes(c.orderRef())).containsExactly("PaymentOutcomeUnknown");
 
         when(toss.cancel(anyString(), anyString(), anyString())).thenReturn(unknown());
         assertThat(outcomes.compensate(id, c.pgOrderId(), c.paymentKey()))
