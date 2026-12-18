@@ -15,4 +15,5 @@
 | [0337-4](0337-4-ledger-double-entry.md) | 원장 복식 분개 | 채택 |
 | [0337-5](0337-5-pg-timeout-and-unknown.md) | PG 결과 불명은 UNKNOWN으로 두고 조회로 확정 | 채택 |
 | [0337-6](0337-6-pg-circuit-breaker-routing.md) | PG별 서킷 브레이커와 2차 PG 라우팅 | 채택 |
+| [0478](0478-behavior-log-storage.md) | 행동 로그는 Catalog outbox에 남기고 CDC로 전달 | 채택 |
 | [0482](0482-copy-ab-assignment.md) | 상품 카드 문구 A/B 배정 | 채택 |

@@ -2,7 +2,7 @@
 
 결정 상태: 채택. 2026-12 재설계로 승인 결과는 조회로 받는다(아래 정정).
 구현 상태: 완료. 수용 기준은 Payment 테스트 `@DisplayName`의 ID(`PAY-EVENT-*`·`REF-*`)로 찾는다.
-관련 자료: [주문·결제 흐름](../design-docs/flows/order-payment.md) · [환불 흐름](../design-docs/flows/refund.md) · [환불 요청 계약](../../contracts/events/commerce-refund-requests.yaml) · [환불 결과 계약](../../contracts/events/payment-refund-results.yaml)
+관련 자료: [환불 요청 계약](../../contracts/events/commerce-refund-requests.yaml) · [환불 결과 계약](../../contracts/events/payment-refund-results.yaml)
 
 ## 문제
 

@@ -2,7 +2,7 @@
 
 결정 상태: 채택
 구현 상태: 완료. 수용 기준은 Payment 테스트 `@DisplayName`의 ID(`PAY-CONFIRM-*`·`PAY-PG-*`·`PAY-RECOVER-*`)로 찾는다.
-관련 자료: [Payment 개요](../design-docs/services/payment/overview.md)
+관련 자료: [Payment API](../../contracts/api/payment-service.yaml)
 
 ## 문제
 

@@ -1,6 +1,6 @@
 # ADR 0333: Product 표현 정보와 전체 판매 제어
 
-결정 상태: 대체됨. 2026-12 재설계에서 상품 정보의 원본을 Core에서 [Catalog](../design-docs/services/catalog/overview.md)로 옮겼다.
+결정 상태: 대체됨. 2026-12 재설계에서 상품 정보의 원본을 Core에서 Catalog로 옮겼다([아키텍처](../../ARCHITECTURE.md)).
 
 구현 상태: 아래 Core Product 코드와 테이블은 재설계에서 지웠다. 이 문서는 당시 결정 기록이다.
 
@@ -49,4 +49,4 @@ Product에 전체 판매 스위치와 삭제 사실이 생기고, 주문은 상�
 - [전체 판매 제어 메모](https://www.figma.com/board/1lr73O8XYEhMGHAgWAEeOv/?node-id=465-1315)
 - [옵션 JSON/Catalog 후속 이슈](https://www.figma.com/board/1lr73O8XYEhMGHAgWAEeOv/?node-id=448-1280)
 - [SKU 원본 spec](https://www.figma.com/board/1lr73O8XYEhMGHAgWAEeOv/?node-id=424-1279)
-- 현재 상품 구조는 [Catalog 설계](../design-docs/services/catalog/overview.md), SKU 구조는 [CommerceCore ERD](../design-docs/services/commercecore/erd.md)에 있다.
+- 현재 상품 구조는 Catalog [상품](../../services/catalog-service/src/main/java/com/shoppinglive/catalog/product) 패키지, SKU 구조는 [ADR 0334](0334-sku-price-inventory.md)와 Core [SKU](../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/sku) 패키지에 있다.
