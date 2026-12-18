@@ -357,7 +357,7 @@ class HarnessSelectionTests(unittest.TestCase):
     def test_document_inputs_and_shared_tools(self):
         cases = [
             (JAVA, False),
-            ("contracts/events/commerce-payment-group.yaml", False),
+            ("contracts/events/commerce-orders.yaml", False),
             ("contracts/api/common.yaml", False),
             ("services/commercecore-service/src/main/resources/db/migration/V1.sql", False),
             ("docs/runbooks/new.md", True),

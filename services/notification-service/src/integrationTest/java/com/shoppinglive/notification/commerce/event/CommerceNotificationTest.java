@@ -3,7 +3,6 @@ package com.shoppinglive.notification.commerce.event;
 import static org.assertj.core.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.shoppinglive.notification.commerce.repository.PaymentGroupRepository;
 import com.shoppinglive.notification.event.InvalidEventMessageException;
 import com.shoppinglive.notification.inbox.repository.NotificationWriteRepository;
 import java.util.*;
@@ -18,9 +17,11 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 class CommerceNotificationTest {
     private io.micrometer.core.instrument.simple.SimpleMeterRegistry metrics;
     private JdbcTemplate jdbc;
-    private CommerceNotificationListener listener;
+    private OrderEventListener orderListener;
+    private CouponEventListener couponListener;
     private static final String MEMBER = "11111111-1111-4111-8111-111111111111";
-    private static final String GROUP = "PG-22222222-2222-4222-8222-222222222222";
+    private static final String ORDER_KEY = "order:9001";
+    private static final String ORDER_NUMBER = "PG-22222222-2222-4222-8222-222222222222";
     private final ObjectMapper mapper = new ObjectMapper();
 
     @BeforeEach
@@ -44,23 +45,23 @@ class CommerceNotificationTest {
                 new org.springframework.aop.aspectj.annotation.AspectJProxyFactory(
                         new NotificationWriteRepository(new NamedParameterJdbcTemplate(ds)));
         repository.addAspect(observation);
-        var delivery =
-                new org.springframework.aop.aspectj.annotation.AspectJProxyFactory(
-                        new CommerceNotificationListener(
-                                repository.getProxy(),
-                                new PaymentGroupTracker(
-                                        new PaymentGroupRepository(
-                                                new NamedParameterJdbcTemplate(ds)))));
+        var writeRepository = repository.<NotificationWriteRepository>getProxy();
+        orderListener = observed(new OrderEventListener(writeRepository), observation);
+        couponListener = observed(new CouponEventListener(writeRepository), observation);
+    }
+
+    private static <T> T observed(T listener, Object observation) {
+        var delivery = new org.springframework.aop.aspectj.annotation.AspectJProxyFactory(listener);
         delivery.addAspect(observation);
-        listener = delivery.getProxy();
+        return delivery.getProxy();
     }
 
     @Test
-    @DisplayName("결제 묶음당 한 건을 저장하고 같은 이벤트의 재전달은 무시한다")
+    @DisplayName("결제 완료를 한 건 저장하고 같은 이벤트의 재전달은 무시한다")
     void paymentDeduplicatesAndIncludesProduct() throws Exception {
-        var event = event("PaymentSucceeded", Map.of("paymentId", 1, "paidAmount", 10000));
-        listener.consume(record(event, GROUP));
-        listener.consume(record(event, GROUP));
+        var event = event("OrderPaid", Map.of("paidAt", "2026-10-17T00:00:00Z"));
+        orderListener.consume(record(event, ORDER_KEY));
+        orderListener.consume(record(event, ORDER_KEY));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification", Integer.class))
                 .isEqualTo(1);
         assertThat(metrics.get("shoppinglive.consumer").tag("result", "applied").timer().count())
@@ -73,62 +74,51 @@ class CommerceNotificationTest {
                 .isEqualTo(1);
         var row = jdbc.queryForMap("SELECT * FROM notification");
         assertThat(row.get("member_id")).isEqualTo(MEMBER);
-        assertThat(row.get("body").toString()).contains("가을 니트", "10,000원");
-        assertThat(row.get("link_type")).isEqualTo("PAYMENT_GROUP");
+        assertThat(row.get("body")).isEqualTo("가을 니트 외 1건 · 10,000원");
+        assertThat(row.get("link_type")).isEqualTo("ORDER");
+        assertThat(row.get("link_value")).isEqualTo(ORDER_NUMBER);
     }
 
     @Test
-    @DisplayName("서비스 분리 전 결제 결과를 재처리해도 알림은 한 번 저장한다")
-    void acceptsPreviousProducerSource() throws Exception {
-        var envelope = event("PaymentSucceeded", Map.of("paymentId", 1, "paidAmount", 10000));
-        envelope.put("source", "commerce-service");
-        listener.consume(record(envelope, GROUP));
-        listener.consume(record(envelope, GROUP));
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification", Integer.class))
-                .isEqualTo(1);
-    }
-
-    @Test
-    @DisplayName("실패·취소·만료·부분 환불을 구분하고 환불 상세 식별자를 보존한다")
+    @DisplayName("거절·만료·부분 환불을 구분하고 환불 상세 식별자를 보존한다")
     void terminalResultsAndRefundLink() throws Exception {
-        listener.consume(
+        orderListener.consume(record(declined("잔액이 부족합니다.", true), ORDER_KEY));
+        orderListener.consume(record(declined(null, false), ORDER_KEY));
+        orderListener.consume(record(event("OrderExpired", Map.of()), ORDER_KEY));
+        orderListener.consume(
                 record(
                         event(
-                                "PaymentFailed",
+                                "OrderRefunded",
                                 Map.of(
-                                        "paymentId",
-                                        1,
-                                        "attemptedAmount",
-                                        10000,
-                                        "failureCode",
-                                        "TIMEOUT")),
-                        GROUP));
-        listener.consume(record(event("OrderCancelled", Map.of("cancelledAmount", 10000)), GROUP));
-        listener.consume(record(event("OrderExpired", Map.of("expiredAmount", 10000)), GROUP));
-        listener.consume(
-                record(
-                        event(
-                                "RefundCompleted",
-                                Map.of(
-                                        "refundRequestId",
-                                        42,
-                                        "refundedAmount",
-                                        5000,
-                                        "cumulativeRefundAmount",
-                                        7500)),
-                        GROUP));
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification", Integer.class))
-                .isEqualTo(4);
-        var row = jdbc.queryForMap("SELECT * FROM notification WHERE event_type='RefundCompleted'");
-        assertThat(row.get("link_type")).isEqualTo("REFUND");
-        assertThat(row.get("link_value")).isEqualTo(GROUP + "/42");
-        assertThat(row.get("body").toString()).contains("5,000원", "7,500원");
+                                        "refund",
+                                        Map.of(
+                                                "refundId",
+                                                42,
+                                                "amount",
+                                                5000,
+                                                "items",
+                                                List.of(Map.of("orderItemId", 2))))),
+                        ORDER_KEY));
+        assertThat(
+                        jdbc.queryForList(
+                                "SELECT title || '|' || body FROM notification ORDER BY id",
+                                String.class))
+                .containsExactly(
+                        "결제에 실패했습니다|가을 니트 외 1건 · 잔액이 부족합니다.",
+                        "결제에 실패해 주문이 취소되었습니다|가을 니트 외 1건 · 결제가 승인되지 않았습니다.",
+                        "주문이 자동 취소되었습니다|가을 니트 외 1건 · 제한 시간 안에 결제가 확인되지 않았습니다.",
+                        "환불이 완료되었습니다|머플러 · 5,000원");
+        var refund =
+                jdbc.queryForMap("SELECT * FROM notification WHERE event_type='OrderRefunded'");
+        assertThat(refund.get("link_type")).isEqualTo("REFUND");
+        assertThat(refund.get("link_value")).isEqualTo(ORDER_NUMBER + "/42");
     }
 
     @Test
-    @DisplayName("기존 opaque 쿠폰 ID를 허용하며 사용 만료 시각을 안내한다")
+    @DisplayName("서비스를 나누기 전의 쿠폰 이벤트와 opaque 쿠폰 ID를 허용하며 사용 만료 시각을 안내한다")
     void couponKeepsOpaqueId() throws Exception {
         Map<String, Object> envelope = event("CouponIssued", Map.of());
+        envelope.put("source", "commerce-service");
         envelope.put("aggregateId", "coupon-opaque-id");
         envelope.put(
                 "payload",
@@ -143,103 +133,61 @@ class CommerceNotificationTest {
                         1000,
                         "expiresAt",
                         "2026-12-01T00:00:00Z"));
-        listener.consume(
-                new ConsumerRecord<>(
-                        "commerce.coupon-info.v1",
-                        0,
-                        1,
-                        "coupon-opaque-id",
-                        mapper.writeValueAsString(envelope)));
-        assertThat(jdbc.queryForObject("SELECT link_type FROM notification", String.class))
-                .isEqualTo("COUPON");
+        couponListener.consume(record(envelope, "coupon-opaque-id"));
+        var row = jdbc.queryForMap("SELECT * FROM notification");
+        assertThat(row.get("link_type")).isEqualTo("COUPON");
+        assertThat(row.get("body")).isEqualTo("가을 쿠폰 · 1,000원 할인 · 2026.12.01 09:00까지 사용 가능");
     }
 
     @Test
-    @DisplayName("결과 미확정·생성 이벤트와 기존 쿠폰 표시 이벤트는 즉시 알림을 만들지 않는다")
-    void ignoresNonResults() throws Exception {
-        for (String type : List.of("PaymentGroupCreated", "PaymentUnknown", "FutureEvent"))
-            listener.consume(record(event(type, Map.of()), GROUP));
-        listener.consume(
-                new ConsumerRecord<>(
-                        "commerce.coupon-info.v1",
-                        0,
-                        1,
-                        "coupon",
-                        "{\"eventType\":\"CouponUpdated\"}"));
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification", Integer.class))
-                .isZero();
-    }
-
-    @Test
-    @DisplayName("잘못된 key·수신자·금액·봉투는 저장 전에 거부한다")
-    void rejectsInvalidBeforeWrite() throws Exception {
-        var valid = event("PaymentSucceeded", Map.of("paymentId", 1, "paidAmount", 10000));
-        assertThatThrownBy(() -> listener.consume(record(valid, "other")))
-                .isInstanceOf(InvalidEventMessageException.class);
-        var negative = event("PaymentSucceeded", Map.of("paymentId", 1, "paidAmount", -1));
-        assertThatThrownBy(() -> listener.consume(record(negative, GROUP)))
-                .isInstanceOf(InvalidEventMessageException.class);
-        valid.put("source", "other-service");
-        assertThatThrownBy(() -> listener.consume(record(valid, GROUP)))
-                .isInstanceOf(InvalidEventMessageException.class);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification", Integer.class))
-                .isZero();
-    }
-
-    @Test
-    @DisplayName("마이그레이션으로 보존한 기존 묶음의 취소·환불 알림도 생성한다")
-    void acceptsLegacyGroupNumber() throws Exception {
-        String number = "PG-LEGACY-42";
-        for (String type : List.of("OrderCancelled", "RefundCompleted")) {
-            var envelope =
-                    event(
-                            type,
-                            type.equals("OrderCancelled")
-                                    ? Map.of("cancelledAmount", 10000)
-                                    : Map.of(
-                                            "refundRequestId",
-                                            42,
-                                            "refundedAmount",
-                                            5000,
-                                            "cumulativeRefundAmount",
-                                            5000));
-            envelope.put("aggregateId", number);
-            @SuppressWarnings("unchecked")
-            var payload = (Map<String, Object>) envelope.get("payload");
-            payload.put("groupNumber", number);
-            listener.consume(record(envelope, number));
+    @DisplayName("결제 시작, 쿠폰 표시, 모르는 이벤트는 알림을 만들지 않는다")
+    void ignoresUnusedEvents() throws Exception {
+        for (String type : List.of("OrderPaymentStarted", "FutureEvent")) {
+            orderListener.consume(record(event(type, Map.of()), ORDER_KEY));
         }
-        assertThat(
-                        jdbc.queryForList(
-                                "SELECT link_value FROM notification ORDER BY id", String.class))
-                .containsExactly(number, number + "/42");
+        couponListener.consume(record(Map.of("eventType", "CouponUpdated"), "coupon"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("잘못된 key·금액·봉투는 저장 전에 거부한다")
+    void rejectsInvalidBeforeWrite() throws Exception {
+        var valid = event("OrderPaid", Map.of());
+        assertInvalid(valid, "order:1");
+        assertInvalid(event("OrderPaid", Map.of("amounts", Map.of("paid", -1))), ORDER_KEY);
+        valid.put("source", "other-service");
+        assertInvalid(valid, ORDER_KEY);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification", Integer.class))
+                .isZero();
+    }
+
+    private void assertInvalid(Map<String, Object> event, String key) {
+        assertThatThrownBy(() -> orderListener.consume(record(event, key)))
+                .isInstanceOf(InvalidEventMessageException.class);
+    }
+
+    private Map<String, Object> declined(String reason, boolean retryable) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("reason", reason);
+        details.put("retryable", retryable);
+        return event("OrderPaymentDeclined", details);
     }
 
     private Map<String, Object> event(String type, Map<String, Object> details) {
         var payload = new LinkedHashMap<String, Object>();
         payload.putAll(
                 Map.of(
-                        "paymentGroupId",
-                        1,
-                        "groupNumber",
-                        GROUP,
+                        "orderNumber",
+                        ORDER_NUMBER,
                         "memberId",
                         MEMBER,
-                        "currency",
-                        "KRW",
-                        "orderCount",
-                        1,
-                        "orders",
+                        "amounts",
+                        Map.of("paid", 10000),
+                        "items",
                         List.of(
-                                Map.of(
-                                        "orderNumber",
-                                        "O-1",
-                                        "productName",
-                                        "가을 니트",
-                                        "amount",
-                                        10000)),
-                        "expiresAt",
-                        "2026-12-01T00:00:00Z"));
+                                Map.of("orderItemId", 1, "productName", "가을 니트"),
+                                Map.of("orderItemId", 2, "productName", "머플러"))));
         payload.putAll(details);
         return new LinkedHashMap<>(
                 Map.of(
@@ -252,7 +200,7 @@ class CommerceNotificationTest {
                         "source",
                         "commercecore-service",
                         "aggregateId",
-                        GROUP,
+                        ORDER_KEY,
                         "occurredAt",
                         "2026-10-17T00:00:00Z",
                         "payload",
@@ -261,7 +209,6 @@ class CommerceNotificationTest {
 
     private ConsumerRecord<String, String> record(Map<String, Object> event, String key)
             throws Exception {
-        return new ConsumerRecord<>(
-                "commerce.payment-group.v1", 0, 1, key, mapper.writeValueAsString(event));
+        return new ConsumerRecord<>("topic", 0, 1, key, mapper.writeValueAsString(event));
     }
 }
