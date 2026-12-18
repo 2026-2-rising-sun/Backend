@@ -21,7 +21,7 @@ API 검사 의존성을 설치한 Python 환경과 필요한 도구는 [도구 �
 ```bash
 scripts/check.sh --dry-run              # 현재 변경의 검사 목록·선택 이유
 scripts/check.sh --base origin/dev      # 기준 브랜치부터 현재 변경 검사
-scripts/check-docs.sh                   # MD 링크와 요구사항 구조 검사
+scripts/check-docs.sh                   # MD 링크와 앵커 검사
 ```
 
 이 명령은 직접 실행하거나 CI에서 호출한다. 편집 후 자동 훅·명령 차단 가드·팀 공통 MCP는 연결하지 않았다.

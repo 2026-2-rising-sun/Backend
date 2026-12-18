@@ -35,7 +35,7 @@ jobs:
       - name: Select work from changed files
         id: changes
         run: python .github/scripts/ci/classify_changes.py
-      - name: 문서 링크·요구사항 상태 점검
+      - name: 문서 링크 점검
         if: steps.changes.outputs.docs_links == 'true'
         run: python scripts/check_docs.py
       - uses: actions/setup-java@v5

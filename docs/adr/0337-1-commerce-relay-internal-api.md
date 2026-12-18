@@ -1,7 +1,7 @@
 # ADR 0337-1: 결제는 Commerce를 거치는 내부 API로만 받는다
 
 결정 상태: 채택
-구현 상태: [결제 요구사항](../design-docs/services/payment/requirements/payment.md)에서 추적
+구현 상태: 완료. 수용 기준은 Payment 테스트 `@DisplayName`의 ID(`PAY-*`)로 찾는다.
 관련 자료: [Payment 개요](../design-docs/services/payment/overview.md)
 
 ## 문제

@@ -1,6 +1,6 @@
 # Payment 실행 검증 요약
 
-Payment 요구사항([결제](../design-docs/services/payment/requirements/payment.md), [원장](../design-docs/services/payment/requirements/ledger.md), [환불](../design-docs/services/payment/requirements/refund.md))의 완료 근거로, 무엇을 어떤 명령과 환경에서 확인했고 무엇을 확인하지 않았는지만 모았다. 동작 설명은 [Payment 개요](../design-docs/services/payment/overview.md)에 있다.
+Payment 결제·원장·환불 수용 기준(테스트 이름의 `PAY-*`·`LED-*`·`REF-*` ID)의 완료 근거로, 무엇을 어떤 명령과 환경에서 확인했고 무엇을 확인하지 않았는지만 모았다. 동작 설명은 [Payment 개요](../design-docs/services/payment/overview.md)에 있다.
 
 원문 워크로그(2026-11-13 Payment 절, 2026-11-17 계약 호환, 2026-11-23, 2026-12-02 PG 장애 대응)와 #337 실행 계획은 커밋 `916bf3f9` 이전 git 이력에 있다. 수치는 각 시점의 마지막 실행 값이고, PR 본문에만 있다고 적힌 값은 옮기지 않았다.
 

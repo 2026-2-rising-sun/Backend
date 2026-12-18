@@ -1,4 +1,4 @@
-"""문서와 구현의 연결이 끊기거나 완료 근거가 빠졌을 때 검출하는지 확인한다."""
+"""문서의 로컬 링크와 앵커가 끊겼을 때 검출하는지 확인한다."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -67,47 +67,10 @@ class DocumentChecks(unittest.TestCase):
         errors = check_docs.check_documents(self.root, {"docs/note.md"}, {"docs/note.md"})
         self.assertIn("추적 대상이 아닌", errors[0])
 
-    def test_requirement_requires_known_status_and_verification(self):
-        """상태 오타와 검증 경로가 없는 요구사항을 검출한다."""
-        errors = self.check("docs/requirements/sample.md", "# 요구사항\n상태: 끝남\n")
-        self.assertEqual(len(errors), 2)
-
-    def test_draft_requirement_can_link_verification_plan(self):
-        """초안에는 구현 테스트 대신 검증 계획을 연결할 수 있다."""
-        self.write("docs/plan.md", "# 계획")
-        self.assertEqual(self.check("docs/requirements/sample.md", "# 요구사항\n상태: 초안\n검증: [계획](../plan.md)"), [])
-
-    def test_completed_requirement_needs_method_acceptance_and_execution_record(self):
-        """완료한 요구사항은 검증 방식·수용 기준·실행 기록이 필요하다."""
-        self.write("docs/plan.md", "# 계획")
-        errors = self.check("docs/requirements/sample.md", "# 요구사항\n상태: 완료\n검증: [계획](../plan.md)")
-        self.assertEqual(len(errors), 3)
-
-    def test_completed_requirement_rejects_unfinished_acceptance(self):
-        """검증 링크가 있어도 미완료 수용 기준이 남으면 완료로 인정하지 않는다."""
-        self.write("scripts/test_sample.py", "")
-        self.write("docs/worklog/2026-11-13.md", "# 실제 실행 결과")
-        text = "# 요구사항\n상태: 완료\n검증 방식: 자동\n검증: [테스트](../../scripts/test_sample.py)\n근거: [기록](../worklog/2026-11-13.md)\n- [x] 확인한 조건\n"
-        self.assertEqual(self.check("docs/requirements/sample.md", text), [])
-        self.assertIn("미완료 수용 기준", self.check("docs/requirements/sample.md", text + "- [ ] 남은 검증")[0])
-
-    def test_manual_verification_can_complete_document_requirements(self):
-        """브라우저·설계 검토도 파일 이름 대신 검증 방법과 실행 기록으로 연결한다."""
-        self.write('docs/design.md', '# 화면 검토 방법')
-        self.write('docs/worklog/2026-11-13.md', '# 확인 결과')
-        text = '# 요구사항\n상태: 완료\n검증 방식: 수동\n검증: [방법](../design.md)\n근거: [기록](../worklog/2026-11-13.md)\n- [x] 화면 확인\n'
-        self.assertEqual(self.check('docs/requirements/sample.md', text), [])
-
     def test_heading_code_text_is_part_of_anchor(self):
         """인라인 코드가 있는 제목의 앵커에서도 코드 내용을 보존한다."""
         self.write('docs/target.md', '# `API` 검사\n')
         self.assertEqual(self.check(text='[제목](target.md#api-검사)'), [])
-
-    def test_directory_is_not_verification_or_daily_evidence(self):
-        """디렉터리 존재만으로 검증 방법이나 일일 실행 기록을 대신하지 못한다."""
-        (self.root/'docs/worklog').mkdir(parents=True)
-        text = '# 요구사항\n상태: 완료\n검증 방식: 수동\n검증: [폴더](../)\n근거: [폴더](../worklog/)\n- [x] 완료\n'
-        self.assertEqual(len(self.check('docs/requirements/sample.md', text)), 2)
 
     def test_git_inventory_includes_new_documents_and_excludes_ignored_files(self):
         """새 문서를 커밋하기 전에도 검사하고 무시한 문서는 검사하지 않는다."""
@@ -119,14 +82,3 @@ class DocumentChecks(unittest.TestCase):
         self.write("docs/new.md", "# 새 문서")
         self.assertEqual(check_docs.main(["--root", str(self.root)]), 0)
 
-
-class RequirementLocations(unittest.TestCase):
-    def test_relocated_requirements_keep_status_validation(self):
-        """Payment로 이동한 요구사항도 기존 완료·검증 기준을 검사한다."""
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            relative = 'docs/design-docs/services/payment/requirements/payment.md'
-            source = root / relative
-            source.parent.mkdir(parents=True)
-            source.write_text('# 요구사항\n상태: 끝남\n')
-            self.assertTrue(any('요구사항 상태' in error for error in check_docs.check_documents(root, [relative])))
