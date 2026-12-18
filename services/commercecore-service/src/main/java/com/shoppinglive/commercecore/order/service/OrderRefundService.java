@@ -9,7 +9,6 @@ import com.shoppinglive.commercecore.order.repository.OrderItemRepository;
 import com.shoppinglive.commercecore.order.repository.OrderRepository;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -35,24 +34,39 @@ public class OrderRefundService {
 
     public List<Item> lockItems(UUID memberId, String orderNumber, List<Long> itemIds) {
         return orderItemRepository.lockPaidOrderItems(memberId, orderNumber, itemIds).stream()
-                .map(
-                        item ->
-                                new Item(
-                                        item.getId(),
-                                        item.getSkuId(),
-                                        item.getQuantity(),
-                                        item.getUnitPrice(),
-                                        item.getDiscountAmount(),
-                                        item.getMemberCouponId(),
-                                        item.getStatus() == OrderItem.Status.PAID
-                                                || item.getStatus()
-                                                        == OrderItem.Status.PARTIALLY_REFUNDED))
+                .map(OrderRefundService::toItem)
                 .toList();
     }
 
-    /** 결제가 확정된 시각을 반환한다. 결제되지 않은 주문이면 비어 있다. */
-    public Optional<Instant> findPaidAt(UUID memberId, String orderNumber) {
-        return Optional.ofNullable(findOrder(memberId, orderNumber).getPaidAt());
+    private static Item toItem(OrderItem item) {
+        return new Item(
+                item.getId(),
+                item.getSkuId(),
+                item.getQuantity(),
+                item.getUnitPrice(),
+                item.getDiscountAmount(),
+                item.getMemberCouponId(),
+                item.getStatus() == OrderItem.Status.PAID
+                        || item.getStatus() == OrderItem.Status.PARTIALLY_REFUNDED);
+    }
+
+    /** paidAt은 결제가 확정된 시각이며 결제되지 않은 주문이면 null이다. */
+    public record LockedOrder(long id, Instant paidAt, long shippingFee) {}
+
+    /** 주문 행을 잠근다. 환불 접수는 주문 → 품목 순서로 잠가 같은 판매자의 동시 환불이 서로를 보게 한다. */
+    public LockedOrder lockOrder(UUID memberId, String orderNumber) {
+        Order order =
+                orderRepository
+                        .findLockedByMemberIdAndOrderNumber(memberId, orderNumber)
+                        .orElseThrow(() -> new OrderNotFoundException(orderNumber));
+        return new LockedOrder(order.getId(), order.getPaidAt(), order.getShippingFee());
+    }
+
+    /** 주문의 모든 품목. 주문을 잠근 호출자만 쓴다. */
+    public List<Item> findItems(long orderId) {
+        return orderItemRepository.findByOrderIdOrderBySkuId(orderId).stream()
+                .map(OrderRefundService::toItem)
+                .toList();
     }
 
     /** 환불 결과를 최초 반영하는 트랜잭션이 {@link #recordRefund}로 쿠폰 연결을 지우기 전에 호출한다. */

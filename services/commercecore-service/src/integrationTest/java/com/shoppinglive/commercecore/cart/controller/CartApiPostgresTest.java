@@ -219,7 +219,7 @@ class CartApiPostgresTest extends MemberSecuritySupport {
                         post("/v1/orders").header("X-Idempotency-Key", "cart-order"),
                         order.formatted(skuId, 2))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.paymentAmount").value(2000));
+                .andExpect(jsonPath("$.data.paymentAmount").value(5000));
         expectError(
                 send(
                         post("/v1/orders").header("X-Idempotency-Key", "changed"),

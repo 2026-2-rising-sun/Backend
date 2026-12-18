@@ -20,7 +20,9 @@ public record RefundView(
         return new RefundView(
                 request.getId(),
                 request.getStatus(),
-                refundItems.stream().mapToLong(RefundItem::getRefundAmount).sum(),
+                refundItems.stream()
+                        .mapToLong(item -> item.getRefundAmount() + item.getShippingAmount())
+                        .sum(),
                 request.getCreatedAt(),
                 request.getStatus() == RefundStatus.PENDING ? null : request.getUpdatedAt(),
                 refundItems.stream()

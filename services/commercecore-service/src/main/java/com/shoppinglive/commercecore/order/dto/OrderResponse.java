@@ -12,6 +12,7 @@ public record OrderResponse(
         Order.Status status,
         long totalAmount,
         long discountAmount,
+        long shippingFee,
         long paymentAmount,
         Instant createdAt,
         Instant expiresAt,
@@ -63,7 +64,8 @@ public record OrderResponse(
                 order.status(),
                 order.totalAmount(),
                 order.discountAmount(),
-                order.totalAmount() - order.discountAmount(),
+                order.shippingFee(),
+                order.totalAmount() - order.discountAmount() + order.shippingFee(),
                 order.createdAt(),
                 order.expiresAt(),
                 // 거절이 확인된 주문은 processingExpiresAt을 비우므로, 남아 있으면 결과를 모른 채 끝난 것이다.

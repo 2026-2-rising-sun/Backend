@@ -234,7 +234,7 @@ class OrderPostgresTest {
     /** 2개를 1,900원에 주문하고 결제하기까지 누른 주문을 만든다. */
     private OrderView pendingOrder() {
         OrderView draft = orderService.createOrder(command(2));
-        orderPaymentService.startPayment(memberId, draft.orderNumber(), 1900);
+        orderPaymentService.startPayment(memberId, draft.orderNumber(), 4900);
         return findOrder(draft.orderNumber());
     }
 
@@ -297,9 +297,9 @@ class OrderPostgresTest {
         OrderView order = pendingOrder();
         assertThat(order.status()).isEqualTo(Order.Status.PENDING);
         OrderPayment retried =
-                orderPaymentService.startPayment(memberId, order.orderNumber(), 1900);
+                orderPaymentService.startPayment(memberId, order.orderNumber(), 4900);
         assertThat(retried.expiresAt()).isEqualTo(order.expiresAt());
-        assertThat(retried.sellerAmounts()).containsExactly(new SellerAmount(SELLER_ID, 1900));
+        assertThat(retried.sellerAmounts()).containsExactly(new SellerAmount(SELLER_ID, 4900));
         assertThat(reserved()).isEqualTo(2);
         verify(couponRedemptionService).reserve(eq(memberId), anyList(), any());
         assertThat(
@@ -332,7 +332,7 @@ class OrderPostgresTest {
                                                             orderPaymentService.startPayment(
                                                                     memberId,
                                                                     order.orderNumber(),
-                                                                    9900);
+                                                                    12900);
                                                             return true;
                                                         } catch (
                                                                 InsufficientSkuStockException
@@ -375,21 +375,21 @@ class OrderPostgresTest {
     void refreshesAmountWhenPriceChanged() {
         OrderView draft = orderService.createOrder(command(2));
         skuService.changePrice(skuId, SELLER_ID, 1200);
-        assertThatThrownBy(() -> orderCheckoutService.checkout(memberId, draft.orderNumber(), 1900))
+        assertThatThrownBy(() -> orderCheckoutService.checkout(memberId, draft.orderNumber(), 4900))
                 .isInstanceOfSatisfying(
                         OrderAmountChangedException.class,
-                        changed -> assertThat(changed.getCurrentAmount()).isEqualTo(2300));
+                        changed -> assertThat(changed.getCurrentAmount()).isEqualTo(5300));
         OrderView refreshed = findOrder(draft.orderNumber());
         assertThat(refreshed.status()).isEqualTo(Order.Status.DRAFT);
         assertThat(refreshed.items().getFirst().unitPrice()).isEqualTo(1200);
         assertThat(reserved()).isZero();
         verifyNoInteractions(paymentClient);
 
-        PaymentWindow window = new PaymentWindow(draft.orderNumber() + "-1", "TOSS", 2300);
+        PaymentWindow window = new PaymentWindow(draft.orderNumber() + "-1", "TOSS", 5300);
         when(paymentClient.openPaymentWindow(any())).thenReturn(window);
         assertThat(
                         orderCheckoutService
-                                .checkout(memberId, draft.orderNumber(), 2300)
+                                .checkout(memberId, draft.orderNumber(), 5300)
                                 .paymentWindow())
                 .isEqualTo(window);
         assertThat(reserved()).isEqualTo(2);
@@ -539,7 +539,7 @@ class OrderPostgresTest {
         hideProduct();
         assertThat(orderService.createOrder(command(2)).orderNumber())
                 .isEqualTo(draft.orderNumber());
-        orderPaymentService.startPayment(memberId, draft.orderNumber(), 1900);
+        orderPaymentService.startPayment(memberId, draft.orderNumber(), 4900);
         assertThat(findOrder(draft.orderNumber()).status()).isEqualTo(Order.Status.PENDING);
         assertThat(findProduct(draft)).isNotNull();
     }
@@ -666,7 +666,7 @@ class OrderPostgresTest {
         OrderView draft =
                 orderService.createOrder(
                         new CreateOrderCommand(memberId, "cart", true, List.of(item(skuId, 2))));
-        orderPaymentService.startPayment(memberId, draft.orderNumber(), 1900);
+        orderPaymentService.startPayment(memberId, draft.orderNumber(), 4900);
         verify(cartService, never()).removeItems(any(), anyList());
         assertThat(startApproval(draft).started()).isTrue();
         assertThat(startApproval(draft).started()).isFalse();
@@ -683,7 +683,7 @@ class OrderPostgresTest {
     @DisplayName("승인이 거절되면 예약을 유지한 채 같은 주문번호로 다시 결제하고 늦은 거절은 새 시도를 바꾸지 않는다")
     void retriesAfterDeclineWithSameReservation() {
         OrderView order = pendingOrder();
-        when(paymentClient.approve(memberId, order.orderNumber(), "key-1", "window-1", 1900))
+        when(paymentClient.approve(memberId, order.orderNumber(), "key-1", "window-1", 4900))
                 .thenReturn(new ApprovalResult(ApprovalResult.Outcome.DECLINED, "한도 초과"));
         assertThat(
                         orderCheckoutService
@@ -758,9 +758,9 @@ class OrderPostgresTest {
                 .isEqualTo("comp-" + order.orderNumber());
         assertThat(request.path("purpose").asText()).isEqualTo("SYSTEM_COMPENSATION");
         assertThat(request.path("reason").asText()).isEqualTo("APPROVAL_UNKNOWN");
-        assertThat(request.path("amount").asLong()).isEqualTo(1900);
+        assertThat(request.path("amount").asLong()).isEqualTo(4900);
         assertThat(request.path("items").toString())
-                .isEqualTo("[{\"sellerId\":\"" + SELLER_ID + "\",\"amount\":1900}]");
+                .isEqualTo("[{\"sellerId\":\"" + SELLER_ID + "\",\"amount\":4900}]");
         assertThat(request.has("paymentId")).isFalse();
         assertThat(Instant.parse(request.path("requestedAt").asText())).isNotNull();
     }
@@ -848,7 +848,7 @@ class OrderPostgresTest {
                                 "next",
                                 false,
                                 List.of(new CreateOrderCommand.Item(skuId, 7, 1, null))));
-        orderPaymentService.startPayment(memberId, next.orderNumber(), 1000);
+        orderPaymentService.startPayment(memberId, next.orderNumber(), 4000);
         startApproval(next);
         when(paymentClient.findApprovalResult(any()))
                 .thenReturn(new ApprovalResult(ApprovalResult.Outcome.APPROVED, null));
@@ -876,7 +876,7 @@ class OrderPostgresTest {
         runTwice(() -> orderPaymentService.processDeadline(order.id()));
         assertThat(
                         orderCheckoutService
-                                .checkout(memberId, order.orderNumber(), 1900)
+                                .checkout(memberId, order.orderNumber(), 4900)
                                 .paymentWindow())
                 .isNull();
         verifyNoInteractions(paymentClient);
@@ -963,7 +963,7 @@ class OrderPostgresTest {
     }
 
     @Test
-    @DisplayName("결제창에는 같은 판매자의 품목을 합산하고 0원인 판매자는 빼고 보낸다")
+    @DisplayName("결제창에는 같은 판매자의 품목을 합산하고 판매자마다 배송비를 더해 보낸다")
     void sumsPaymentAmountsBySeller() {
         UUID secondSeller = UUID.fromString("3f2a1c00-0000-4000-8000-000000000002");
         UUID freeSeller = UUID.fromString("3f2a1c00-0000-4000-8000-000000000003");
@@ -983,21 +983,23 @@ class OrderPostgresTest {
                                         new CreateOrderCommand.Item(skuId + 2, 7, 3, null),
                                         item(skuId + 3, 1))));
         OrderPayment payment =
-                orderPaymentService.startPayment(memberId, draft.orderNumber(), 4600);
-        assertThat(payment.amount()).isEqualTo(4600);
+                orderPaymentService.startPayment(memberId, draft.orderNumber(), 13600);
+        assertThat(payment.amount()).isEqualTo(13600);
         assertThat(payment.sellerAmounts())
                 .containsExactly(
-                        new SellerAmount(SELLER_ID, 2500), new SellerAmount(secondSeller, 2100));
+                        new SellerAmount(SELLER_ID, 5500),
+                        new SellerAmount(secondSeller, 5100),
+                        new SellerAmount(freeSeller, 3000));
     }
 
     @Test
     @DisplayName("다른 탭에서 이미 결제하기를 누른 주문을 옛 금액으로 결제하면 예약은 유지하고 현재 금액을 안내한다")
     void reportsCurrentAmountOfPendingOrder() {
         OrderView order = pendingOrder();
-        assertThatThrownBy(() -> orderCheckoutService.checkout(memberId, order.orderNumber(), 1800))
+        assertThatThrownBy(() -> orderCheckoutService.checkout(memberId, order.orderNumber(), 4800))
                 .isInstanceOfSatisfying(
                         OrderAmountChangedException.class,
-                        changed -> assertThat(changed.getCurrentAmount()).isEqualTo(1900));
+                        changed -> assertThat(changed.getCurrentAmount()).isEqualTo(4900));
         assertThat(findOrder(order.orderNumber())).isEqualTo(order);
         assertThat(reserved()).isEqualTo(2);
         verifyNoInteractions(paymentClient);

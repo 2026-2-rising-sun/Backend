@@ -53,7 +53,7 @@ public class OrderPaymentService {
         List<OrderItem> orderItems = findItems(order);
         if (order.getStatus() == Order.Status.DRAFT) {
             boolean priceChanged = orderReservationService.reserve(memberId, orderItems, now);
-            order.updateAmounts(orderItems, now);
+            order.updateAmounts(orderItems, sellerCount(orderItems), now);
             if (priceChanged || order.paymentAmount() != expectedAmount) {
                 throw new OrderAmountChangedException(order.paymentAmount());
             }
@@ -68,7 +68,7 @@ public class OrderPaymentService {
                 order.getStatus(),
                 order.paymentAmount(),
                 order.getExpiresAt(),
-                sellerAmounts(orderItems));
+                sellerAmounts(order, orderItems));
     }
 
     /** 결제 대기 주문만 승인을 시작한다. 기한이 지났거나 이미 승인을 요청했으면 현재 상태만 반환한다. */
@@ -136,7 +136,7 @@ public class OrderPaymentService {
         cancelItems(order, orderItems, now);
         // 응답만 유실되고 결제됐을 수 있으므로 실제 결제 여부 확인과 환불을 Payment에 맡긴다.
         if (approvalRequested) {
-            paymentCompensationOutbox.record(order, sellerAmounts(orderItems), now);
+            paymentCompensationOutbox.record(order, sellerAmounts(order, orderItems), now);
         }
     }
 
@@ -157,7 +157,18 @@ public class OrderPaymentService {
         orderEventOutbox.recordPaid(order, orderItems, now);
     }
 
-    private List<SellerAmount> sellerAmounts(List<OrderItem> orderItems) {
+    private int sellerCount(List<OrderItem> orderItems) {
+        return (int)
+                skuService
+                        .getSellerIds(orderItems.stream().map(OrderItem::getSkuId).toList())
+                        .values()
+                        .stream()
+                        .distinct()
+                        .count();
+    }
+
+    /** 판매자마다 같은 배송비를 더해, 판매자별 합이 결제 금액과 같게 한다. */
+    private List<SellerAmount> sellerAmounts(Order order, List<OrderItem> orderItems) {
         Map<Long, UUID> sellerIdsBySkuId =
                 skuService.getSellerIds(orderItems.stream().map(OrderItem::getSkuId).toList());
         Map<UUID, Long> amountsBySellerId = new TreeMap<>();
@@ -165,10 +176,15 @@ public class OrderPaymentService {
             amountsBySellerId.merge(
                     sellerIdsBySkuId.get(item.getSkuId()), item.paymentAmount(), Math::addExact);
         }
-        // Payment는 판매자별 금액을 1원 이상만 받는다.
+        long shippingFeePerSeller = order.getShippingFee() / amountsBySellerId.size();
         return amountsBySellerId.entrySet().stream()
-                .filter(entry -> entry.getValue() > 0)
-                .map(entry -> new SellerAmount(entry.getKey(), entry.getValue()))
+                .map(
+                        entry ->
+                                new SellerAmount(
+                                        entry.getKey(),
+                                        Math.addExact(entry.getValue(), shippingFeePerSeller)))
+                // Payment는 판매자별 금액을 1원 이상만 받는다.
+                .filter(sellerAmount -> sellerAmount.amount() > 0)
                 .toList();
     }
 

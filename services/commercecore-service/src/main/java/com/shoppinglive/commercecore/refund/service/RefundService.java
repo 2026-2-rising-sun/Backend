@@ -24,11 +24,15 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -67,10 +71,11 @@ public class RefundService {
                     request.getId(), request.getStatus(), total(findItems(request.getId())));
         }
 
-        Instant paidAt =
-                orderRefundService
-                        .findPaidAt(memberId, orderNumber)
-                        .orElseThrow(() -> new RefundConflictException("결제한 주문만 환불할 수 있습니다."));
+        OrderRefundService.LockedOrder order = orderRefundService.lockOrder(memberId, orderNumber);
+        Instant paidAt = order.paidAt();
+        if (paidAt == null) {
+            throw new RefundConflictException("결제한 주문만 환불할 수 있습니다.");
+        }
         List<OrderRefundService.Item> orderItems =
                 orderRefundService.lockItems(
                         memberId, orderNumber, List.copyOf(quantitiesByItemId.keySet()));
@@ -91,6 +96,7 @@ public class RefundService {
                                     orderItem,
                                     quantitiesByItemId.get(orderItem.id()))));
         }
+        chargeShipping(order, orderItems, refundItems);
         long amount = total(refundItems);
         refundRequestOutbox.record(
                 request.getId(), orderNumber, amount, sellerAmounts(orderItems, refundItems), now);
@@ -202,6 +208,59 @@ public class RefundService {
         return quantitiesByItemId;
     }
 
+    /**
+     * 이번 요청에 포함된 판매자의 상품이 이 요청으로 전부 환불 진행 중이거나 완료되고 배송비가 아직 환불되지 않았으면, 그 판매자 품목 한 줄에 배송비를 넣는다. 주문
+     * 행을 잠근 상태에서만 호출한다.
+     */
+    private void chargeShipping(
+            OrderRefundService.LockedOrder order,
+            List<OrderRefundService.Item> requestedItems,
+            List<RefundItem> refundItems) {
+        if (order.shippingFee() == 0) {
+            return;
+        }
+        // 성공 누계 조회에 이번 요청의 품목을 포함한다.
+        refundItemRepository.flush();
+        List<OrderRefundService.Item> allItems = orderRefundService.findItems(order.id());
+        Map<Long, UUID> sellerIdsBySkuId =
+                skuService.getSellerIds(
+                        allItems.stream().map(OrderRefundService.Item::skuId).toList());
+        long shippingFeePerSeller =
+                order.shippingFee() / new HashSet<>(sellerIdsBySkuId.values()).size();
+        Map<Long, RefundItem> refundItemsByOrderItemId = new HashMap<>();
+        for (RefundItem refundItem : refundItems) {
+            refundItemsByOrderItemId.put(refundItem.getId().getOrderItemId(), refundItem);
+        }
+        Set<UUID> requestedSellerIds = new TreeSet<>();
+        for (OrderRefundService.Item item : requestedItems) {
+            requestedSellerIds.add(sellerIdsBySkuId.get(item.skuId()));
+        }
+        for (UUID sellerId : requestedSellerIds) {
+            List<OrderRefundService.Item> sellerItems =
+                    allItems.stream()
+                            .filter(item -> sellerId.equals(sellerIdsBySkuId.get(item.skuId())))
+                            .toList();
+            boolean allHeld =
+                    sellerItems.stream()
+                            .allMatch(
+                                    item ->
+                                            refundItemRepository
+                                                            .heldOrSucceeded(item.id())
+                                                            .getQuantity()
+                                                    == item.quantity());
+            if (allHeld
+                    && refundItemRepository.shippingRefunded(order.id(), sellerId.toString())
+                            == 0) {
+                sellerItems.stream()
+                        .map(item -> refundItemsByOrderItemId.get(item.id()))
+                        .filter(Objects::nonNull)
+                        .findFirst()
+                        .orElseThrow()
+                        .chargeShipping(shippingFeePerSeller);
+            }
+        }
+    }
+
     private RefundItem allocate(long requestId, OrderRefundService.Item orderItem, int quantity) {
         if (!orderItem.refundable()) {
             throw new RefundConflictException("결제한 품목만 환불할 수 있습니다.");
@@ -217,7 +276,8 @@ public class RefundService {
         long refundAmount =
                 RefundAmountAllocation.allocate(
                         paidAmount - occupied.getAmount(), remainingQuantity, quantity);
-        return new RefundItem(new RefundItemId(requestId, orderItem.id()), quantity, refundAmount);
+        return new RefundItem(
+                new RefundItemId(requestId, orderItem.id()), quantity, refundAmount, 0);
     }
 
     /** 0원인 품목만 환불해도 Payment의 결과를 받을 수 있도록 0원 판매자도 포함한다. */
@@ -225,7 +285,9 @@ public class RefundService {
             List<OrderRefundService.Item> orderItems, List<RefundItem> refundItems) {
         Map<Long, Long> amountsByItemId = new HashMap<>();
         for (RefundItem refundItem : refundItems) {
-            amountsByItemId.put(refundItem.getId().getOrderItemId(), refundItem.getRefundAmount());
+            amountsByItemId.put(
+                    refundItem.getId().getOrderItemId(),
+                    refundItem.getRefundAmount() + refundItem.getShippingAmount());
         }
         Map<Long, UUID> sellerIdsBySkuId =
                 skuService.getSellerIds(
@@ -248,7 +310,7 @@ public class RefundService {
 
     private static long total(List<RefundItem> refundItems) {
         return refundItems.stream()
-                .mapToLong(RefundItem::getRefundAmount)
+                .mapToLong(item -> Math.addExact(item.getRefundAmount(), item.getShippingAmount()))
                 .reduce(0L, Math::addExact);
     }
 
