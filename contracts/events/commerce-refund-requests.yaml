@@ -214,6 +214,7 @@ components:
           type: string
           pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
         amount:
+          description: 그 판매자에게 돌려줄 금액. 그 판매자 상품이 이 요청으로 전부 환불되면 배송비 환불분(판매자당 3,000원, 1회)이 포함될 수 있다.
           $ref: '#/components/schemas/Money'
     LegacyRefundSellerItem:
       description: 이전 Core의 판매자별 항목. Payment는 orderItems를 읽지 않는다.
