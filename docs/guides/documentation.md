@@ -158,9 +158,9 @@ shoppinglive:
 ```
 
 ```yaml
-# catalog-behavior.yaml
-eventId는 화면이 만든 UUID라 재전송해도 같다. Catalog는 같은 eventId를 한 번만 저장하지만
-CDC 전달은 중복될 수 있으므로 소비자는 eventId로 한 번만 센다.
+# analytics-behavior.yaml
+eventId는 화면이 만든 UUID라 재전송해도 같다. 수집 API는 중복을 거르지 않고 그대로 보내므로
+소비자는 eventId로 한 번만 센다.
 ```
 
 다음은 계약에 쓰지 않는다: "SkuService가 비관적 잠금으로 처리한다"(우리 쪽 구현), "SKU 한 테이블로 묶은 이유"(ADR 0334에 쓸 내용).

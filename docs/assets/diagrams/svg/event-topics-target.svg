@@ -1330,7 +1330,7 @@ opened. The complete license is preserved in
 
         <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="1" data-composition-frame-label="행동 로그" x="384" y="371" width="397" height="318" rx="12" class="c-region" stroke-width="1"/>
 
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="2" data-composition-frame-label="쿠폰" x="224" y="750" width="557" height="236" rx="12" class="c-region" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="2" data-composition-frame-label="쿠폰" x="224" y="750" width="557" height="186" rx="12" class="c-region" stroke-width="1"/>
 
         <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="3" data-composition-frame-label="SKU" x="224" y="1042" width="557" height="186" rx="12" class="c-region" stroke-width="1"/>
 
@@ -1346,8 +1346,8 @@ opened. The complete license is preserved in
           <path data-edge-from="core" data-edge-to="t-ord" data-edge-key="0" data-edge-id="core-t-ord" data-composition-points="150,286;240,286" data-composition-crossover="halo" data-composition-independent="true" d="M 150 286 L 240 286" class="a-default" data-animate="edge" style="--step: 0;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:1">
-          <path data-graph-role="automatic-crossover-underlay" d="M 150 870 L 240 870" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="core" data-edge-to="t-cpn" data-edge-key="1" data-edge-id="core-t-cpn" data-composition-points="150,870;240,870" data-composition-crossover="halo" data-composition-independent="true" d="M 150 870 L 240 870" class="a-default" data-animate="edge" style="--step: 1;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 150 845 L 240 845" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="core" data-edge-to="t-cpn" data-edge-key="1" data-edge-id="core-t-cpn" data-composition-points="150,845;240,845" data-composition-crossover="halo" data-composition-independent="true" d="M 150 845 L 240 845" class="a-default" data-animate="edge" style="--step: 1;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:2">
           <path data-graph-role="automatic-crossover-underlay" d="M 150 1082 L 240 1082" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
@@ -1377,10 +1377,10 @@ opened. The complete license is preserved in
           <path data-graph-role="automatic-crossover-underlay" d="M 382 302 L 382 338 Q 382 346 390 346 L 947 346 Q 955 346 955 354 L 955 390" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
           <path data-edge-from="t-ord" data-edge-to="ch" data-edge-label="5종 전부" data-edge-key="8" data-edge-id="t-ord-ch" data-composition-points="382,302;382,346;955,346;955,390" data-composition-crossover="halo" data-composition-independent="true" d="M 382 302 L 382 338 Q 382 346 390 346 L 947 346 Q 955 346 955 354 L 955 390" class="a-default" data-animate="edge" style="--step: 8;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
-        <path data-edge-from="t-cpn" data-edge-to="ch" data-edge-label="4종 전부" data-edge-key="9" data-edge-id="t-cpn-ch" data-composition-points="375,774;375,718;955,718;955,470" d="M 375 774 L 375 726 Q 375 718 383 718 L 947 718 Q 955 718 955 710 L 955 470" class="a-default" data-animate="edge" style="--step: 9;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="t-cpn" data-edge-to="ch" data-edge-label="3종 전부" data-edge-key="9" data-edge-id="t-cpn-ch" data-composition-points="375,774;375,718;955,718;955,470" d="M 375 774 L 375 726 Q 375 718 383 718 L 947 718 Q 955 718 955 710 L 955 470" class="a-default" data-animate="edge" style="--step: 9;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <g data-graph-role="automatic-crossover" style="--step:10">
-          <path data-graph-role="automatic-crossover-underlay" d="M 375 966 L 375 999 Q 375 1007 383 1007 L 947 1007 Q 955 1007 955 1015 L 955 1048" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="t-cpn" data-edge-to="catalog" data-edge-label="4종 전부" data-edge-key="10" data-edge-id="t-cpn-catalog" data-composition-points="375,966;375,1007;955,1007;955,1048" data-composition-crossover="halo" data-composition-independent="true" d="M 375 966 L 375 999 Q 375 1007 383 1007 L 947 1007 Q 955 1007 955 1015 L 955 1048" class="a-default" data-animate="edge" style="--step: 10;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 375 916 L 375 974 Q 375 982 383 982 L 947 982 Q 955 982 955 990 L 955 1048" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="t-cpn" data-edge-to="catalog" data-edge-label="3종 전부" data-edge-key="10" data-edge-id="t-cpn-catalog" data-composition-points="375,916;375,982;955,982;955,1048" data-composition-crossover="halo" data-composition-independent="true" d="M 375 916 L 375 974 Q 375 982 383 982 L 947 982 Q 955 982 955 990 L 955 1048" class="a-default" data-animate="edge" style="--step: 10;" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:11">
           <path data-graph-role="automatic-crossover-underlay" d="M 765 131 L 1120 131" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
@@ -1440,8 +1440,8 @@ opened. The complete license is preserved in
         </g>
 
         <!-- Components -->
-        <g id="node-t-ord" data-node-id="t-ord" data-node-label="commerce.orders.v1" tabindex="0" role="button" aria-label="commerce.orders.v1 포커스, key order:{orderId}, 주문" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="key order:{orderId}" data-node-tag="신규 토픽" data-node-context="주문">
-          <title>commerce.orders.v1 · key order:{orderId} · 주문 · 신규 토픽</title>
+        <g id="node-t-ord" data-node-id="t-ord" data-node-label="commerce.orders.v1" tabindex="0" role="button" aria-label="commerce.orders.v1 포커스, key order:{orderId}, 주문" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="key order:{orderId}" data-node-context="주문">
+          <title>commerce.orders.v1 · key order:{orderId} · 주문</title>
           <rect x="240" y="60" width="270" height="242" rx="8" class="c-mask"/>
           <rect x="240" y="60" width="270" height="242" rx="8" class="c-messagebus" data-animate="node" style="--step: 1; --flow-node-name: archify-relay-node-16;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(246 66) scale(0.6875)">
@@ -1452,7 +1452,6 @@ opened. The complete license is preserved in
           </g>
           <text data-node-label="" x="375" y="179" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">commerce.orders.v1</text>
         <text x="375" y="195" class="t-muted" font-size="10.5" text-anchor="middle">key order:{orderId}</text>
-        <text x="375" y="294" class="t-messagebus" font-size="7" text-anchor="middle">신규 토픽</text>
         </g>
 
         <g id="node-o1" data-node-id="o1" data-node-label="OrderPaymentStarted" tabindex="0" role="button" aria-label="OrderPaymentStarted 포커스, 결제 승인 시작, 주문" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="결제 승인 시작" data-node-context="주문">
@@ -1521,8 +1520,8 @@ opened. The complete license is preserved in
         <text x="295" y="444" class="t-muted" font-size="10.5" text-anchor="middle">수집 API</text>
         </g>
 
-        <g id="node-t-beh" data-node-id="t-beh" data-node-label="analytics.behavior.v1" tabindex="0" role="button" aria-label="analytics.behavior.v1 포커스, key eventId, 행동 로그" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="key eventId" data-node-tag="신규 · catalog.behavior.v1 대체" data-node-context="행동 로그">
-          <title>analytics.behavior.v1 · key eventId · 행동 로그 · 신규 · catalog.behavior.v1 대체</title>
+        <g id="node-t-beh" data-node-id="t-beh" data-node-label="analytics.behavior.v1" tabindex="0" role="button" aria-label="analytics.behavior.v1 포커스, key eventId, 행동 로그" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="key eventId" data-node-context="행동 로그">
+          <title>analytics.behavior.v1 · key eventId · 행동 로그</title>
           <rect x="400" y="395" width="365" height="70" rx="8" class="c-mask"/>
           <rect x="400" y="395" width="365" height="70" rx="8" class="c-messagebus" data-animate="node" style="--step: 5; --flow-node-name: archify-relay-node-20;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(406 401) scale(0.6875)">
@@ -1532,8 +1531,7 @@ opened. The complete license is preserved in
             <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
           </g>
           <text data-node-label="" x="582.5" y="428" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">analytics.behavior.v1</text>
-        <text x="582.5" y="444" class="t-muted" font-size="9" text-anchor="middle">key eventId</text>
-        <text x="582.5" y="457" class="t-messagebus" font-size="7" text-anchor="middle">신규 · catalog.behavior.v1 대체</text>
+        <text x="582.5" y="444" class="t-muted" font-size="10.5" text-anchor="middle">key eventId</text>
         </g>
 
         <g id="node-b0" data-node-id="b0" data-node-label="PAGE_VIEW" tabindex="0" role="button" aria-label="PAGE_VIEW 포커스, 방문, 행동 로그" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="방문" data-node-context="행동 로그">
@@ -1613,19 +1611,18 @@ opened. The complete license is preserved in
         <text x="489" y="662" class="t-muted" font-size="9" text-anchor="middle">문구 클릭</text>
         </g>
 
-        <g id="node-t-cpn" data-node-id="t-cpn" data-node-label="commerce.coupon-info.v1" tabindex="0" role="button" aria-label="commerce.coupon-info.v1 포커스, key {couponId}, 쿠폰" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="key {couponId}" data-node-tag="sellerId 필드 추가" data-node-context="쿠폰">
-          <title>commerce.coupon-info.v1 · key {couponId} · 쿠폰 · sellerId 필드 추가</title>
-          <rect x="240" y="774" width="270" height="192" rx="8" class="c-mask"/>
-          <rect x="240" y="774" width="270" height="192" rx="8" class="c-messagebus" data-animate="node" style="--step: 2; --flow-node-name: archify-relay-node-17;" stroke-width="1.5"/>
+        <g id="node-t-cpn" data-node-id="t-cpn" data-node-label="commerce.coupon-info.v1" tabindex="0" role="button" aria-label="commerce.coupon-info.v1 포커스, key {couponId}, 쿠폰" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="key {couponId}" data-node-context="쿠폰">
+          <title>commerce.coupon-info.v1 · key {couponId} · 쿠폰</title>
+          <rect x="240" y="774" width="270" height="142" rx="8" class="c-mask"/>
+          <rect x="240" y="774" width="270" height="142" rx="8" class="c-messagebus" data-animate="node" style="--step: 2; --flow-node-name: archify-relay-node-17;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(246 780) scale(0.6875)">
             <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>
             <circle cx="5" cy="4.5" r="1" class="sigil-fill"/>
             <circle cx="10.5" cy="8" r="1" class="sigil-fill"/>
             <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
           </g>
-          <text data-node-label="" x="375" y="868" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">commerce.coupon-info.v1</text>
-        <text x="375" y="884" class="t-muted" font-size="10.5" text-anchor="middle">key {couponId}</text>
-        <text x="375" y="958" class="t-messagebus" font-size="7" text-anchor="middle">sellerId 필드 추가</text>
+          <text data-node-label="" x="375" y="843" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">commerce.coupon-info.v1</text>
+        <text x="375" y="859" class="t-muted" font-size="10.5" text-anchor="middle">key {couponId}</text>
         </g>
 
         <g id="node-c1" data-node-id="c1" data-node-label="CouponIssued" tabindex="0" role="button" aria-label="CouponIssued 포커스, 회원에게 발급, 쿠폰" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="회원에게 발급" data-node-context="쿠폰">
@@ -1650,26 +1647,15 @@ opened. The complete license is preserved in
         <text x="645" y="859" class="t-muted" font-size="9" text-anchor="middle">쿠폰 생성</text>
         </g>
 
-        <g id="node-c3" data-node-id="c3" data-node-label="CouponUpdated" tabindex="0" role="button" aria-label="CouponUpdated 포커스, 쿠폰 수정, 쿠폰" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="쿠폰 수정" data-node-context="쿠폰">
-          <title>CouponUpdated · 쿠폰 수정 · 쿠폰</title>
+        <g id="node-c4" data-node-id="c4" data-node-label="CouponSoldOut" tabindex="0" role="button" aria-label="CouponSoldOut 포커스, 쿠폰 소진, 쿠폰" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="쿠폰 소진" data-node-context="쿠폰">
+          <title>CouponSoldOut · 쿠폰 소진 · 쿠폰</title>
           <rect x="525" y="874" width="240" height="42" rx="8" class="c-mask"/>
           <rect x="525" y="874" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 880) scale(0.6875)">
             <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
           </g>
-          <text data-node-label="" x="645" y="893" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">CouponUpdated</text>
-        <text x="645" y="909" class="t-muted" font-size="9" text-anchor="middle">쿠폰 수정</text>
-        </g>
-
-        <g id="node-c4" data-node-id="c4" data-node-label="CouponSoldOut" tabindex="0" role="button" aria-label="CouponSoldOut 포커스, 쿠폰 소진, 쿠폰" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="쿠폰 소진" data-node-context="쿠폰">
-          <title>CouponSoldOut · 쿠폰 소진 · 쿠폰</title>
-          <rect x="525" y="924" width="240" height="42" rx="8" class="c-mask"/>
-          <rect x="525" y="924" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 930) scale(0.6875)">
-            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
-          </g>
-          <text data-node-label="" x="645" y="943" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">CouponSoldOut</text>
-        <text x="645" y="959" class="t-muted" font-size="9" text-anchor="middle">쿠폰 소진</text>
+          <text data-node-label="" x="645" y="893" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">CouponSoldOut</text>
+        <text x="645" y="909" class="t-muted" font-size="9" text-anchor="middle">쿠폰 소진</text>
         </g>
 
         <g id="node-t-sku" data-node-id="t-sku" data-node-label="commerce.catalog.sku-changes.v1" tabindex="0" role="button" aria-label="commerce.catalog.sku-changes.v1 포커스, key sku:{skuId}, SKU" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="key sku:{skuId}" data-node-context="SKU">
@@ -1708,15 +1694,15 @@ opened. The complete license is preserved in
         <text x="645" y="1151" class="t-muted" font-size="9" text-anchor="middle">가용 재고 변경</text>
         </g>
 
-        <g id="node-s3" data-node-id="s3" data-node-label="SkuRestocked" tabindex="0" role="button" aria-label="SkuRestocked 포커스, 재입고 · 신규 이벤트, SKU" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="재입고 · 신규 이벤트" data-node-context="SKU">
-          <title>SkuRestocked · 재입고 · 신규 이벤트 · SKU</title>
+        <g id="node-s3" data-node-id="s3" data-node-label="SkuRestocked" tabindex="0" role="button" aria-label="SkuRestocked 포커스, 재입고, SKU" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="재입고" data-node-context="SKU">
+          <title>SkuRestocked · 재입고 · SKU</title>
           <rect x="525" y="1166" width="240" height="42" rx="8" class="c-mask"/>
           <rect x="525" y="1166" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-7;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 1172) scale(0.6875)">
             <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
           </g>
           <text data-node-label="" x="645" y="1185" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">SkuRestocked</text>
-        <text x="645" y="1201" class="t-muted" font-size="9" text-anchor="middle">재입고 · 신규 이벤트</text>
+        <text x="645" y="1201" class="t-muted" font-size="9" text-anchor="middle">재입고</text>
         </g>
 
         <g id="node-t-req" data-node-id="t-req" data-node-label="commerce.refund.requests.v1" tabindex="0" role="button" aria-label="commerce.refund.requests.v1 포커스, key {orderRef}, 환불 요청" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="key {orderRef}" data-node-context="환불 요청">
@@ -1794,26 +1780,26 @@ opened. The complete license is preserved in
         <text x="645" y="1575" class="t-muted" font-size="9" text-anchor="middle">결제 승인</text>
         </g>
 
-        <g id="node-p2" data-node-id="p2" data-node-label="PaymentDeclined" tabindex="0" role="button" aria-label="PaymentDeclined 포커스, 결제 거절 · 신규 이벤트, 결제 결과" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="결제 거절 · 신규 이벤트" data-node-context="결제 결과">
-          <title>PaymentDeclined · 결제 거절 · 신규 이벤트 · 결제 결과</title>
+        <g id="node-p2" data-node-id="p2" data-node-label="PaymentDeclined" tabindex="0" role="button" aria-label="PaymentDeclined 포커스, PG 거절, 결제 결과" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="PG 거절" data-node-context="결제 결과">
+          <title>PaymentDeclined · PG 거절 · 결제 결과</title>
           <rect x="525" y="1590" width="240" height="42" rx="8" class="c-mask"/>
           <rect x="525" y="1590" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-14;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 1596) scale(0.6875)">
             <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
           </g>
           <text data-node-label="" x="645" y="1609" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">PaymentDeclined</text>
-        <text x="645" y="1625" class="t-muted" font-size="9" text-anchor="middle">결제 거절 · 신규 이벤트</text>
+        <text x="645" y="1625" class="t-muted" font-size="9" text-anchor="middle">PG 거절</text>
         </g>
 
-        <g id="node-p3" data-node-id="p3" data-node-label="PaymentOutcomeUnknown" tabindex="0" role="button" aria-label="PaymentOutcomeUnknown 포커스, 결과 불명 · 신규 이벤트, 결제 결과" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="결과 불명 · 신규 이벤트" data-node-context="결제 결과">
-          <title>PaymentOutcomeUnknown · 결과 불명 · 신규 이벤트 · 결제 결과</title>
+        <g id="node-p3" data-node-id="p3" data-node-label="PaymentOutcomeUnknown" tabindex="0" role="button" aria-label="PaymentOutcomeUnknown 포커스, 결과 불명, 결제 결과" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="결과 불명" data-node-context="결제 결과">
+          <title>PaymentOutcomeUnknown · 결과 불명 · 결제 결과</title>
           <rect x="525" y="1640" width="240" height="42" rx="8" class="c-mask"/>
           <rect x="525" y="1640" width="240" height="42" rx="8" class="c-cloud" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-15;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(531 1646) scale(0.6875)">
             <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
           </g>
           <text data-node-label="" x="645" y="1659" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">PaymentOutcomeUnknown</text>
-        <text x="645" y="1675" class="t-muted" font-size="9" text-anchor="middle">결과 불명 · 신규 이벤트</text>
+        <text x="645" y="1675" class="t-muted" font-size="9" text-anchor="middle">결과 불명</text>
         </g>
 
         <g id="node-core" data-node-id="core" data-node-label="Core" tabindex="0" role="button" aria-label="Core 포커스, 프로듀서, 아키텍처 구성요소" aria-pressed="false" data-node-kind="backend" data-node-sublabel="프로듀서" data-node-context="아키텍처 구성요소">
@@ -1922,13 +1908,13 @@ opened. The complete license is preserved in
           <rect x="644.3" y="326" width="48.4" height="14" rx="3" class="c-mask"/>
           <text x="668.5" y="336" class="t-edge-default" font-size="9.8" font-weight="500" text-anchor="middle">5종 전부</text>
         </g>
-        <g data-edge-from="t-cpn" data-edge-to="ch" data-edge-label="4종 전부" data-edge-key="9" data-edge-id="t-cpn-ch">
+        <g data-edge-from="t-cpn" data-edge-to="ch" data-edge-label="3종 전부" data-edge-key="9" data-edge-id="t-cpn-ch">
           <rect x="640.8" y="698" width="48.4" height="14" rx="3" class="c-mask"/>
-          <text x="665" y="708" class="t-edge-default" font-size="9.8" font-weight="500" text-anchor="middle">4종 전부</text>
+          <text x="665" y="708" class="t-edge-default" font-size="9.8" font-weight="500" text-anchor="middle">3종 전부</text>
         </g>
-        <g data-edge-from="t-cpn" data-edge-to="catalog" data-edge-label="4종 전부" data-edge-key="10" data-edge-id="t-cpn-catalog">
-          <rect x="640.8" y="987" width="48.4" height="14" rx="3" class="c-mask"/>
-          <text x="665" y="997" class="t-edge-default" font-size="9.8" font-weight="500" text-anchor="middle">4종 전부</text>
+        <g data-edge-from="t-cpn" data-edge-to="catalog" data-edge-label="3종 전부" data-edge-key="10" data-edge-id="t-cpn-catalog">
+          <rect x="640.8" y="962" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="665" y="972" class="t-edge-default" font-size="9.8" font-weight="500" text-anchor="middle">3종 전부</text>
         </g>
 
 

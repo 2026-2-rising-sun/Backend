@@ -11,7 +11,7 @@
 | 작업·코드·테스트 기준 | [작업 절차](guides/workflow.md), [코드](guides/code.md), [테스트](guides/tests.md), [계약](guides/contracts.md), [도구](guides/tooling.md), [작성](guides/writing.md) |
 | 흐름 그림 | [SVG](assets/diagrams/svg), [탐색용 HTML](assets/diagrams/html) |
 | 업무 용어 | [용어집](glossary.md) |
-| 사람이 실행하는 절차 | [멈춘 환불](runbooks/payment-stuck-refund.md), [환불 이벤트 DLT](runbooks/kafka-dlt.md), [검색 인덱스 되돌리기](runbooks/catalog-search-alias-rollback.md) |
+| 사람이 실행하는 절차 | [멈춘 환불](runbooks/payment-stuck-refund.md), [이벤트 DLT](runbooks/kafka-dlt.md), [검색 인덱스 되돌리기](runbooks/catalog-search-alias-rollback.md) |
 | 알고도 미룬 한계 | [기술부채](tech-debt.md) |
 | 로컬 미들웨어·앱·테스트 연결 | [실행 명령](../scripts/local/README.md), [도구](guides/tooling.md#postgresqlredis-환경) |
 
