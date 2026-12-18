@@ -17,3 +17,4 @@
 | [0337-6](0337-6-pg-circuit-breaker-routing.md) | PG별 서킷 브레이커와 2차 PG 라우팅 | 채택 |
 | [0478](0478-behavior-log-storage.md) | 행동 로그는 Catalog outbox에 남기고 CDC로 전달 | 채택 |
 | [0482](0482-copy-ab-assignment.md) | 상품 카드 문구 A/B 배정 | 채택 |
+| [0529](0529-restock-batch.md) | 재입고는 표시 후 배치로 보내고 이름은 Core가 Catalog에 조회 | 채택 |
