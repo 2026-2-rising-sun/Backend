@@ -79,5 +79,5 @@ CommerceCore가 환불을 접수하고 Payment가 토스에서 취소합니다.
 ## 문서
 
 - [API 계약](contracts/api) · [이벤트 계약](contracts/events)
-- [아키텍처](ARCHITECTURE.md) · [설계 문서](docs/design-docs/README.md)
+- [아키텍처](ARCHITECTURE.md) · [문서 지도](docs/README.md)
 - [문서 지도](docs/README.md)

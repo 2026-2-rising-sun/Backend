@@ -1,6 +1,6 @@
 # 서비스를 로컬에서 연결하기
 
-로컬 미들웨어는 [Infra `local/docker-compose.yml`](https://github.com/2026-2-rising-sun/Infra/blob/main/local/README.md) 하나로 실행한다. Backend는 앱과 인증 도구만 제공한다. 서비스별 DB는 분리하고 PostgreSQL·Redis·Kafka 실행 설정과 DB 초기화는 Infra에서 관리한다. [환경 구조와 전환 조건](../../docs/design-docs/flows/local-environment.md)을 먼저 확인한다.
+로컬 미들웨어는 [Infra `local/docker-compose.yml`](https://github.com/2026-2-rising-sun/Infra/blob/main/local/README.md) 하나로 실행한다. Backend는 앱과 인증 도구만 제공한다. 서비스별 DB는 분리하고 PostgreSQL·Redis·Kafka 실행 설정과 DB 초기화는 Infra에서 관리한다. 테스트 DB·브로커 격리 조건은 [도구 안내](../../docs/guides/tooling.md#postgresqlredis-환경)를 먼저 확인한다. Docker로 띄운 앱과 같은 DB·Kafka 소비자 그룹을 쓰는 호스트 앱은 함께 실행하지 않는다.
 
 Infra 저장소 루트에서 최초 한 번 `.env`를 만들고 비밀번호를 채운 뒤 실행한다. 기존 `.env`는 덮어쓰지 않는다.
 

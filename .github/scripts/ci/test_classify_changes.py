@@ -32,10 +32,9 @@ class ClassificationTests(unittest.TestCase):
         self.assertFalse(plan["run_tests"])
 
     def test_plan_fragments_move_without_selecting_application_build(self):
-        """계획의 YAML·패치 이동은 문서이며 실제 계약·실행 설정은 기존 검사를 유지한다."""
-        for path in ('docs/exec-plans/active/333/api-changes.yaml',
-                     'docs/worklog/plans/active/333/api-changes.yaml',
-                     'docs/worklog/plans/active/332/compat.patch'):
+        """spec의 YAML·패치 조각은 문서이며 실제 계약·실행 설정은 기존 검사를 유지한다."""
+        for path in ('docs/specs/333-payment/api-changes.yaml',
+                     'docs/specs/332-cart/compat.patch'):
             for change in (Change(path, b'old', None), Change(path, None, b'new')):
                 self.assertEqual(classify([change])['gradle_tasks'], [])
         self.assertTrue(classify([Change('contracts/api/commercecore-service.yaml', b'old', b'new')])['api'])
@@ -331,7 +330,7 @@ class HarnessSelectionTests(unittest.TestCase):
 
     def test_html_assets_are_documents_but_runtime_html_is_built(self):
         """설명용 HTML·그림은 문서이며 실행 리소스는 빌드한다."""
-        for path in ("docs/design-docs/harness-map.html", "docs/assets/map.svg"):
+        for path in ("docs/assets/diagrams/html/refund.html", "docs/assets/map.svg"):
             with self.subTest(path=path):
                 plan = classify([Change(path, None, b"content")])
                 self.assertEqual(plan["gradle_tasks"], [])
@@ -352,7 +351,7 @@ class HarnessSelectionTests(unittest.TestCase):
             ("contracts/events/commerce-payment-group.yaml", False),
             ("contracts/api/common.yaml", False),
             ("services/commercecore-service/src/main/resources/db/migration/V1.sql", False),
-            ("docs/design-docs/flows/new.md", True),
+            ("docs/runbooks/new.md", True),
             ("scripts/verify.py", True),
             (".github/workflows/ci.yml", True),
             (".github/scripts/ci/classify_changes.py", True),

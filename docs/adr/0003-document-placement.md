@@ -1,7 +1,7 @@
 # ADR 0003: 현재 동작은 코드에 두고 문서는 기능별 위치에 둔다
 
 결정 상태: 채택. [ADR 0002](0002-document-layout.md)를 대체한다.
-구현 상태: 기준은 [기록 위치 기준](../guides/documentation.md)에 반영했다. `design-docs/`·`worklog/` 이관과 삭제는 진행 중이다.
+구현 상태: 기준은 [기록 위치 기준](../guides/documentation.md)에 반영했다. `design-docs/`·`worklog/`는 내용을 옮긴 뒤 지웠다. 이전 내용은 git 이력에 있다.
 
 ## 문제
 
@@ -26,4 +26,4 @@ ADR 0002는 서비스 간 흐름과 서비스·모듈별 ERD·업무 설명을 `
 
 - 처음 온 사람은 `README.md`, `ARCHITECTURE.md`, 흐름 그림, 용어집으로 전체를 이해하고, 세부는 코드·계약·ADR로 읽는다.
 - 코드 리뷰에서 주석과 계약 설명의 품질을 함께 본다. 이유가 필요한 곳에 주석이 없으면 리뷰에서 요청한다.
-- 이관하는 동안 `design-docs/`와 `worklog/`에는 새 내용을 추가하지 않는다. 옮긴 문서의 링크와 코드·계약·테스트의 참조 경로를 함께 고친다.
+- 옮긴 문서의 링크와 코드·계약·테스트의 참조 경로를 함께 고쳤다. 런북 SQL은 `StuckRefundRunbookPostgresTest`가 새 경로에서 읽는다.

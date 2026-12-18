@@ -9,9 +9,11 @@
 | 중요한 결정과 대안 | [ADR 목록](adr/README.md) |
 | 무엇을 어디에 쓸지 | [기록 위치 기준](guides/documentation.md) |
 | 작업·코드·테스트 기준 | [작업 절차](guides/workflow.md), [코드](guides/code.md), [테스트](guides/tests.md), [계약](guides/contracts.md), [도구](guides/tooling.md), [작성](guides/writing.md) |
-| 로컬 미들웨어·앱·테스트 연결 | [로컬 실행 환경](design-docs/flows/local-environment.md), [실행 명령](../scripts/local/README.md) |
-| 이관 중인 이전 설계 문서 | [design-docs](design-docs/README.md) |
-| 이관 중인 실행 기록·기술부채 | [워크로그](worklog/README.md) |
+| 흐름 그림 | [SVG](assets/diagrams/svg), [탐색용 HTML](assets/diagrams/html) |
+| 업무 용어 | [용어집](glossary.md) |
+| 사람이 실행하는 절차 | [멈춘 환불](runbooks/payment-stuck-refund.md), [환불 이벤트 DLT](runbooks/kafka-dlt.md), [검색 인덱스 되돌리기](runbooks/catalog-search-alias-rollback.md) |
+| 알고도 미룬 한계 | [기술부채](tech-debt.md) |
+| 로컬 미들웨어·앱·테스트 연결 | [실행 명령](../scripts/local/README.md), [도구](guides/tooling.md#postgresqlredis-환경) |
 
 ## 전체 구조
 
@@ -22,11 +24,12 @@ docs/
 ├── guides/                      # 작업 지침
 ├── templates/                   # 작성 양식
 ├── assets/                      # 흐름 그림(SVG와 탐색용 HTML)
-├── design-docs/                 # 이관 중. 새 내용을 추가하지 않는다
-└── worklog/                     # 이관 중. 새 내용을 추가하지 않는다
+├── runbooks/                    # 사람이 실행하는 절차
+├── glossary.md                  # 업무 용어
+└── tech-debt.md                 # 알고도 미룬 한계
 ```
 
-이관이 끝나면 `specs/`, `reports/`, `runbooks/`, `glossary.md`, `tech-debt.md`를 두고 `design-docs/`와 `worklog/`는 지운다. 각 위치의 역할은 [기록 위치 기준](guides/documentation.md#위치별-역할)에 있다.
+`specs/`(구현 전 합의)와 `reports/`(다시 비교할 측정)는 첫 문서가 생길 때 만든다. 각 위치의 역할은 [기록 위치 기준](guides/documentation.md#위치별-역할)에 있다. 이전 `design-docs/`·`worklog/` 내용은 [ADR 0003](adr/0003-document-placement.md)에 따라 옮긴 뒤 지웠고 git 이력에 있다.
 
 ## 원본과 형식
 

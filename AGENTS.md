@@ -33,9 +33,9 @@ scripts/check-docs.sh                   # MD 링크와 앵커 검사
 | 작업 시작·동기화·검증·인계 | [작업 절차](docs/guides/workflow.md)의 해당 단계 |
 | 코드 수정·리팩토링 | [코드 기준](docs/guides/code.md), 해당 코드의 주석·테스트와 관련 ADR |
 | 테스트·검증 범위 결정 | [테스트 기준](docs/guides/tests.md), [도구](docs/guides/tooling.md)의 해당 환경 |
-| 로컬 앱 실행·미들웨어·외부 테스트 준비 | [로컬 환경](docs/design-docs/flows/local-environment.md), [실행 명령](scripts/local/README.md). 미들웨어와 DB 초기화는 Infra `local/`을 사용한다. |
+| 로컬 앱 실행·미들웨어·외부 테스트 준비 | [실행 명령](scripts/local/README.md), [도구](docs/guides/tooling.md)의 PostgreSQL·Redis·Kafka 절. 미들웨어와 DB 초기화는 Infra `local/`을 사용한다. |
 | API·이벤트 | [계약 기준](docs/guides/contracts.md), 해당 계약과 생산자·소비자 구현 |
-| DB·상태·서비스 간 흐름 | [아키텍처](ARCHITECTURE.md), 해당 마이그레이션·엔티티·계약과 관련 ADR. 이관 전 [이전 설계 문서](docs/design-docs/README.md)는 코드와 다를 수 있다 |
+| DB·상태·서비스 간 흐름 | [아키텍처](ARCHITECTURE.md), 해당 마이그레이션·엔티티·계약과 관련 [ADR](docs/adr/README.md), [흐름 그림](docs/assets/diagrams/svg) |
 | 이슈·브랜치·커밋·PR | [작성 기준](docs/guides/writing.md), [템플릿](docs/templates/README.md) 중 작성할 종류 |
 | 수용 기준·결정·spec·기록 | [기록 위치 기준](docs/guides/documentation.md), [문서 지도](docs/README.md)의 작성·갱신·완료 기준 |
 | 리뷰 | 변경 대상 규칙과 [리뷰 절차](docs/guides/workflow.md#리뷰와-전달) |
