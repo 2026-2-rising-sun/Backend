@@ -491,7 +491,9 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
         long plain = product("니트 속성 없음", 1000, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
         indexed();
 
-        assertThat(filtered(Map.of("brand", "나이키"), "").path("items")).hasSize(2);
+        JsonNode nike = filtered(Map.of("brand", "나이키"), "").path("items");
+        assertThat(nike).hasSize(2);
+        nike.forEach(item -> assertThat(item.path("brandName").asText()).isEqualTo("나이키"));
         assertThat(allIds(Map.of("brand", "나이키", "onSale", "true", "deliveryType", "TODAY")))
                 .containsExactlyInAnyOrderElementsOf(expected);
         assertThat(allIds(Map.of("onSale", "true"))).hasSize(5);
