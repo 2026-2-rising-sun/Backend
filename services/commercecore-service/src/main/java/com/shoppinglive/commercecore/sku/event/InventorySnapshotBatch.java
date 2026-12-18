@@ -7,6 +7,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 가용 재고가 바뀐 SKU의 최신 수량을 주기마다 모아 이벤트로 남긴다. 바뀔 때마다 보내지 않는 이유와 표시 지연은 ADR 0334에 있다. */
 @Component
 @RequiredArgsConstructor
 public class InventorySnapshotBatch {

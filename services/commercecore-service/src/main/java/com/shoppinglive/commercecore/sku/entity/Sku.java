@@ -58,6 +58,7 @@ public class Sku {
     @Column(name = "inventory_version", nullable = false)
     private long inventoryVersion;
 
+    // 마지막 재고 이벤트 뒤 가용 재고가 바뀌었는지. InventorySnapshotBatch가 이벤트를 남긴 뒤 지운다.
     @Column(name = "inventory_dirty", nullable = false)
     private boolean inventoryDirty;
 
