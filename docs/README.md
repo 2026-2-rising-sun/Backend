@@ -1,66 +1,51 @@
 # Backend 문서 지도
 
-서비스 간 흐름, 서비스·모듈별 ERD와 API, 결정 이유, 실제 작업 결과를 찾는 진입점이다.
+문서 위치와 작성·갱신 기준을 찾는 진입점이다. 무엇을 어디에 쓸지는 [기록 위치 기준](guides/documentation.md)을 따른다.
 
 | 보고 싶은 것 | 위치 |
 |---|---|
-| 서비스 간 정상·예외·복구 흐름 | [흐름과 서비스 설계](design-docs/README.md) |
-| 서비스·모듈별 ERD와 API | [서비스 목록](design-docs/README.md#서비스별-설계) |
+| 서비스 경계와 원본 소유 | [아키텍처](../ARCHITECTURE.md) |
+| API·이벤트 약속 | `contracts/api/`, `contracts/events/` |
 | 중요한 결정과 대안 | [ADR 목록](adr/README.md) |
-| 장기 보존한 검증 결과·인계 | [워크로그](worklog/README.md) |
+| 무엇을 어디에 쓸지 | [기록 위치 기준](guides/documentation.md) |
 | 작업·코드·테스트 기준 | [작업 절차](guides/workflow.md), [코드](guides/code.md), [테스트](guides/tests.md), [계약](guides/contracts.md), [도구](guides/tooling.md), [작성](guides/writing.md) |
 | 로컬 미들웨어·앱·테스트 연결 | [로컬 실행 환경](design-docs/flows/local-environment.md), [실행 명령](../scripts/local/README.md) |
+| 이관 중인 이전 설계 문서 | [design-docs](design-docs/README.md) |
+| 이관 중인 실행 기록·기술부채 | [워크로그](worklog/README.md) |
 
 ## 전체 구조
 
 ```text
 docs/
 ├── README.md
-├── design-docs/
-│   ├── flows/                   # 서비스 간 호출·이벤트·실패·복구
-│   └── services/
-│       ├── commercecore/        # 전체 개요·ERD와 SKU/Cart/Order/Coupon
-│       ├── payment/             # 현재 구현과 재설계 목표를 구분
-│       ├── catalog/
-│       ├── member/
-│       ├── live/
-│       ├── notification/
-│       └── common-module/
 ├── adr/                         # 결정과 이유
-├── worklog/                     # 장기 보존할 실행 근거
-│   └── plans/                   # 진행 중 계획과 기술부채
 ├── guides/                      # 작업 지침
 ├── templates/                   # 작성 양식
-└── assets/                      # 현재 문서에 쓰는 자산
+├── assets/                      # 흐름 그림(SVG와 탐색용 HTML)
+├── design-docs/                 # 이관 중. 새 내용을 추가하지 않는다
+└── worklog/                     # 이관 중. 새 내용을 추가하지 않는다
 ```
+
+이관이 끝나면 `specs/`, `reports/`, `runbooks/`, `glossary.md`, `tech-debt.md`를 두고 `design-docs/`와 `worklog/`는 지운다. 각 위치의 역할은 [기록 위치 기준](guides/documentation.md#위치별-역할)에 있다.
 
 ## 원본과 형식
 
 - 모든 문서는 MD 한 파일로 작성한다. HTML 사본이나 생성 문서를 저장소에 두지 않는다. 예외로 구조·흐름 그림은 README에 쓰는 SVG를 `assets/diagrams/svg/`에, 같은 그림의 탐색용 HTML을 `assets/diagrams/html/`에 둔다.
-- API·이벤트는 `contracts/api/`, `contracts/events/` YAML이 원본이다. 설계 문서는 경로·필드를 복사하지 않고 계약을 링크한다.
-- 전체 서비스 경계는 [아키텍처](../ARCHITECTURE.md), API·이벤트 계약 원본은 `contracts/`에서 관리한다. 단순 화면 확인 캡처는 저장소에 상시 보관하지 않는다.
+- API·이벤트는 `contracts/api/`, `contracts/events/` YAML이 원본이다. 문서는 경로·필드를 복사하지 않고 계약을 링크한다.
+- 전체 서비스 경계는 [아키텍처](../ARCHITECTURE.md)에서 관리한다. 단순 화면 확인 캡처는 저장소에 상시 보관하지 않는다.
 
 ## 기록 작성 조건
 
-| 상황 | 작성할 내용 |
-|---|---|
-| 현재 구조·업무 규칙·상태·실패 처리 | 해당 흐름 또는 서비스·모듈 설계 |
-| 지속적인 구조·기술·책임 결정 | ADR에 문제·대안·선택 이유·영향. 현재 설계는 링크 |
-| 일반 코드·문서 변경 | PR에 검증 명령·결과·미실행과 한계 |
-| 재현·감사·인계를 위해 장기 보존할 실행 근거 | 워크로그에 환경·명령·결과·실패·남은 일. PR에서는 해당 기록을 링크 |
-| 단계별 수용 기준·인계 | 기존 이슈나 활성 계획을 갱신한다. 추가 인계가 필요할 때만 별도 계획을 작성한다. |
-| 단순 질의응답 | 별도 기록 없음 |
-
-같은 내용을 세 문서에 반복하지 않는다. 설계는 현재 동작, ADR은 선택 이유, 워크로그는 실제 실행 결과를 소유한다. 실행 계획·수용 기준이 남은 기존 자료는 경로를 옮겨 보존하며 기능 작업을 완료 처리하지 않는다.
+[기록 위치 기준](guides/documentation.md)을 따른다. 현재 동작은 코드·주석·계약에 두고 MD로 다시 설명하지 않는다. 결정은 ADR, 한 번 확인한 검증은 PR, 다시 비교할 측정은 reports, 사람이 실행하는 절차는 runbooks에 쓴다. 단순 질의응답은 따로 기록하지 않는다.
 
 ## 작성·갱신·완료
 
-1. 기존 주제의 원본을 찾아 수정한다. 새 주제는 MD로 추가한다.
-2. 서비스 간 흐름은 정상 처리와 타임아웃·중복·역순·부분 실패·재시도·복구, 트랜잭션 경계를 확인한다. ERD는 DDL·엔티티와 관계·키·제약을 대조한다.
-3. 수용 기준은 구현 전에 이슈나 계획에서 합의하고, 구현 뒤에는 테스트 이름에 남긴다. 한 기준을 여러 테스트가 확인하면 `@DisplayName`에 같은 ID(예: `[PAY-CREATE-03]`)를 붙인다. 별도 요구사항 문서는 두지 않는다.
-4. ADR 채택과 구현 완료를 구분한다. 실행 결과·실패·미실행은 PR이나 해당 실행 기록에 남긴다.
+1. [기록 위치 기준](guides/documentation.md#정하는-순서)으로 위치를 정하고, 기존 원본이 있으면 그곳을 고친다.
+2. 서비스 사이의 약속이 바뀌면 계약을, 서비스 경계가 바뀌면 아키텍처와 흐름 그림을, 결정이 바뀌면 ADR을 같은 변경에서 고친다.
+3. 수용 기준은 구현 전에 이슈나 spec에서 합의하고, 구현 뒤에는 테스트 이름에 남긴다. 한 기준을 여러 테스트가 확인하면 `@DisplayName`에 같은 ID(예: `[PAY-CREATE-03]`)를 붙인다. 별도 요구사항 문서는 두지 않는다.
+4. ADR 채택과 구현 완료를 구분한다. 실행 결과·실패·미실행은 PR에 남긴다.
 5. 변경에 선택된 문서 검사를 실행한다.
-6. 완료한 계획은 결과를 설계·워크로그에 반영한 뒤 삭제한다. 미완료 범위는 이슈로 남긴다.
+6. spec은 마지막 구현 PR에서 지운다. 남길 결정은 ADR로, 미완료 범위는 이슈로 옮긴다.
 
 ## 자동 검사와 사람의 검토
 

@@ -3,7 +3,8 @@
 | ADR | 내용 | 상태 |
 |---|---|---|
 | [0001](0001-document-harness.md) | 행동 기준·현재 지식·실행 기록 연결 | 채택(HTML 부분 정정) |
-| [0002](0002-document-layout.md) | 흐름·서비스 설계·결정·실행 기록으로 문서 구성 | 채택(MD 단일 원본으로 정정) |
+| [0002](0002-document-layout.md) | 흐름·서비스 설계·결정·실행 기록으로 문서 구성 | 대체됨(0003) |
+| [0003](0003-document-placement.md) | 현재 동작은 코드에, 문서는 기능별 위치에 | 채택 |
 | [0331](0331-order-snapshot-lifecycle.md) | 주문 스냅샷과 결제 시점 예약 | 채택 |
 | [0332](0332-cart-sku-boundary.md) | 장바구니 회원·SKU 구분과 결제 성공 후 정리 | 채택 |
 | [0333](0333-product-sku-boundary.md) | Product 표현 정보와 전체 판매 제어 | 대체됨(Catalog로 이동) |
