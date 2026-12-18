@@ -65,7 +65,7 @@ public record OrderResponse(
                 order.totalAmount(),
                 order.discountAmount(),
                 order.shippingFee(),
-                order.totalAmount() - order.discountAmount() + order.shippingFee(),
+                order.paymentAmount(),
                 order.createdAt(),
                 order.expiresAt(),
                 // 거절이 확인된 주문은 processingExpiresAt을 비우므로, 남아 있으면 결과를 모른 채 끝난 것이다.

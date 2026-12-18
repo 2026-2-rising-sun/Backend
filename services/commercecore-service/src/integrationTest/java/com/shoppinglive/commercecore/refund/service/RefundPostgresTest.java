@@ -445,18 +445,28 @@ class RefundPostgresTest {
 
     @Test
     @DisplayName("일부 품목만 환불하면 배송비를 넣지 않고 판매자의 마지막 품목을 환불하는 요청에 한 번만 넣는다")
-    void includesShippingWithLastItemOnce() {
+    void includesShippingWithLastItemOnce() throws Exception {
         withShipping();
         assertThat(refunds.requestRefund(command("a", item(10, 1))).amount()).isEqualTo(1000);
         assertThat(shippingTotal()).isZero();
         var last = refunds.requestRefund(command("b", item(30, 1)));
         assertThat(last.amount()).isEqualTo(4000);
+        assertThat(last.shippingAmount()).isEqualTo(3000);
         assertThat(shippingTotal()).isEqualTo(3000);
         var other = refunds.requestRefund(command("c", item(20, 1)));
         assertThat(other.amount()).isEqualTo(4000);
         assertThat(shippingTotal()).isEqualTo(6000);
         apply(last, RefundStatus.SUCCEEDED);
         apply(other, RefundStatus.SUCCEEDED);
+        List<Long> shippingAmounts = new ArrayList<>();
+        for (String payload :
+                jdbc.queryForList(
+                        "SELECT payload FROM event_outbox WHERE event_type='OrderRefunded'",
+                        String.class)) {
+            shippingAmounts.add(
+                    objectMapper.readTree(payload).at("/payload/refund/shippingAmount").asLong(-1));
+        }
+        assertThat(shippingAmounts).containsExactlyInAnyOrder(3000L, 3000L);
     }
 
     @Test

@@ -463,6 +463,7 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
         JsonNode receipt = data(refund(orderNumber, orderItemId, 1));
         assertThat(receipt.path("status").asText()).isEqualTo("PENDING");
         assertThat(receipt.path("amount").asLong()).isEqualTo(1000);
+        assertThat(receipt.path("shippingAmount").asLong()).isZero();
         expectQuantities(orderNumber, 0, 1);
         expectError(refund(orderNumber, orderItemId, 2), 409, "REFUND_NOT_ALLOWED");
         read("/v1/orders/{number}/refunds", orderNumber)
@@ -472,12 +473,16 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
         applyRefundResult(receipt, orderNumber, RefundStatus.SUCCEEDED, 1000);
         expectQuantities(orderNumber, 1, 1);
         JsonNode failed = data(refund(orderNumber, orderItemId, 1));
+        assertThat(failed.path("amount").asLong()).isEqualTo(4000);
+        assertThat(failed.path("shippingAmount").asLong()).isEqualTo(3000);
         applyRefundResult(failed, orderNumber, RefundStatus.FAILED, 0);
         expectQuantities(orderNumber, 1, 1);
         read("/v1/orders/{number}/refunds", orderNumber)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(2))
                 .andExpect(jsonPath("$.data[0].status").value("FAILED"))
+                .andExpect(jsonPath("$.data[0].shippingAmount").value(3000))
+                .andExpect(jsonPath("$.data[1].shippingAmount").value(0))
                 .andExpect(jsonPath("$.data[1].status").value("SUCCEEDED"))
                 .andExpect(jsonPath("$.data[1].amount").value(1000))
                 .andExpect(jsonPath("$.data[1].completedAt").isNotEmpty())

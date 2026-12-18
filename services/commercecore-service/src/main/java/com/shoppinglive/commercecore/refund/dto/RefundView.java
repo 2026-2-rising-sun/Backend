@@ -11,6 +11,7 @@ public record RefundView(
         long requestId,
         RefundStatus status,
         long amount,
+        long shippingAmount,
         Instant requestedAt,
         Instant completedAt,
         List<Item> items) {
@@ -23,6 +24,7 @@ public record RefundView(
                 refundItems.stream()
                         .mapToLong(item -> item.getRefundAmount() + item.getShippingAmount())
                         .sum(),
+                refundItems.stream().mapToLong(RefundItem::getShippingAmount).sum(),
                 request.getCreatedAt(),
                 request.getStatus() == RefundStatus.PENDING ? null : request.getUpdatedAt(),
                 refundItems.stream()

@@ -67,8 +67,9 @@ public class RefundService {
             if (!fingerprint.equals(request.getRequestFingerprint())) {
                 throw new RefundConflictException("같은 키의 환불 대상 또는 수량이 다릅니다.");
             }
+            List<RefundItem> existing = findItems(request.getId());
             return new RefundReceipt(
-                    request.getId(), request.getStatus(), total(findItems(request.getId())));
+                    request.getId(), request.getStatus(), total(existing), shippingTotal(existing));
         }
 
         OrderRefundService.LockedOrder order = orderRefundService.lockOrder(memberId, orderNumber);
@@ -100,7 +101,8 @@ public class RefundService {
         long amount = total(refundItems);
         refundRequestOutbox.record(
                 request.getId(), orderNumber, amount, sellerAmounts(orderItems, refundItems), now);
-        return new RefundReceipt(request.getId(), request.getStatus(), amount);
+        return new RefundReceipt(
+                request.getId(), request.getStatus(), amount, shippingTotal(refundItems));
     }
 
     static boolean isWithinRefundPeriod(Instant paidAt, Instant now) {
@@ -182,6 +184,7 @@ public class RefundService {
                 new OrderRefund(
                         request.getId(),
                         total(refundItems),
+                        shippingTotal(refundItems),
                         request.getUpdatedAt(),
                         refundedItems));
         succeededQuantitiesByItemId.forEach(orderRefundService::recordRefund);
@@ -312,6 +315,10 @@ public class RefundService {
         return refundItems.stream()
                 .mapToLong(item -> Math.addExact(item.getRefundAmount(), item.getShippingAmount()))
                 .reduce(0L, Math::addExact);
+    }
+
+    private static long shippingTotal(List<RefundItem> refundItems) {
+        return refundItems.stream().mapToLong(RefundItem::getShippingAmount).sum();
     }
 
     private static boolean hasText(String value, int maxLength) {
