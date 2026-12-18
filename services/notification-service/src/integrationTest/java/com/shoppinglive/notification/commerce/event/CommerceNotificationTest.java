@@ -57,7 +57,7 @@ class CommerceNotificationTest {
     }
 
     @Test
-    @DisplayName("결제 완료를 한 건 저장하고 같은 이벤트의 재전달은 무시한다")
+    @DisplayName("[NOTI-ORDER-01][NOTI-ORDER-02] 결제 완료를 한 건 저장하고 같은 이벤트의 재전달은 무시한다")
     void paymentDeduplicatesAndIncludesProduct() throws Exception {
         var event = event("OrderPaid", Map.of("paidAt", "2026-10-17T00:00:00Z"));
         orderListener.consume(record(event, ORDER_KEY));
@@ -80,7 +80,7 @@ class CommerceNotificationTest {
     }
 
     @Test
-    @DisplayName("거절·만료·부분 환불을 구분하고 환불 상세 식별자를 보존한다")
+    @DisplayName("[NOTI-ORDER-03][NOTI-ORDER-05][NOTI-ORDER-06] 거절·만료·부분 환불을 구분하고 환불 상세 식별자를 보존한다")
     void terminalResultsAndRefundLink() throws Exception {
         orderListener.consume(record(declined("잔액이 부족합니다.", true), ORDER_KEY));
         orderListener.consume(record(declined(null, false), ORDER_KEY));
@@ -115,7 +115,8 @@ class CommerceNotificationTest {
     }
 
     @Test
-    @DisplayName("서비스를 나누기 전의 쿠폰 이벤트와 opaque 쿠폰 ID를 허용하며 사용 만료 시각을 안내한다")
+    @DisplayName(
+            "[NOTI-COUPON-01][NOTI-COUPON-02] 서비스를 나누기 전의 쿠폰 이벤트와 opaque 쿠폰 ID를 허용하며 사용 만료 시각을 안내한다")
     void couponKeepsOpaqueId() throws Exception {
         Map<String, Object> envelope = event("CouponIssued", Map.of());
         envelope.put("source", "commerce-service");
@@ -140,7 +141,7 @@ class CommerceNotificationTest {
     }
 
     @Test
-    @DisplayName("결제 시작, 쿠폰 표시, 모르는 이벤트는 알림을 만들지 않는다")
+    @DisplayName("[NOTI-ORDER-04][NOTI-COUPON-03] 결제 시작, 쿠폰 표시, 모르는 이벤트는 알림을 만들지 않는다")
     void ignoresUnusedEvents() throws Exception {
         for (String type : List.of("OrderPaymentStarted", "FutureEvent")) {
             orderListener.consume(record(event(type, Map.of()), ORDER_KEY));
@@ -151,7 +152,7 @@ class CommerceNotificationTest {
     }
 
     @Test
-    @DisplayName("잘못된 key·금액·봉투는 저장 전에 거부한다")
+    @DisplayName("[NOTI-ORDER-07] 잘못된 key·금액·봉투는 저장 전에 거부한다")
     void rejectsInvalidBeforeWrite() throws Exception {
         var valid = event("OrderPaid", Map.of());
         assertInvalid(valid, "order:1");

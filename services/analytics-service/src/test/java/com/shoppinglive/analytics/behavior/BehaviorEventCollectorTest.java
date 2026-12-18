@@ -71,7 +71,8 @@ class BehaviorEventCollectorTest {
     }
 
     @Test
-    @DisplayName("한 요청 안의 같은 eventId는 한 번만 보내고 틀린 항목만 rejected로 센다")
+    @DisplayName(
+            "[ANA-BEHAVIOR-01][ANA-BEHAVIOR-02] 한 요청 안의 같은 eventId는 한 번만 보내고 틀린 항목만 rejected로 센다")
     void sendsEventIdOncePerRequest() {
         String eventId = "7b0e2c1a-4f1d-4c2e-9a51-3d7f6c0b8e21";
         var result =
@@ -87,7 +88,7 @@ class BehaviorEventCollectorTest {
     }
 
     @Test
-    @DisplayName("메시지는 행동 토픽, eventId 키, 공통 봉투 본문이며 개인정보 항목이 없다")
+    @DisplayName("[ANA-BEHAVIOR-06] 메시지는 행동 토픽, eventId 키, 공통 봉투 본문이며 개인정보 항목이 없다")
     void sendsEnvelopeWithoutPersonalData() throws Exception {
         ObjectNode item =
                 event("7b0e2c1a-4f1d-4c2e-9a51-3d7f6c0b8e21", "PURCHASE_CLICK")
@@ -133,7 +134,7 @@ class BehaviorEventCollectorTest {
     }
 
     @Test
-    @DisplayName("브로커가 저장을 확인하지 못하면 503이다")
+    @DisplayName("[ANA-BEHAVIOR-07] 브로커가 저장을 확인하지 못하면 503이다")
     void failsWhenBrokerDoesNotConfirm() {
         producer.sendException = new TimeoutException("브로커 응답 없음");
 

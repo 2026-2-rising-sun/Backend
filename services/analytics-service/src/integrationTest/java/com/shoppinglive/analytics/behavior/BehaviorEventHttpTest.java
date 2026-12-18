@@ -108,7 +108,7 @@ class BehaviorEventHttpTest extends AnalyticsSecuritySupport {
     }
 
     @Test
-    @DisplayName("비회원 묶음은 202로 받고 틀린 항목만 rejected로 센다")
+    @DisplayName("[ANA-BEHAVIOR-02] 비회원 묶음은 202로 받고 틀린 항목만 rejected로 센다")
     void acceptsAnonymousBatchAndCountsRejectedItems() throws Exception {
         send(
                         body(
@@ -126,7 +126,7 @@ class BehaviorEventHttpTest extends AnalyticsSecuritySupport {
     }
 
     @Test
-    @DisplayName("한 요청에 같은 eventId가 두 번 있으면 한 번만 보내고 둘 다 accepted로 센다")
+    @DisplayName("[ANA-BEHAVIOR-01] 한 요청에 같은 eventId가 두 번 있으면 한 번만 보내고 둘 다 accepted로 센다")
     void sendsSameEventIdOnce() throws Exception {
         ObjectNode event = pageView();
         send(body(event, event), null)
@@ -148,7 +148,7 @@ class BehaviorEventHttpTest extends AnalyticsSecuritySupport {
     }
 
     @Test
-    @DisplayName("틀리거나 만료된 토큰은 401이고 보내지 않는다")
+    @DisplayName("[ANA-BEHAVIOR-05] 틀리거나 만료된 토큰은 401이고 보내지 않는다")
     void rejectsInvalidOrExpiredToken() throws Exception {
         String expired =
                 "Bearer "
@@ -166,7 +166,7 @@ class BehaviorEventHttpTest extends AnalyticsSecuritySupport {
     }
 
     @Test
-    @DisplayName("본문 형식이 틀리거나 50건 또는 64KB를 넘으면 400이고 보내지 않는다")
+    @DisplayName("[ANA-BEHAVIOR-03] 본문 형식이 틀리거나 50건 또는 64KB를 넘으면 400이고 보내지 않는다")
     void rejectsMalformedOrOversizedBody() throws Exception {
         for (String malformed :
                 List.of("{", "[]", "{}", "{\"events\":{}}", "", "{\"events\":[]} xyz")) {
@@ -192,7 +192,7 @@ class BehaviorEventHttpTest extends AnalyticsSecuritySupport {
     }
 
     @Test
-    @DisplayName("JSON 이 아닌 형식(text/plain)으로 보내면 415이고 보내지 않는다")
+    @DisplayName("[ANA-BEHAVIOR-04] JSON 이 아닌 형식(text/plain)으로 보내면 415이고 보내지 않는다")
     void rejectsNonJsonContentType() throws Exception {
         mvc.perform(post(PATH).contentType(MediaType.TEXT_PLAIN).content(body(pageView())))
                 .andExpect(status().isUnsupportedMediaType());
