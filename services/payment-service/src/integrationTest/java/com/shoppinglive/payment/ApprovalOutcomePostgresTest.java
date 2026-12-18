@@ -269,7 +269,7 @@ class ApprovalOutcomePostgresTest extends ApprovalPostgresTestSupport {
 
     @Test
     @DisplayName(
-            "[PAY-CONFIRM-10][PAY-CONFIRM-12] 불명이면 같은 키로 1번 더 부르고(호출 전 기록 1행 추가), 그래도 불명이면 UNKNOWN(10초 뒤 조회, 30분 마감)")
+            "[PAY-CONFIRM-10][PAY-CONFIRM-12][PAY-EVENT-04] 불명이면 같은 키로 1번 더 부르고(호출 전 기록 1행 추가), 그래도 불명이면 UNKNOWN(10초 뒤 조회, 30분 마감)")
     void unknownTwiceBecomesUnknown() {
         ApproveCommand c = newPayment();
         AtomicInteger n = new AtomicInteger();
@@ -340,7 +340,7 @@ class ApprovalOutcomePostgresTest extends ApprovalPostgresTestSupport {
 
     @Test
     @DisplayName(
-            "[PAY-CONFIRM-06][LED-APPROVE-01][PAY-EVENT-01] 같은 결제에 승인 반영이 동시에 와도(조회기와 경합) APPROVED·분개·outbox는 1번이고 취소하지 않는다")
+            "[PAY-CONFIRM-06][LED-APPROVE-01][PAY-EVENT-01][PAY-EVENT-05] 같은 결제에 승인 반영이 동시에 와도(조회기와 경합) APPROVED·분개·outbox는 1번이고 취소하지 않는다")
     void concurrentApplyDoneOnce() throws Exception {
         ApproveCommand c = newPayment();
         when(toss.confirm(anyString(), anyString(), anyLong(), anyString())).thenReturn(unknown());

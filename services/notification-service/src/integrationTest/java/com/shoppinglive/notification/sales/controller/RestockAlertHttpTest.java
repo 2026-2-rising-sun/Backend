@@ -101,7 +101,7 @@ class RestockAlertHttpTest extends NotificationSecuritySupport {
     @Autowired JdbcTemplate jdbc;
 
     @Test
-    @DisplayName("같은 SKU를 두 번 신청해도 성공하고 신청은 하나만 남는다")
+    @DisplayName("[NOTI-RESTOCK-01] 같은 SKU를 두 번 신청해도 성공하고 신청은 하나만 남는다")
     void registeringTwiceKeepsOneAlert() throws Exception {
         register(SKU).andExpect(status().isCreated());
         register(SKU).andExpect(status().isCreated());
@@ -112,7 +112,7 @@ class RestockAlertHttpTest extends NotificationSecuritySupport {
     }
 
     @Test
-    @DisplayName("신청한 적이 없는 SKU를 해제해도 성공한다")
+    @DisplayName("[NOTI-RESTOCK-02] 신청한 적이 없는 SKU를 해제해도 성공한다")
     void unregisteringWithoutRegistrationSucceeds() throws Exception {
         mvc.perform(delete("/v1/restock-alerts/{id}", SKU).header("Authorization", userBearer()))
                 .andExpect(status().isNoContent());
@@ -121,7 +121,7 @@ class RestockAlertHttpTest extends NotificationSecuritySupport {
     }
 
     @Test
-    @DisplayName("skuId나 productId가 없거나 0 이하면 400")
+    @DisplayName("[NOTI-RESTOCK-03] skuId나 productId가 없거나 0 이하면 400")
     void rejectsInvalidRequest() throws Exception {
         mvc.perform(
                         post("/v1/restock-alerts")

@@ -90,7 +90,7 @@ class UnknownPaymentPollerPostgresTest extends RecoveryPostgresTestSupport {
     @ParameterizedTest
     @ValueSource(strings = {"ABORTED", "EXPIRED"})
     @DisplayName(
-            "[PAY-RECOVER-03] 조회가 ABORTED·EXPIRED면 CREATED로 돌아가 결제창·승인 시작·조회 시각을 비운다. 새 결제창으로 다시 결제할 수 있다")
+            "[PAY-RECOVER-03][PAY-EVENT-05] 조회가 ABORTED·EXPIRED면 CREATED로 돌아가 결제창·승인 시작·조회 시각을 비운다. 새 결제창으로 다시 결제할 수 있다")
     void abortedOrExpiredRevertsToCreated(String pgStatus) {
         ApproveCommand c = unknown(Duration.ofSeconds(15));
         tossAnswers(c, new TossResult.Success(withStatus(c, pgStatus)));
