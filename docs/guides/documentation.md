@@ -10,7 +10,7 @@
 | 현재 동작 | 코드로 드러나지 않는 이유·제약 | 주석(`//`, Javadoc, SQL, yml) |
 | 현재 동작 | 서비스 사이의 약속 | `contracts/` YAML |
 | 변경 | 할 일 | GitHub 이슈 |
-| 변경 | 구현 전 합의 | `docs/specs/<이슈번호>-<slug>/`(Spec Kit) |
+| 변경 | 구현 전 합의와 그 기록 | `docs/specs/<이슈번호>-<slug>/`(Spec Kit, 구현 뒤에도 남김) |
 | 변경 | 수용 기준 | 테스트 `@DisplayName`의 ID |
 | 변경 | 알고도 미룬 한계 | `docs/tech-debt.md` |
 | 근거 | 결정 | `docs/adr/` |
@@ -83,7 +83,9 @@
 - `/speckit-specify`를 부를 때 `SPECIFY_FEATURE_DIRECTORY=docs/specs/<이슈번호>-<slug>`를 함께 적는다. 적지 않으면 순번(`001-…`) 폴더가 생긴다.
 - 수용 기준마다 `<영역>-<기능>-NN` ID를 붙인다. 구현하면서 같은 ID를 테스트 `@DisplayName`에 옮긴다. spec 템플릿은 `.specify/templates/overrides/spec-template.md`다.
 - plan의 `contracts/`는 초안이다. 구현 PR에서 저장소의 `contracts/` 원본을 고친다.
-- 마지막 구현 PR에서 `docs/specs/<이슈번호>-<slug>/`를 지운다. 남길 결정은 ADR로, 알면서 미룬 한계는 tech-debt로, 남은 일은 이슈로 옮긴다.
+- 새 spec을 쓰기 전에 `docs/specs/`에서 같은 서비스·기능을 다룬 spec을 찾아 읽는다. 이어지는 작업이면 새 spec의 `**이전 spec**`에 링크하고, 수용 기준 ID는 이전 번호에 이어 매긴다.
+- 마지막 구현 PR에서 spec 폴더를 지우지 않는다. `**상태**`를 `구현 완료(날짜)`와 구현 PR로 바꾸고, 남길 결정은 ADR로, 알면서 미룬 한계는 tech-debt로, 남은 일은 이슈로 옮긴다.
+- 끝난 spec의 본문은 고치지 않는다. 구현 당시의 합의로 남기고, 현재 동작은 코드·계약에서 확인한다. 뒤의 spec이 같은 내용을 바꾸면 이전 spec의 상태 줄에 새 spec 링크만 덧붙인다.
 
 ## 예시
 
