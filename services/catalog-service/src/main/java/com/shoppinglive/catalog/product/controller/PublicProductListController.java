@@ -2,6 +2,7 @@ package com.shoppinglive.catalog.product.controller;
 
 import com.shoppinglive.catalog.client.commercecore.SalesDisplayStatus;
 import com.shoppinglive.catalog.product.dto.PublicProductListResponse;
+import com.shoppinglive.catalog.product.entity.DeliveryType;
 import com.shoppinglive.catalog.product.entity.ProductCategory;
 import com.shoppinglive.catalog.product.service.CatalogQueryService;
 import com.shoppinglive.catalog.product.service.ProductSort;
@@ -37,9 +38,9 @@ public class PublicProductListController {
     }
 
     /**
-     * 판매중·품절 상품을 검색·상태·카테고리·가격 범위·정렬 조건에 맞춰 {@code size} 개까지. 조건을 생략하면 최신순({@code sort=LATEST})과
-     * 같다. 다음 페이지는 응답의 {@code nextCursor} 를 {@code cursor} 로 넘긴다. 범위 밖 size·손상된 cursor 는 400
-     * INVALID_REQUEST.
+     * 판매중·품절 상품을 검색·상태·카테고리·브랜드·세일·배송 유형·가격 범위·정렬 조건에 맞춰 {@code size} 개까지. 조건을 생략하면 최신순({@code
+     * sort=LATEST})과 같다. 다음 페이지는 응답의 {@code nextCursor} 를 {@code cursor} 로 넘긴다. 범위 밖 size·손상된
+     * cursor 는 400 INVALID_REQUEST.
      */
     @GetMapping
     public ApiResponse<PublicProductListResponse> list(
@@ -48,6 +49,9 @@ public class PublicProductListController {
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "status", required = false) SalesDisplayStatus status,
             @RequestParam(name = "category", required = false) ProductCategory category,
+            @RequestParam(name = "brand", required = false) String brand,
+            @RequestParam(name = "onSale", required = false) Boolean onSale,
+            @RequestParam(name = "deliveryType", required = false) DeliveryType deliveryType,
             @RequestParam(name = "minPrice", required = false) Long minPrice,
             @RequestParam(name = "maxPrice", required = false) Long maxPrice,
             @RequestParam(name = "sort", required = false) ProductSort sort) {
@@ -57,6 +61,17 @@ public class PublicProductListController {
                     ErrorCode.INVALID_REQUEST, "size 는 1~" + MAX_SIZE + " 이어야 합니다.");
         }
         return ApiResponse.ok(
-                catalog.list(query, status, category, minPrice, maxPrice, sort, cursor, pageSize));
+                catalog.list(
+                        query,
+                        status,
+                        category,
+                        brand,
+                        onSale,
+                        deliveryType,
+                        minPrice,
+                        maxPrice,
+                        sort,
+                        cursor,
+                        pageSize));
     }
 }

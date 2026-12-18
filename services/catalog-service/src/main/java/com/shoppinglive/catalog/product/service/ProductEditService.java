@@ -65,6 +65,10 @@ public class ProductEditService {
                 !name.equals(current.name())
                         || !description.equals(current.description())
                         || !imageKey.equals(current.imageKey());
+        String brandName =
+                request.brandName() == null
+                        ? current.brandName()
+                        : ProductText.brandName(request.brandName());
         ManagedProduct updated =
                 new ManagedProduct(
                         current.productId(),
@@ -73,6 +77,13 @@ public class ProductEditService {
                         description,
                         imageKey,
                         request.category() == null ? current.category() : request.category(),
+                        brandName,
+                        request.originalPrice() == null
+                                ? current.originalPrice()
+                                : request.originalPrice(),
+                        request.deliveryType() == null
+                                ? current.deliveryType()
+                                : request.deliveryType(),
                         current.status(),
                         displayChanged ? current.version() + 1 : current.version(),
                         false);

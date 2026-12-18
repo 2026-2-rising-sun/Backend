@@ -38,6 +38,8 @@ public final class ProductDisplays {
      * name과 imageUrl은 version의 값이고 options는 현재 표기다. 같은 SKU의 여러 버전은 version으로 구분한다.
      *
      * @param orderable 상품이 지금 새 주문을 받을 수 있는지. 어느 버전을 조회해도 같다
+     * @param brandName 상품의 현재 브랜드명. 없으면 null
+     * @param originalPrice 상품의 현재 정가. 없으면 null
      */
     public record Display(
             long skuId,
@@ -45,5 +47,7 @@ public final class ProductDisplays {
             String name,
             String imageUrl,
             boolean orderable,
+            String brandName,
+            Long originalPrice,
             List<SkuOption> options) {}
 }

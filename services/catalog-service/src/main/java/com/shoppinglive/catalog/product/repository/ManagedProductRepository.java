@@ -4,6 +4,7 @@ import com.shoppinglive.catalog.product.dto.ProductDisplays;
 import com.shoppinglive.catalog.product.dto.RegisterProductRequest.InitialSku;
 import com.shoppinglive.catalog.product.dto.SellerProductResponse;
 import com.shoppinglive.catalog.product.dto.SkuOption;
+import com.shoppinglive.catalog.product.entity.DeliveryType;
 import com.shoppinglive.catalog.product.entity.ManagedProduct;
 import com.shoppinglive.catalog.product.entity.OptionType;
 import com.shoppinglive.catalog.product.entity.ProductCategory;
@@ -32,13 +33,14 @@ import org.springframework.stereotype.Repository;
 public class ManagedProductRepository {
     private static final String SELECT_PRODUCT =
             """
-            SELECT id, seller_id, name, description, image_key, category, publication_status, version,
-                   deleted_at IS NOT NULL AS deleted
+            SELECT id, seller_id, name, description, image_key, category, brand_name, original_price, delivery_type,
+                   publication_status, version, deleted_at IS NOT NULL AS deleted
             FROM product WHERE registration_key IS NOT NULL AND
             """;
     private static final RowMapper<ManagedProduct> PRODUCT =
             (rs, row) -> {
                 String category = rs.getString("category");
+                String delivery = rs.getString("delivery_type");
                 return new ManagedProduct(
                         rs.getLong("id"),
                         rs.getString("seller_id"),
@@ -46,6 +48,9 @@ public class ManagedProductRepository {
                         rs.getString("description"),
                         rs.getString("image_key"),
                         category == null ? null : ProductCategory.valueOf(category),
+                        rs.getString("brand_name"),
+                        rs.getObject("original_price", Long.class),
+                        delivery == null ? null : DeliveryType.valueOf(delivery),
                         PublicationStatus.valueOf(rs.getString("publication_status")),
                         rs.getInt("version"),
                         rs.getBoolean("deleted"));
@@ -109,15 +114,18 @@ public class ManagedProductRepository {
             String name,
             String description,
             String imageKey,
-            ProductCategory category) {
+            ProductCategory category,
+            String brandName,
+            Long originalPrice,
+            DeliveryType deliveryType) {
         Long productId =
                 jdbc.queryForObject("SELECT nextval('product_id_seq')", Map.of(), Long.class);
         jdbc.update(
                 """
                 INSERT INTO product (id, seller_id, registration_key, name, description, image_key, category,
-                                     publication_status, version, created_at, updated_at)
+                                     brand_name, original_price, delivery_type, publication_status, version, created_at, updated_at)
                 VALUES (:id, :seller, :key, :name, :description, :image, :category,
-                        'PREPARING', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                        :brand, :originalPrice, :delivery, 'PREPARING', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                 """,
                 new MapSqlParameterSource("id", productId)
                         .addValue("seller", sellerId)
@@ -125,17 +133,23 @@ public class ManagedProductRepository {
                         .addValue("name", name)
                         .addValue("description", description)
                         .addValue("image", imageKey)
-                        .addValue("category", category == null ? null : category.name()));
+                        .addValue("category", category == null ? null : category.name())
+                        .addValue("brand", brandName)
+                        .addValue("originalPrice", originalPrice)
+                        .addValue("delivery", deliveryType == null ? null : deliveryType.name()));
         saveHistory(productId);
         return productId;
     }
 
-    /** 이름·설명·사진·카테고리와 버전을 바꾸고 검색에 반영하도록 한다. 버전이 올라간 수정은 {@link #saveHistory}도 함께 부른다. */
+    /**
+     * 이름·설명·사진·카테고리·브랜드명·정가·배송 유형과 버전을 바꾸고 검색에 반영하도록 한다. 버전이 올라간 수정은 {@link #saveHistory}도 함께 부른다.
+     */
     public void updateProduct(ManagedProduct product) {
         jdbc.update(
                 """
                 UPDATE product SET name = :name, description = :description, image_key = :image,
-                       category = :category, version = :version, updated_at = CURRENT_TIMESTAMP
+                       category = :category, brand_name = :brand, original_price = :originalPrice,
+                       delivery_type = :delivery, version = :version, updated_at = CURRENT_TIMESTAMP
                 WHERE id = :id
                 """,
                 new MapSqlParameterSource("id", product.productId())
@@ -145,6 +159,13 @@ public class ManagedProductRepository {
                         .addValue(
                                 "category",
                                 product.category() == null ? null : product.category().name())
+                        .addValue("brand", product.brandName())
+                        .addValue("originalPrice", product.originalPrice())
+                        .addValue(
+                                "delivery",
+                                product.deliveryType() == null
+                                        ? null
+                                        : product.deliveryType().name())
                         .addValue("version", product.version()));
         requestIndexing(product.productId());
     }
@@ -295,7 +316,7 @@ public class ManagedProductRepository {
                 jdbc.query(
                         """
                         SELECT s.sku_id, h.product_version, h.name, h.image_key, p.publication_status,
-                               p.deleted_at IS NOT NULL AS deleted
+                               p.deleted_at IS NOT NULL AS deleted, p.brand_name, p.original_price
                         FROM display_sku s
                         JOIN product_display_history h ON h.product_id = s.product_id
                         JOIN product p ON p.id = s.product_id
@@ -321,7 +342,7 @@ public class ManagedProductRepository {
                 jdbc.query(
                         """
                         SELECT s.sku_id, p.version AS product_version, p.name, p.image_key, p.publication_status,
-                               p.deleted_at IS NOT NULL AS deleted
+                               p.deleted_at IS NOT NULL AS deleted, p.brand_name, p.original_price
                         FROM display_sku s
                         JOIN product p ON p.id = s.product_id
                         WHERE s.sku_id IN (:ids)
@@ -346,6 +367,8 @@ public class ManagedProductRepository {
                 !rs.getBoolean("deleted")
                         && PublicationStatus.valueOf(rs.getString("publication_status"))
                                 .orderable(),
+                rs.getString("brand_name"),
+                rs.getObject("original_price", Long.class),
                 List.of());
     }
 
@@ -361,6 +384,8 @@ public class ManagedProductRepository {
                                         row.name(),
                                         row.imageKey(),
                                         row.orderable(),
+                                        row.brandName(),
+                                        row.originalPrice(),
                                         options.getOrDefault(row.skuId(), List.of())))
                 .toList();
     }
@@ -504,6 +529,8 @@ public class ManagedProductRepository {
             String name,
             String imageKey,
             boolean orderable,
+            String brandName,
+            Long originalPrice,
             List<SkuOption> options) {}
 
     public record CategoryRow(long productId, String category) {}

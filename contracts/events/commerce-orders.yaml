@@ -71,7 +71,7 @@ components:
             orderId: 9001
             orderNumber: PG-3f1f6a0e-58a4-4d3b-8e61-0c7d5a9b2e10
             memberId: 11111111-1111-4111-8111-111111111111
-            amounts: &amounts {total: 50000, discount: 5000, paid: 45000}
+            amounts: &amounts {total: 50000, discount: 5000, shipping: 3000, paid: 48000}
             items: &items
             - orderItemId: 70001
               skuId: 505
@@ -219,7 +219,8 @@ components:
             status: PAID
             refund:
               refundId: 81001
-              amount: 45000
+              amount: 48000
+              shippingAmount: 3000
               completedAt: '2026-12-19T01:00:00Z'
               items:
               - {orderItemId: 70001, quantity: 2, amount: 45000, couponRestored: true}
@@ -270,12 +271,19 @@ components:
           description: 이 이벤트를 반영한 뒤의 주문 상태. 환불은 주문이 아니라 품목 상태를 바꾸므로 PAID로 남는다.
         amounts:
           type: object
-          required: [total, discount, paid]
-          description: 주문할 때의 금액. paid는 total에서 discount를 뺀 값이며 환불해도 바뀌지 않는다.
+          required: [total, discount, shipping, paid]
+          description: >-
+            주문할 때의 금액. paid는 실제 결제 금액(total − discount + shipping, 배송비 포함)이며 환불해도 바뀌지 않는다.
+            배송비는 판매자별 3,000원이고 같은 판매자 상품은 한 묶음이라 판매자당 1회만 붙는다. 무료배송 기준은 없다.
+            매출 집계 기준: 판매자 매출은 품목 금액(수량 × 단가 − 할인)이며 배송비를 포함하지 않는다.
+            배송비는 amounts.shipping과 환불의 shippingAmount로만 알 수 있다.
           properties:
             total:
               $ref: '#/components/schemas/Amount'
             discount:
+              $ref: '#/components/schemas/Amount'
+            shipping:
+              description: 배송비 합계. 판매자 매출에 포함하지 않는다. 이 필드가 없는 이전 메시지는 0으로 본다.
               $ref: '#/components/schemas/Amount'
             paid:
               $ref: '#/components/schemas/Amount'
@@ -310,12 +318,15 @@ components:
         memberCouponId: {type: [string, 'null']}
     Refund:
       type: object
-      required: [refundId, amount, completedAt, items]
+      required: [refundId, amount, shippingAmount, completedAt, items]
       properties:
         refundId:
           $ref: '#/components/schemas/PositiveId'
         amount:
-          description: 이번 환불 금액.
+          description: 이번 환불 금액. 배송비 환불분(shippingAmount)을 포함한다.
+          $ref: '#/components/schemas/Amount'
+        shippingAmount:
+          description: amount 중 배송비 환불분. 판매자별 3,000원이며 그 판매자 상품이 이 환불로 전부 환불될 때 판매자당 1회 포함한다. items[].amount에는 배송비가 들어 있지 않다. 이 필드가 없는 이전 메시지는 0으로 본다.
           $ref: '#/components/schemas/Amount'
         completedAt:
           description: Core가 환불 결과를 주문에 반영한 시각.

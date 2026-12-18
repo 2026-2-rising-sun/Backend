@@ -15,6 +15,7 @@ import co.elastic.clients.elasticsearch._types.query_dsl.TermsQuery;
 import co.elastic.clients.elasticsearch.core.SearchRequest;
 import co.elastic.clients.elasticsearch.core.search.Hit;
 import com.shoppinglive.catalog.client.commercecore.SalesDisplayStatus;
+import com.shoppinglive.catalog.product.entity.DeliveryType;
 import com.shoppinglive.catalog.product.entity.ProductCategory;
 import com.shoppinglive.catalog.product.service.ProductSort;
 import com.shoppinglive.common.core.BusinessException;
@@ -43,6 +44,8 @@ public class ProductSearch {
 
     /**
      * @param keyword 앞뒤 공백을 뺀 검색어. 비어 있으면 상품명 조건을 걸지 않는다
+     * @param brand 브랜드명이 정확히 같은 상품만. null 이면 거르지 않는다
+     * @param onSale true 이면 정가가 대표 가격보다 높은 상품만. false 이면 거르지 않는다
      * @param minPrice 대표 가격 하한(포함). null 이면 하한 없음
      * @param maxPrice 대표 가격 상한(포함). null 이면 상한 없음
      * @param after 직전 페이지 마지막 상품의 정렬 값. 첫 페이지면 null
@@ -51,6 +54,9 @@ public class ProductSearch {
             String keyword,
             SalesDisplayStatus status,
             ProductCategory category,
+            String brand,
+            boolean onSale,
+            DeliveryType deliveryType,
             Long minPrice,
             Long maxPrice,
             ProductSort sort,
@@ -63,7 +69,16 @@ public class ProductSearch {
                         .size(size + 1)
                         .source(s -> s.fetch(false))
                         .trackTotalHits(t -> t.enabled(false))
-                        .query(query(keyword, status, category, minPrice, maxPrice))
+                        .query(
+                                query(
+                                        keyword,
+                                        status,
+                                        category,
+                                        brand,
+                                        onSale,
+                                        deliveryType,
+                                        minPrice,
+                                        maxPrice))
                         .sort(order(sort));
         if (after != null) request.searchAfter(after.stream().map(FieldValue::of).toList());
         try {
@@ -86,6 +101,9 @@ public class ProductSearch {
             String keyword,
             SalesDisplayStatus status,
             ProductCategory category,
+            String brand,
+            boolean onSale,
+            DeliveryType deliveryType,
             Long minPrice,
             Long maxPrice) {
         List<FieldValue> statuses =
@@ -99,6 +117,13 @@ public class ProductSearch {
                                         ._toQuery());
         if (category != null)
             bool.filter(TermQuery.of(t -> t.field("category").value(category.name()))._toQuery());
+        if (brand != null)
+            bool.filter(TermQuery.of(t -> t.field("brandName").value(brand))._toQuery());
+        if (onSale) bool.filter(TermQuery.of(t -> t.field("onSale").value(true))._toQuery());
+        if (deliveryType != null)
+            bool.filter(
+                    TermQuery.of(t -> t.field("deliveryType").value(deliveryType.name()))
+                            ._toQuery());
         if (minPrice != null || maxPrice != null)
             bool.filter(
                     RangeQuery.of(

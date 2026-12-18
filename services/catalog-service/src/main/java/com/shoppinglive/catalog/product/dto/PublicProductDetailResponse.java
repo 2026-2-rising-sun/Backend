@@ -14,6 +14,7 @@ import java.util.List;
  * @param purchasable 상품 전체 판매 허용(saleEnabled)과 공개 판매 상태(ON_SALE/SOLD_OUT)에 따른 진입 가능 표시. 최종 수량은
  *     Core가 판단한다
  * @param maxQuantity purchasable=true이면 입력 형식 상한 999999999, 아니면 0. 실제 재고 상한이 아니다
+ * @param brandName 브랜드명(판매자명). 모르면 null
  * @param originalPrice 할인 전 원래 가격 (원). 모르면 null 이고 화면은 세일 문구를 숨긴다
  * @param freeShipping 무료배송 여부. 모르면 null 이고 화면은 무료배송 문구를 숨긴다
  * @param deliveryType 배송 유형 (DAWN, TODAY). 모르면 null 이고 화면은 배송 유형 문구를 숨긴다
@@ -31,6 +32,7 @@ public record PublicProductDetailResponse(
         boolean purchasable,
         int maxQuantity,
         ProductCategory category,
+        String brandName,
         Long originalPrice,
         Boolean freeShipping,
         DeliveryType deliveryType,
@@ -55,6 +57,7 @@ public record PublicProductDetailResponse(
                 detail.purchasable(),
                 detail.maxQuantity(),
                 detail.category(),
+                detail.brandName(),
                 detail.originalPrice(),
                 detail.freeShipping(),
                 detail.deliveryType(),

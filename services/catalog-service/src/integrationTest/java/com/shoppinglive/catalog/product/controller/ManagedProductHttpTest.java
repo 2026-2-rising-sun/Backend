@@ -373,6 +373,62 @@ class ManagedProductHttpTest extends CatalogSecuritySupport {
     }
 
     @Test
+    @DisplayName("등록·수정한 브랜드명·정가·배송 유형은 상세와 내부 표시에 나오고 넣지 않으면 null이다")
+    void returnsBrandOriginalPriceAndDeliveryType() throws Exception {
+        JsonNode bare = registered("key-0", plain("기본"), WHITE);
+        assertThat(detail(bare.path("productId").asLong()).path("brandName").isNull()).isTrue();
+        assertThat(
+                        currentDisplays(bare.at("/skus/0/skuId").asLong())
+                                .path(0)
+                                .path("originalPrice")
+                                .isNull())
+                .isTrue();
+
+        JsonNode created =
+                registered(
+                        "key-1",
+                        """
+                        {"name":"티셔츠","description":"면","brandName":" 나이키 ","originalPrice":30000,"deliveryType":"TODAY",
+                         "skus":[{"price":19000,"initialStock":5}]}
+                        """,
+                        WHITE);
+        long productId = created.path("productId").asLong();
+        long sku = created.at("/skus/0/skuId").asLong();
+        JsonNode detail = detail(productId);
+        assertThat(detail.path("brandName").asText()).isEqualTo("나이키");
+        assertThat(detail.path("originalPrice").asLong()).isEqualTo(30000);
+        assertThat(detail.path("deliveryType").asText()).isEqualTo("TODAY");
+        JsonNode display = currentDisplays(sku).path(0);
+        assertThat(display.path("brandName").asText()).isEqualTo("나이키");
+        assertThat(display.path("originalPrice").asLong()).isEqualTo(30000);
+
+        update(
+                        productId,
+                        "{\"version\":1,\"brandName\":\"아디다스\",\"originalPrice\":25000,\"deliveryType\":\"DAWN\"}",
+                        null)
+                .andExpect(status().isOk());
+        detail = detail(productId);
+        assertThat(detail.path("version").asInt()).isEqualTo(1);
+        assertThat(detail.path("brandName").asText()).isEqualTo("아디다스");
+        assertThat(detail.path("originalPrice").asLong()).isEqualTo(25000);
+        assertThat(detail.path("deliveryType").asText()).isEqualTo("DAWN");
+
+        register(
+                        "key-2",
+                        "{\"name\":\"a\",\"description\":\"b\",\"originalPrice\":-1,\"skus\":[{\"price\":1000,\"initialStock\":0}]}",
+                        WHITE,
+                        sellerBearer())
+                .andExpect(status().isBadRequest());
+        register(
+                        "key-3",
+                        "{\"name\":\"a\",\"description\":\"b\",\"brandName\":\"%s\",\"skus\":[{\"price\":1000,\"initialStock\":0}]}"
+                                .formatted("가".repeat(81)),
+                        WHITE,
+                        sellerBearer())
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("옵션이 없는 상품도 상세에 SKU 하나를 반환하고 품절이면 품절로 표시한다")
     void returnsSingleSkuWithoutOptions() throws Exception {
         JsonNode created = registered("key-1", plain("바지"), WHITE);
