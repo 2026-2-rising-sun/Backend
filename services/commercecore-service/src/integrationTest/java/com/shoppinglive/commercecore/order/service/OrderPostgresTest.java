@@ -705,8 +705,8 @@ class OrderPostgresTest {
     }
 
     @Test
-    @DisplayName("결제 기한이 지난 뒤 거절을 확인하면 환불 요청 없이 예약을 풀고 만료한다")
-    void expiresWithoutCompensationWhenDeclinedLate() {
+    @DisplayName("[ORD-EVENT-01] 결제 기한이 지난 뒤 거절을 확인하면 환불 요청 없이 예약을 풀고 거절 이벤트 하나로 만료한다")
+    void expiresWithoutCompensationWhenDeclinedLate() throws Exception {
         OrderView order = pendingOrder();
         ApprovalStart approval = startApproval(order);
         jdbc.update("update orders set expires_at=clock_timestamp() where id=?", order.id());
@@ -715,6 +715,12 @@ class OrderPostgresTest {
         assertThat(reserved()).isZero();
         verify(couponRedemptionService).release(memberId, List.of(memberCouponId));
         assertThat(compensations(order.orderNumber())).isEmpty();
+        // 만료 이벤트까지 남기면 Notification이 실패 알림과 만료 알림을 모두 보낸다.
+        List<JsonNode> events = orderEvents(order.id());
+        assertThat(events)
+                .extracting(event -> event.get("eventType").asText())
+                .containsExactly("OrderPaymentStarted", "OrderPaymentDeclined");
+        assertThat(events.getLast().at("/payload/retryable").asBoolean(true)).isFalse();
     }
 
     @Test
@@ -1099,6 +1105,19 @@ class OrderPostgresTest {
                 "select payload from event_outbox where topic='commerce.refund.requests.v1' and message_key=?",
                 String.class,
                 orderNumber);
+    }
+
+    /** 주문 이벤트 봉투를 저장 순서대로 돌려준다. */
+    private List<JsonNode> orderEvents(long orderId) throws Exception {
+        List<JsonNode> events = new ArrayList<>();
+        for (String payload :
+                jdbc.queryForList(
+                        "select payload from event_outbox where topic='commerce.orders.v1' and message_key=? order by id",
+                        String.class,
+                        "order:" + orderId)) {
+            events.add(objectMapper.readTree(payload));
+        }
+        return events;
     }
 
     private long countOrders(String status) {
