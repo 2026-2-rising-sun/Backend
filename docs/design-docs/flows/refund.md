@@ -45,4 +45,4 @@ Payment는 토스 환불을 24시간까지 자동으로 다시 시도한다. Cor
 
 24시간 뒤에도 멈춘 환불을 사람이 확정하는 방법은 아직 없다.
 
-[주문 ERD](../services/commercecore/order/erd.md) · [Payment 환불 설계](../services/payment/requirements/refund.md) · [RefundService](../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/refund/service/RefundService.java) · [RefundResultListener](../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/refund/event/RefundResultListener.java)
+[주문 ERD](../services/commercecore/order/erd.md) · [Payment 환불 실행](../services/payment/overview.md#payment-환불-실행) · [RefundService](../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/refund/service/RefundService.java) · [RefundResultListener](../../../services/commercecore-service/src/main/java/com/shoppinglive/commercecore/refund/event/RefundResultListener.java)
