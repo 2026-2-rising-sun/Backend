@@ -1,6 +1,6 @@
 # ADR 0003: 현재 동작은 코드에 두고 문서는 기능별 위치에 둔다
 
-결정 상태: 채택. [ADR 0002](0002-document-layout.md)를 대체한다.
+결정 상태: 채택. [ADR 0002](0002-document-layout.md)를 대체한다. 구현이 끝난 spec을 지우는 부분은 [ADR 0549](0549-keep-finished-specs.md)가 대체한다.
 구현 상태: 기준은 [기록 위치 기준](../guides/documentation.md)에 반영했다. `design-docs/`·`worklog/`는 내용을 옮긴 뒤 지웠다. 이전 내용은 git 이력에 있다.
 
 ## 문제
