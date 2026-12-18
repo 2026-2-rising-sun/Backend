@@ -33,8 +33,8 @@ class ClassificationTests(unittest.TestCase):
 
     def test_plan_fragments_move_without_selecting_application_build(self):
         """spec의 YAML·패치 조각은 문서이며 실제 계약·실행 설정은 기존 검사를 유지한다."""
-        for path in ('specs/333-payment/contracts/api-changes.yaml',
-                     'specs/332-cart/compat.patch'):
+        for path in ('docs/specs/333-payment/contracts/api-changes.yaml',
+                     'docs/specs/332-cart/compat.patch'):
             for change in (Change(path, b'old', None), Change(path, None, b'new')):
                 self.assertEqual(classify([change])['gradle_tasks'], [])
         self.assertTrue(classify([Change('contracts/api/commercecore-service.yaml', b'old', b'new')])['api'])

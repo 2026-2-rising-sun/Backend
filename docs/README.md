@@ -25,11 +25,12 @@ docs/
 ├── templates/                   # 작성 양식
 ├── assets/                      # 흐름 그림(SVG와 탐색용 HTML)
 ├── runbooks/                    # 사람이 실행하는 절차
+├── specs/                       # 구현 전 합의(Spec Kit, 구현이 끝나면 삭제)
 ├── glossary.md                  # 업무 용어
 └── tech-debt.md                 # 알고도 미룬 한계
 ```
 
-구현 전 합의는 저장소 루트의 `specs/<이슈번호>-<slug>/`에 [Spec Kit](guides/documentation.md#specs-쓰는-법)으로 만들고, 다시 비교할 측정은 첫 문서가 생길 때 `reports/`를 만든다. 각 위치의 역할은 [기록 위치 기준](guides/documentation.md#위치별-역할)에 있다. 이전 `design-docs/`·`worklog/` 내용은 [ADR 0003](adr/0003-document-placement.md)에 따라 옮긴 뒤 지웠고 git 이력에 있다.
+`specs/<이슈번호>-<slug>/`는 [Spec Kit](guides/documentation.md#specs-쓰는-법)으로 만들고, 다시 비교할 측정은 첫 문서가 생길 때 `reports/`를 만든다. 각 위치의 역할은 [기록 위치 기준](guides/documentation.md#위치별-역할)에 있다. 이전 `design-docs/`·`worklog/` 내용은 [ADR 0003](adr/0003-document-placement.md)에 따라 옮긴 뒤 지웠고 git 이력에 있다.
 
 ## 원본과 형식
 

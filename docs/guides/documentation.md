@@ -10,7 +10,7 @@
 | 현재 동작 | 코드로 드러나지 않는 이유·제약 | 주석(`//`, Javadoc, SQL, yml) |
 | 현재 동작 | 서비스 사이의 약속 | `contracts/` YAML |
 | 변경 | 할 일 | GitHub 이슈 |
-| 변경 | 구현 전 합의 | `specs/<이슈번호>-<slug>/`(Spec Kit) |
+| 변경 | 구현 전 합의 | `docs/specs/<이슈번호>-<slug>/`(Spec Kit) |
 | 변경 | 수용 기준 | 테스트 `@DisplayName`의 ID |
 | 변경 | 알고도 미룬 한계 | `docs/tech-debt.md` |
 | 근거 | 결정 | `docs/adr/` |
@@ -73,17 +73,17 @@
 
 | 단계 | 명령 | 만드는 것 |
 |---|---|---|
-| 1. 명세 | `/speckit-specify` | `specs/<이슈번호>-<slug>/spec.md`. 왜·범위·시나리오·수용 기준 ID·실패와 복구 |
+| 1. 명세 | `/speckit-specify` | `docs/specs/<이슈번호>-<slug>/spec.md`. 왜·범위·시나리오·수용 기준 ID·실패와 복구 |
 | 2. 모호한 곳 묻기(선택) | `/speckit-clarify` | spec의 `NEEDS CLARIFICATION`을 질문으로 정리 |
 | 3. 구현 계획 | `/speckit-plan` | `plan.md`, 필요하면 `research.md`·`data-model.md`·`contracts/` 초안 |
 | 4. 작업 목록 | `/speckit-tasks` | `tasks.md` |
 | 5. 일관성 확인(선택) | `/speckit-analyze` | spec·plan·tasks 사이 빠진 것과 모순 |
 | 6. 구현 | `/speckit-implement` | 코드·테스트·계약 변경 |
 
-- `/speckit-specify`를 부를 때 `SPECIFY_FEATURE_DIRECTORY=specs/<이슈번호>-<slug>`를 함께 적는다. 적지 않으면 순번(`001-…`) 폴더가 생긴다.
+- `/speckit-specify`를 부를 때 `SPECIFY_FEATURE_DIRECTORY=docs/specs/<이슈번호>-<slug>`를 함께 적는다. 적지 않으면 순번(`001-…`) 폴더가 생긴다.
 - 수용 기준마다 `<영역>-<기능>-NN` ID를 붙인다. 구현하면서 같은 ID를 테스트 `@DisplayName`에 옮긴다. spec 템플릿은 `.specify/templates/overrides/spec-template.md`다.
 - plan의 `contracts/`는 초안이다. 구현 PR에서 저장소의 `contracts/` 원본을 고친다.
-- 마지막 구현 PR에서 `specs/<이슈번호>-<slug>/`를 지운다. 남길 결정은 ADR로, 알면서 미룬 한계는 tech-debt로, 남은 일은 이슈로 옮긴다.
+- 마지막 구현 PR에서 `docs/specs/<이슈번호>-<slug>/`를 지운다. 남길 결정은 ADR로, 알면서 미룬 한계는 tech-debt로, 남은 일은 이슈로 옮긴다.
 
 ## 예시
 

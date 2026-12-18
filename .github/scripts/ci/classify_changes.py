@@ -101,7 +101,7 @@ def document(path):
     if path.startswith(('.specify/', '.claude/skills/')):
         return True
     # spec에 붙인 실행하지 않는 계약 초안·패치 조각은 업무 코드·계약 변경이 아니다.
-    if path.startswith('specs/') and Path(path).suffix.lower() in {'.yaml', '.yml', '.patch'}:
+    if path.startswith('docs/specs/') and Path(path).suffix.lower() in {'.yaml', '.yml', '.patch'}:
         return True
     name = Path(path).name
     return (name == "AGENTS.md" or re.fullmatch(r"readme(?:\.(md|mdx|rst|adoc|txt))?", name, re.I)

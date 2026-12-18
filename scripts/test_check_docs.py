@@ -87,6 +87,6 @@ class DocumentChecks(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)
         self.write(".specify/templates/plan-template.md", "[spec](./spec.md)")
         self.assertEqual(check_docs.main(["--root", str(self.root)]), 0)
-        self.write("specs/531-sample/plan.md", "[spec](./spec.md)")
+        self.write("docs/specs/531-sample/plan.md", "[spec](./spec.md)")
         self.assertEqual(check_docs.main(["--root", str(self.root)]), 1)
 

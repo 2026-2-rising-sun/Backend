@@ -22,7 +22,7 @@ spec의 수용 시나리오마다 `<영역>-<기능>-NN` 형식의 ID(예: `PAY-
 
 ### V. 현재 동작은 코드에 둔다
 
-spec과 plan은 구현 전 합의다. 구현이 끝나면 현재 동작은 코드·주석·계약에 있고, 결정 이유는 ADR에 있다. 마지막 구현 PR에서 `specs/` 폴더를 지우고 남은 일은 이슈로 옮긴다. 기록 위치는 [기록 위치 기준](../../docs/guides/documentation.md)을 따른다.
+spec과 plan은 구현 전 합의다. 구현이 끝나면 현재 동작은 코드·주석·계약에 있고, 결정 이유는 ADR에 있다. 마지막 구현 PR에서 `docs/specs/` 아래 기능 폴더를 지우고 남은 일은 이슈로 옮긴다. 기록 위치는 [기록 위치 기준](../../docs/guides/documentation.md)을 따른다.
 
 ### VI. 단순하게
 
@@ -31,7 +31,7 @@ spec과 plan은 구현 전 합의다. 구현이 끝나면 현재 동작은 코�
 ## 작성 규칙
 
 - spec·plan·tasks·체크리스트는 한국어로 쓴다. 코드 식별자와 상태값은 기존 이름을 쓴다.
-- 기능 폴더는 `specs/<이슈번호>-<영문-slug>/`로 만든다. `/speckit-specify`를 부를 때 `SPECIFY_FEATURE_DIRECTORY=specs/531-refund-retry`처럼 폴더를 함께 적는다. 적지 않으면 순번(`001-…`)으로 만들어지므로 이슈 번호로 고친다. 브랜치 이름은 [작성 기준](../../docs/guides/writing.md)을 따르며 spec 폴더 이름과 맞출 필요는 없다.
+- 기능 폴더는 `docs/specs/<이슈번호>-<영문-slug>/`로 만든다. `/speckit-specify`를 부를 때 `SPECIFY_FEATURE_DIRECTORY=docs/specs/531-refund-retry`처럼 폴더를 함께 적는다. 적지 않으면 순번(`001-…`)으로 만들어지므로 이슈 번호로 고친다. 브랜치 이름은 [작성 기준](../../docs/guides/writing.md)을 따르며 spec 폴더 이름과 맞출 필요는 없다.
 - 작은 변경(한 PR로 끝나고 합의할 선택이 없는 변경)은 spec 없이 이슈 본문으로 진행한다.
 
 ## 검증과 완료
