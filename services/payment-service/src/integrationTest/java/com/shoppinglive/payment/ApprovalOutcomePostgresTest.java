@@ -202,7 +202,7 @@ class ApprovalOutcomePostgresTest extends ApprovalPostgresTestSupport {
 
     @Test
     @DisplayName(
-            "[PAY-CONFIRM-08] 첫 호출이 거절이면 CREATED로 돌아가 pg_order_id를 비우고 거절 코드를 남긴다. 같은 결제창으로 다시 승인하면 STALE_CHECKOUT")
+            "[PAY-CONFIRM-08][PAY-EVENT-03] 첫 호출이 거절이면 CREATED로 돌아가 pg_order_id를 비우고 거절 코드를 남긴다. 같은 결제창으로 다시 승인하면 STALE_CHECKOUT")
     void declined() {
         ApproveCommand c = newPayment();
         when(toss.confirm(anyString(), anyString(), anyLong(), anyString()))
@@ -226,6 +226,7 @@ class ApprovalOutcomePostgresTest extends ApprovalPostgresTestSupport {
                                 String.class,
                                 paymentId(c.orderRef())))
                 .isEqualTo("REJECT_CARD_PAYMENT");
+        assertThat(eventTypes(c.orderRef())).containsExactly("PaymentDeclined");
         verify(toss, times(1)).confirm(anyString(), anyString(), anyLong(), anyString());
 
         assertThatThrownBy(() -> approvals.approve(c))
@@ -250,7 +251,8 @@ class ApprovalOutcomePostgresTest extends ApprovalPostgresTestSupport {
     }
 
     @Test
-    @DisplayName("[PAY-CONFIRM-09] 첫 호출이 보내지 않음이면 CREATED로 돌아가고 PG_UNAVAILABLE 결과")
+    @DisplayName(
+            "[PAY-CONFIRM-09][PAY-EVENT-06] 첫 호출이 보내지 않음이면 CREATED로 돌아가고 PG_UNAVAILABLE 결과이며 결과 이벤트를 남기지 않는다")
     void notSent() {
         ApproveCommand c = newPayment();
         when(toss.confirm(anyString(), anyString(), anyLong(), anyString()))
@@ -264,6 +266,7 @@ class ApprovalOutcomePostgresTest extends ApprovalPostgresTestSupport {
         assertThat(row.get("pg_order_id")).isNull();
         assertThat(pgCalls(c.orderRef())).containsExactly("CONFIRM:NOT_SENT");
         assertThat(httpStatuses(c.orderRef())).as("응답을 받지 못함").containsExactly((Integer) null);
+        assertThat(eventTypes(c.orderRef())).isEmpty();
         verify(toss, times(1)).confirm(anyString(), anyString(), anyLong(), anyString());
     }
 
