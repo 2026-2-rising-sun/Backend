@@ -185,7 +185,9 @@ class CouponPostgresTest {
                                                                     "상품",
                                                                     "image",
                                                                     true,
-                                                                    List.of())));
+                                                                    List.of(),
+                                                                    null,
+                                                                    null)));
                         });
     }
 

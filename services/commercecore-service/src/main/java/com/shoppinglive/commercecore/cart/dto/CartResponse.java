@@ -3,14 +3,18 @@ package com.shoppinglive.commercecore.cart.dto;
 import com.shoppinglive.commercecore.client.catalog.ProductDisplay;
 import com.shoppinglive.commercecore.sku.dto.SkuInfo;
 import java.util.List;
+import java.util.UUID;
 
 public record CartResponse(List<Item> items) {
     /** product는 Catalog에 없는 SKU일 때만 null이다. */
     public record Item(
             long skuId,
             long productId,
+            UUID sellerId,
             int quantity,
             long unitPrice,
+            Long originalPrice,
+            String brandName,
             int available,
             Status status,
             Product product) {
@@ -18,8 +22,11 @@ public record CartResponse(List<Item> items) {
             return new Item(
                     cartItem.skuId(),
                     sku.productId(),
+                    sku.sellerId(),
                     cartItem.quantity(),
                     sku.price(),
+                    product == null ? null : product.originalPrice(),
+                    product == null ? null : product.brandName(),
                     sku.available(),
                     Status.of(cartItem, sku, product),
                     product == null ? null : Product.from(product));

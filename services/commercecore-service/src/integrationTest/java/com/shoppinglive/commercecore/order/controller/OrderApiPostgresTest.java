@@ -136,7 +136,9 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
                 "반팔 티셔츠",
                 "https://cdn/1.png",
                 orderable,
-                List.of(new ProductDisplay.Option("COLOR", "흰색")));
+                List.of(new ProductDisplay.Option("COLOR", "흰색")),
+                null,
+                null);
     }
 
     private void stubApproval(Outcome outcome, String message) {
