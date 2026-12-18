@@ -1,6 +1,7 @@
 package com.shoppinglive.member.operations;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -16,6 +17,20 @@ import org.springframework.transaction.annotation.Transactional;
 @Profile("local & !dev & !prod & !production")
 @ConditionalOnProperty(name = "member.local-test-accounts.enabled", havingValue = "true")
 public class LocalTestAccounts implements ApplicationRunner {
+    /** 판매자 이름이 곧 브랜드명이다. 로그인 ID는 비밀번호와 같다. */
+    static final Map<String, String> SELLERS =
+            Map.ofEntries(
+                    Map.entry("seller", "소담결"),
+                    Map.entry("seller2", "블러썸노트"),
+                    Map.entry("seller3", "그린팜키친"),
+                    Map.entry("seller4", "로스트앤리프"),
+                    Map.entry("seller5", "모노하우스"),
+                    Map.entry("seller6", "단정한하루"),
+                    Map.entry("seller7", "볼트원"),
+                    Map.entry("seller8", "아틀리에 누아"),
+                    Map.entry("seller9", "몽글키즈"),
+                    Map.entry("seller10", "오브제 스튜디오"));
+
     private final JdbcTemplate jdbc;
     private final PasswordEncoder passwords;
 
@@ -28,7 +43,7 @@ public class LocalTestAccounts implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments arguments) {
         create("user", "USER", "테스트 유저");
-        create("seller", "SELLER", "테스트 판매자");
+        SELLERS.forEach((login, brand) -> create(login, "SELLER", brand));
     }
 
     private void create(String login, String role, String displayName) {

@@ -30,8 +30,10 @@ class LocalTestAccountsTest extends MemberAuthTestSupport {
         var ids = jdbc.queryForList("SELECT id FROM members ORDER BY email");
         fixtures.run(new DefaultApplicationArguments());
         assertThat(jdbc.queryForList("SELECT id FROM members ORDER BY email")).isEqualTo(ids);
-        assertThat(members.count()).isEqualTo(2);
-        for (String login : new String[] {"user", "seller"}) {
+        assertThat(members.count()).isEqualTo(1 + LocalTestAccounts.SELLERS.size());
+        var logins = new java.util.ArrayList<>(LocalTestAccounts.SELLERS.keySet());
+        logins.add("user");
+        for (String login : logins) {
             var response =
                     mvc.perform(
                                     post("/v1/auth/login")
@@ -54,6 +56,13 @@ class LocalTestAccountsTest extends MemberAuthTestSupport {
                                     .asText());
             assertThat(jwt.getClaimAsStringList("roles"))
                     .containsExactly(login.equals("user") ? "USER" : "SELLER");
+            if (!login.equals("user")) {
+                assertThat(
+                                members.findByEmail(login + "@local.test")
+                                        .orElseThrow()
+                                        .getDisplayName())
+                        .isEqualTo(LocalTestAccounts.SELLERS.get(login));
+            }
             assertThat(members.findByEmail(login + "@local.test").orElseThrow().getPasswordHash())
                     .isNotEqualTo(login);
         }
@@ -70,6 +79,17 @@ class LocalTestAccountsTest extends MemberAuthTestSupport {
                                                         "displayName",
                                                         "short"))))
                 .andExpect(status().isBadRequest());
+    }
+
+    @DisplayName("판매자 10명의 표시 이름은 브랜드명이고 첫 판매자는 소담결이다")
+    @Test
+    void sellersAreNamedAfterBrands() {
+        fixtures.run(new DefaultApplicationArguments());
+        assertThat(LocalTestAccounts.SELLERS).hasSize(10);
+        assertThat(members.findByEmail("seller@local.test").orElseThrow().getDisplayName())
+                .isEqualTo("소담결");
+        assertThat(members.findByEmail("seller10@local.test").orElseThrow().getDisplayName())
+                .isEqualTo("오브제 스튜디오");
     }
 
     @DisplayName("계정이 충돌하면 승격·덮어쓰기 없이 새 사용자 생성도 롤백한다")

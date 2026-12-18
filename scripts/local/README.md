@@ -49,7 +49,7 @@ node scripts/local/auth-env.cjs exec notification --env build/local/msa-auth/env
 node scripts/local/auth-env.cjs exec analytics --env build/local/msa-auth/env.json -- java -jar services/analytics-service/build/libs/analytics-service-0.0.1-SNAPSHOT.jar --spring.profiles.active=local
 ```
 
-Member local 프로필은 `user@local.test / user`, `seller@local.test / seller` 계정을 초기화한다. `/v1/auth/login`으로 로그인하며 사용자 JWT를 다른 서비스의 공개 API에 전달한다. `/actuator/health/readiness`는 서비스별 포트에서 조회한다. 외부 `/api` prefix는 Frontend 프록시가 제거하고 앱의 `/v1` 경로로 전달한다.
+Member local 프로필은 `user@local.test / user`, `seller@local.test / seller` 계정을 초기화한다. 판매자는 `seller2`~`seller10@local.test`(비밀번호는 `@` 앞 로그인 ID, 이름은 브랜드명)까지 10명이다. `/v1/auth/login`으로 로그인하며 사용자 JWT를 다른 서비스의 공개 API에 전달한다. `/actuator/health/readiness`는 서비스별 포트에서 조회한다. 외부 `/api` prefix는 Frontend 프록시가 제거하고 앱의 `/v1` 경로로 전달한다.
 
 | 설정 | 기본 연결 |
 |---|---|

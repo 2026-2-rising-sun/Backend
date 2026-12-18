@@ -111,7 +111,7 @@ function create(args) {
   );
   console.log(`로컬 인증정보 저장 완료: ${envPath}`);
   console.log(
-    '계정이나 토큰은 발급하지 않았습니다. local 프로필은 user@local.test/user와 seller@local.test/seller를 초기화합니다. 회원 서비스의 일반 로그인을 사용하고 이 파일들은 커밋하지 마세요.',
+    '계정이나 토큰은 발급하지 않았습니다. local 프로필은 user@local.test/user와 seller@local.test/seller를 초기화합니다. seller2~seller10@local.test(비밀번호는 @ 앞 로그인 ID, 이름은 브랜드명)도 있습니다. 회원 서비스의 일반 로그인을 사용하고 이 파일들은 커밋하지 마세요.',
   );
 }
 function execute(args) {
