@@ -38,6 +38,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -464,6 +465,50 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
     }
 
     @Test
+    @DisplayName("브랜드·세일·오늘출발 필터는 단독·조합으로 걸어도 커서가 이어지고 조건이 다른 커서는 400이다")
+    void brandOnSaleAndDeliveryTypeFilterWithCursor() throws Exception {
+        List<Long> expected = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            long id = product("니트 " + i, 1000, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+            benefit(id, "나이키", 2000, "TODAY");
+            expected.add(id);
+        }
+        benefit(
+                product("니트 다른 브랜드", 1000, SalesStatus.ON_SALE, JwtTestTokens.SELLER),
+                "아디다스",
+                2000,
+                "TODAY");
+        benefit(
+                product("니트 정가 같음", 1000, SalesStatus.ON_SALE, JwtTestTokens.SELLER),
+                "나이키",
+                1000,
+                "TODAY");
+        benefit(
+                product("니트 새벽", 1000, SalesStatus.ON_SALE, JwtTestTokens.SELLER),
+                "나이키",
+                2000,
+                "DAWN");
+        long plain = product("니트 속성 없음", 1000, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
+        indexed();
+
+        assertThat(filtered(Map.of("brand", "나이키"), "").path("items")).hasSize(2);
+        assertThat(allIds(Map.of("brand", "나이키", "onSale", "true", "deliveryType", "TODAY")))
+                .containsExactlyInAnyOrderElementsOf(expected);
+        assertThat(allIds(Map.of("onSale", "true"))).hasSize(5);
+        assertThat(allIds(Map.of("deliveryType", "TODAY"))).hasSize(5).doesNotContain(plain);
+        assertThat(allIds(Map.of())).hasSize(7);
+
+        Map<String, String> all = Map.of("brand", "나이키", "onSale", "true", "deliveryType", "TODAY");
+        String cursor = filtered(all, "").path("nextCursor").asText();
+        for (Map<String, String> other :
+                List.of(
+                        Map.of("brand", "나이키", "onSale", "true"),
+                        Map.of("brand", "아디다스", "onSale", "true", "deliveryType", "TODAY"),
+                        Map.<String, String>of()))
+            mvc.perform(filteredRequest(other, cursor)).andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("복수 SKU 상품은 재고가 있는 SKU의 최저가와 재고 합으로 한 줄이 되고, 모두 품절이면 전체 최저가다")
     void multipleSkusAreShownByRepresentativeValues() throws Exception {
         long bundle = product("니트 묶음", 300, SalesStatus.ON_SALE, JwtTestTokens.SELLER);
@@ -687,6 +732,38 @@ class CatalogQueryHttpTest extends CatalogSecuritySupport {
                                 .getResponse()
                                 .getContentAsString())
                 .path("data");
+    }
+
+    private void benefit(long id, String brand, long originalPrice, String deliveryType) {
+        jdbc.update(
+                "UPDATE product SET brand_name=?, original_price=?, delivery_type=? WHERE id=?",
+                brand,
+                originalPrice,
+                deliveryType,
+                id);
+    }
+
+    private MockHttpServletRequestBuilder filteredRequest(
+            Map<String, String> filters, String cursor) {
+        MockHttpServletRequestBuilder request =
+                get("/v1/products").param("q", "니트").param("cursor", cursor).param("size", "2");
+        filters.forEach(request::param);
+        return request;
+    }
+
+    private JsonNode filtered(Map<String, String> filters, String cursor) throws Exception {
+        return mapper.readTree(page(filteredRequest(filters, cursor))).path("data");
+    }
+
+    private List<Long> allIds(Map<String, String> filters) throws Exception {
+        List<Long> ids = new ArrayList<>();
+        String cursor = "";
+        do {
+            JsonNode data = filtered(filters, cursor);
+            ids.addAll(ids(data.path("items")));
+            cursor = data.path("hasNext").asBoolean() ? data.path("nextCursor").asText() : null;
+        } while (cursor != null);
+        return ids;
     }
 
     private long product(String name, long price, SalesStatus status, String sellerId) {

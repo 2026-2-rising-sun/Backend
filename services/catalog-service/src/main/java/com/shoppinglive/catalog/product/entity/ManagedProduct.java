@@ -8,6 +8,9 @@ public record ManagedProduct(
         String description,
         String imageKey,
         ProductCategory category,
+        String brandName,
+        Long originalPrice,
+        DeliveryType deliveryType,
         PublicationStatus status,
         int version,
         boolean deleted) {}

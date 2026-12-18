@@ -78,7 +78,10 @@ public class ProductRegistrationService {
                                         request.name(),
                                         request.description(),
                                         imageKey,
-                                        request.category());
+                                        request.category(),
+                                        request.brandName(),
+                                        request.originalPrice(),
+                                        request.deliveryType());
                         products.insertSkus(productId, request.skus());
                         return productId;
                     });
@@ -105,6 +108,9 @@ public class ProductRegistrationService {
                 ProductText.name(request.name()),
                 ProductText.description(request.description()),
                 request.category(),
+                ProductText.brandName(request.brandName()),
+                request.originalPrice(),
+                request.deliveryType(),
                 skus);
     }
 

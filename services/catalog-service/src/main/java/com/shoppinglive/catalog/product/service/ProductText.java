@@ -15,6 +15,12 @@ final class ProductText {
         return require(value, 2000, "상품 설명");
     }
 
+    /** 공백이면 null이다. */
+    static String brandName(String value) {
+        if (value == null || value.isBlank()) return null;
+        return require(value, 80, "브랜드명");
+    }
+
     static String optionValue(String value) {
         return require(value, 255, "옵션 값");
     }

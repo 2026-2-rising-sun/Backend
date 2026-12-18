@@ -65,6 +65,8 @@ public class InternalProductDisplayController {
                                                         row.name(),
                                                         images.urlOf(row.imageKey()),
                                                         row.orderable(),
+                                                        row.brandName(),
+                                                        row.originalPrice(),
                                                         row.options()))
                                 .toList()));
     }

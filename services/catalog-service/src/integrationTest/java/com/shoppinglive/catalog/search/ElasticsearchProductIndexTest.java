@@ -61,7 +61,10 @@ class ElasticsearchProductIndexTest {
                 15000,
                 soldOut,
                 Instant.parse("2026-11-24T00:00:00Z"),
-                0);
+                0,
+                "나이키",
+                true,
+                "TODAY");
     }
 
     private List<Long> search(String query) throws IOException {
@@ -91,6 +94,56 @@ class ElasticsearchProductIndexTest {
 
         assertThat(failed).isEmpty();
         assertThat(search("운동화를")).containsExactly(1L);
+    }
+
+    @Test
+    @DisplayName("v5 문서의 브랜드명·세일·배송 유형은 term 필터로 찾는다")
+    void filtersByBrandOnSaleAndDeliveryType() throws IOException {
+        index.publish(index.createIndex(), 0);
+        index.write(List.of(document(3, "러닝 운동화", false)), List.of());
+        client.indices().refresh(r -> r.index(ElasticsearchProductIndex.ALIAS));
+
+        long found =
+                client.search(
+                                s ->
+                                        s.index(ElasticsearchProductIndex.ALIAS)
+                                                .query(
+                                                        q ->
+                                                                q.bool(
+                                                                        b ->
+                                                                                b.filter(
+                                                                                                f ->
+                                                                                                        f
+                                                                                                                .term(
+                                                                                                                        t ->
+                                                                                                                                t.field(
+                                                                                                                                                "brandName")
+                                                                                                                                        .value(
+                                                                                                                                                "나이키")))
+                                                                                        .filter(
+                                                                                                f ->
+                                                                                                        f
+                                                                                                                .term(
+                                                                                                                        t ->
+                                                                                                                                t.field(
+                                                                                                                                                "onSale")
+                                                                                                                                        .value(
+                                                                                                                                                true)))
+                                                                                        .filter(
+                                                                                                f ->
+                                                                                                        f
+                                                                                                                .term(
+                                                                                                                        t ->
+                                                                                                                                t.field(
+                                                                                                                                                "deliveryType")
+                                                                                                                                        .value(
+                                                                                                                                                "TODAY"))))),
+                                Map.class)
+                        .hits()
+                        .hits()
+                        .size();
+
+        assertThat(found).isEqualTo(1);
     }
 
     @Test
