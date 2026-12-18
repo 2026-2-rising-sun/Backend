@@ -1147,7 +1147,8 @@ components:
     UpdateProductRequest:
       type: object
       required: [version]
-      description: 보내지 않은 항목은 그대로 둔다.
+      description: >-
+        보내지 않은 항목은 그대로 둔다. brandName을 공백 문자열로 보내면 브랜드명을 지운다. originalPrice와 deliveryType은 보내지 않거나 null이면 기존 값을 유지하며 이번 범위에서는 지울 수 없다.
       properties:
         version:
           type: integer
