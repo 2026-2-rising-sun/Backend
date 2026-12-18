@@ -59,6 +59,7 @@ Member local 프로필은 `user@local.test / user`, `seller@local.test / seller`
 | `CATALOG_ELASTICSEARCH_URIS` | Catalog 공개 목록·검색 → Elasticsearch `http://localhost:9200` |
 | `CATALOG_IMAGE_DIR` / `CATALOG_IMAGE_PUBLIC_BASE_URL` | Catalog 상품 사진 저장 폴더(기본 `~/.shoppinglive/catalog-images`) / 사진 주소 앞부분(기본 `/api/catalog/v1/product-images`) |
 | `ANALYTICS_CATALOG_SERVICE_TOKEN` | ClickHouse의 상품 분류 조회 → Catalog. Infra `apply.py`에도 같은 값을 준다 |
+| `CLICKHOUSE_PORT` / `CLICKHOUSE_API_PASSWORD` | Analytics의 판매자 지표 조회 → ClickHouse `localhost:8123`, 계정 `analytics_api_reader`. Infra의 `analytics` 프로필과 `apply.py --local`을 실행했을 때만 쓴다. 없으면 판매자 지표만 503이다 |
 | `CATALOG_MEMBER_SERVICE_TOKEN`, `COMMERCECORE_MEMBER_SERVICE_TOKEN`, `NOTIFICATION_MEMBER_SERVICE_TOKEN`, `ANALYTICS_MEMBER_SERVICE_TOKEN` | 각 서비스 → Member 세션 확인 |
 
 Payment 내부 API는 결제 생성·결제창·조회·승인만 연다(#348·#338). Core 주문서 결제 중계는 이 API를 쓴다. Payment local 프로필은 결제 승인을 Infra의 가짜 토스 `toss-mock`(localhost:59080)으로 보낸다. 실제 토스는 `--spring.profiles.active=local,toss-real`로 켠다. 로컬 토스 확인은 [Payment 로컬 도구](../../services/payment-service/local/README.md)를 따른다. 일반 이벤트는 Infra Kafka `localhost:29092`를 사용한다. SKU 가격·재고 이벤트(`commerce.catalog.sku-changes.v1`)는 로컬 프로필에서 Core의 일반 relay가 보내므로 CDC Connect가 필요 없다. 브라우저의 결제·환불 요청은 Core를 거친다.

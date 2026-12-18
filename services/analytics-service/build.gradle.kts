@@ -11,6 +11,8 @@ dependencies {
 
     implementation("org.springframework.kafka:spring-kafka")
     testImplementation("org.springframework.kafka:spring-kafka-test")
+
+    runtimeOnly("com.clickhouse:clickhouse-jdbc:0.11.3")
 }
 
 tasks.named<Jar>("jar") { enabled = false }

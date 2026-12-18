@@ -41,6 +41,8 @@ public class AnalyticsSecurityConfiguration {
                                         .permitAll()
                                         .requestMatchers(HttpMethod.POST, "/v1/behavior-events")
                                         .permitAll()
+                                        .requestMatchers(HttpMethod.GET, "/v1/seller/**")
+                                        .hasRole("SELLER")
                                         .anyRequest()
                                         .denyAll())
                 .oauth2ResourceServer(

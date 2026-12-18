@@ -8,3 +8,11 @@ management:
     health:
       probes:
         enabled: true
+
+shoppinglive:
+  analytics:
+    clickhouse:
+      # 연결하지 않는다. 연결 풀을 만들 때 필요한 값만 채운다.
+      url: jdbc:clickhouse://localhost:1/analytics
+      username: test
+      password: test
