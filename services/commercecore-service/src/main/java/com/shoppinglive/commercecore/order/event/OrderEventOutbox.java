@@ -100,7 +100,10 @@ public class OrderEventOutbox {
                 order.getMemberId(),
                 order.getStatus(),
                 new Amounts(
-                        order.getTotalAmount(), order.getDiscountAmount(), order.paymentAmount()),
+                        order.getTotalAmount(),
+                        order.getDiscountAmount(),
+                        order.getShippingFee(),
+                        order.paymentAmount()),
                 orderItems.stream()
                         .map(
                                 item ->
@@ -129,7 +132,7 @@ public class OrderEventOutbox {
             Amounts amounts,
             List<Item> items) {}
 
-    private record Amounts(long total, long discount, long paid) {}
+    private record Amounts(long total, long discount, long shipping, long paid) {}
 
     private record Item(
             long orderItemId,

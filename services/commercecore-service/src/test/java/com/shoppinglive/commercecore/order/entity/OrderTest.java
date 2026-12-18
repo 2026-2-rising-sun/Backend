@@ -18,7 +18,7 @@ class OrderTest {
         Order order = Order.create(UUID.randomUUID(), "key", false, NOW);
         OrderItem item = OrderItem.create(1, 10, 7, "니트", null, 3, "coupon", NOW);
         item.applyPrice(1000, 100, NOW);
-        order.updateAmounts(List.of(item), NOW);
+        order.updateAmounts(List.of(item), 1, NOW);
         item.markPaid(NOW);
         item.recordRefund(2, NOW);
         assertThat(item.getMemberCouponId()).isEqualTo("coupon");
@@ -28,6 +28,20 @@ class OrderTest {
         assertThat(item.getDiscountAmount()).isEqualTo(100);
         assertThat(order.getTotalAmount()).isEqualTo(3000);
         assertThat(order.getDiscountAmount()).isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("결제 금액은 판매자 수만큼 배송비 3,000원을 더한다")
+    void addsShippingFeePerSeller() {
+        Order order = Order.create(UUID.randomUUID(), "key", false, NOW);
+        OrderItem item = OrderItem.create(1, 10, 7, "니트", null, 3, null, NOW);
+        item.applyPrice(1000, 100, NOW);
+        order.updateAmounts(List.of(item), 1, NOW);
+        assertThat(order.getShippingFee()).isEqualTo(3000);
+        assertThat(order.paymentAmount()).isEqualTo(3000 - 100 + 3000);
+        order.updateAmounts(List.of(item), 2, NOW);
+        assertThat(order.getShippingFee()).isEqualTo(6000);
+        assertThat(order.paymentAmount()).isEqualTo(3000 - 100 + 6000);
     }
 
     @Test

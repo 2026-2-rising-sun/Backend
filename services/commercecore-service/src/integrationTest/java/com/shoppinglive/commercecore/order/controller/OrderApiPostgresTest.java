@@ -26,7 +26,9 @@ import com.shoppinglive.commercecore.order.client.payment.ApprovalResult;
 import com.shoppinglive.commercecore.order.client.payment.ApprovalResult.Outcome;
 import com.shoppinglive.commercecore.order.client.payment.PaymentClient;
 import com.shoppinglive.commercecore.order.client.payment.PaymentRequestFailedException;
+import com.shoppinglive.commercecore.order.dto.OrderPayment;
 import com.shoppinglive.commercecore.order.dto.PaymentWindow;
+import com.shoppinglive.commercecore.order.dto.SellerAmount;
 import com.shoppinglive.commercecore.refund.dto.RefundPaymentResult;
 import com.shoppinglive.commercecore.refund.entity.RefundStatus;
 import com.shoppinglive.commercecore.refund.service.RefundService;
@@ -183,7 +185,7 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
         return objectMapper.readTree(body).path("data");
     }
 
-    /** 2개, 2,000원 주문서의 주문번호 */
+    /** 2개, 상품 2,000원과 배송비 3,000원인 주문서의 주문번호 */
     private String draft() throws Exception {
         return data(create(item(2))).path("orderNumber").asText();
     }
@@ -202,7 +204,7 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
 
     private String paidOrder() throws Exception {
         String orderNumber = draft();
-        checkout(orderNumber, 2000).andExpect(status().isOk());
+        checkout(orderNumber, 5000).andExpect(status().isOk());
         approve(orderNumber).andExpect(jsonPath("$.data.status").value("PAID"));
         return orderNumber;
     }
@@ -238,7 +240,7 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
         String requestKey = UUID.randomUUID().toString();
         JsonNode created = data(create(requestKey, item(1)));
         assertThat(created.path("status").asText()).isEqualTo("DRAFT");
-        assertThat(created.path("paymentAmount").asLong()).isEqualTo(1000);
+        assertThat(created.path("paymentAmount").asLong()).isEqualTo(4000);
         assertThat(created.at("/items/0/product/name").asText()).isEqualTo("반팔 티셔츠");
         assertThat(created.at("/items/0/product/options/0/value").asText()).isEqualTo("흰색");
         assertThat(created.at("/items/0/productId").asLong()).isEqualTo(8);
@@ -247,17 +249,17 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
         assertThat(data(create(requestKey, item(1))).path("orderNumber").asText())
                 .isEqualTo(firstNumber);
 
-        checkout(firstNumber, 1000)
+        checkout(firstNumber, 4000)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PENDING"))
                 .andExpect(jsonPath("$.data.paymentWindow.pgOrderId").value("pg-1"));
         JsonNode changed = data(changeItems(firstNumber, item(2)));
         String orderNumber = changed.path("orderNumber").asText();
         assertThat(orderNumber).isNotEqualTo(firstNumber);
-        assertThat(changed.path("paymentAmount").asLong()).isEqualTo(2000);
+        assertThat(changed.path("paymentAmount").asLong()).isEqualTo(5000);
         expectError(read("/v1/orders/{number}", firstNumber), 404, "NOT_FOUND");
 
-        checkout(orderNumber, 2000).andExpect(status().isOk());
+        checkout(orderNumber, 5000).andExpect(status().isOk());
         approve(orderNumber)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PAID"));
@@ -266,7 +268,7 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
                 .andExpect(jsonPath("$.data.paymentUnconfirmed").value(false))
                 .andExpect(jsonPath("$.data.items[0].status").value("PAID"))
                 .andExpect(jsonPath("$.data.items[0].refundableQuantity").value(2));
-        checkout(orderNumber, 2000)
+        checkout(orderNumber, 5000)
                 .andExpect(jsonPath("$.data.status").value("PAID"))
                 .andExpect(jsonPath("$.data.paymentWindow").isEmpty());
     }
@@ -275,7 +277,7 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
     @DisplayName("승인이 거절되면 사유와 함께 결제 대기로 돌아가고 결과를 모르면 확인 중으로 응답한다")
     void reportsDeclinedAndUnknownApproval() throws Exception {
         String orderNumber = draft();
-        checkout(orderNumber, 2000).andExpect(status().isOk());
+        checkout(orderNumber, 5000).andExpect(status().isOk());
         stubApproval(Outcome.DECLINED, "한도 초과");
         approve(orderNumber)
                 .andExpect(jsonPath("$.data.status").value("PENDING"))
@@ -307,7 +309,7 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
                         get("/v1/orders/{number}", orderNumber),
                         get("/v1/orders/{number}/refunds", orderNumber),
                         post("/v1/orders/{number}/checkout", orderNumber)
-                                .content("{\"amount\":2000}"),
+                                .content("{\"amount\":5000}"),
                         post("/v1/orders/{number}/refunds", orderNumber)
                                 .header("X-Idempotency-Key", "other")
                                 .content(refundBody));
@@ -325,7 +327,7 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
     @DisplayName("고객이 다르게 행동해야 하는 실패는 서로 다른 오류 코드로 알린다")
     void distinguishesFailures() throws Exception {
         String orderNumber = draft();
-        expectError(checkout(orderNumber, 1900), 409, "AMOUNT_CHANGED");
+        expectError(checkout(orderNumber, 4900), 409, "AMOUNT_CHANGED");
         String tooMany = data(create(item(11))).path("orderNumber").asText();
         expectError(checkout(tooMany, 11000), 409, "OUT_OF_STOCK");
         expectError(create(item(1, "\"" + UUID.randomUUID() + "\"")), 409, "COUPON_UNAVAILABLE");
@@ -337,13 +339,13 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
         expectError(create(item(1)), 503, "SERVICE_UNAVAILABLE");
         read("/v1/orders/{number}", orderNumber)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.paymentAmount").value(2000))
+                .andExpect(jsonPath("$.data.paymentAmount").value(5000))
                 .andExpect(jsonPath("$.data.items[0].productId").value(8))
                 .andExpect(jsonPath("$.data.items[0].product").isEmpty());
 
         when(paymentClient.openPaymentWindow(any()))
                 .thenThrow(new PaymentRequestFailedException("HTTP 503"));
-        expectError(checkout(orderNumber, 2000), 503, "SERVICE_UNAVAILABLE");
+        expectError(checkout(orderNumber, 5000), 503, "SERVICE_UNAVAILABLE");
     }
 
     @Test
@@ -368,8 +370,29 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
         expectError(create(item(1, coupon)), 409, "COUPON_UNAVAILABLE");
         create(item(2, coupon))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.paymentAmount").value(1000))
+                .andExpect(jsonPath("$.data.paymentAmount").value(4000))
                 .andExpect(jsonPath("$.data.items[0].memberCouponId").value(memberCouponId));
+    }
+
+    @Test
+    @DisplayName("판매자 두 곳의 상품을 주문하면 결제 금액에 배송비 6,000원이 더해지고 응답에 배송비가 보인다")
+    void addsShippingFeePerSeller() throws Exception {
+        long otherSkuId = SKU_IDS.incrementAndGet();
+        skuService.registerSku(
+                otherSkuId, 9, UUID.fromString("3f2a1c00-0000-4000-8000-000000000002"), 500, 10);
+        String other =
+                "{\"skuId\":%d,\"productVersion\":1,\"quantity\":1,\"memberCouponId\":null}"
+                        .formatted(otherSkuId);
+        JsonNode created = data(create(item(1) + "," + other));
+        assertThat(created.path("shippingFee").asLong()).isEqualTo(6000);
+        assertThat(created.path("paymentAmount").asLong()).isEqualTo(1000 + 500 + 6000);
+        String orderNumber = created.path("orderNumber").asText();
+        checkout(orderNumber, 7500).andExpect(status().isOk());
+        var payment = org.mockito.ArgumentCaptor.forClass(OrderPayment.class);
+        verify(paymentClient).openPaymentWindow(payment.capture());
+        assertThat(payment.getValue().sellerAmounts())
+                .extracting(SellerAmount::amount)
+                .containsExactlyInAnyOrder(4000L, 3500L);
     }
 
     @Test
@@ -411,7 +434,7 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
         draft();
         String paid = paidOrder();
         String pending = draft();
-        checkout(pending, 2000).andExpect(status().isOk());
+        checkout(pending, 5000).andExpect(status().isOk());
         String expired = draft();
         jdbc.update("update orders set status='EXPIRED' where order_number=?", expired);
         String unconfirmed = draft();
@@ -442,6 +465,7 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
         JsonNode receipt = data(refund(orderNumber, orderItemId, 1));
         assertThat(receipt.path("status").asText()).isEqualTo("PENDING");
         assertThat(receipt.path("amount").asLong()).isEqualTo(1000);
+        assertThat(receipt.path("shippingAmount").asLong()).isZero();
         expectQuantities(orderNumber, 0, 1);
         expectError(refund(orderNumber, orderItemId, 2), 409, "REFUND_NOT_ALLOWED");
         read("/v1/orders/{number}/refunds", orderNumber)
@@ -451,12 +475,16 @@ class OrderApiPostgresTest extends MemberSecuritySupport {
         applyRefundResult(receipt, orderNumber, RefundStatus.SUCCEEDED, 1000);
         expectQuantities(orderNumber, 1, 1);
         JsonNode failed = data(refund(orderNumber, orderItemId, 1));
+        assertThat(failed.path("amount").asLong()).isEqualTo(4000);
+        assertThat(failed.path("shippingAmount").asLong()).isEqualTo(3000);
         applyRefundResult(failed, orderNumber, RefundStatus.FAILED, 0);
         expectQuantities(orderNumber, 1, 1);
         read("/v1/orders/{number}/refunds", orderNumber)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(2))
                 .andExpect(jsonPath("$.data[0].status").value("FAILED"))
+                .andExpect(jsonPath("$.data[0].shippingAmount").value(3000))
+                .andExpect(jsonPath("$.data[1].shippingAmount").value(0))
                 .andExpect(jsonPath("$.data[1].status").value("SUCCEEDED"))
                 .andExpect(jsonPath("$.data[1].amount").value(1000))
                 .andExpect(jsonPath("$.data[1].completedAt").isNotEmpty())

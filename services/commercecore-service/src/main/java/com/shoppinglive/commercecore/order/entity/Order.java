@@ -65,6 +65,9 @@ public class Order {
     @Column(name = "discount_amount", nullable = false)
     private long discountAmount;
 
+    @Column(name = "shipping_fee", nullable = false)
+    private long shippingFee;
+
     @Column(name = "expires_at")
     private Instant expiresAt;
 
@@ -92,7 +95,10 @@ public class Order {
         return order;
     }
 
-    public void updateAmounts(List<OrderItem> items, Instant now) {
+    /** 판매자마다 배송비를 한 번 부과한다. 무료배송 기준은 없다. */
+    public static final long SHIPPING_FEE_PER_SELLER = 3_000;
+
+    public void updateAmounts(List<OrderItem> items, int sellerCount, Instant now) {
         if (status != Status.DRAFT) {
             throw new IllegalStateException("주문서에서만 결제 금액을 바꿀 수 있습니다.");
         }
@@ -108,11 +114,12 @@ public class Order {
         }
         totalAmount = total;
         discountAmount = discount;
+        shippingFee = Math.multiplyExact(SHIPPING_FEE_PER_SELLER, (long) sellerCount);
         updatedAt = now;
     }
 
     public long paymentAmount() {
-        return totalAmount - discountAmount;
+        return totalAmount - discountAmount + shippingFee;
     }
 
     public void startPayment(Instant now, Instant deadline) {

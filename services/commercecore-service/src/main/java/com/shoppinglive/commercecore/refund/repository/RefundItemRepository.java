@@ -47,6 +47,21 @@ public interface RefundItemRepository extends JpaRepository<RefundItem, RefundIt
             nativeQuery = true)
     Totals heldOrSucceeded(@Param("id") long orderItemId);
 
+    /** 같은 주문에서 그 판매자의 배송비가 이미 환불(진행 중 포함)된 금액이다. */
+    @Query(
+            value =
+                    """
+                    SELECT coalesce(sum(i.shipping_amount), 0)
+                    FROM refund_item i
+                    JOIN refund_request r ON r.id = i.refund_request_id
+                    JOIN order_item oi ON oi.id = i.order_item_id
+                    JOIN sku s ON s.sku_id = oi.sku_id
+                    WHERE oi.order_id = :orderId AND s.seller_id = :sellerId
+                      AND r.status IN ('PENDING', 'SUCCEEDED')
+                    """,
+            nativeQuery = true)
+    long shippingRefunded(@Param("orderId") long orderId, @Param("sellerId") String sellerId);
+
     @Query(
             value =
                     """

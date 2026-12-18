@@ -133,9 +133,19 @@ public class OrderService {
             List<OrderItem> orderItems = findItems(order);
             Instant now = orderRepository.databaseTime();
             orderReservationService.applyCurrentPrices(memberId, orderItems, now);
-            order.updateAmounts(orderItems, now);
+            order.updateAmounts(orderItems, sellerCount(orderItems), now);
         }
         return order.paymentAmount();
+    }
+
+    private int sellerCount(List<OrderItem> orderItems) {
+        return (int)
+                skuService
+                        .getSellerIds(orderItems.stream().map(OrderItem::getSkuId).toList())
+                        .values()
+                        .stream()
+                        .distinct()
+                        .count();
     }
 
     private OrderView saveItems(
@@ -149,7 +159,7 @@ public class OrderService {
                         .map(item -> saveItem(order, item, productsBySkuId.get(item.skuId()), now))
                         .toList();
         orderReservationService.applyCurrentPrices(order.getMemberId(), orderItems, now);
-        order.updateAmounts(orderItems, now);
+        order.updateAmounts(orderItems, sellerCount(orderItems), now);
         return OrderView.from(order, orderItems);
     }
 

@@ -458,6 +458,48 @@ class UserRefundExecutorPostgresTest extends RefundPostgresTestSupport {
     }
 
     @Test
+    @DisplayName("[REF-ACCEPT-03] 판매자 한도는 품목 7,000원과 배송비 3,000원이고 합이 한도를 넘는 환불은 OVER_REFUND다")
+    void sellerLimitIncludesShippingFee() throws Exception {
+        String orderRef = newOrderRef();
+        payments.create(
+                new CreatePaymentRequest(
+                        orderRef,
+                        UUID.fromString(BUYER),
+                        AMOUNT,
+                        OffsetDateTime.now().plusMinutes(10),
+                        List.of(
+                                new SellerAmountRequest(
+                                        orderRef + "-S1",
+                                        UUID.randomUUID(),
+                                        10000L,
+                                        new BigDecimal("0.1000")),
+                                new SellerAmountRequest(
+                                        orderRef + "-S2",
+                                        UUID.randomUUID(),
+                                        20000L,
+                                        new BigDecimal("0.1000")))));
+        long paymentId =
+                jdbc.queryForObject(
+                        "SELECT id FROM payment WHERE order_ref = ?", Long.class, orderRef);
+        approve(paymentId, orderRef, true);
+        Refund item = receive(orderRef, paymentId, orderRef + "-S1", 7000);
+        when(toss.cancel(any(), any(), eq(item.getRefundRequestId()), any()))
+                .thenReturn(canceled(item));
+        executor.execute(item);
+        Refund shipping = receive(orderRef, paymentId, orderRef + "-S1", 3000);
+        when(toss.cancel(any(), any(), eq(shipping.getRefundRequestId()), any()))
+                .thenReturn(canceled(shipping));
+        executor.execute(shipping);
+        Refund over = receive(orderRef, paymentId, orderRef + "-S1", 1);
+
+        executor.execute(over);
+
+        assertThat(refund(item.getRefundRequestId())).containsEntry("status", "SUCCEEDED");
+        assertThat(refund(shipping.getRefundRequestId())).containsEntry("status", "SUCCEEDED");
+        assertFailed(over, "OVER_REFUND");
+    }
+
+    @Test
     @DisplayName("[REF-ACCEPT-04] 부분 취소 불가·없는 판매자 주문·환불 불가 상태는 돈을 움직이지 않고 FAILED다")
     void rejectsBeforeToss() throws Exception {
         String partialRef = newOrderRef();

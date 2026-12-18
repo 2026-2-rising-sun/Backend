@@ -465,7 +465,7 @@ class CouponPostgresTest {
         UUID member = UUID.randomUUID();
         String a = claims.claim(member, register(1, 1L)).memberCouponId();
         String b = claims.claim(member, register(1, 2L)).memberCouponId();
-        var original = order(member, List.of(shirt(a), hat(b)), 10000);
+        var original = order(member, List.of(shirt(a), hat(b)), 13000);
         orderPayments.startApproval(member, original.orderNumber());
         orderPayments.confirmApproval(original.id());
         orderPayments.confirmApproval(original.id());
@@ -486,7 +486,7 @@ class CouponPostgresTest {
                                 shirtItem))
                 .isEqualTo(2000L);
 
-        var next = order(member, List.of(shirt(a)), 10000);
+        var next = order(member, List.of(shirt(a)), 13000);
         refunds.applyPaymentResult(lastShirt);
         assertThat(status(a)).isEqualTo("RESERVED");
         assertThat(link(next.items().getFirst().id())).isEqualTo(a);
@@ -511,8 +511,8 @@ class CouponPostgresTest {
         assertThat(status(coupon)).isEqualTo("AVAILABLE");
         long stock = skus.getSellerSku(1, SELLER_ID).available();
 
-        orderPayments.startPayment(member, first.orderNumber(), 2000);
-        assertThatThrownBy(() -> orderPayments.startPayment(member, second.orderNumber(), 2000))
+        orderPayments.startPayment(member, first.orderNumber(), 5000);
+        assertThatThrownBy(() -> orderPayments.startPayment(member, second.orderNumber(), 5000))
                 .isInstanceOf(InvalidCouponException.class);
         assertThat(status(coupon)).isEqualTo("RESERVED");
         assertThat(skus.getSellerSku(1, SELLER_ID).available()).isEqualTo(stock - 1);
@@ -525,7 +525,7 @@ class CouponPostgresTest {
         assertThat(changed.status()).isEqualTo(Order.Status.DRAFT);
         assertThat(changed.discountAmount()).isZero();
         assertThat(status(coupon)).isEqualTo("AVAILABLE");
-        orderPayments.startPayment(member, second.orderNumber(), 2000);
+        orderPayments.startPayment(member, second.orderNumber(), 5000);
         assertThat(status(coupon)).isEqualTo("RESERVED");
     }
 
@@ -546,7 +546,7 @@ class CouponPostgresTest {
         assertThat(cart.listItems(buyer)).containsExactly(cartItem);
         assertThat(cart.listItems(other)).isEmpty();
 
-        orderPayments.startPayment(buyer, order.orderNumber(), 2000);
+        orderPayments.startPayment(buyer, order.orderNumber(), 5000);
         orderPayments.startApproval(buyer, order.orderNumber());
         orderPayments.confirmApproval(order.id());
         assertThat(cart.listItems(buyer)).isEmpty();
@@ -576,8 +576,8 @@ class CouponPostgresTest {
                 .record(
                         eq(receipt.requestId()),
                         eq(order.orderNumber()),
-                        eq(2000L),
-                        eq(List.of(new SellerAmount(SELLER_ID, 2000))),
+                        eq(5000L),
+                        eq(List.of(new SellerAmount(SELLER_ID, 5000))),
                         any());
     }
 
@@ -673,7 +673,7 @@ class CouponPostgresTest {
         UUID member = UUID.randomUUID();
         String a = claims.claim(member, register(1, 1L)).memberCouponId();
         int initialStock = skus.getSellerSku(1, SELLER_ID).available();
-        var original = order(member, List.of(shirt(a)), 10000);
+        var original = order(member, List.of(shirt(a)), 13000);
         orderPayments.startApproval(member, original.orderNumber());
         orderPayments.confirmApproval(original.id());
         long item = original.items().getFirst().id();

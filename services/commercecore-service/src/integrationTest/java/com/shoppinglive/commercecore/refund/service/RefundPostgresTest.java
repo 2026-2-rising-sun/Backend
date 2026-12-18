@@ -427,6 +427,89 @@ class RefundPostgresTest {
         assertThat(request).hasSize(8);
     }
 
+    /** 판매자 1은 품목 10·30, 판매자 2는 품목 20을 가진 배송비 6,000원 주문으로 바꾼다. */
+    private void withShipping() {
+        jdbc.update("UPDATE orders SET shipping_fee=6000");
+        jdbc.update("UPDATE order_item SET quantity=1, unit_price=1000, discount_amount=0");
+        jdbc.update(
+                "INSERT INTO order_item(id,order_id,quantity,unit_price,discount_amount,sku_id,product_version,status,created_at,updated_at) VALUES (30,1,1,1000,0,101,1,'PAID',now(),now())");
+        jdbc.update(
+                "INSERT INTO sku(sku_id,product_id,seller_id,price,available,reserved,is_sale_ended,created_at,updated_at) VALUES (101,3,'3f2a1c00-0000-4000-8000-000000000001',1000,0,0,false,now(),now())");
+    }
+
+    private long shippingTotal() {
+        return jdbc.queryForObject(
+                "SELECT coalesce(sum(shipping_amount),0) FROM refund_item i JOIN refund_request r ON r.id=i.refund_request_id WHERE r.status IN ('PENDING','SUCCEEDED')",
+                Long.class);
+    }
+
+    @Test
+    @DisplayName("일부 품목만 환불하면 배송비를 넣지 않고 판매자의 마지막 품목을 환불하는 요청에 한 번만 넣는다")
+    void includesShippingWithLastItemOnce() throws Exception {
+        withShipping();
+        assertThat(refunds.requestRefund(command("a", item(10, 1))).amount()).isEqualTo(1000);
+        assertThat(shippingTotal()).isZero();
+        var last = refunds.requestRefund(command("b", item(30, 1)));
+        assertThat(last.amount()).isEqualTo(4000);
+        assertThat(last.shippingAmount()).isEqualTo(3000);
+        assertThat(shippingTotal()).isEqualTo(3000);
+        var other = refunds.requestRefund(command("c", item(20, 1)));
+        assertThat(other.amount()).isEqualTo(4000);
+        assertThat(shippingTotal()).isEqualTo(6000);
+        apply(last, RefundStatus.SUCCEEDED);
+        apply(other, RefundStatus.SUCCEEDED);
+        List<Long> shippingAmounts = new ArrayList<>();
+        for (String payload :
+                jdbc.queryForList(
+                        "SELECT payload FROM event_outbox WHERE event_type='OrderRefunded'",
+                        String.class)) {
+            shippingAmounts.add(
+                    objectMapper.readTree(payload).at("/payload/refund/shippingAmount").asLong(-1));
+        }
+        assertThat(shippingAmounts).containsExactlyInAnyOrder(3000L, 3000L);
+    }
+
+    @Test
+    @DisplayName("한 요청에 두 판매자의 전체 품목이 섞여도 판매자마다 배송비를 한 번씩 넣고 판매자별 금액에 더한다")
+    void includesShippingPerSellerInOneRequest() throws Exception {
+        withShipping();
+        var receipt = refunds.requestRefund(command("all", item(10, 1), item(20, 1), item(30, 1)));
+        assertThat(receipt.amount()).isEqualTo(9000);
+        assertThat(shippingTotal()).isEqualTo(6000);
+        JsonNode items =
+                objectMapper.readTree(refundRequests().getFirst()).path("payload").path("items");
+        assertThat(items.get(0).path("amount").asLong()).isEqualTo(5000);
+        assertThat(items.get(1).path("amount").asLong()).isEqualTo(4000);
+    }
+
+    @Test
+    @DisplayName("같은 판매자의 나머지 품목을 동시에 전부 환불해도 배송비는 정확히 한 번이다")
+    void concurrentFullRefundsIncludeShippingOnce() throws Exception {
+        withShipping();
+        var receipts =
+                race(
+                        () -> refunds.requestRefund(command("left", item(10, 1))),
+                        () -> refunds.requestRefund(command("right", item(30, 1))));
+        assertThat(receipts)
+                .extracting(RefundReceipt::amount)
+                .containsExactlyInAnyOrder(1000L, 4000L);
+        assertThat(shippingTotal()).isEqualTo(3000);
+    }
+
+    @Test
+    @DisplayName("배송비를 포함한 환불이 실패하면 다음 전체 환불에 배송비를 다시 넣는다")
+    void reincludesShippingAfterFailure() {
+        withShipping();
+        var failed = refunds.requestRefund(command("first", item(10, 1), item(30, 1)));
+        assertThat(failed.amount()).isEqualTo(5000);
+        apply(failed, RefundStatus.FAILED);
+        assertThat(shippingTotal()).isZero();
+        var retry = refunds.requestRefund(command("second", item(10, 1), item(30, 1)));
+        assertThat(retry.amount()).isEqualTo(5000);
+        assertThat(shippingTotal()).isEqualTo(3000);
+        apply(retry, RefundStatus.SUCCEEDED);
+    }
+
     @Test
     @DisplayName("0원 품목만 환불해도 요청을 보내고 성공하면 재고와 쿠폰을 돌려놓는다")
     void refundsOnlyZeroAmountItem() {
