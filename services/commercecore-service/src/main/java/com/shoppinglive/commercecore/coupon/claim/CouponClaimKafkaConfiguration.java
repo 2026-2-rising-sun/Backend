@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.commercecore.coupon.exception.CouponNotFoundException;
 import com.shoppinglive.common.kafka.ConsumerErrorHandlers;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import org.apache.kafka.clients.admin.NewTopic;
@@ -88,6 +87,7 @@ class CouponClaimKafkaConfiguration {
             @Qualifier("outboxKafkaTemplate") KafkaTemplate<String, String> deadLetterTemplate,
             @Value("${commercecore.coupon-claim.retry-interval}") Duration retryInterval,
             CouponClaimMetrics couponClaimMetrics,
+            CouponClaimGate couponClaimGate,
             ObjectMapper objectMapper) {
         Map<String, Object> consumerProperties =
                 new HashMap<>(kafkaProperties.buildConsumerProperties(null));
@@ -120,9 +120,14 @@ class CouponClaimKafkaConfiguration {
 
                     @Override
                     public void recovered(ConsumerRecord<?, ?> record, Exception failure) {
+                        CouponClaimRequest request = readable(objectMapper, record);
+                        // 재시도를 다 쓰고 DLT로 갔으므로 발급하지 못한 자리를 돌려준다.
+                        if (request != null) {
+                            couponClaimGate.release(request.couponId(), request.memberId());
+                        }
                         couponClaimMetrics.processed(
-                                (String) record.key(),
-                                acceptedAt(objectMapper, record),
+                                request == null ? null : request.couponId(),
+                                request == null ? null : request.acceptedAt(),
                                 CouponClaimMetrics.Result.FAILED);
                     }
                 });
@@ -130,10 +135,11 @@ class CouponClaimKafkaConfiguration {
         return factory;
     }
 
-    // DLT로 간 메시지는 형식이 틀렸을 수 있으므로 접수 시각을 못 읽으면 대기 시간을 남기지 않는다.
-    private static Instant acceptedAt(ObjectMapper objectMapper, ConsumerRecord<?, ?> record) {
+    // DLT로 간 메시지는 형식이 틀렸을 수 있으므로 못 읽으면 null이다. 대기 시간과 자리 되돌림을 건너뛴다.
+    private static CouponClaimRequest readable(
+            ObjectMapper objectMapper, ConsumerRecord<?, ?> record) {
         try {
-            return CouponClaimRequest.fromJson(objectMapper, (String) record.value()).acceptedAt();
+            return CouponClaimRequest.fromJson(objectMapper, (String) record.value());
         } catch (Exception unreadable) {
             return null;
         }
