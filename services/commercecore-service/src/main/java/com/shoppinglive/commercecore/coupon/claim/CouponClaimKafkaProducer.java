@@ -47,7 +47,11 @@ public class CouponClaimKafkaProducer {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new CouponClaimUnavailableException(request.couponId(), interrupted);
-        } catch (ExecutionException | TimeoutException | KafkaException failure) {
+        } catch (ExecutionException
+                | TimeoutException
+                | KafkaException
+                | org.springframework.kafka.KafkaException failure) {
+            // 브로커 메타데이터를 받지 못하면 KafkaTemplate이 Spring KafkaException으로 감싸 바로 던진다.
             throw new CouponClaimUnavailableException(request.couponId(), failure);
         }
     }
