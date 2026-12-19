@@ -21,3 +21,5 @@
 | [0482](0482-copy-ab-assignment.md) | 상품 카드 문구 A/B 배정 | 채택 |
 | [0529](0529-restock-batch.md) | 재입고는 표시 후 배치로 보내고 이름은 Core가 Catalog에 조회 | 채택 |
 | [0549](0549-keep-finished-specs.md) | 구현이 끝난 spec은 지우지 않고 다음 작업에서 참고 | 채택 |
+| [0551-1](0551-1-coupon-claim-queue.md) | 쿠폰 받기는 Redis 수량 게이트를 거쳐 Kafka로 비동기 접수 | 채택 |
+| [0551-2](0551-2-coupon-claim-message-key.md) | 쿠폰 받기 메시지 키는 회원 ID, 파티션은 직접 증설 | 채택 |
