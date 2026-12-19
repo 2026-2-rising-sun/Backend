@@ -286,15 +286,19 @@ paths:
       operationId: claimCoupon
       summary: 쿠폰 수령
       x-required-roles: [USER, SELLER]
-      description: 같은 회원·쿠폰의 재요청은 기존 수령 결과를 반환하며 추가 발급하지 않는다. 회원은 같은 종류를 한 번만 수령할 수 있고 환불 후에도 재수령할 수 없다. 이벤트 시작은 포함, 종료는 제외한다.
+      description: |-
+        새 신청은 발급을 기다리지 않고 202로 접수만 알린다. 접수는 발급을 약속하지 않으며, 한도·발급 기간·회원당 한 장은 발급 처리기가 다시 확인한다.
+        발급되면 CouponIssued 이벤트로 알림이 가고 /v1/me/coupons에 나타난다. 소진 등으로 발급되지 않으면 따로 알리지 않는다.
+        이미 받은 쿠폰이면 200으로 기존 수령 결과를 반환하며 추가 발급하지 않는다. 회원은 같은 종류를 한 번만 수령할 수 있고 환불 후에도 재수령할 수 없다. 이벤트 시작은 포함, 종료는 제외한다.
       parameters:
         - { name: couponId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
-        '201':
-          description: 새 쿠폰 수령 완료
+        '202':
+          description: 쿠폰 신청 접수. 발급은 뒤에서 처리한다.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/MemberCouponEnvelope' }
+              schema: { $ref: '#/components/schemas/CouponClaimAcceptedEnvelope' }
+              example: { success: true, data: { couponId: 44444444-4444-4444-8444-444444444444, status: ACCEPTED }, error: null }
         '200':
           description: 같은 회원의 기존 수령 결과
           content:
@@ -305,12 +309,19 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: COUPON_NOT_CLAIMABLE. 발급 기간이 아니거나 수량이 모두 소진됐다.
+          description: COUPON_NOT_CLAIMABLE. 발급 기간이 아니다. 소진은 접수 뒤 발급 처리기가 판단하므로 이 응답으로 오지 않는다.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
               example: { success: false, data: null, error: { code: COUPON_NOT_CLAIMABLE, message: 발급 기간이 지났거나 발급 가능한 쿠폰이 없습니다., requestId: request-001 } }
-        '503': { $ref: '#/components/responses/AuthUnavailable' }
+        '503':
+          description: 회원 로그인 상태를 확인할 수 없거나(SERVICE_UNAVAILABLE) 신청을 발급 대기열에 넣지 못했다(COUPON_CLAIM_UNAVAILABLE). COUPON_CLAIM_UNAVAILABLE이면 접수되지 않았으므로 다시 신청한다.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+              examples:
+                authUnavailable: { value: { success: false, data: null, error: { code: SERVICE_UNAVAILABLE, message: "외부 서비스를 사용할 수 없습니다.", requestId: request-001 } } }
+                claimUnavailable: { value: { success: false, data: null, error: { code: COUPON_CLAIM_UNAVAILABLE, message: "쿠폰 신청을 접수하지 못했습니다. 잠시 후 다시 시도해 주세요.", requestId: request-001 } } }
   /v1/me/coupons:
     get:
       tags: [Coupons]
@@ -1080,6 +1091,18 @@ components:
       properties:
         success: { const: true }
         data: { $ref: '#/components/schemas/MemberCoupon' }
+        error: { type: 'null' }
+    CouponClaimAcceptedEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { const: true }
+        data:
+          type: object
+          required: [couponId, status]
+          properties:
+            couponId: { type: string, format: uuid }
+            status: { type: string, enum: [ACCEPTED] }
         error: { type: 'null' }
     MemberCouponsEnvelope:
       type: object
