@@ -22,9 +22,10 @@ public class CouponClaimService {
     @Transactional
     public CouponClaimResult claim(UUID memberId, String couponId) {
         Assert.notNull(memberId, "회원 ID가 필요합니다.");
+        // 실험용 브랜치(#551 1단계): 락이 없을 때 초과 발급이 나는지 재려고 잠그지 않고 조회한다.
         var definition =
                 couponDefinitionRepository
-                        .findLockedByCouponId(couponId)
+                        .findById(couponId)
                         .orElseThrow(() -> new CouponNotFoundException(couponId));
         var existing = memberCouponRepository.findByCouponIdAndMemberId(couponId, memberId);
         if (existing.isPresent()) {
