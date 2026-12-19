@@ -2,6 +2,7 @@ package com.shoppinglive.commercecore.coupon.claim;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shoppinglive.commercecore.coupon.dto.CouponClaimResult;
 import com.shoppinglive.commercecore.coupon.exception.CouponNotClaimableException;
 import com.shoppinglive.commercecore.coupon.service.CouponClaimService;
 import com.shoppinglive.common.kafka.ContractViolationException;
@@ -23,6 +24,7 @@ class CouponClaimKafkaWorker {
     static final String LISTENER_ID = "couponClaimKafkaWorker";
 
     private final CouponClaimService couponClaimService;
+    private final CouponClaimMetrics couponClaimMetrics;
     private final ObjectMapper objectMapper;
 
     // 앱마다 소비자 하나다. 같은 쿠폰은 한 파티션에 모이므로 쿠폰 행 잠금을 두고 경합하지 않는다.
@@ -39,11 +41,22 @@ class CouponClaimKafkaWorker {
             throw new ContractViolationException("메시지 키와 쿠폰 ID가 다릅니다.");
         }
 
+        CouponClaimMetrics.Result result;
         try {
-            couponClaimService.claim(request.memberId(), request.couponId());
+            CouponClaimResult claimed =
+                    couponClaimService.claim(request.memberId(), request.couponId());
+            result =
+                    claimed.created()
+                            ? CouponClaimMetrics.Result.ISSUED
+                            : CouponClaimMetrics.Result.ALREADY_ISSUED;
         } catch (CouponNotClaimableException notClaimable) {
-            // 소진·기간 종료는 다시 처리해도 결과가 같으므로 미발급으로 끝낸다. 회원에게 따로 알리지 않는다.
+            // 다시 처리해도 결과가 같으므로 미발급으로 세고 끝낸다. 회원에게 따로 알리지 않는다.
+            result =
+                    notClaimable.reason() == CouponNotClaimableException.Reason.SOLD_OUT
+                            ? CouponClaimMetrics.Result.SOLD_OUT
+                            : CouponClaimMetrics.Result.ENDED;
         }
+        couponClaimMetrics.processed(request.couponId(), request.acceptedAt(), result);
         acknowledgment.acknowledge();
     }
 }

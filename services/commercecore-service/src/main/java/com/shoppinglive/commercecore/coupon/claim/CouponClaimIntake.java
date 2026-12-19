@@ -23,6 +23,7 @@ public class CouponClaimIntake {
     private final CouponDefinitionRepository couponDefinitionRepository;
     private final MemberCouponRepository memberCouponRepository;
     private final CouponClaimKafkaProducer couponClaimKafkaProducer;
+    private final CouponClaimMetrics couponClaimMetrics;
 
     /**
      * @param issuedMemberCouponId 이미 받은 쿠폰이면 그 ID, 새로 접수했으면 null
@@ -47,6 +48,7 @@ public class CouponClaimIntake {
                         .orElseThrow(() -> new CouponNotFoundException(couponId));
         var issued = memberCouponRepository.findByCouponIdAndMemberId(couponId, memberId);
         if (issued.isPresent()) {
+            couponClaimMetrics.rejected(couponId, CouponClaimMetrics.RejectReason.DUPLICATE);
             return new Receipt(couponId, issued.get().getId());
         }
         if (!definition.isClaimPeriod(Instant.now())) {
@@ -54,7 +56,15 @@ public class CouponClaimIntake {
                     CouponNotClaimableException.Reason.OUTSIDE_PERIOD);
         }
 
-        couponClaimKafkaProducer.send(new CouponClaimRequest(couponId, memberId, Instant.now()));
+        try {
+            couponClaimKafkaProducer.send(
+                    new CouponClaimRequest(couponId, memberId, Instant.now()));
+        } catch (CouponClaimUnavailableException unavailable) {
+            couponClaimMetrics.rejected(
+                    couponId, CouponClaimMetrics.RejectReason.QUEUE_UNAVAILABLE);
+            throw unavailable;
+        }
+        couponClaimMetrics.accepted(couponId);
         return new Receipt(couponId, null);
     }
 }
