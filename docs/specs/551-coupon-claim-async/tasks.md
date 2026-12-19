@@ -192,14 +192,14 @@ description: "쿠폰 발급 고도화 작업 목록"
   - 컨트롤러와 `<wt>/contracts/api/commercecore-service.yaml`을 계약 초안의 8단계 열대로 고친다
 - [x] T050 [US5] `<wt>/cc/pkg/claim/CouponClaimGate.java`에 되돌림(`INCR remaining`, `SREM claimed`)을 추가한다. 워커 결과가 `ended`·`failed`일 때 부른다. 워커 파일은 고른 큐의 Kafka 또는 Stream 워커다 (data-model.md 처리 결과 표)
 - [ ] T051 [US5] `<wt>/cc/pkg/service/CouponRegistrationService.java`의 등록 커밋 뒤 `remaining`을 준비한다. `TransactionSynchronization.afterCommit`을 쓴다 (FR-009) — 하지 않음. 게이트를 ZSet 하나로 바꿔 미리 넣을 수량이 없다(research 6절)
-- [ ] T052 [US5] `<wt>/cc/integrationTest/java/com/shoppinglive/commercecore/coupon/claim/CouponClaimGateRedisTest.java`를 만든다. `@Tag("redis")`를 붙이고 아래 기준을 확인한다 — 하지 않음. 게이트 Redis 통합 테스트는 후속으로 남긴다
-  - `[COUPON-CLAIM-17]` 접수 시 `remaining` -1
-  - `[COUPON-CLAIM-18]` 0이면 409이고 큐에 메시지 없음
-  - `[COUPON-CLAIM-19]` 재신청 시 수량 그대로이고 큐에 다시 안 넣음
-  - `[COUPON-CLAIM-20]` 한도 100에 동시 1,000명이면 202 ≤ 100
-  - `[COUPON-CLAIM-21]` 기간 종료 처리 시 수량 되돌림
-  - `[COUPON-CLAIM-26]` 큐 실패 시 되돌림과 503
-  - `[COUPON-CLAIM-30]` `remaining` 키를 지운 뒤 DB 값으로 다시 만들어지고 초과 발급 없음
+- [x] T052 [US5] `<wt>/cc/integrationTest/java/com/shoppinglive/commercecore/coupon/claim/CouponClaimGateRedisTest.java`를 만든다. `@Tag("redis")`를 붙이고 실제 Redis에서 게이트 단위로 아래 기준을 확인한다. 아래 기준은 `remaining` 카운터 설계 때 쓴 것이라, 지금의 ZSet 게이트에 맞춰 바꿔 확인했다
+  - `[COUPON-CLAIM-17]` `[COUPON-CLAIM-18]` 한도까지만 통과하고 그다음은 소진
+  - `[COUPON-CLAIM-19]` 같은 회원의 재신청은 중복이고 자리를 더 쓰지 않음
+  - `[COUPON-CLAIM-20]` 한도 100에 동시 1,000명이면 통과 100
+  - `[COUPON-CLAIM-21]` `[COUPON-CLAIM-26]` 되돌린 자리는 다음 회원이 받고, 늦게 온 처리 끝 표시가 자리를 다시 차지하지 않음
+  - `[COUPON-CLAIM-30]` 키를 잃어도 DB 발급 수가 한도면 소진
+  - 오래 대기한 신청만 한 번 다시 보내고, Redis에 연결할 수 없으면 확인 없이 통과
+  - API 테스트(`CouponClaimKafkaTest`)는 CI에 Redis가 없어 게이트를 우회한 경로만 본다. Redis와 API를 함께 띄운 테스트는 없다
 - [x] T053 [US5] `H/check_redis.py`를 현재 키 이름으로 고친다. 부하가 끝난 뒤 `remaining = 한도 - 발급 수`를 확인한다. 행사 부하 3회를 측정한다 (COUPON-CLAIM-22)
 
 **검사점**: 미발급률이 US4보다 낮고 정합성은 0건이다
