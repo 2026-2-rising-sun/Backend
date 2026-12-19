@@ -1,5 +1,6 @@
 package com.shoppinglive.commercecore.coupon.controller;
 
+import com.shoppinglive.commercecore.coupon.exception.CouponClaimUnavailableException;
 import com.shoppinglive.commercecore.coupon.exception.CouponNotClaimableException;
 import com.shoppinglive.commercecore.coupon.exception.CouponNotFoundException;
 import com.shoppinglive.commercecore.coupon.exception.CouponOwnershipException;
@@ -35,6 +36,14 @@ class CouponApiExceptionHandler {
     @ExceptionHandler(CouponNotClaimableException.class)
     ResponseEntity<ApiResponse<Void>> notClaimable(CouponNotClaimableException exception) {
         return error(ErrorCode.CONFLICT.status(), "COUPON_NOT_CLAIMABLE", exception.getMessage());
+    }
+
+    @ExceptionHandler(CouponClaimUnavailableException.class)
+    ResponseEntity<ApiResponse<Void>> claimUnavailable() {
+        return error(
+                ErrorCode.SERVICE_UNAVAILABLE.status(),
+                "COUPON_CLAIM_UNAVAILABLE",
+                "쿠폰 신청을 접수하지 못했습니다. 잠시 후 다시 시도해 주세요.");
     }
 
     @ExceptionHandler(InvalidCouponException.class)
