@@ -104,6 +104,8 @@ class CouponClaimKafkaConfiguration {
                         DLT_SUFFIX,
                         retryInterval,
                         CouponNotFoundException.class);
+        // 수동 커밋이라 DLT로 보낸 메시지의 오프셋은 직접 커밋해야 한다. 안 하면 재시작 때 다시 처리하고 적체에도 남는다.
+        errorHandler.setCommitRecovered(true);
         factory.setCommonErrorHandler(errorHandler);
         return factory;
     }
