@@ -9,8 +9,12 @@ import com.shoppinglive.commercecore.coupon.dto.RegisterCouponRequest;
 import com.shoppinglive.commercecore.coupon.entity.CouponDefinition;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -75,6 +79,30 @@ class CouponClaimGateRedisTest {
         assertThat(redis.opsForZSet().zCard(key)).isEqualTo(2);
         // 키는 쿠폰 사용 기한에 사라진다.
         assertThat(redis.getExpire(key)).isPositive();
+    }
+
+    @Test
+    @DisplayName("[T052] 한도 100에 1,000명이 동시에 신청해도 100명만 통과한다")
+    void passesOnlyLimitUnderConcurrentClaims() throws Exception {
+        CouponDefinition limited = coupon(100);
+        try (ExecutorService pool = Executors.newFixedThreadPool(32)) {
+            List<Future<Result>> results = new ArrayList<>();
+            for (int i = 0; i < 1000; i++) {
+                results.add(
+                        pool.submit(() -> gate.pass(limited, UUID.randomUUID(), Instant.now())));
+            }
+            long accepted = 0;
+            for (Future<Result> result : results) {
+                if (result.get() == Result.ACCEPTED) {
+                    accepted++;
+                }
+            }
+            assertThat(accepted).isEqualTo(100);
+            assertThat(redis.opsForZSet().zCard(CouponClaimGate.key(limited.getCouponId())))
+                    .isEqualTo(100);
+        } finally {
+            redis.delete(CouponClaimGate.key(limited.getCouponId()));
+        }
     }
 
     @Test
