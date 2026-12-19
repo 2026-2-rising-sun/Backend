@@ -71,11 +71,20 @@ public class CouponDefinition {
     }
 
     public void issue(Instant now) {
-        if (now.isBefore(startsAt) || !now.isBefore(endsAt) || isSoldOut()) {
-            throw new CouponNotClaimableException();
+        if (!isClaimPeriod(now)) {
+            throw new CouponNotClaimableException(
+                    CouponNotClaimableException.Reason.OUTSIDE_PERIOD);
+        }
+        if (isSoldOut()) {
+            throw new CouponNotClaimableException(CouponNotClaimableException.Reason.SOLD_OUT);
         }
         issuedCount++;
         updatedAt = now;
+    }
+
+    /** 발급 시작은 포함하고 종료는 제외한다. */
+    public boolean isClaimPeriod(Instant now) {
+        return !now.isBefore(startsAt) && now.isBefore(endsAt);
     }
 
     public boolean isSoldOut() {
