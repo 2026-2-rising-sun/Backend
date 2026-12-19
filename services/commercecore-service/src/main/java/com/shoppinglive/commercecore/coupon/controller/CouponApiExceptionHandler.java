@@ -1,5 +1,6 @@
 package com.shoppinglive.commercecore.coupon.controller;
 
+import com.shoppinglive.commercecore.coupon.exception.CouponClaimBusyException;
 import com.shoppinglive.commercecore.coupon.exception.CouponNotClaimableException;
 import com.shoppinglive.commercecore.coupon.exception.CouponNotFoundException;
 import com.shoppinglive.commercecore.coupon.exception.CouponOwnershipException;
@@ -10,6 +11,8 @@ import com.shoppinglive.common.core.ApiResponse;
 import com.shoppinglive.common.core.ErrorCode;
 import com.shoppinglive.common.web.CorrelationId;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -37,6 +40,14 @@ class CouponApiExceptionHandler {
         return error(ErrorCode.CONFLICT.status(), "COUPON_NOT_CLAIMABLE", exception.getMessage());
     }
 
+    @ExceptionHandler(CouponClaimBusyException.class)
+    ResponseEntity<ApiResponse<Void>> claimBusy(CouponClaimBusyException exception) {
+        // 발급하지 않았으므로 1초 뒤 같은 요청을 다시 보내도 된다.
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "1")
+                .body(failure("COUPON_CLAIM_BUSY", exception.getMessage()));
+    }
+
     @ExceptionHandler(InvalidCouponException.class)
     ResponseEntity<ApiResponse<Void>> invalidCoupon(InvalidCouponException exception) {
         return error(ErrorCode.INVALID_REQUEST, exception.getMessage());
@@ -58,11 +69,11 @@ class CouponApiExceptionHandler {
 
     private static ResponseEntity<ApiResponse<Void>> error(
             int status, String code, String message) {
-        return ResponseEntity.status(status)
-                .body(
-                        new ApiResponse<>(
-                                false,
-                                null,
-                                new ApiResponse.ApiError(code, message, CorrelationId.current())));
+        return ResponseEntity.status(status).body(failure(code, message));
+    }
+
+    private static ApiResponse<Void> failure(String code, String message) {
+        return new ApiResponse<>(
+                false, null, new ApiResponse.ApiError(code, message, CorrelationId.current()));
     }
 }

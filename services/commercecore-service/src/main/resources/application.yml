@@ -37,6 +37,11 @@ commercecore:
   payment-client:
     base-url: ${COMMERCECORE_PAYMENT_BASE_URL:http://localhost:8086}
     service-token: ${COMMERCECORE_PAYMENT_SERVICE_TOKEN:}
+  coupon:
+    claim-lock:
+      # 같은 쿠폰의 발급을 한 번에 하나씩 처리하는 Redis 락. 대기 한도를 넘기면 503으로 답한다.
+      wait: ${COMMERCECORE_COUPON_CLAIM_LOCK_WAIT:10s}
+      redis-address: ${COMMERCECORE_REDIS_ADDRESS:redis://localhost:6379}
 
 management:
   endpoints:
@@ -69,6 +74,12 @@ spring:
     url: ${COMMERCECORE_DATABASE_URL:jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/commercecore}
     username: ${POSTGRES_USER:shoppinglive}
     password: ${POSTGRES_PASSWORD:changeme}
+
+commercecore:
+  coupon:
+    claim-lock:
+      # Infra local/docker-compose.yml 의 redis.
+      redis-address: ${COMMERCECORE_REDIS_ADDRESS:redis://localhost:${REDIS_PORT:6379}}
 
 shoppinglive:
   outbox:

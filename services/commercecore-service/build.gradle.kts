@@ -21,6 +21,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-validation")
+    // Boot BOM이 관리하지 않아 버전을 직접 둔다. Spring 자동 설정이 없는 본체만 쓴다.
+    implementation("org.redisson:redisson:3.52.0")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
 
     implementation("org.flywaydb:flyway-core")

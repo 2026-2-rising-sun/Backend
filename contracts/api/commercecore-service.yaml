@@ -310,7 +310,20 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
               example: { success: false, data: null, error: { code: COUPON_NOT_CLAIMABLE, message: 발급 기간이 지났거나 발급 가능한 쿠폰이 없습니다., requestId: request-001 } }
-        '503': { $ref: '#/components/responses/AuthUnavailable' }
+        '503':
+          description: |-
+            COUPON_CLAIM_BUSY는 같은 쿠폰의 발급 락을 대기 한도 안에 얻지 못한 경우다. 발급하지 않았으므로 Retry-After 뒤 같은 요청을 다시 보낸다.
+            SERVICE_UNAVAILABLE은 회원 로그인 상태를 확인할 수 없는 경우다.
+          headers:
+            Retry-After:
+              description: COUPON_CLAIM_BUSY일 때만 보낸다. 다시 시도하기까지 기다릴 초.
+              schema: { type: integer, example: 1 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+              examples:
+                claimBusy: { value: { success: false, data: null, error: { code: COUPON_CLAIM_BUSY, message: 쿠폰 받기 요청이 많습니다. 잠시 후 다시 시도해 주세요., requestId: request-001 } } }
+                authUnavailable: { value: { success: false, data: null, error: { code: SERVICE_UNAVAILABLE, message: 외부 서비스를 사용할 수 없습니다., requestId: request-001 } } }
   /v1/me/coupons:
     get:
       tags: [Coupons]
