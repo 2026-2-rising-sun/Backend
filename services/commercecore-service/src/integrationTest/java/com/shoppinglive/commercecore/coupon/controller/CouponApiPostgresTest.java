@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.commercecore.CommerceCoreServiceApplication;
 import com.shoppinglive.commercecore.client.catalog.CatalogClient;
+import com.shoppinglive.commercecore.coupon.service.CouponClaimService;
 import com.shoppinglive.commercecore.security.MemberSecuritySupport;
 import com.shoppinglive.commercecore.sku.service.SkuService;
 import com.shoppinglive.common.security.ServiceTokenAuthenticationFilter;
@@ -50,7 +51,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
         properties = {
             "CATALOG_COMMERCECORE_SERVICE_TOKEN=" + CouponApiPostgresTest.CATALOG_TOKEN,
             "shoppinglive.outbox.relay.enabled=false",
-            "commercecore.sku.inventory-snapshot-delay=1h"
+            "commercecore.sku.inventory-snapshot-delay=1h",
+            // 이 테스트는 신청 큐를 쓰지 않는다. 공유 Redis에 닿지 않도록 열리지 않은 포트를 둔다.
+            "spring.data.redis.port=1"
         })
 @AutoConfigureMockMvc
 class CouponApiPostgresTest extends MemberSecuritySupport {
@@ -86,6 +89,7 @@ class CouponApiPostgresTest extends MemberSecuritySupport {
     @Autowired private SkuService skuService;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ObjectMapper objectMapper;
+    @Autowired private CouponClaimService couponClaimService;
     @MockitoBean private CatalogClient catalogClient;
 
     private final UUID sellerId = UUID.randomUUID();
@@ -121,6 +125,11 @@ class CouponApiPostgresTest extends MemberSecuritySupport {
 
     private ResultActions claim(UUID member, String couponId) throws Exception {
         return send(member, "USER", post("/v1/coupons/{id}/claims", couponId), "");
+    }
+
+    /** 큐 처리기가 하는 발급을 직접 부른다. HTTP 신청은 접수만 하므로 발급된 상태가 필요한 시험에서 쓴다. */
+    private String issue(UUID member, String couponId) {
+        return couponClaimService.claim(member, couponId).memberCouponId();
     }
 
     private ResultActions snapshot(String path, Object... variables) throws Exception {
@@ -174,7 +183,7 @@ class CouponApiPostgresTest extends MemberSecuritySupport {
     @DisplayName("판매자는 쿠폰을 등록해 목록과 상세에서 발급 현황을 확인하고, 수정 요청은 할 수 없다")
     void managesSellerCoupons() throws Exception {
         String couponId = registerOpen(10);
-        claim(memberId, couponId).andExpect(status().isCreated());
+        issue(memberId, couponId);
 
         asSeller(get(SELLER_COUPONS + "/{id}", couponId), "")
                 .andExpect(status().isOk())
@@ -226,23 +235,19 @@ class CouponApiPostgresTest extends MemberSecuritySupport {
     }
 
     @Test
-    @DisplayName("쿠폰을 받으면 받을 수 있는 목록에서 빠지고 내 쿠폰에 나오며, 다시 받아도 같은 쿠폰이다")
+    @DisplayName("쿠폰이 발급되면 받을 수 있는 목록에서 빠지고 내 쿠폰에 나오며, 다시 신청하면 200으로 같은 쿠폰이다")
     void claimsCouponOnce() throws Exception {
         String couponId = registerOpen(2);
         asMember(get("/v1/coupons?size=100"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].id", hasItem(couponId)));
 
-        String memberCouponId =
-                data(claim(memberId, couponId)
-                                .andExpect(status().isCreated())
-                                .andExpect(jsonPath("$.data.couponId").value(couponId))
-                                .andExpect(jsonPath("$.data.status").value("AVAILABLE")))
-                        .path("id")
-                        .asText();
+        String memberCouponId = issue(memberId, couponId);
         claim(memberId, couponId)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(memberCouponId));
+                .andExpect(jsonPath("$.data.id").value(memberCouponId))
+                .andExpect(jsonPath("$.data.couponId").value(couponId))
+                .andExpect(jsonPath("$.data.status").value("AVAILABLE"));
 
         asMember(get("/v1/coupons?size=100"))
                 .andExpect(jsonPath("$.data[*].id", not(hasItem(couponId))));
@@ -258,7 +263,7 @@ class CouponApiPostgresTest extends MemberSecuritySupport {
     @DisplayName("사용 기한이 지난 쿠폰은 내 쿠폰에서 EXPIRED로 보인다")
     void showsExpiredCoupon() throws Exception {
         String couponId = registerOpen(1);
-        claim(memberId, couponId).andExpect(status().isCreated());
+        issue(memberId, couponId);
         jdbc.update(
                 "update coupon_definition set ends_at = starts_at + interval '1 second',"
                         + " expires_at = starts_at + interval '2 seconds' where coupon_id = ?",
@@ -267,16 +272,16 @@ class CouponApiPostgresTest extends MemberSecuritySupport {
     }
 
     @Test
-    @DisplayName("소진됐거나 발급 시작 전인 쿠폰은 목록에 없고 받을 수 없으며, 없는 쿠폰은 404다")
+    @DisplayName("소진됐거나 발급 시작 전인 쿠폰은 목록에 없고, 시작 전 쿠폰은 409, 없는 쿠폰은 404다")
     void rejectsUnclaimableCoupon() throws Exception {
         String soldOut = registerOpen(1);
-        claim(UUID.randomUUID(), soldOut).andExpect(status().isCreated());
+        issue(UUID.randomUUID(), soldOut);
         String upcoming = register(1, now.plusSeconds(600), List.of(whiteSkuId));
 
         asMember(get("/v1/coupons?size=100"))
                 .andExpect(jsonPath("$.data[*].id", not(hasItem(soldOut))))
                 .andExpect(jsonPath("$.data[*].id", not(hasItem(upcoming))));
-        expectError(claim(memberId, soldOut), 409, "COUPON_NOT_CLAIMABLE");
+        // 소진은 접수 뒤 처리기에서 판단하므로 HTTP 신청에서는 409가 아니다(CouponClaimStreamRedisTest).
         expectError(claim(memberId, upcoming), 409, "COUPON_NOT_CLAIMABLE");
         expectError(claim(memberId, UUID.randomUUID().toString()), 404, "NOT_FOUND");
     }
@@ -285,7 +290,7 @@ class CouponApiPostgresTest extends MemberSecuritySupport {
     @DisplayName("등록·발급·소진 이벤트에 상품 단위 표시 정보를 담고, 재요청에는 이벤트를 남기지 않는다")
     void recordsCouponEvents() throws Exception {
         String couponId = registerOpen(1);
-        claim(memberId, couponId).andExpect(status().isCreated());
+        issue(memberId, couponId);
         claim(memberId, couponId).andExpect(status().isOk());
 
         List<JsonNode> events = new ArrayList<>();
