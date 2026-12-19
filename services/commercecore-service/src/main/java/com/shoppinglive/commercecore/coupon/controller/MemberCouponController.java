@@ -1,9 +1,9 @@
 package com.shoppinglive.commercecore.coupon.controller;
 
+import com.shoppinglive.commercecore.coupon.claim.CouponClaimIntake;
 import com.shoppinglive.commercecore.coupon.dto.ClaimableCouponResponse;
-import com.shoppinglive.commercecore.coupon.dto.CouponClaimResult;
+import com.shoppinglive.commercecore.coupon.dto.CouponClaimAcceptedResponse;
 import com.shoppinglive.commercecore.coupon.dto.MemberCouponResponse;
-import com.shoppinglive.commercecore.coupon.service.CouponClaimService;
 import com.shoppinglive.commercecore.coupon.service.CouponQueryService;
 import com.shoppinglive.common.core.ApiResponse;
 import com.shoppinglive.common.security.AuthenticatedUser;
@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequiredArgsConstructor
 public class MemberCouponController {
-    private final CouponClaimService couponClaimService;
+    private final CouponClaimIntake couponClaimIntake;
     private final CouponQueryService couponQueryService;
 
     @GetMapping("/v1/coupons")
@@ -36,16 +36,19 @@ public class MemberCouponController {
                 couponQueryService.listClaimableCoupons(memberId(member), page, size));
     }
 
-    /** 처음 받으면 201, 이미 받은 쿠폰이면 200으로 기존 쿠폰을 반환한다. */
+    /** 새 신청은 발급을 기다리지 않고 202로 접수만 알린다. 이미 받은 쿠폰이면 200으로 기존 쿠폰을 반환한다. */
     @PostMapping("/v1/coupons/{couponId}/claims")
-    public ResponseEntity<ApiResponse<MemberCouponResponse>> claim(
+    public ResponseEntity<ApiResponse<?>> claim(
             @AuthenticationPrincipal AuthenticatedUser member, @PathVariable String couponId) {
-        CouponClaimResult result = couponClaimService.claim(memberId(member), couponId);
-        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
-                .body(
-                        ApiResponse.ok(
-                                couponQueryService.getMemberCoupon(
-                                        memberId(member), result.memberCouponId())));
+        CouponClaimIntake.Receipt receipt = couponClaimIntake.accept(memberId(member), couponId);
+        if (receipt.alreadyIssued()) {
+            return ResponseEntity.ok(
+                    ApiResponse.ok(
+                            couponQueryService.getMemberCoupon(
+                                    memberId(member), receipt.issuedMemberCouponId())));
+        }
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(ApiResponse.ok(CouponClaimAcceptedResponse.accepted(receipt.couponId())));
     }
 
     @GetMapping("/v1/me/coupons")
