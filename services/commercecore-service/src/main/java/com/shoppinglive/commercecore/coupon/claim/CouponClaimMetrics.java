@@ -42,9 +42,10 @@ public class CouponClaimMetrics {
     private static final String MODE = "kafka";
     private static final Duration ADMIN_TIMEOUT = Duration.ofSeconds(1);
 
-    /** 접수 단계에서 큐에 넣지 않은 이유. 소진({@code sold_out})은 수량 확인 단계에서 더한다. */
+    /** 접수 단계에서 큐에 넣지 않은 이유. */
     public enum RejectReason {
         DUPLICATE,
+        SOLD_OUT,
         QUEUE_UNAVAILABLE
     }
 

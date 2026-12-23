@@ -9,7 +9,12 @@ spring:
     scheduling:
       pool:
         # 예약 작업 하나가 느려져도 주문 만료와 이벤트 발행이 밀리지 않도록 작업 수만큼 둔다.
-        size: 7
+        size: 8
+  data:
+    redis:
+      # 쿠폰 수량 확인이 Redis를 기다리느라 요청 스레드를 오래 잡지 않게 짧게 끊는다. 넘으면 확인 없이 접수한다.
+      connect-timeout: 500ms
+      timeout: 500ms
   kafka:
     admin:
       # 쿠폰 발급 접수 토픽은 Infra 토픽 목록에 아직 없어 로컬 프로필에서만 앱이 만든다.
@@ -43,7 +48,7 @@ commercecore:
     base-url: ${COMMERCECORE_PAYMENT_BASE_URL:http://localhost:8086}
     service-token: ${COMMERCECORE_PAYMENT_SERVICE_TOKEN:}
   coupon-claim:
-    # 키는 쿠폰 ID다. DLT는 토픽 이름 뒤에 .dlt를 붙이고 파티션 수가 같다.
+    # 키는 회원 ID다. DLT는 토픽 이름 뒤에 .dlt를 붙이고 파티션 수가 같다.
     topic: commercecore.coupon-claim.requests.v1
     partitions: 3
     group-id: commercecore-coupon-claims-v1
@@ -51,6 +56,10 @@ commercecore:
     send-timeout: 2s
     # 발급 실패 재시도의 첫 간격. 5회 뒤 DLT로 보내고, DB 연결 장애는 이 간격으로 계속 재시도한다.
     retry-interval: 1s
+    gate:
+      # 접수 뒤 이 시간이 지나도 워커 처리 표시가 없으면 큐에 다시 보낸다.
+      stale-after: 5m
+      sweep-interval: 30s
 
 management:
   endpoints:
@@ -81,6 +90,10 @@ spring:
     bootstrap-servers: localhost:${KAFKA_PORT:29092}
     admin:
       auto-create: true
+  data:
+    redis:
+      host: localhost
+      port: ${REDIS_PORT:6379}
   datasource:
     url: ${COMMERCECORE_DATABASE_URL:jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/commercecore}
     username: ${POSTGRES_USER:shoppinglive}

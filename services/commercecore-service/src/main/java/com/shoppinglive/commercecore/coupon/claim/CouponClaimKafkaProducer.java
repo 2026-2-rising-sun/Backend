@@ -13,7 +13,10 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * 접수 요청을 쿠폰 ID 키로 보낸다. 같은 쿠폰은 한 파티션에 모여 한 워커가 순서대로 발급하므로 쿠폰 행 잠금 경합이 없다.
+ * 접수 요청을 회원 ID 키로 보낸다. 여러 이벤트가 동시에 열려도 신청이 파티션에 고르게 퍼져, 한 이벤트의 신청이 다른 이벤트 뒤에 줄 서지 않는다.
+ *
+ * <p>같은 쿠폰의 신청이 여러 워커로 나뉘므로 쿠폰별 접수 순서는 지키지 않는다. 누가 받을지는 {@link CouponClaimGate}가 접수 때 이미 정했으므로 처리
+ * 순서가 결과를 바꾸지 않는다. 워커끼리는 쿠폰 행 잠금을 두고 기다리지만 워커 수만큼만 기다린다.
  *
  * <p>브로커가 받았다고 답한 뒤에만 반환한다. 접수 경로에서 DB 쓰기를 빼려고 outbox를 거치지 않으므로, 확인을 받기 전에는 접수로 답하지 않는다.
  */
@@ -42,7 +45,7 @@ public class CouponClaimKafkaProducer {
     public void send(CouponClaimRequest request) {
         try {
             kafkaTemplate
-                    .send(topic, request.couponId(), request.toJson(objectMapper))
+                    .send(topic, request.memberId().toString(), request.toJson(objectMapper))
                     .get(sendTimeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();

@@ -36,19 +36,32 @@ public class MemberCouponController {
                 couponQueryService.listClaimableCoupons(memberId(member), page, size));
     }
 
-    /** 새 신청은 발급을 기다리지 않고 202로 접수만 알린다. 이미 받은 쿠폰이면 200으로 기존 쿠폰을 반환한다. */
+    /**
+     * 새 신청은 발급을 기다리지 않고 202로 접수만 알린다. 이미 접수했거나 받은 회원이면 200 {@code ALREADY_REQUESTED}다. Redis를 쓸 수
+     * 없을 때는 DB로 확인해 이미 받은 쿠폰을 200으로 반환한다.
+     */
     @PostMapping("/v1/coupons/{couponId}/claims")
     public ResponseEntity<ApiResponse<?>> claim(
             @AuthenticationPrincipal AuthenticatedUser member, @PathVariable String couponId) {
         CouponClaimIntake.Receipt receipt = couponClaimIntake.accept(memberId(member), couponId);
-        if (receipt.alreadyIssued()) {
-            return ResponseEntity.ok(
-                    ApiResponse.ok(
-                            couponQueryService.getMemberCoupon(
-                                    memberId(member), receipt.issuedMemberCouponId())));
-        }
-        return ResponseEntity.status(HttpStatus.ACCEPTED)
-                .body(ApiResponse.ok(CouponClaimAcceptedResponse.accepted(receipt.couponId())));
+        return switch (receipt.outcome()) {
+            case ACCEPTED ->
+                    ResponseEntity.status(HttpStatus.ACCEPTED)
+                            .body(
+                                    ApiResponse.ok(
+                                            CouponClaimAcceptedResponse.accepted(
+                                                    receipt.couponId())));
+            case ALREADY_REQUESTED ->
+                    ResponseEntity.ok(
+                            ApiResponse.ok(
+                                    CouponClaimAcceptedResponse.alreadyRequested(
+                                            receipt.couponId())));
+            case ALREADY_ISSUED ->
+                    ResponseEntity.ok(
+                            ApiResponse.ok(
+                                    couponQueryService.getMemberCoupon(
+                                            memberId(member), receipt.issuedMemberCouponId())));
+        };
     }
 
     @GetMapping("/v1/me/coupons")

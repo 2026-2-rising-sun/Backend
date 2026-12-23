@@ -25,9 +25,10 @@ class CouponClaimKafkaWorker {
 
     private final CouponClaimService couponClaimService;
     private final CouponClaimMetrics couponClaimMetrics;
+    private final CouponClaimGate couponClaimGate;
     private final ObjectMapper objectMapper;
 
-    // 앱마다 소비자 하나다. 같은 쿠폰은 한 파티션에 모이므로 쿠폰 행 잠금을 두고 경합하지 않는다.
+    // 앱마다 소비자 하나다. 같은 쿠폰을 여러 워커가 처리하면 쿠폰 행 잠금을 두고 기다린다(CouponClaimKafkaProducer 참고).
     @KafkaListener(
             id = LISTENER_ID,
             topics = "${commercecore.coupon-claim.topic}",
@@ -37,8 +38,8 @@ class CouponClaimKafkaWorker {
     void issue(ConsumerRecord<String, String> record, Acknowledgment acknowledgment)
             throws JsonProcessingException {
         CouponClaimRequest request = CouponClaimRequest.fromJson(objectMapper, record.value());
-        if (!request.couponId().equals(record.key())) {
-            throw new ContractViolationException("메시지 키와 쿠폰 ID가 다릅니다.");
+        if (!request.memberId().toString().equals(record.key())) {
+            throw new ContractViolationException("메시지 키와 회원 ID가 다릅니다.");
         }
 
         CouponClaimMetrics.Result result;
@@ -55,6 +56,12 @@ class CouponClaimKafkaWorker {
                     notClaimable.reason() == CouponNotClaimableException.Reason.SOLD_OUT
                             ? CouponClaimMetrics.Result.SOLD_OUT
                             : CouponClaimMetrics.Result.ENDED;
+        }
+        // 기간 종료만 자리를 돌려준다. 소진은 DB가 한도에 닿은 것이라 돌려줘도 다음 회원이 발급받지 못한다.
+        if (result == CouponClaimMetrics.Result.ENDED) {
+            couponClaimGate.release(request.couponId(), request.memberId());
+        } else {
+            couponClaimGate.complete(request.couponId(), request.memberId());
         }
         couponClaimMetrics.processed(request.couponId(), request.acceptedAt(), result);
         acknowledgment.acknowledge();

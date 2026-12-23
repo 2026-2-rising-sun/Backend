@@ -51,7 +51,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
         properties = {
             "CATALOG_COMMERCECORE_SERVICE_TOKEN=" + CouponApiPostgresTest.CATALOG_TOKEN,
             "shoppinglive.outbox.relay.enabled=false",
-            "commercecore.sku.inventory-snapshot-delay=1h"
+            "commercecore.sku.inventory-snapshot-delay=1h",
+            // Redis가 없는 CI와 같게 쿠폰 수량 게이트를 우회시켜, 이미 받은 쿠폰을 DB로 확인하는 경로를 본다.
+            "spring.data.redis.port=1"
         })
 @AutoConfigureMockMvc
 class CouponApiPostgresTest extends MemberSecuritySupport {
