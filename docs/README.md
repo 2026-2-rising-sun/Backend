@@ -12,6 +12,7 @@
 | 흐름 그림 | [SVG](assets/diagrams/svg), [탐색용 HTML](assets/diagrams/html) |
 | 업무 용어 | [용어집](glossary.md) |
 | 사람이 실행하는 절차 | [멈춘 환불](runbooks/payment-stuck-refund.md), [이벤트 DLT](runbooks/kafka-dlt.md), [검색 인덱스 되돌리기](runbooks/catalog-search-alias-rollback.md) |
+| 다시 비교할 측정 | [쿠폰 받기 부하 측정](reports/2026-12-19-coupon-claim-load.md) |
 | 알고도 미룬 한계 | [기술부채](tech-debt.md) |
 | 로컬 미들웨어·앱·테스트 연결 | [실행 명령](../scripts/local/README.md), [도구](guides/tooling.md#postgresqlredis-환경) |
 
@@ -26,11 +27,12 @@ docs/
 ├── assets/                      # 흐름 그림(SVG와 탐색용 HTML)
 ├── runbooks/                    # 사람이 실행하는 절차
 ├── specs/                       # 구현 전 합의(Spec Kit, 구현 뒤에도 남김)
+├── reports/                     # 다시 비교할 측정
 ├── glossary.md                  # 업무 용어
 └── tech-debt.md                 # 알고도 미룬 한계
 ```
 
-`specs/<이슈번호>-<slug>/`는 [Spec Kit](guides/documentation.md#specs-쓰는-법)으로 만들고, 다시 비교할 측정은 첫 문서가 생길 때 `reports/`를 만든다. 각 위치의 역할은 [기록 위치 기준](guides/documentation.md#위치별-역할)에 있다. 이전 `design-docs/`·`worklog/` 내용은 [ADR 0003](adr/0003-document-placement.md)에 따라 옮긴 뒤 지웠고 git 이력에 있다.
+`specs/<이슈번호>-<slug>/`는 [Spec Kit](guides/documentation.md#specs-쓰는-법)으로 만들고, 다시 비교할 측정은 `reports/`에 날짜별로 쓴다. 각 위치의 역할은 [기록 위치 기준](guides/documentation.md#위치별-역할)에 있다. 이전 `design-docs/`·`worklog/` 내용은 [ADR 0003](adr/0003-document-placement.md)에 따라 옮긴 뒤 지웠고 git 이력에 있다.
 
 ## 원본과 형식
 
