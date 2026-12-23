@@ -1,12 +1,15 @@
 package com.shoppinglive.commercecore.coupon.claim;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shoppinglive.commercecore.coupon.exception.CouponNotFoundException;
 import com.shoppinglive.common.kafka.ConsumerErrorHandlers;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.config.TopicConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -23,6 +26,7 @@ import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.ContainerProperties;
 import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.kafka.listener.RetryListener;
 
 /**
  * 쿠폰 발급 접수 토픽과 송신·수신 설정. 토픽은 {@code spring.kafka.admin.auto-create}가 켜진 로컬에서만 앱이 만든다. Infra 로컬 토픽
@@ -82,7 +86,9 @@ class CouponClaimKafkaConfiguration {
     ConcurrentKafkaListenerContainerFactory<String, String> couponClaimListenerContainerFactory(
             KafkaProperties kafkaProperties,
             @Qualifier("outboxKafkaTemplate") KafkaTemplate<String, String> deadLetterTemplate,
-            @Value("${commercecore.coupon-claim.retry-interval}") Duration retryInterval) {
+            @Value("${commercecore.coupon-claim.retry-interval}") Duration retryInterval,
+            CouponClaimMetrics couponClaimMetrics,
+            ObjectMapper objectMapper) {
         Map<String, Object> consumerProperties =
                 new HashMap<>(kafkaProperties.buildConsumerProperties(null));
         consumerProperties.put(
@@ -106,7 +112,30 @@ class CouponClaimKafkaConfiguration {
                         CouponNotFoundException.class);
         // 수동 커밋이라 DLT로 보낸 메시지의 오프셋은 직접 커밋해야 한다. 안 하면 재시작 때 다시 처리하고 적체에도 남는다.
         errorHandler.setCommitRecovered(true);
+        errorHandler.setRetryListeners(
+                new RetryListener() {
+                    @Override
+                    public void failedDelivery(
+                            ConsumerRecord<?, ?> record, Exception failure, int deliveryAttempt) {}
+
+                    @Override
+                    public void recovered(ConsumerRecord<?, ?> record, Exception failure) {
+                        couponClaimMetrics.processed(
+                                (String) record.key(),
+                                acceptedAt(objectMapper, record),
+                                CouponClaimMetrics.Result.FAILED);
+                    }
+                });
         factory.setCommonErrorHandler(errorHandler);
         return factory;
+    }
+
+    // DLT로 간 메시지는 형식이 틀렸을 수 있으므로 접수 시각을 못 읽으면 대기 시간을 남기지 않는다.
+    private static Instant acceptedAt(ObjectMapper objectMapper, ConsumerRecord<?, ?> record) {
+        try {
+            return CouponClaimRequest.fromJson(objectMapper, (String) record.value()).acceptedAt();
+        } catch (Exception unreadable) {
+            return null;
+        }
     }
 }
