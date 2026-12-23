@@ -4,7 +4,7 @@
 
 **작성일**: 2026-12-18
 
-**상태**: 구현 중. 결정은 [ADR 0551-1](../../adr/0551-1-coupon-claim-queue.md)·[0551-2](../../adr/0551-2-coupon-claim-message-key.md)에 있다
+**상태**: 구현 완료(#563~#566). 측정은 [측정 보고서](../../reports/2026-12-19-coupon-claim-load.md), 후속은 워커 장애 시험 #569, Frontend 202 반영 2026-2-rising-sun/Frontend#153. 결정은 [ADR 0551-1](../../adr/0551-1-coupon-claim-queue.md)·[0551-2](../../adr/0551-2-coupon-claim-message-key.md)에 있다
 
 **입력**: 사용자 설명: "선착순 쿠폰 신청이 한꺼번에 몰려도 발급 수량이 맞고, 장바구니·주문 조회 같은 다른 요청이 느려지지 않게 한다. 락 없음 → 비관적 락 → Redis 분산락 → 비동기 접수(Kafka, Redis Streams) → Redis 수량 확인 순서로 단계별로 구현하고 같은 부하로 측정해 비교한다. 단계마다 브랜치와 작업 폴더를 분리한다."
 

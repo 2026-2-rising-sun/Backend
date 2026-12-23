@@ -163,7 +163,7 @@ description: "쿠폰 발급 고도화 작업 목록"
 - [x] T042 [US4] `H/monitor.py`가 위 지표를 1초마다 수집하도록 추가하고, `H/verify_phase.py`에 미발급률 대조를 추가한다 (COUPON-CLAIM-15). 대조 대상은 `accepted.csv`와 `member_coupon`이다
 - [x] T043 [US4] 5a와 5b를 각각 행사 부하 3회로 측정한다. 측정 항목은 다음과 같다 (COUPON-CLAIM-13·15·16)
   - 접수 응답 p95·p99, 접수부터 발급 p95·p99, 매진 시각, 조회 지연, Tomcat busy, 미발급률, backlog
-- [ ] T044 [US4] 워커 장애 시험을 두 방식에서 각각 한다. 발급 커밋 전과 후에 워커가 있는 앱 1대를 죽이고, 유실·중복을 `verify_phase.py`로 확인한다 (COUPON-CLAIM-27·28). 이전 `faults.py`를 참고한다 — 하지 않음. 정상 동작만 측정했다(측정 보고서 해석과 한계)
+- [ ] T044 [US4] 워커 장애 시험을 두 방식에서 각각 한다. 발급 커밋 전과 후에 워커가 있는 앱 1대를 죽이고, 유실·중복을 `verify_phase.py`로 확인한다 (COUPON-CLAIM-27·28). 이전 `faults.py`를 참고한다 — 하지 않음. 정상 동작만 측정했다. #569로 옮겼다
 - [x] T045 [US4] 측정값으로 5a와 5b 중 하나를 고르고 `docs/adr/0551-1-coupon-claim-queue.md`를 쓴다. 템플릿은 `docs/templates/adr.md`이고, 고른 방식과 버린 방식, 비교 수치, 이전 실험(12-03 Streams 복제 단절 유실)을 적는다. ADR은 계획 문서 브랜치(`docs/#551-coupon-claim-spec`)에 둔다
 
 **검사점**: 큐가 하나로 정해졌다
@@ -209,8 +209,8 @@ description: "쿠폰 발급 고도화 작업 목록"
 ## 8단계: 마무리
 
 - [x] T054 모든 단계 3회 결과를 한 표로 정리한다. Notion "쿠폰 발급 고도화 계획 — 락에서 비동기 접수까지"의 9단계 표와 5·7단계 측정 표를 채우고, 값마다 브랜치와 커밋 SHA를 적는다 (spec SC-006)
-- [ ] T055 [P] spec 성공 기준 SC-001~007을 측정 결과와 대조해 `H/runs/README.md`에 통과 여부를 적는다. 부하로만 확인한 수용 기준 ID(03·04·13·22·23~25)도 함께 적는다 — 측정 보고서(`docs/reports/2026-12-19-coupon-claim-load.md`)로 대신했다. 통과 여부 대조는 남았다
-- [ ] T056 [P] 각 단계 브랜치에서 `scripts/check.sh --base origin/dev`를 실행하고 결과를 기록한다. 실패나 스킵은 그대로 적는다 — dev 병합 PR에서 실행한다
+- [x] T055 [P] spec 성공 기준 SC-001~007을 측정 결과와 대조해 `H/runs/README.md`에 통과 여부를 적는다. 부하로만 확인한 수용 기준 ID(03·04·13·22·23~25)도 함께 적는다 — `H/runs/README.md` 대신 측정 보고서(`docs/reports/2026-12-19-coupon-claim-load.md`)의 성공 기준 대조에 적었다. SC-004는 미달
+- [ ] T056 [P] 각 단계 브랜치에서 `scripts/check.sh --base origin/dev`를 실행하고 결과를 기록한다. 실패나 스킵은 그대로 적는다 — 로컬에 `tree_sitter_java`가 없어 실행하지 못했다. #563~#566의 CI 검사(빌드·테스트·PostgreSQL·Redis 태그 테스트)가 통과한 것으로 대신했다
 - [x] T057 단계 브랜치를 원격에 올릴지와 dev 병합 대상을 사용자와 정한다 (FR-012). 병합을 정하면 Frontend 이슈를 만든다 (FR-013) — 실험 브랜치 6개는 원격에 두고 dev에 합치지 않는다. `feat/#551-coupon-claim-gate-userkey`를 나눠 dev에 합친다
 
 ---

@@ -1,16 +1,16 @@
 # 2026-12-19 쿠폰 받기 부하 측정 — 락에서 비동기 접수까지
 
-선착순 쿠폰 신청이 한꺼번에 몰릴 때 발급 수량이 맞는지, 다른 조회가 느려지지 않는지를 구현 방식별로 같은 부하를 걸어 비교했다. 대상은 `POST /v1/coupons/{couponId}/claims`(#551). 기준 커밋은 552668d3이고, 단계마다 이 커밋에서 브랜치와 worktree를 따로 만들어 커밋하지 않은 변경으로 측정했다.
+선착순 쿠폰 신청이 한꺼번에 몰릴 때 발급 수량이 맞는지, 다른 조회가 느려지지 않는지를 구현 방식별로 같은 부하를 걸어 비교했다. 대상은 `POST /v1/coupons/{couponId}/claims`(#551). 기준 커밋은 552668d3이고, 단계마다 이 커밋에서 브랜치와 worktree를 따로 만들어 커밋하지 않은 변경으로 측정했고, 측정이 끝난 뒤 그 변경을 그대로 커밋했다. 실험 브랜치는 근거로 남기고 dev에 병합하지 않는다. dev에는 게이트 + 회원 ID 키 구성을 #563~#566으로 나눠 병합했다.
 
-| 단계 | 브랜치 |
-|---|---|
-| 락 없음 | `test/#551-coupon-claim-no-lock` |
-| 비관적 락 | 552668d3 그대로 (`coupon-551-db-lock` worktree) |
-| Redis 분산락 | `test/#551-coupon-claim-redis-lock` |
-| Kafka 비동기 | `feat/#551-coupon-claim-kafka` |
-| Redis Streams 비동기 | `feat/#551-coupon-claim-streams` |
-| Kafka + Redis 게이트 | `feat/#551-coupon-claim-gate` |
-| 게이트 + 메시지 키 회원 ID | `feat/#551-coupon-claim-gate-userkey` |
+| 단계 | 브랜치 | 측정한 코드 커밋 |
+|---|---|---|
+| 락 없음 | `test/#551-coupon-claim-no-lock` | 25546ede |
+| 비관적 락 | 552668d3 그대로 (`coupon-551-db-lock` worktree) | 552668d3 |
+| Redis 분산락 | `test/#551-coupon-claim-redis-lock` | 1b263cea |
+| Kafka 비동기 | `feat/#551-coupon-claim-kafka` | b75fd9c4 |
+| Redis Streams 비동기 | `feat/#551-coupon-claim-streams` | 22d8d0b5 |
+| Kafka + Redis 게이트 | `feat/#551-coupon-claim-gate` | 43a3259d |
+| 게이트 + 메시지 키 회원 ID | `feat/#551-coupon-claim-gate-userkey` | 21c655f5 |
 
 이 측정으로 정한 결정은 [ADR 0551-1](../adr/0551-1-coupon-claim-queue.md)(큐와 게이트)과 [ADR 0551-2](../adr/0551-2-coupon-claim-message-key.md)(메시지 키)에 있다. 시간대별 그래프와 팀 공유용 정리는 Notion [쿠폰 발급 부하 측정 결과](https://app.notion.com/p/43b226545d1581db8c6cf65eb422c2af)에 있다.
 
@@ -82,6 +82,22 @@
 - 쿠폰 ID 키에서는 쿠폰 3개 중 2개가 같은 파티션에 들어가(murmur2 해시) 3회 모두 그 두 쿠폰만 약 20초 늦게 매진됐다.
 - 회차 사이 편차가 크다. 회원 ID 키 이벤트 1개의 매진은 44.6·64.1·53.3초였다. 503은 대부분 회원 세션 확인 mock에서 났고, 회차마다 수가 달랐다.
 - 이벤트 3개에서 회원 ID 키의 신청 응답과 쿠폰함이 더 느렸다. 원인은 확인하지 않았다.
+
+## 성공 기준 대조
+
+spec의 성공 기준을 위 결과와 대조했다.
+
+| 기준 | 결과 | 근거 |
+|---|---|---|
+| SC-001 락 없이 초과 발급 재현 | 통과 | 한도 5,000장에 8,999장 발급 |
+| SC-002 락·비동기·게이트 단계 초과·중복 0건 | 통과 | 락 없음을 뺀 모든 단계 3회 모두 0건 |
+| SC-003 게이트의 조회 타임아웃·장바구니 p95가 비관적 락보다 작음 | 통과 | 타임아웃 21.8% → 0%, 장바구니 p95 58ms → 41ms |
+| SC-004 게이트에서 요청 스레드가 한도까지 차지 않음 | 미달 | Tomcat busy가 개시 직후 순간 600에 닿았다. 5초 안에 풀렸고 타임아웃은 없었다 |
+| SC-005 게이트 미발급률이 비동기 접수보다 낮음 | 통과 | 44.2% → 0% |
+| SC-006 같은 부하·환경의 한 표, 브랜치와 커밋 표기 | 통과 | 결과 표, 위 브랜치·커밋 표 |
+| SC-007 Kafka·Streams 선택과 이유 기록 | 통과 | [ADR 0551-1](../adr/0551-1-coupon-claim-queue.md) |
+
+부하로만 확인하는 수용 기준(COUPON-CLAIM-03·04·13·22~25)도 위 결과와 Redis·DB 대조(통과 인원 = 발급 수, 남은 대기 0)로 확인했다. 워커 장애 시 유실·중복(COUPON-CLAIM-27·28)은 재지 않았고 #569로 남겼다.
 
 ## 해석과 한계
 
