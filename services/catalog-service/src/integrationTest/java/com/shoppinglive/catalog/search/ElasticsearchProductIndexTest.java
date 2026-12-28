@@ -19,6 +19,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /** Nori 플러그인이 있는 실제 ES 에서 확인한다. {@code CATALOG_TEST_ES_URL} 이 가리키는 ES 의 products_* 인덱스를 지우고 쓴다. */
 @Tag("elasticsearch")
@@ -158,5 +161,23 @@ class ElasticsearchProductIndexTest {
 
         assertThat(index.write(List.of(), List.of(2L, 999L))).isEmpty();
         assertThat(search("가디건")).isEmpty();
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("ES가 거절한 상품은 id를 돌려주고 거절한 이유를 로그에 남긴다")
+    void logsWhyDocumentIsRejected(CapturedOutput output) throws IOException {
+        // price 만 다른 타입으로 만든 인덱스. 매핑과 문서가 어긋난 상태다.
+        String mismatched = "products_20261124200000000";
+        client.indices()
+                .create(
+                        c ->
+                                c.index(mismatched)
+                                        .mappings(m -> m.properties("price", p -> p.ip(v -> v))));
+
+        assertThat(index.add(mismatched, List.of(document(1, "러닝 운동화", false))))
+                .containsExactly(1L);
+
+        assertThat(output).contains("failed to parse field [price]");
     }
 }

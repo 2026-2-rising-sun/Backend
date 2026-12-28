@@ -19,6 +19,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * alias {@value #ALIAS} 로 읽고 쓴다. 실제 인덱스는 {@code products_시각} 이고, 전체 색인이 새 인덱스를 채운 뒤 alias 를 옮긴다.
@@ -32,6 +34,8 @@ public class ElasticsearchProductIndex implements ProductSearchIndex {
     private static final String MAPPING = "/elasticsearch/products.json";
     private static final DateTimeFormatter SUFFIX =
             DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS").withZone(ZoneOffset.UTC);
+
+    private static final Logger log = LoggerFactory.getLogger(ElasticsearchProductIndex.class);
 
     private final ElasticsearchClient client;
     private final Clock clock;
@@ -114,6 +118,7 @@ public class ElasticsearchProductIndex implements ProductSearchIndex {
      * 문서 수가 맞으면 alias 를 새 인덱스로 한 번에 옮긴다. 직전 인덱스는 되돌리기용으로 남기고 그보다 오래된 인덱스는 지운다.
      *
      * @throws IllegalStateException 문서 수가 다르면 alias 를 옮기지 않는다
+     * @throws PublishUnconfirmedException alias 를 옮기는 요청의 응답을 받지 못했다
      */
     public void publish(String index, long expectedDocuments) {
         try {
@@ -127,15 +132,35 @@ public class ElasticsearchProductIndex implements ProductSearchIndex {
             previous.ifPresent(
                     p -> actions.add(Action.of(a -> a.remove(r -> r.index(p).alias(ALIAS)))));
             actions.add(Action.of(a -> a.add(n -> n.index(index).alias(ALIAS))));
-            client.indices().updateAliases(u -> u.actions(actions));
+            try {
+                client.indices().updateAliases(u -> u.actions(actions));
+            } catch (IOException failure) {
+                throw new PublishUnconfirmedException(failure);
+            }
+            deleteOldIndices(index, previous);
+        } catch (IOException failure) {
+            throw new UncheckedIOException("검색 인덱스를 공개하지 못했습니다.", failure);
+        }
+    }
+
+    /** alias 를 옮긴 뒤의 정리. 실패해도 새 인덱스는 이미 공개됐으므로 다음 전체 색인이 다시 지운다. */
+    private void deleteOldIndices(String index, Optional<String> previous) {
+        try {
             List<String> old =
                     indexNames().stream()
                             .filter(name -> !name.equals(index))
                             .filter(name -> previous.map(p -> !p.equals(name)).orElse(true))
                             .toList();
             if (!old.isEmpty()) client.indices().delete(d -> d.index(old));
-        } catch (IOException failure) {
-            throw new UncheckedIOException("검색 인덱스를 공개하지 못했습니다.", failure);
+        } catch (IOException | RuntimeException failure) {
+            log.warn("오래된 검색 인덱스를 지우지 못함, 다음 전체 색인 때 다시 지움", failure);
+        }
+    }
+
+    /** alias 를 옮기는 요청의 응답을 받지 못했다. ES 가 이미 옮겼거나 곧 옮길 수 있어 새 인덱스를 지우면 안 된다. */
+    public static class PublishUnconfirmedException extends UncheckedIOException {
+        PublishUnconfirmedException(IOException cause) {
+            super("검색 인덱스를 공개했는지 확인하지 못했습니다.", cause);
         }
     }
 
@@ -176,8 +201,13 @@ public class ElasticsearchProductIndex implements ProductSearchIndex {
         try {
             Set<Long> failed = new HashSet<>();
             // 없는 문서 삭제는 error 없이 not_found 로 온다.
-            for (BulkResponseItem item : client.bulk(bulk.build()).items())
-                if (item.error() != null) failed.add(Long.parseLong(item.id()));
+            for (BulkResponseItem item : client.bulk(bulk.build()).items()) {
+                if (item.error() == null) continue;
+                // 매핑이 어긋나면 모든 상품이 같은 이유로 거절되므로 첫 항목만 남긴다.
+                if (failed.isEmpty())
+                    log.warn("ES가 상품 문서를 거절: 상품 id={}, 원인={}", item.id(), item.error().reason());
+                failed.add(Long.parseLong(item.id()));
+            }
             return failed;
         } catch (IOException failure) {
             throw new UncheckedIOException("검색 색인에 반영하지 못했습니다.", failure);

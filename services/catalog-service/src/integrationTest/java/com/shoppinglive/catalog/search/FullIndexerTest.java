@@ -4,9 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch.indices.ElasticsearchIndicesClient;
+import co.elastic.clients.elasticsearch.indices.UpdateAliasesRequest;
+import co.elastic.clients.elasticsearch.indices.UpdateAliasesResponse;
 import co.elastic.clients.json.jackson.JacksonJsonpMapper;
 import co.elastic.clients.transport.rest_client.RestClientTransport;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.SocketTimeoutException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -16,6 +21,7 @@ import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -226,6 +232,84 @@ class FullIndexerTest {
         assertThat(index.currentIndex()).contains(before);
         assertThat(index.indexNames()).containsExactly(before);
         assertThat(search("운동화")).containsExactly(1L);
+    }
+
+    @Test
+    @DisplayName("alias를 옮긴 뒤 오래된 인덱스 정리가 실패해도 새 인덱스를 계속 공개한다")
+    void keepsPublishedIndexWhenCleanupFails() throws IOException {
+        product(1, "남성 러닝 운동화", 50000, "PUBLIC");
+        index =
+                new ElasticsearchProductIndex(client, clock) {
+                    @Override
+                    List<String> indexNames() throws IOException {
+                        throw new IOException("응답 없음");
+                    }
+                };
+
+        assertThat(indexer().rebuild()).isEqualTo(1);
+
+        assertThat(documents()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("alias를 옮긴 응답을 받지 못하면 새 인덱스를 지우지 않고, 건너뛴 정리는 다음 전체 색인이 한다")
+    void keepsIndexWhenAliasMoveResponseIsLost() throws IOException {
+        product(1, "남성 러닝 운동화", 50000, "PUBLIC");
+        ElasticsearchProductIndex healthy = index;
+        indexer().rebuild();
+        clock.advance(Duration.ofMinutes(1));
+        indexer().rebuild();
+        clock.advance(Duration.ofMinutes(1));
+        index = new ElasticsearchProductIndex(losingAliasMoveResponse(), clock);
+
+        assertThatThrownBy(() -> indexer().rebuild())
+                .isInstanceOf(ElasticsearchProductIndex.PublishUnconfirmedException.class);
+
+        String published = healthy.currentIndex().orElseThrow();
+        assertThat(ElasticsearchProductIndex.createdAt(published)).isEqualTo(clock.instant());
+        assertThat(healthy.indexNames()).hasSize(3);
+
+        clock.advance(Duration.ofMinutes(1));
+        index = healthy;
+        indexer().rebuild();
+
+        assertThat(index.indexNames())
+                .containsExactlyInAnyOrder(published, index.currentIndex().orElseThrow());
+    }
+
+    @Test
+    @DisplayName("alias를 옮기기 전에 응답을 받지 못하면 새 인덱스를 지운다")
+    void deletesIndexWhenResponseIsLostBeforeAliasMove() throws IOException {
+        product(1, "남성 러닝 운동화", 50000, "PUBLIC");
+        index =
+                new ElasticsearchProductIndex(client, clock) {
+                    @Override
+                    public Optional<String> currentIndex() {
+                        throw new UncheckedIOException(new SocketTimeoutException("응답 없음"));
+                    }
+                };
+
+        assertThatThrownBy(() -> indexer().rebuild())
+                .isExactlyInstanceOf(UncheckedIOException.class);
+
+        assertThat(index.indexNames()).isEmpty();
+    }
+
+    /** alias 를 옮기는 요청은 ES 에 전달하고 응답만 받지 못한 것처럼 만든다. */
+    private ElasticsearchClient losingAliasMoveResponse() {
+        return new ElasticsearchClient(client._transport()) {
+            @Override
+            public ElasticsearchIndicesClient indices() {
+                return new ElasticsearchIndicesClient(_transport()) {
+                    @Override
+                    public UpdateAliasesResponse updateAliases(UpdateAliasesRequest request)
+                            throws IOException {
+                        super.updateAliases(request);
+                        throw new SocketTimeoutException("응답 없음");
+                    }
+                };
+            }
+        };
     }
 
     @Test

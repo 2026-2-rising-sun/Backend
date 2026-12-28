@@ -16,6 +16,8 @@ spring:
     locations: classpath:db/migration
   elasticsearch:
     uris: ${CATALOG_ELASTICSEARCH_URIS:http://localhost:9200}
+    # 기본값 30초면 ES 가 응답하지 않을 때 목록 요청과 색인 스레드가 30초씩 묶인다. 상품 500개 묶음 색인은 로컬에서 0.3초 안에 끝난다.
+    socket-timeout: 5s
 server:
   port: 8082
   tomcat:

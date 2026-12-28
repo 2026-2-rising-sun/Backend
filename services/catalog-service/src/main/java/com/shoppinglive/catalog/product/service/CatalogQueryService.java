@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.Objects;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 공개 목록. 판매자가 Catalog 에 등록한 상품만 보여 준다. ES 가 조건에 맞는 상품 id 를 정렬된 순서로 찾고, 이름, 사진, 가격, 재고, 판매 상태는
@@ -47,7 +46,7 @@ public class CatalogQueryService {
         this.images = images;
     }
 
-    @Transactional(readOnly = true)
+    /** 트랜잭션을 열지 않는다. 열면 ES 응답을 기다리는 동안 DB 연결을 붙잡아 ES 와 관계없는 요청까지 멈춘다. */
     public PublicProductListResponse list(
             String query,
             SalesDisplayStatus status,
