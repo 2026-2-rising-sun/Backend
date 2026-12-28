@@ -94,7 +94,8 @@ public class FullIndexer {
     }
 
     /**
-     * 새 인덱스를 상품 id 순서로 나눠 채운 뒤 공개한다. 중간에 실패하면 새 인덱스를 지우고 alias 는 그대로 둔다.
+     * 새 인덱스를 상품 id 순서로 나눠 채운 뒤 공개한다. 중간에 실패하면 새 인덱스를 지우고 alias 는 그대로 둔다. alias 를 옮긴 응답을 받지 못했을 때만 새
+     * 인덱스를 남긴다.
      *
      * @return 새 인덱스의 문서 수
      */
@@ -125,6 +126,9 @@ public class FullIndexer {
             log.info("전체 색인 완료: 인덱스={}, 문서 수={}", target, count);
             return count;
         } catch (RuntimeException failure) {
+            // ES 가 alias 를 이미 옮겼거나 곧 옮길 수 있다. 지우면 공개한 인덱스가 사라지므로 남긴다. 옮기지 못했다면 다음 전체 색인이 지운다.
+            if (failure instanceof ElasticsearchProductIndex.PublishUnconfirmedException)
+                throw failure;
             try {
                 index.delete(target);
             } catch (RuntimeException cleanup) {
