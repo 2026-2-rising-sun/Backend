@@ -77,7 +77,7 @@ public class PartialIndexer {
         try {
             failed = index.write(documents.values(), deletes);
         } catch (RuntimeException failure) {
-            log.warn("부분 색인 실패, 다음 주기에 다시 처리: 상품 수={}, 원인={}", tasks.size(), failure.toString());
+            log.warn("부분 색인 실패, 다음 주기에 다시 처리: 상품 수={}", tasks.size(), failure);
             return 0;
         }
         int done = 0;

@@ -201,8 +201,13 @@ public class ElasticsearchProductIndex implements ProductSearchIndex {
         try {
             Set<Long> failed = new HashSet<>();
             // 없는 문서 삭제는 error 없이 not_found 로 온다.
-            for (BulkResponseItem item : client.bulk(bulk.build()).items())
-                if (item.error() != null) failed.add(Long.parseLong(item.id()));
+            for (BulkResponseItem item : client.bulk(bulk.build()).items()) {
+                if (item.error() == null) continue;
+                // 매핑이 어긋나면 모든 상품이 같은 이유로 거절되므로 첫 항목만 남긴다.
+                if (failed.isEmpty())
+                    log.warn("ES가 상품 문서를 거절: 상품 id={}, 원인={}", item.id(), item.error().reason());
+                failed.add(Long.parseLong(item.id()));
+            }
             return failed;
         } catch (IOException failure) {
             throw new UncheckedIOException("검색 색인에 반영하지 못했습니다.", failure);

@@ -1,5 +1,6 @@
 package com.shoppinglive.catalog.product.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -7,9 +8,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.shoppinglive.catalog.security.CatalogSecuritySupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** ES 에 연결할 수 없는 상태. 연결을 거절하는 루프백 주소를 ES 로 둔다. */
@@ -29,6 +33,15 @@ class ProductListSearchUnavailableHttpTest extends CatalogSecuritySupport {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("SERVICE_UNAVAILABLE"));
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("ES에 연결할 수 없으면 실제 원인을 로그에 남긴다")
+    void logsWhySearchFailed(CapturedOutput output) throws Exception {
+        mvc.perform(get("/v1/products")).andExpect(status().isServiceUnavailable());
+
+        assertThat(output).contains("상품 검색 실패").contains("ConnectException");
     }
 
     @Test

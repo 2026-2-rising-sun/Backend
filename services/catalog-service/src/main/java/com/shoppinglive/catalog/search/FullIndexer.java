@@ -76,7 +76,7 @@ public class FullIndexer {
                     new LockConfiguration(
                             Instant.now(), PartialIndexer.LOCK_NAME, lockAtMostFor, Duration.ZERO));
         } catch (RuntimeException failure) {
-            log.warn("전체 색인 실패, 다음 확인 때 다시 시도: 원인={}", failure.toString());
+            log.warn("전체 색인 실패, 다음 확인 때 다시 시도", failure);
         }
     }
 

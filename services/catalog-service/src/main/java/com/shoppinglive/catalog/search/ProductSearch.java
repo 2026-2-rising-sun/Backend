@@ -24,6 +24,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -36,6 +38,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ProductSearch {
+    private static final Logger log = LoggerFactory.getLogger(ProductSearch.class);
+
     private final ElasticsearchClient client;
 
     public ProductSearch(ElasticsearchClient client) {
@@ -92,6 +96,12 @@ public class ProductSearch {
                             : page.getLast().sort().stream().map(FieldValue::longValue).toList();
             return new Page(ids, lastSort, hits.size() > size);
         } catch (IOException | ElasticsearchException failure) {
+            // ES 오류의 문구는 "all shards failed" 로만 나오기도 해서 이유가 든 응답 본문을 남긴다.
+            log.warn(
+                    "상품 검색 실패: {}",
+                    failure instanceof ElasticsearchException error
+                            ? error.response()
+                            : failure.toString());
             throw new BusinessException(
                     ErrorCode.SERVICE_UNAVAILABLE, "상품 검색을 잠시 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.");
         }
